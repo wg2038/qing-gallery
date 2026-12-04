@@ -279,4 +279,32 @@
     <string name="settings_pin_configured">PIN configured (salted hash)</string>
     <string name="settings_pin_not_set">No PIN configured yet</string>
     <string name="settings_pin_saved">Privacy PIN updated</string>
+
+    <string name="map_places_title">Places</string>
+    <string name="map_entry_desc">Explore your photo footprints &amp; city clusters</string>
+    <string name="search_open_places_map">Footprint Map</string>
+    <string name="map_mode_map">Map</string>
+    <string name="map_mode_places">Cities</string>
+    <string name="map_online_tiles_toggle">Online map tiles</string>
+    <string name="map_offline_badge">Offline cache</string>
+    <string name="map_layer_standard">Standard streets</string>
+    <string name="map_layer_topo">Terrain &amp; topo</string>
+    <string name="map_layer_dark">Night contrast</string>
+    <string name="map_layers_menu">Map layers</string>
+    <string name="map_rescan_locations">Scan photo locations</string>
+    <string name="map_unknown_city">Pinned Coordinates</string>
+    <string name="map_location_perm_title">Enable exact photo GPS reading</string>
+    <string name="map_location_perm_desc">Grant media location access to read GPS coordinates from photos.</string>
+    <string name="map_location_perm_cta">Allow</string>
+    <string name="map_empty_title">No geotagged photos yet</string>
+    <string name="map_empty_desc">Tap Scan to extract local EXIF GPS or switch on internet to resolve city names.</string>
+    <string name="map_no_gps_pins_hint">No GPS pins found yet. Tap refresh to scan local media.</string>
+    <plurals name="map_photo_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="map_geotagged_summary">
+        <item quantity="one">%1$d item across %2$d places</item>
+        <item quantity="other">%1$d items across %2$d places</item>
+    </plurals>
 </resources>

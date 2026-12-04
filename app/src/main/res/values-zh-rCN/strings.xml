@@ -279,4 +279,30 @@
     <string name="settings_pin_configured">已设置（加盐哈希保护）</string>
     <string name="settings_pin_not_set">尚未设置隐私密码</string>
     <string name="settings_pin_saved">隐私密码已保存</string>
+
+    <string name="map_places_title">地点足迹</string>
+    <string name="map_entry_desc">在交互地图与城市列表中探索拍摄足迹</string>
+    <string name="search_open_places_map">足迹地图</string>
+    <string name="map_mode_map">地图足迹</string>
+    <string name="map_mode_places">城市列表</string>
+    <string name="map_online_tiles_toggle">在线地图瓦片</string>
+    <string name="map_offline_badge">仅离线缓存</string>
+    <string name="map_layer_standard">标准街道</string>
+    <string name="map_layer_topo">高清地形</string>
+    <string name="map_layer_dark">深色对比</string>
+    <string name="map_layers_menu">地图图层与离线选项</string>
+    <string name="map_rescan_locations">扫描照片地点</string>
+    <string name="map_unknown_city">坐标足迹点</string>
+    <string name="map_location_perm_title">开启照片精准位置读取</string>
+    <string name="map_location_perm_desc">授权读取媒体位置信息，以解析照片和视频中的 GPS 足迹。</string>
+    <string name="map_location_perm_cta">授权</string>
+    <string name="map_empty_title">暂无带地点的照片</string>
+    <string name="map_empty_desc">可点击右上角扫描本地 EXIF GPS，或联网解析城市名称。</string>
+    <string name="map_no_gps_pins_hint">暂未发现 GPS 足迹点，可点击右上角刷新扫描。</string>
+    <plurals name="map_photo_count">
+        <item quantity="other">%1$d 张照片/视频</item>
+    </plurals>
+    <plurals name="map_geotagged_summary">
+        <item quantity="other">%1$d 个足迹 · %2$d 个地点</item>
+    </plurals>
 </resources>

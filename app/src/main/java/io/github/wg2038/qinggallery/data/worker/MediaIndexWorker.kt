@@ -23,6 +23,7 @@ class MediaIndexWorker(
 
         val app = applicationContext as? QingGalleryApp ?: return Result.failure()
         app.container.mediaRepository.syncWithMediaStore(forceFullScan = false)
+        ReverseGeocodeWorker.enqueueIncremental(applicationContext)
         return Result.success()
     }
 

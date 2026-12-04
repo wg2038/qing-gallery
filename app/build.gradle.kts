@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.print)
     implementation(libs.androidx.biometric)
+    implementation(libs.osmdroid.android)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

@@ -28,6 +28,8 @@ import io.github.wg2038.qinggallery.ui.collections.AlbumDetailScreen
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailViewModel
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
+import io.github.wg2038.qinggallery.ui.map.PlacesMapScreen
+import io.github.wg2038.qinggallery.ui.map.PlacesMapViewModel
 import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingScreen
 import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
@@ -46,6 +48,7 @@ object QingRoute {
     const val MAIN = "main"
     const val SETTINGS = "settings"
     const val LOCKED_VAULT = "locked_vault"
+    const val PLACES_MAP = "places_map"
 
     const val VIEWER_ARG_ID = "mediaId"
     const val VIEWER_ARG_SCOPE = "scope"
@@ -209,6 +212,9 @@ fun QingNavGraph(
                             onOpenLockedVault = {
                                 navController.navigate(QingRoute.LOCKED_VAULT)
                             },
+                            onOpenPlacesMap = {
+                                navController.navigate(QingRoute.PLACES_MAP)
+                            },
                             onOpenSettings = {
                                 navController.navigate(QingRoute.SETTINGS)
                             },
@@ -331,6 +337,28 @@ fun QingNavGraph(
                             vaultRepository = appContainer.lockedVaultRepository,
                             keyProvider = appContainer.keystoreVaultKeyProvider,
                             onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(QingRoute.PLACES_MAP) {
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                        val placesFallback = resources.getString(R.string.map_unknown_city)
+                        val placesViewModel = remember {
+                            PlacesMapViewModel(
+                                appContext = context.applicationContext,
+                                mediaRepository = appContainer.mediaRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
+                                defaultFallbackCityLabel = placesFallback,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
+                        PlacesMapScreen(
+                            viewModel = placesViewModel,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenMediaViewer = { mediaId ->
+                                navController.navigate(QingRoute.viewer(mediaId, "all"))
+                            },
                         )
                     }
                 }

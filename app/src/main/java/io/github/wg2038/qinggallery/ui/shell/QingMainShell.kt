@@ -87,6 +87,7 @@ fun QingMainShell(
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
+    onOpenPlacesMap: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -293,6 +294,7 @@ fun QingMainShell(
                             onOpenAlbumBucket = onOpenAlbumBucket,
                             onOpenCustomAlbum = onOpenCustomAlbum,
                             onOpenLockedVault = onOpenLockedVault,
+                            onOpenPlacesMap = onOpenPlacesMap,
                         )
                     }
 
@@ -303,6 +305,7 @@ fun QingMainShell(
                                 onOpenMediaViewer(mediaId, "all")
                             },
                             onOpenCategory = onOpenQuickCollection,
+                            onOpenPlacesMap = onOpenPlacesMap,
                         )
                     }
                 }

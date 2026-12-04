@@ -47,6 +47,7 @@ fun CollectionsScreen(
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
+    onOpenPlacesMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +74,13 @@ fun CollectionsScreen(
             span = { GridItemSpan(2) },
         ) {
             ProtectedVaultEntryCard(onClick = onOpenLockedVault)
+        }
+
+        item(
+            key = "places_map_entry",
+            span = { GridItemSpan(2) },
+        ) {
+            PlacesEntryCard(onClick = onOpenPlacesMap)
         }
 
         item(

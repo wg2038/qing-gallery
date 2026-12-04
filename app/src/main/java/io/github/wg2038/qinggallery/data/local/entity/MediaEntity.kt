@@ -40,6 +40,7 @@ data class MediaEntity(
     val locationLabel: String? = null,
     val trashedAtMillis: Long? = null,
     val dHash: Long? = null,
+    val geocodeStatus: Int = MediaItem.GEOCODE_UNCHECKED,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -64,6 +65,7 @@ data class MediaEntity(
         locationLabel = locationLabel,
         trashedAtMillis = trashedAtMillis,
         dHash = dHash,
+        geocodeStatus = geocodeStatus,
     )
 
     companion object {
@@ -91,6 +93,7 @@ data class MediaEntity(
             locationLabel = item.locationLabel,
             trashedAtMillis = item.trashedAtMillis,
             dHash = item.dHash,
+            geocodeStatus = item.geocodeStatus,
         )
     }
 }
@@ -118,6 +121,7 @@ data class MediaPreservedLocalFields(
     val locationLabel: String?,
     val trashedAtMillis: Long?,
     val dHash: Long?,
+    val geocodeStatus: Int,
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
         id = id,

@@ -17,7 +17,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
         AlbumEntity::class,
         AlbumMediaCrossRef::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class QingDatabase : RoomDatabase() {
@@ -47,7 +47,9 @@ abstract class QingDatabase : RoomDatabase() {
          * Attempts SQLite FTS5 first; automatically falls back to AOSP-universal FTS4
          * when system `libsqlite` is built without `SQLITE_ENABLE_FTS5`.
          */
-        private object FtsSchemaCallback : Callback() {
+        internal fun ftsCallback(): Callback = FtsSchemaCallback
+
+        internal object FtsSchemaCallback : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
                 ensureFtsObjects(db)
@@ -125,6 +127,7 @@ abstract class QingDatabase : RoomDatabase() {
                     END
                     """.trimIndent(),
                 )
+                runCatching { db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')") }
                 true
             }.getOrDefault(false)
 

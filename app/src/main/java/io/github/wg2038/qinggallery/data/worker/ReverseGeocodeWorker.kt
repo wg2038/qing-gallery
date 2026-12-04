@@ -1,0 +1,266 @@
+package io.github.wg2038.qinggallery.data.worker
+
+import android.content.Context
+import android.location.Address
+import android.location.Geocoder
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.exifinterface.media.ExifInterface
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import io.github.wg2038.qinggallery.QingGalleryApp
+import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
+import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import kotlin.coroutines.resume
+
+/**
+ * Background worker extracting EXIF / ISO-6709 coordinates and resolving city/country labels
+ * using Android 13+ async Geocoder so timeline search FTS and Places Footprint work seamlessly.
+ */
+class ReverseGeocodeWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val snapshot = MediaPermissionChecker.readSnapshot(applicationContext)
+        if (!snapshot.canBrowseLibrary) return Result.success()
+
+        val app = applicationContext as? QingGalleryApp ?: return Result.failure()
+        val mediaRepo = app.container.mediaRepository
+
+        if (inputData.getBoolean(KEY_RESET_MISSING_GPS, false)) {
+            mediaRepo.resetMissingLocationFlags()
+        }
+
+        val hasMediaLocation = MediaPermissionChecker.hasMediaLocationPermission(applicationContext)
+        val batch = mediaRepo.getMediaNeedingLocationScan(limit = BATCH_SIZE)
+        if (batch.isEmpty()) return Result.success()
+
+        val geocodeCache = HashMap<String, String?>()
+        val geocoderAvailable = Geocoder.isPresent()
+        var processedUnchecked = 0
+        var resolvedInBatch = 0
+        var stillNeedsReverse = false
+
+        for (item in batch) {
+            if (isStopped) break
+            if (item.geocodeStatus == MediaItem.GEOCODE_UNCHECKED) {
+                processedUnchecked++
+            }
+
+            val coords = extractCoordinates(item, hasMediaLocation)
+            if (coords == null) {
+                mediaRepo.updateLocationScanResult(
+                    id = item.id,
+                    latitude = null,
+                    longitude = null,
+                    locationLabel = null,
+                    geocodeStatus = MediaItem.GEOCODE_NO_GPS,
+                )
+                continue
+            }
+
+            val (lat, lon) = coords
+            val existingLabel = item.locationLabel?.takeIf { it.isNotBlank() }
+            if (existingLabel != null) {
+                mediaRepo.updateLocationScanResult(
+                    id = item.id,
+                    latitude = lat,
+                    longitude = lon,
+                    locationLabel = existingLabel,
+                    geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                )
+                resolvedInBatch++
+                continue
+            }
+
+            val bucketKey = LocationNormalizer.coordinateBucketKey(lat, lon)
+            val cachedHit = geocodeCache.containsKey(bucketKey)
+            val resolvedLabel = if (cachedHit) {
+                geocodeCache[bucketKey]
+            } else if (geocoderAvailable) {
+                reverseGeocodeAsync(lat, lon).also { geocodeCache[bucketKey] = it }
+            } else {
+                null
+            }
+
+            if (!resolvedLabel.isNullOrBlank()) {
+                mediaRepo.updateLocationScanResult(
+                    id = item.id,
+                    latitude = lat,
+                    longitude = lon,
+                    locationLabel = resolvedLabel,
+                    geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                )
+                resolvedInBatch++
+            } else {
+                stillNeedsReverse = true
+                mediaRepo.updateLocationScanResult(
+                    id = item.id,
+                    latitude = lat,
+                    longitude = lon,
+                    locationLabel = null,
+                    geocodeStatus = MediaItem.GEOCODE_NEEDS_REVERSE,
+                )
+            }
+        }
+
+        if (!isStopped) {
+            val madeProgressOnNewItems = processedUnchecked > 0
+            val madeReverseProgress = resolvedInBatch > 0
+            if (batch.size >= BATCH_SIZE && (madeProgressOnNewItems || madeReverseProgress)) {
+                enqueueContinuation(applicationContext)
+            } else if (stillNeedsReverse) {
+                enqueueConnectedRetry(applicationContext)
+            }
+        }
+        return Result.success()
+    }
+
+    private fun extractCoordinates(item: MediaItem, hasMediaLocation: Boolean): Pair<Double, Double>? {
+        if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
+            return item.latitude!! to item.longitude!!
+        }
+        val uri = runCatching { Uri.parse(item.contentUri) }.getOrNull() ?: return null
+        val targetUri = if (hasMediaLocation) {
+            runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
+        } else {
+            uri
+        }
+
+        return when (item.mediaType) {
+            MediaType.IMAGE -> extractImageExifLatLong(targetUri) ?: if (targetUri != uri) {
+                extractImageExifLatLong(uri)
+            } else {
+                null
+            }
+            MediaType.VIDEO -> extractVideoIso6709(targetUri) ?: if (targetUri != uri) {
+                extractVideoIso6709(uri)
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun extractImageExifLatLong(uri: Uri): Pair<Double, Double>? {
+        return runCatching {
+            applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
+                val latLong = ExifInterface(stream).latLong ?: return@runCatching null
+                val lat = latLong.getOrNull(0)
+                val lon = latLong.getOrNull(1)
+                if (LocationNormalizer.isValidCoordinate(lat, lon)) lat!! to lon!! else null
+            }
+        }.getOrNull()
+    }
+
+    private fun extractVideoIso6709(uri: Uri): Pair<Double, Double>? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(applicationContext, uri)
+            val rawLocation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
+            Iso6709LocationParser.parse(rawLocation)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private suspend fun reverseGeocodeAsync(lat: Double, lon: Double): String? {
+        return withTimeoutOrNull(2500L) {
+            suspendCancellableCoroutine { cont ->
+                runCatching {
+                    val geocoder = Geocoder(applicationContext, Locale.getDefault())
+                    geocoder.getFromLocation(
+                        lat,
+                        lon,
+                        1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) {
+                                val first = addresses.firstOrNull()
+                                val label = first?.let {
+                                    LocationNormalizer.formatComponents(
+                                        locality = it.locality,
+                                        subLocality = it.subLocality,
+                                        adminArea = it.adminArea,
+                                        countryName = it.countryName,
+                                    )
+                                }
+                                if (cont.isActive) cont.resume(label)
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        },
+                    )
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val UNIQUE_WORK_NAME = "qing_reverse_geocode_indexer"
+        private const val UNIQUE_CONNECTED_RETRY_NAME = "qing_reverse_geocode_connected_retry"
+        private const val KEY_RESET_MISSING_GPS = "reset_missing_gps"
+        private const val BATCH_SIZE = 120
+
+        fun enqueueIncremental(context: Context, resetMissingGps: Boolean = false) {
+            if (!WorkManager.isInitialized()) return
+            val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setInputData(workDataOf(KEY_RESET_MISSING_GPS to resetMissingGps))
+                .build()
+            val policy = if (resetMissingGps) {
+                ExistingWorkPolicy.REPLACE
+            } else {
+                ExistingWorkPolicy.KEEP
+            }
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_WORK_NAME,
+                policy,
+                request,
+            )
+        }
+
+        private fun enqueueContinuation(context: Context) {
+            if (!WorkManager.isInitialized()) return
+            val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_WORK_NAME,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                request,
+            )
+        }
+
+        private fun enqueueConnectedRetry(context: Context) {
+            if (!WorkManager.isInitialized()) return
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_CONNECTED_RETRY_NAME,
+                ExistingWorkPolicy.KEEP,
+                request,
+            )
+        }
+    }
+}

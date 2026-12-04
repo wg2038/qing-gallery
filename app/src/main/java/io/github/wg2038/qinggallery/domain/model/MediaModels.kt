@@ -56,6 +56,7 @@ data class MediaItem(
     val locationLabel: String? = null,
     val trashedAtMillis: Long? = null,
     val dHash: Long? = null,
+    val geocodeStatus: Int = GEOCODE_UNCHECKED,
 ) {
     /** Effective timestamp in milliseconds prioritizing DATE_TAKEN over DATE_ADDED. */
     val effectiveDateMillis: Long
@@ -80,6 +81,11 @@ data class MediaItem(
         }
 
     companion object {
+        const val GEOCODE_UNCHECKED = 0
+        const val GEOCODE_RESOLVED = 1
+        const val GEOCODE_NO_GPS = 2
+        const val GEOCODE_NEEDS_REVERSE = 3
+
         private val RAW_EXTENSIONS = setOf("dng", "raw", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef")
     }
 }

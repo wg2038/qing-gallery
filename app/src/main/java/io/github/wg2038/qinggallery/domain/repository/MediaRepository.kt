@@ -43,6 +43,18 @@ interface MediaRepository {
 
     suspend fun getImagesMissingDHash(limit: Int = 120): List<MediaItem>
 
+    suspend fun getMediaNeedingLocationScan(limit: Int = 120): List<MediaItem>
+
+    suspend fun updateLocationScanResult(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+        geocodeStatus: Int,
+    )
+
+    suspend fun resetMissingLocationFlags()
+
     suspend fun getTrashedMedia(): List<MediaItem>
 
     suspend fun getMediaByIds(ids: List<Long>): List<MediaItem>
@@ -63,6 +75,7 @@ interface PreferencesRepository {
     val trashRetentionDays: Flow<Int>
     val stripExifOnShare: Flow<Boolean>
     val stackSimilarPhotos: Flow<Boolean>
+    val onlineMapTilesEnabled: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
@@ -75,4 +88,5 @@ interface PreferencesRepository {
     suspend fun setStripExifOnShare(strip: Boolean)
     suspend fun setStackSimilarPhotos(stack: Boolean)
     suspend fun setPendingExpiredTrashCount(count: Int)
+    suspend fun setOnlineMapTilesEnabled(enabled: Boolean)
 }

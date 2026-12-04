@@ -125,6 +125,7 @@ class MediaRepositoryImpl(
                                     locationLabel = item.locationLabel ?: prev?.locationLabel,
                                     trashedAtMillis = resolvedTrashedAt,
                                     dHash = item.dHash ?: prev?.dHash,
+                                    geocodeStatus = prev?.geocodeStatus ?: item.geocodeStatus,
                                 ),
                             )
                         }
@@ -204,6 +205,35 @@ class MediaRepositoryImpl(
         withContext(dispatchers.io) {
             mediaDao.getImagesMissingDHash(limit).map(MediaEntity::toDomain)
         }
+
+    override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> =
+        withContext(dispatchers.io) {
+            mediaDao.getMediaNeedingLocationScan(limit).map(MediaEntity::toDomain)
+        }
+
+    override suspend fun updateLocationScanResult(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+        geocodeStatus: Int,
+    ) {
+        withContext(dispatchers.io) {
+            mediaDao.updateLocationScanResult(
+                id = id,
+                latitude = latitude,
+                longitude = longitude,
+                locationLabel = locationLabel,
+                geocodeStatus = geocodeStatus,
+            )
+        }
+    }
+
+    override suspend fun resetMissingLocationFlags() {
+        withContext(dispatchers.io) {
+            mediaDao.resetMissingLocationFlags()
+        }
+    }
 
     override suspend fun getTrashedMedia(): List<MediaItem> =
         withContext(dispatchers.io) {

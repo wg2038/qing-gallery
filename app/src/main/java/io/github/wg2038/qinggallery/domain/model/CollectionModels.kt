@@ -88,4 +88,5 @@ data class UserGallerySettings(
     val stripExifOnShare: Boolean = false,
     val stackSimilarPhotos: Boolean = true,
     val pendingExpiredTrashCount: Int = 0,
+    val onlineMapTilesEnabled: Boolean = true,
 )

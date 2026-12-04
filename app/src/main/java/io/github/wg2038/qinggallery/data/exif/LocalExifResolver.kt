@@ -10,6 +10,7 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -151,12 +152,11 @@ class LocalExifResolver(
 
     private fun formatAddress(address: Address?): String? {
         if (address == null) return null
-        val parts = listOfNotNull(
-            address.locality?.takeIf { it.isNotBlank() },
-            address.subLocality?.takeIf { it.isNotBlank() },
-            address.adminArea?.takeIf { it.isNotBlank() },
-            address.countryName?.takeIf { it.isNotBlank() },
-        ).distinct()
-        return parts.take(3).joinToString(" · ").ifBlank { null }
+        return LocationNormalizer.formatComponents(
+            locality = address.locality,
+            subLocality = address.subLocality,
+            adminArea = address.adminArea,
+            countryName = address.countryName,
+        )
     }
 }

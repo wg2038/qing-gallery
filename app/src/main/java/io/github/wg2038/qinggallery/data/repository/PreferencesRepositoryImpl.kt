@@ -63,6 +63,7 @@ class PreferencesRepositoryImpl(
             stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: false,
             stackSimilarPhotos = prefs[KEY_STACK_SIMILAR_PHOTOS] ?: true,
             pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
+            onlineMapTilesEnabled = prefs[KEY_ONLINE_MAP_TILES] ?: true,
         )
     }
 
@@ -76,6 +77,7 @@ class PreferencesRepositoryImpl(
     override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }
     override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }
     override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }
+    override val onlineMapTilesEnabled: Flow<Boolean> = settings.map { it.onlineMapTilesEnabled }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -142,6 +144,12 @@ class PreferencesRepositoryImpl(
         }
     }
 
+    override suspend fun setOnlineMapTilesEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ONLINE_MAP_TILES] = enabled
+        }
+    }
+
     private suspend fun updateIdSet(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
@@ -169,5 +177,6 @@ class PreferencesRepositoryImpl(
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
         val KEY_STACK_SIMILAR_PHOTOS = booleanPreferencesKey("stack_similar_photos")
         val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
+        val KEY_ONLINE_MAP_TILES = booleanPreferencesKey("online_map_tiles_enabled")
     }
 }

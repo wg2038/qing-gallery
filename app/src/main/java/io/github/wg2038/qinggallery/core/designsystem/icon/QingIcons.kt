@@ -45,8 +45,10 @@ import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MotionPhotosOn
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Photo
@@ -157,6 +159,8 @@ object QingIcons {
     val Backspace: ImageVector get() = Icons.AutoMirrored.Rounded.Backspace
     val Key: ImageVector get() = Icons.Rounded.Key
     val Encrypted: ImageVector get() = Icons.Rounded.EnhancedEncryption
+    val Map: ImageVector get() = Icons.Rounded.Map
+    val Globe: ImageVector get() = Icons.Rounded.Public
 
     @Composable
     fun brandMarkPainter(): Painter = painterResource(id = R.drawable.ic_qing_mark)

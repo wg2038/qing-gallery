@@ -50,6 +50,7 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
 fun SearchDiscoveryContent(
     state: SearchUiState,
     onLocationClick: (String) -> Unit,
+    onOpenPlacesMap: () -> Unit,
     onCategoryClick: (QuickCollectionType) -> Unit,
     onPresetQueryClick: (String) -> Unit,
 ) {
@@ -60,12 +61,28 @@ fun SearchDiscoveryContent(
     ) {
         item(key = "places_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.search_places_title),
-                    style = MaterialTheme.typography.titleMedium.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_places_title),
+                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.TextButton(onClick = onOpenPlacesMap) {
+                        Icon(
+                            imageVector = QingIcons.Map,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.search_open_places_map))
+                    }
+                }
 
                 if (state.locations.isEmpty()) {
                     Surface(
@@ -73,7 +90,8 @@ fun SearchDiscoveryContent(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp)
+                            .clickable(onClick = onOpenPlacesMap),
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),

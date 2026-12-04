@@ -33,6 +33,7 @@ import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
 import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
@@ -129,6 +130,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         container = QingAppContainer(this)
         TrashCleanupWorker.schedulePeriodic(this)
         MediaHashWorker.enqueueIncremental(this)
+        ReverseGeocodeWorker.enqueueIncremental(this)
     }
 
     private fun isCrashProcess(): Boolean {

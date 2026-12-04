@@ -91,6 +91,61 @@ internal fun ProtectedVaultEntryCard(
 }
 
 @Composable
+internal fun PlacesEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(QingShapeTokens.AlbumCard)
+            .clickable(onClick = onClick),
+        shape = QingShapeTokens.AlbumCard,
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = QingExpressiveShapes.sunnyBadge(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = QingIcons.Location,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.map_places_title),
+                    style = MaterialTheme.typography.titleSmall.emphasized(),
+                )
+                Text(
+                    text = stringResource(R.string.map_entry_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = QingIcons.Map,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun CustomAlbumsHeader(
     onNewAlbumClick: () -> Unit,
 ) {

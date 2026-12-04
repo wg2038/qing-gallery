@@ -55,11 +55,39 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, trashedAtMillis, dHash
+               latitude, longitude, locationLabel, trashedAtMillis, dHash, geocodeStatus
         FROM media_items
         """,
     )
     suspend fun getAllPreservedLocalFields(): List<MediaPreservedLocalFields>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND geocodeStatus IN (0, 3)
+        ORDER BY geocodeStatus ASC, effectiveDateMillis DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaEntity>
+
+    @Query("UPDATE media_items SET geocodeStatus = 0 WHERE isTrashed = 0 AND geocodeStatus = 2")
+    suspend fun resetMissingLocationFlags()
+
+    @Query(
+        """
+        UPDATE media_items
+        SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel, geocodeStatus = :geocodeStatus
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateLocationScanResult(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+        geocodeStatus: Int,
+    )
 
     @Query("SELECT * FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC")
     suspend fun getTrashedMedia(): List<MediaEntity>

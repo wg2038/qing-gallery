@@ -110,6 +110,12 @@ object MediaPermissionChecker {
     fun requiredPermissions(): Array<String> =
         MediaPermissionEvaluator.requiredPermissionsForSdk(Build.VERSION.SDK_INT)
 
+    fun hasMediaLocationPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_MEDIA_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+
     fun readSnapshot(context: Context): MediaPermissionSnapshot {
         val hasImages = ContextCompat.checkSelfPermission(
             context,
