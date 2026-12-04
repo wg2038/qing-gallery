@@ -224,4 +224,59 @@
     <string name="crash_copy_log">Copy error</string>
     <string name="crash_copied_toast">Error report copied</string>
     <string name="crash_restart_app">Restart app</string>
+
+    <!-- Milestone 2: App Lock, Privacy & Locked Folder -->
+    <string name="action_lock_short">Lock</string>
+    <string name="action_move_to_vault">Move to Locked Folder</string>
+    <string name="vault_title">Locked Folder</string>
+    <string name="vault_entry_desc">Protected by biometric or PIN • Isolated on-device</string>
+    <string name="vault_lock_now">Lock now</string>
+    <string name="vault_unlock_title">Unlock Locked Folder</string>
+    <string name="vault_unlock_subtitle">Verify with biometric or privacy PIN to access locked items</string>
+    <string name="vault_biometric_title">Locked Folder</string>
+    <string name="vault_biometric_subtitle">Verify your identity to view encrypted media</string>
+    <string name="vault_setup_title">Protect your Locked Folder</string>
+    <string name="vault_setup_desc">Create a 4–6 digit privacy PIN first. Files moved here are encrypted inside app-private storage and removed from public gallery.</string>
+    <string name="vault_setup_cta">Set privacy PIN</string>
+    <string name="vault_empty_title">Locked Folder is empty</string>
+    <string name="vault_empty_desc">Select any photo or video and choose Lock to encrypt and isolate it here.</string>
+    <string name="vault_restore_action">Move out</string>
+    <string name="vault_moved_in_msg">Encrypted &amp; moved %1$d item(s) to Locked Folder</string>
+    <string name="vault_restored_msg">Restored %1$d item(s) to gallery</string>
+    <string name="vault_deleted_msg">Permanently destroyed %1$d locked item(s)</string>
+    <string name="vault_delete_confirm_title">Destroy permanently?</string>
+    <string name="vault_delete_confirm_desc">Permanently delete %1$d locked item(s)? This cannot be undone.</string>
+
+    <string name="app_lock_title">Qing Gallery is locked</string>
+    <string name="app_lock_subtitle">Enter your privacy PIN or verify with biometrics</string>
+    <string name="app_lock_biometric_title">Unlock Qing Gallery</string>
+    <string name="app_lock_biometric_subtitle">Verify your identity to continue</string>
+    <string name="security_use_pin">Use PIN</string>
+    <string name="security_biometric_unlock">Biometric unlock</string>
+    <string name="security_pin_backspace">Backspace</string>
+    <string name="security_unlock_action">Unlock</string>
+    <string name="security_pin_wrong">Incorrect PIN, please try again</string>
+    <string name="security_pin_create_title">Create privacy PIN</string>
+    <string name="security_pin_change_title">Change privacy PIN</string>
+    <string name="security_pin_confirm_title">Confirm privacy PIN</string>
+    <string name="security_pin_rules_desc">Enter a 4 to 6 digit numeric PIN. Stored only as a salted PBKDF2 hash.</string>
+    <string name="security_pin_confirm_desc">Re-enter your PIN to confirm.</string>
+    <string name="security_pin_field_label">4–6 digit PIN</string>
+    <string name="security_pin_error_length">PIN must be 4 to 6 digits</string>
+    <string name="security_pin_error_mismatch">PINs do not match</string>
+    <string name="security_pin_next">Next</string>
+
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_biometric_unlock">Biometric unlock</string>
+    <string name="settings_app_lock_timeout">Auto-lock after leaving app</string>
+    <string name="timeout_immediate">Immediately</string>
+    <string name="timeout_20s">20 seconds</string>
+    <string name="timeout_1m">1 minute</string>
+    <string name="timeout_5m">5 minutes</string>
+    <string name="settings_block_screenshots">Block screenshots &amp; recents preview</string>
+    <string name="settings_set_pin">Set privacy PIN</string>
+    <string name="settings_change_pin">Change privacy PIN</string>
+    <string name="settings_pin_configured">PIN configured (salted hash)</string>
+    <string name="settings_pin_not_set">No PIN configured yet</string>
+    <string name="settings_pin_saved">Privacy PIN updated</string>
 </resources>

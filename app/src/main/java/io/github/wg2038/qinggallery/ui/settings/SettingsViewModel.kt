@@ -6,6 +6,7 @@ import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
@@ -19,6 +20,7 @@ class SettingsViewModel(
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val securityStore: SecurityPreferencesStore,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(
@@ -27,7 +29,16 @@ class SettingsViewModel(
 
     init {
         observeSettingsAndHiddenAlbums()
+        observePrivacySettings()
         refreshCacheSize()
+    }
+
+    private fun observePrivacySettings() {
+        viewModelScope.launch {
+            securityStore.privacySettings.collect { privacy ->
+                setState { copy(privacySettings = privacy) }
+            }
+        }
     }
 
     private fun observeSettingsAndHiddenAlbums() {
@@ -101,6 +112,45 @@ class SettingsViewModel(
 
             is SettingsIntent.VideoAutoPlayChanged -> {
                 viewModelScope.launch { preferencesRepository.setVideoAutoPlay(intent.autoPlay) }
+            }
+
+            is SettingsIntent.AppLockChanged -> {
+                if (intent.enabled && !currentState.privacySettings.hasPin) {
+                    setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = true) }
+                } else {
+                    viewModelScope.launch { securityStore.setAppLockEnabled(intent.enabled) }
+                }
+            }
+
+            is SettingsIntent.BiometricChanged -> {
+                viewModelScope.launch { securityStore.setBiometricEnabled(intent.enabled) }
+            }
+
+            is SettingsIntent.AppLockTimeoutSelected -> {
+                viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
+            }
+
+            is SettingsIntent.BlockScreenshotsChanged -> {
+                viewModelScope.launch { securityStore.setBlockScreenshots(intent.block) }
+            }
+
+            SettingsIntent.OpenPinSetupDialog -> {
+                setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = false) }
+            }
+
+            SettingsIntent.ClosePinSetupDialog -> {
+                setState { copy(showPinSetupDialog = false, pendingEnableAppLockAfterPin = false) }
+            }
+
+            is SettingsIntent.SavePin -> {
+                val enableAppLock = currentState.pendingEnableAppLockAfterPin
+                setState { copy(showPinSetupDialog = false, pendingEnableAppLockAfterPin = false) }
+                viewModelScope.launch {
+                    if (securityStore.saveNewPin(intent.pin)) {
+                        if (enableAppLock) securityStore.setAppLockEnabled(true)
+                        sendEffect(SettingsEffect.ShowMessage(R.string.settings_pin_saved))
+                    }
+                }
             }
 
             is SettingsIntent.UnhideBucket -> {

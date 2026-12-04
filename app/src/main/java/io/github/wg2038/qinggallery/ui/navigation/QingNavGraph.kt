@@ -35,6 +35,9 @@ import io.github.wg2038.qinggallery.ui.search.SearchViewModel
 import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
 import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
 import io.github.wg2038.qinggallery.ui.shell.QingMainShell
+import io.github.wg2038.qinggallery.ui.vault.LockedVaultScreen
+import io.github.wg2038.qinggallery.ui.vault.LockedVaultViewModel
+import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 
@@ -42,6 +45,7 @@ object QingRoute {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
     const val SETTINGS = "settings"
+    const val LOCKED_VAULT = "locked_vault"
 
     const val VIEWER_ARG_ID = "mediaId"
     const val VIEWER_ARG_SCOPE = "scope"
@@ -97,6 +101,14 @@ fun QingNavGraph(
     val context = LocalContext.current
     val resources = LocalResources.current
     val navController = rememberNavController()
+    val vaultMoveCoordinator = remember(appContainer) {
+        VaultMoveCoordinator(
+            appContext = context.applicationContext,
+            securityStore = appContainer.securityPreferencesStore,
+            vaultRepository = appContainer.lockedVaultRepository,
+            mediaRepository = appContainer.mediaRepository,
+        )
+    }
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
     val startDestination = remember(initialSnapshot) {
         if (initialSnapshot.canBrowseLibrary) QingRoute.MAIN else QingRoute.ONBOARDING
@@ -141,6 +153,7 @@ fun QingNavGraph(
                                 mediaRepository = appContainer.mediaRepository,
                                 customAlbumRepository = appContainer.customAlbumRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
+                                vaultMoveCoordinator = vaultMoveCoordinator,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
@@ -193,6 +206,9 @@ fun QingNavGraph(
                                     ),
                                 )
                             },
+                            onOpenLockedVault = {
+                                navController.navigate(QingRoute.LOCKED_VAULT)
+                            },
                             onOpenSettings = {
                                 navController.navigate(QingRoute.SETTINGS)
                             },
@@ -232,6 +248,7 @@ fun QingNavGraph(
                                 mediaRepository = appContainer.mediaRepository,
                                 customAlbumRepository = appContainer.customAlbumRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
+                                vaultMoveCoordinator = vaultMoveCoordinator,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
@@ -268,6 +285,7 @@ fun QingNavGraph(
                                 preferencesRepository = appContainer.preferencesRepository,
                                 exifResolver = appContainer.exifResolver,
                                 motionPhotoExtractor = appContainer.motionPhotoExtractor,
+                                vaultMoveCoordinator = vaultMoveCoordinator,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
@@ -285,11 +303,33 @@ fun QingNavGraph(
                                 appContext = context.applicationContext,
                                 mediaRepository = appContainer.mediaRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
+                                securityStore = appContainer.securityPreferencesStore,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
                         SettingsScreen(
                             viewModel = settingsViewModel,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
+                        )
+                    }
+                }
+
+                composable(QingRoute.LOCKED_VAULT) {
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                        val vaultViewModel = remember {
+                            LockedVaultViewModel(
+                                appContext = context.applicationContext,
+                                vaultRepository = appContainer.lockedVaultRepository,
+                                mediaRepository = appContainer.mediaRepository,
+                                securityStore = appContainer.securityPreferencesStore,
+                                appLockManager = appContainer.appLockManager,
+                            )
+                        }
+                        LockedVaultScreen(
+                            viewModel = vaultViewModel,
+                            vaultRepository = appContainer.lockedVaultRepository,
+                            keyProvider = appContainer.keystoreVaultKeyProvider,
                             onNavigateBack = { navController.popBackStack() },
                         )
                     }

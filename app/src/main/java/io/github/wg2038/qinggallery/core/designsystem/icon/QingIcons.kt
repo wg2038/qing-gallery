@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -29,14 +30,17 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FilterNone
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
@@ -149,6 +153,10 @@ object QingIcons {
     val ArrowDown: ImageVector get() = Icons.Rounded.ArrowDownward
     val Restart: ImageVector get() = Icons.Rounded.RestartAlt
     val Warning: ImageVector get() = Icons.Rounded.WarningAmber
+    val Fingerprint: ImageVector get() = Icons.Rounded.Fingerprint
+    val Backspace: ImageVector get() = Icons.AutoMirrored.Rounded.Backspace
+    val Key: ImageVector get() = Icons.Rounded.Key
+    val Encrypted: ImageVector get() = Icons.Rounded.EnhancedEncryption
 
     @Composable
     fun brandMarkPainter(): Painter = painterResource(id = R.drawable.ic_qing_mark)

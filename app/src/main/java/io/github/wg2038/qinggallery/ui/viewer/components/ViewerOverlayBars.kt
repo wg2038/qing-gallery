@@ -55,6 +55,7 @@ fun ViewerTopOverlayBar(
     onSetWallpaperClick: () -> Unit,
     onExportMotionVideoClick: () -> Unit,
     onExtractStillFrameClick: () -> Unit,
+    onMoveToVaultClick: () -> Unit,
     onRemoveFromAlbumClick: () -> Unit,
 ) {
     var showOverflow by remember { mutableStateOf(false) }
@@ -134,73 +135,79 @@ fun ViewerTopOverlayBar(
                 tint = Color.White,
             )
         }
-        if (isImage || isCustomAlbumScope) {
-            Box {
-                IconButton(onClick = { showOverflow = true }) {
-                    Icon(
-                        imageVector = QingIcons.MoreVert,
-                        contentDescription = null,
-                        tint = Color.White,
+        Box {
+            IconButton(onClick = { showOverflow = true }) {
+                Icon(
+                    imageVector = QingIcons.MoreVert,
+                    contentDescription = null,
+                    tint = Color.White,
+                )
+            }
+            DropdownMenu(
+                expanded = showOverflow,
+                onDismissRequest = { showOverflow = false },
+            ) {
+                if (isImage) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.viewer_copy_image)) },
+                        leadingIcon = { Icon(QingIcons.Copy, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onCopyImageClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.viewer_print_image)) },
+                        leadingIcon = { Icon(QingIcons.Print, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onPrintClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.exif_set_wallpaper)) },
+                        leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onSetWallpaperClick()
+                        },
                     )
                 }
-                DropdownMenu(
-                    expanded = showOverflow,
-                    onDismissRequest = { showOverflow = false },
-                ) {
-                    if (isImage) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.viewer_copy_image)) },
-                            leadingIcon = { Icon(QingIcons.Copy, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onCopyImageClick()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.viewer_print_image)) },
-                            leadingIcon = { Icon(QingIcons.Print, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onPrintClick()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.exif_set_wallpaper)) },
-                            leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onSetWallpaperClick()
-                            },
-                        )
-                    }
-                    if (isMotionPhoto) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.motion_export_video)) },
-                            leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onExportMotionVideoClick()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.motion_extract_still)) },
-                            leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onExtractStillFrameClick()
-                            },
-                        )
-                    }
-                    if (isCustomAlbumScope) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.custom_album_remove_item)) },
-                            leadingIcon = { Icon(QingIcons.RemoveFromAlbum, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onRemoveFromAlbumClick()
-                            },
-                        )
-                    }
+                if (isMotionPhoto) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.motion_export_video)) },
+                        leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onExportMotionVideoClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.motion_extract_still)) },
+                        leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onExtractStillFrameClick()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_move_to_vault)) },
+                    leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
+                    onClick = {
+                        showOverflow = false
+                        onMoveToVaultClick()
+                    },
+                )
+                if (isCustomAlbumScope) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.custom_album_remove_item)) },
+                        leadingIcon = { Icon(QingIcons.RemoveFromAlbum, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onRemoveFromAlbumClick()
+                        },
+                    )
                 }
             }
         }

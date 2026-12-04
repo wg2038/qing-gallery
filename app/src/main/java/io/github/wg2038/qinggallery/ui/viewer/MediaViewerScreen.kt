@@ -47,6 +47,8 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
+import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
@@ -76,6 +78,22 @@ fun MediaViewerScreen(
 
     var dragDismissProgress by remember { mutableFloatStateOf(0f) }
     var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
+    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
+
+    val vaultDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingVaultMove
+        pendingVaultMove = null
+        if (pending != null) {
+            viewModel.onIntent(
+                MediaViewerIntent.VaultMoveCompleted(
+                    pending = pending,
+                    approved = result.resultCode == Activity.RESULT_OK,
+                ),
+            )
+        }
+    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -162,46 +180,34 @@ fun MediaViewerScreen(
 
                 is MediaViewerEffect.LaunchWallpaperChooser -> {
                     runCatching {
-                        val uri = effect.item.contentUri.toUri()
                         val attachIntent = Intent(Intent.ACTION_ATTACH_DATA).apply {
                             addCategory(Intent.CATEGORY_DEFAULT)
-                            setDataAndType(uri, effect.item.mimeType)
+                            setDataAndType(effect.item.contentUri.toUri(), effect.item.mimeType)
                             putExtra("mimeType", effect.item.mimeType)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(
-                            Intent.createChooser(
-                                attachIntent,
-                                resources.getString(R.string.exif_set_wallpaper),
-                            ),
+                            Intent.createChooser(attachIntent, resources.getString(R.string.exif_set_wallpaper)),
                         )
                     }.onFailure {
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.exif_wallpaper_unavailable),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        Toast.makeText(context, resources.getString(R.string.exif_wallpaper_unavailable), Toast.LENGTH_SHORT).show()
                     }
                 }
-
                 is MediaViewerEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingViewerWrite(effect.action, effect.targetId)
-                    intentSenderLauncher.launch(
-                        IntentSenderRequest.Builder(effect.intentSender).build(),
-                    )
+                    intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
                 }
-
+                is MediaViewerEffect.LaunchVaultDeleteIntentSender -> {
+                    pendingVaultMove = effect.pending
+                    vaultDeleteLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                }
                 is MediaViewerEffect.CopyToClipboard -> {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText(effect.label, effect.text))
                 }
-
                 is MediaViewerEffect.ShowMessage -> {
-                    val msg = if (effect.arg != null) {
-                        resources.getString(effect.messageRes, effect.arg)
-                    } else {
-                        resources.getString(effect.messageRes)
-                    }
+                    val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
+                        ?: resources.getString(effect.messageRes)
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -298,6 +304,7 @@ fun MediaViewerScreen(
                 onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
                 onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
                 onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
+                onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
                 onRemoveFromAlbumClick = {
                     viewModel.onIntent(MediaViewerIntent.RemoveFromCurrentAlbumClicked)
                 },
@@ -375,6 +382,14 @@ fun MediaViewerScreen(
                 viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked)
             },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
+        )
+    }
+
+    if (state.showPinSetupForVault) {
+        PinSetupDialog(
+            isChangingExisting = false,
+            onPinConfirmed = { pin -> viewModel.onIntent(MediaViewerIntent.PinConfiguredForVault(pin)) },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissVaultPinSetup) },
         )
     }
 }

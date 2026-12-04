@@ -57,6 +57,8 @@ import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
+import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 
 private data class PendingSystemAction(
     val action: MediaActionType,
@@ -85,6 +87,22 @@ fun PhotosScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var pendingAction by remember { mutableStateOf<PendingSystemAction?>(null) }
+    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
+
+    val vaultDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingVaultMove
+        pendingVaultMove = null
+        if (pending != null) {
+            viewModel.onIntent(
+                PhotosIntent.VaultMoveCompleted(
+                    pending = pending,
+                    approved = result.resultCode == Activity.RESULT_OK,
+                ),
+            )
+        }
+    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -138,28 +156,22 @@ fun PhotosScreen(
                 is PhotosEffect.OpenMediaViewer -> onOpenMediaViewer(effect.mediaId)
 
                 is PhotosEffect.LaunchShareChooser -> {
-                    val shareIntent = SystemMediaRequests.createShareChooserIntent(
+                    SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
                         chooserTitle = resources.getString(R.string.share_chooser_title),
-                    )
-                    if (shareIntent != null) {
-                        context.startActivity(shareIntent)
-                    }
+                    )?.let { context.startActivity(it) }
                 }
-
                 is PhotosEffect.LaunchSystemIntentSender -> {
                     pendingAction = PendingSystemAction(effect.action, effect.targetIds)
-                    intentSenderLauncher.launch(
-                        IntentSenderRequest.Builder(effect.intentSender).build(),
-                    )
+                    intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
                 }
-
+                is PhotosEffect.LaunchVaultDeleteIntentSender -> {
+                    pendingVaultMove = effect.pending
+                    vaultDeleteLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                }
                 is PhotosEffect.ShowMessage -> {
-                    val msg = if (effect.arg != null) {
-                        resources.getString(effect.messageRes, effect.arg)
-                    } else {
-                        resources.getString(effect.messageRes)
-                    }
+                    val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
+                        ?: resources.getString(effect.messageRes)
                     onShowMessage(msg)
                 }
             }
@@ -371,6 +383,14 @@ fun PhotosScreen(
                 viewModel.onIntent(PhotosIntent.CreateAlbumAndAddSelected(name))
             },
             onDismiss = { viewModel.onIntent(PhotosIntent.CloseAddToAlbumSheet) },
+        )
+    }
+
+    if (state.showPinSetupForVault) {
+        PinSetupDialog(
+            isChangingExisting = false,
+            onPinConfirmed = { pin -> viewModel.onIntent(PhotosIntent.PinConfiguredForVault(pin)) },
+            onDismiss = { viewModel.onIntent(PhotosIntent.DismissVaultPinSetup) },
         )
     }
 }

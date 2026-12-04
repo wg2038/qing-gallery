@@ -86,6 +86,7 @@ fun QingMainShell(
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
+    onOpenLockedVault: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -229,6 +230,9 @@ fun QingMainShell(
                                 onAddToAlbumClick = {
                                     photosViewModel.onIntent(PhotosIntent.OpenAddToAlbumSheet)
                                 },
+                                onMoveToVaultClick = {
+                                    photosViewModel.onIntent(PhotosIntent.MoveSelectedToVaultClicked)
+                                },
                                 onTrashClick = {
                                     photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked)
                                 },
@@ -288,6 +292,7 @@ fun QingMainShell(
                             onOpenQuickCollection = onOpenQuickCollection,
                             onOpenAlbumBucket = onOpenAlbumBucket,
                             onOpenCustomAlbum = onOpenCustomAlbum,
+                            onOpenLockedVault = onOpenLockedVault,
                         )
                     }
 

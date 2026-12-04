@@ -46,6 +46,7 @@ fun CollectionsScreen(
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
+    onOpenLockedVault: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -65,6 +66,13 @@ fun CollectionsScreen(
                 cards = state.quickCards,
                 onCardClick = onOpenQuickCollection,
             )
+        }
+
+        item(
+            key = "locked_vault_entry",
+            span = { GridItemSpan(2) },
+        ) {
+            ProtectedVaultEntryCard(onClick = onOpenLockedVault)
         }
 
         item(

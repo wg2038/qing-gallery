@@ -14,6 +14,8 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
+import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
+import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ class AlbumDetailViewModel(
     private val mediaRepository: MediaRepository,
     private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
@@ -291,7 +294,46 @@ class AlbumDetailViewModel(
                 }
             }
 
+            AlbumDetailIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
+
+            is AlbumDetailIntent.PinConfiguredForVault -> {
+                setState { copy(showPinSetupForVault = false) }
+                viewModelScope.launch {
+                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) {
+                        startMoveSelectedToVault()
+                    }
+                }
+            }
+
+            AlbumDetailIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
+
+            is AlbumDetailIntent.VaultMoveCompleted -> {
+                viewModelScope.launch {
+                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
+                    if (moved > 0) {
+                        setState { copy(selectedIds = emptySet()) }
+                        sendEffect(AlbumDetailEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                    } else {
+                        sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_system_action_cancelled))
+                    }
+                }
+            }
+
             is AlbumDetailIntent.SystemWriteCompleted -> handleWriteCompleted(intent)
+        }
+    }
+
+    private fun startMoveSelectedToVault() {
+        val selected = selectedItems()
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            when (val res = vaultMoveCoordinator.prepareMove(selected)) {
+                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
+                VaultMovePrepResult.Failed -> sendEffect(AlbumDetailEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.Ready -> sendEffect(
+                    AlbumDetailEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
+                )
+            }
         }
     }
 
@@ -349,15 +391,10 @@ class AlbumDetailViewModel(
         }
     }
 
-    private fun toggleId(mediaId: Long) {
-        setState {
-            val next = if (mediaId in selectedIds) selectedIds - mediaId else selectedIds + mediaId
-            copy(selectedIds = next)
-        }
+    private fun toggleId(mediaId: Long) = setState {
+        copy(selectedIds = if (mediaId in selectedIds) selectedIds - mediaId else selectedIds + mediaId)
     }
 
-    private fun selectedItems(): List<MediaItem> {
-        val selected = currentState.selectedIds
-        return if (selected.isEmpty()) emptyList() else currentState.items.filter { it.id in selected }
-    }
+    private fun selectedItems(): List<MediaItem> =
+        if (currentState.selectedIds.isEmpty()) emptyList() else currentState.items.filter { it.id in currentState.selectedIds }
 }

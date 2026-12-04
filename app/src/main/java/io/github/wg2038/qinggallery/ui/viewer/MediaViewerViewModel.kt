@@ -15,6 +15,8 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
+import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -33,6 +35,7 @@ class MediaViewerViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val exifResolver: LocalExifResolver,
     private val motionPhotoExtractor: MotionPhotoExtractor,
+    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(
@@ -66,13 +69,7 @@ class MediaViewerViewModel(
             val defaultMuted = preferencesRepository.videoDefaultMuted.first()
             val autoPlay = preferencesRepository.videoAutoPlay.first()
             val stripExif = preferencesRepository.stripExifOnShare.first()
-            setState {
-                copy(
-                    isMuted = defaultMuted,
-                    autoPlayVideo = autoPlay,
-                    stripExifOnShare = stripExif,
-                )
-            }
+            setState { copy(isMuted = defaultMuted, autoPlayVideo = autoPlay, stripExifOnShare = stripExif) }
         }
     }
 
@@ -85,34 +82,17 @@ class MediaViewerViewModel(
             }
             flow.collect { items ->
                 if (items.isEmpty()) {
-                    if (currentState.hasLoadedLibrary) {
-                        sendEffect(MediaViewerEffect.CloseViewer)
-                    }
-                    setState {
-                        copy(items = emptyList(), hasLoadedLibrary = true)
-                    }
+                    if (currentState.hasLoadedLibrary) sendEffect(MediaViewerEffect.CloseViewer)
+                    setState { copy(items = emptyList(), hasLoadedLibrary = true) }
                     return@collect
                 }
-
                 val targetId = currentState.currentMedia?.id ?: lastAnchorId
                 val resolvedIdx = items.indexOfFirst { it.id == targetId }
-                    .let { idx ->
-                        if (idx >= 0) idx else currentState.currentIndex.coerceIn(0, items.lastIndex)
-                    }
+                    .let { idx -> if (idx >= 0) idx else currentState.currentIndex.coerceIn(0, items.lastIndex) }
                 lastAnchorId = items[resolvedIdx].id
-
-                setState {
-                    copy(
-                        items = items,
-                        currentIndex = resolvedIdx,
-                        hasLoadedLibrary = true,
-                    )
-                }
-
+                setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
                 probeMotionPhotoFor(items[resolvedIdx])
-                if (currentState.showExifSheet) {
-                    loadExifForCurrent()
-                }
+                if (currentState.showExifSheet) loadExifForCurrent()
             }
         }
     }
@@ -297,6 +277,25 @@ class MediaViewerViewModel(
                 }
             }
 
+            MediaViewerIntent.MoveCurrentToVaultClicked -> startMoveCurrentToVault()
+            is MediaViewerIntent.PinConfiguredForVault -> {
+                setState { copy(showPinSetupForVault = false) }
+                viewModelScope.launch {
+                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) startMoveCurrentToVault()
+                }
+            }
+            MediaViewerIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
+            is MediaViewerIntent.VaultMoveCompleted -> {
+                viewModelScope.launch {
+                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
+                    if (moved > 0) {
+                        sendEffect(MediaViewerEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                    } else {
+                        sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_system_action_cancelled))
+                    }
+                }
+            }
+
             is MediaViewerIntent.CopyTextClicked -> {
                 sendEffect(MediaViewerEffect.CopyToClipboard("QingGallery", intent.text))
                 sendEffect(MediaViewerEffect.ShowMessage(R.string.exif_copied_message))
@@ -310,6 +309,19 @@ class MediaViewerViewModel(
 
             is MediaViewerIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
+            }
+        }
+    }
+
+    private fun startMoveCurrentToVault() {
+        val item = currentState.currentMedia ?: return
+        viewModelScope.launch {
+            when (val res = vaultMoveCoordinator.prepareMove(listOf(item))) {
+                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
+                VaultMovePrepResult.Failed -> sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.Ready -> sendEffect(
+                    MediaViewerEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
+                )
             }
         }
     }

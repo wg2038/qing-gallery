@@ -59,6 +59,8 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
+import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import kotlinx.coroutines.launch
 
 private data class PendingDetailWrite(
@@ -84,6 +86,22 @@ fun AlbumDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
+    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
+
+    val vaultDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingVaultMove
+        pendingVaultMove = null
+        if (pending != null) {
+            viewModel.onIntent(
+                AlbumDetailIntent.VaultMoveCompleted(
+                    pending = pending,
+                    approved = result.resultCode == Activity.RESULT_OK,
+                ),
+            )
+        }
+    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -121,6 +139,13 @@ fun AlbumDetailScreen(
                 is AlbumDetailEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingDetailWrite(effect.action, effect.targetIds)
                     intentSenderLauncher.launch(
+                        IntentSenderRequest.Builder(effect.intentSender).build(),
+                    )
+                }
+
+                is AlbumDetailEffect.LaunchVaultDeleteIntentSender -> {
+                    pendingVaultMove = effect.pending
+                    vaultDeleteLauncher.launch(
                         IntentSenderRequest.Builder(effect.intentSender).build(),
                     )
                 }
@@ -238,6 +263,9 @@ fun AlbumDetailScreen(
                             } else {
                                 null
                             },
+                            onMoveToVaultClick = {
+                                viewModel.onIntent(AlbumDetailIntent.MoveSelectedToVaultClicked)
+                            },
                             onTrashClick = { viewModel.onIntent(AlbumDetailIntent.TrashSelectedClicked) },
                         )
                     }
@@ -343,6 +371,14 @@ fun AlbumDetailScreen(
             isRename = true,
             onConfirm = { newName -> viewModel.onIntent(AlbumDetailIntent.RenameCustomAlbum(newName)) },
             onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseRenameDialog) },
+        )
+    }
+
+    if (state.showPinSetupForVault) {
+        PinSetupDialog(
+            isChangingExisting = false,
+            onPinConfirmed = { pin -> viewModel.onIntent(AlbumDetailIntent.PinConfiguredForVault(pin)) },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissVaultPinSetup) },
         )
     }
 }

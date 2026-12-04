@@ -224,4 +224,59 @@
     <string name="crash_copy_log">复制报错信息</string>
     <string name="crash_copied_toast">报错信息已复制</string>
     <string name="crash_restart_app">重启应用</string>
+
+    <!-- Milestone 2: 应用锁、隐私保护与锁定文件夹 -->
+    <string name="action_lock_short">锁定</string>
+    <string name="action_move_to_vault">移入锁定文件夹</string>
+    <string name="vault_title">锁定文件夹</string>
+    <string name="vault_entry_desc">生物识别或密码保护 · 与普通图库物理隔离</string>
+    <string name="vault_lock_now">立即锁定</string>
+    <string name="vault_unlock_title">验证以进入锁定文件夹</string>
+    <string name="vault_unlock_subtitle">请通过生物识别或隐私 PIN 码解锁加密空间</string>
+    <string name="vault_biometric_title">锁定文件夹</string>
+    <string name="vault_biometric_subtitle">验证身份以查看加密媒体</string>
+    <string name="vault_setup_title">启用锁定文件夹保护</string>
+    <string name="vault_setup_desc">请先设置 4~6 位数字隐私密码。移入的内容会流式加密保存至应用私有目录，并从公共相册安全移除。</string>
+    <string name="vault_setup_cta">设置隐私密码</string>
+    <string name="vault_empty_title">锁定文件夹为空</string>
+    <string name="vault_empty_desc">多选照片/视频或看图时点击“锁定”，即可加密隔离至此。</string>
+    <string name="vault_restore_action">移出到相册</string>
+    <string name="vault_moved_in_msg">已加密并移入 %1$d 项到锁定文件夹</string>
+    <string name="vault_restored_msg">已恢复 %1$d 项到公共相册</string>
+    <string name="vault_deleted_msg">已彻底销毁 %1$d 项加密内容</string>
+    <string name="vault_delete_confirm_title">彻底销毁确认</string>
+    <string name="vault_delete_confirm_desc">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</string>
+
+    <string name="app_lock_title">晴相册已锁定</string>
+    <string name="app_lock_subtitle">请输入隐私密码或使用生物识别解锁</string>
+    <string name="app_lock_biometric_title">解锁晴相册</string>
+    <string name="app_lock_biometric_subtitle">请验证身份以继续浏览</string>
+    <string name="security_use_pin">改用密码</string>
+    <string name="security_biometric_unlock">生物识别解锁</string>
+    <string name="security_pin_backspace">退格</string>
+    <string name="security_unlock_action">解锁</string>
+    <string name="security_pin_wrong">密码不正确，请重试</string>
+    <string name="security_pin_create_title">设置隐私密码</string>
+    <string name="security_pin_change_title">修改隐私密码</string>
+    <string name="security_pin_confirm_title">再次确认密码</string>
+    <string name="security_pin_rules_desc">请输入 4 至 6 位数字密码，仅以加盐 PBKDF2 哈希保存。</string>
+    <string name="security_pin_confirm_desc">请再次输入刚才的密码以确认。</string>
+    <string name="security_pin_field_label">4~6 位数字密码</string>
+    <string name="security_pin_error_length">密码长度需为 4 至 6 位数字</string>
+    <string name="security_pin_error_mismatch">两次输入的密码不一致</string>
+    <string name="security_pin_next">下一步</string>
+
+    <string name="settings_app_lock">应用锁</string>
+    <string name="settings_biometric_unlock">生物识别解锁</string>
+    <string name="settings_app_lock_timeout">离开后台后自动锁定时间</string>
+    <string name="timeout_immediate">立即</string>
+    <string name="timeout_20s">20 秒</string>
+    <string name="timeout_1m">1 分钟</string>
+    <string name="timeout_5m">5 分钟</string>
+    <string name="settings_block_screenshots">禁止截屏与最近任务预览</string>
+    <string name="settings_set_pin">设置隐私密码</string>
+    <string name="settings_change_pin">修改隐私密码</string>
+    <string name="settings_pin_configured">已设置（加盐哈希保护）</string>
+    <string name="settings_pin_not_set">尚未设置隐私密码</string>
+    <string name="settings_pin_saved">隐私密码已保存</string>
 </resources>

@@ -1,0 +1,300 @@
+package io.github.wg2038.qinggallery.ui.vault
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
+import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
+import io.github.wg2038.qinggallery.ui.collections.DetailActionPill
+import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
+import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
+import io.github.wg2038.qinggallery.ui.security.PinKeypadPanel
+import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import kotlinx.coroutines.launch
+
+@Composable
+fun LockedVaultScreen(
+    viewModel: LockedVaultViewModel,
+    vaultRepository: LockedVaultRepository,
+    keyProvider: KeystoreVaultKeyProvider,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val activity = context as? FragmentActivity
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val canBiometric = remember(state.biometricEnabled, state.hasPin, context) {
+        state.hasPin && state.biometricEnabled && BiometricAuthHelper.canUseBiometric(context)
+    }
+
+    val promptBiometric = {
+        if (canBiometric && activity != null) {
+            BiometricAuthHelper.authenticate(
+                activity = activity,
+                title = resources.getString(R.string.vault_biometric_title),
+                subtitle = resources.getString(R.string.vault_biometric_subtitle),
+                negativeButtonText = resources.getString(R.string.security_use_pin),
+                onSuccess = { viewModel.onIntent(LockedVaultIntent.BiometricAuthenticated) },
+            )
+        }
+    }
+
+    LaunchedEffect(state.isUnlocked, canBiometric) {
+        if (!state.isUnlocked && canBiometric) {
+            promptBiometric()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is LockedVaultEffect.ShowMessage -> {
+                    val msg = if (effect.arg != null) {
+                        resources.getString(effect.messageRes, effect.arg)
+                    } else {
+                        resources.getString(effect.messageRes)
+                    }
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = state.isSelectionMode) {
+        viewModel.onIntent(LockedVaultIntent.ClearSelectionClicked)
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            if (state.isUnlocked && state.isSelectionMode) {
+                SelectionTopBar(
+                    selectedCount = state.selectedIds.size,
+                    onClearSelection = { viewModel.onIntent(LockedVaultIntent.ClearSelectionClicked) },
+                    onSelectAll = { viewModel.onIntent(LockedVaultIntent.SelectAllClicked) },
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = QingIcons.Back,
+                            contentDescription = stringResource(R.string.viewer_back),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.vault_title),
+                        style = MaterialTheme.typography.headlineSmall.emphasized(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.isUnlocked) {
+                        IconButton(onClick = { viewModel.onIntent(LockedVaultIntent.LockVaultNow) }) {
+                            Icon(
+                                imageVector = QingIcons.Lock,
+                                contentDescription = stringResource(R.string.vault_lock_now),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (state.isUnlocked && state.isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = QingShapeTokens.FloatingNavBar,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DetailActionPill(
+                                icon = QingIcons.Restore,
+                                label = stringResource(R.string.vault_restore_action),
+                                tint = MaterialTheme.colorScheme.primary,
+                                onClick = { viewModel.onIntent(LockedVaultIntent.RestoreSelectedClicked) },
+                            )
+                            DetailActionPill(
+                                icon = QingIcons.DeleteForever,
+                                label = stringResource(R.string.trash_delete_forever_action),
+                                tint = MaterialTheme.colorScheme.error,
+                                onClick = { viewModel.onIntent(LockedVaultIntent.RequestDeleteSelected) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                !state.isUnlocked && !state.hasPin -> {
+                    VaultNeedsPinSetupState(
+                        onCreatePinClick = { viewModel.onIntent(LockedVaultIntent.OpenPinSetup) },
+                    )
+                }
+
+                !state.isUnlocked -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PinKeypadPanel(
+                            title = stringResource(R.string.vault_unlock_title),
+                            subtitle = stringResource(R.string.vault_unlock_subtitle),
+                            pin = state.pinInput,
+                            errorMessage = state.pinError,
+                            showBiometricButton = canBiometric,
+                            onPinChange = { viewModel.onIntent(LockedVaultIntent.PinInputChanged(it)) },
+                            onSubmitPin = { viewModel.onIntent(LockedVaultIntent.SubmitPinClicked) },
+                            onBiometricClick = promptBiometric,
+                        )
+                    }
+                }
+
+                state.isLoading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        QingExpressiveLoadingIndicator(modifier = Modifier.size(44.dp))
+                    }
+                }
+
+                state.items.isEmpty() -> {
+                    VaultEmptyState()
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(bottom = 112.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(state.items, key = { it.id }) { item ->
+                            VaultGridTile(
+                                item = item,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = item.id in state.selectedIds,
+                                onClick = { viewModel.onIntent(LockedVaultIntent.ItemTapped(item)) },
+                                onLongClick = { viewModel.onIntent(LockedVaultIntent.ToggleSelection(item.id)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showPinSetupDialog) {
+        PinSetupDialog(
+            isChangingExisting = state.hasPin,
+            onPinConfirmed = { pin -> viewModel.onIntent(LockedVaultIntent.SetupNewPin(pin)) },
+            onDismiss = { viewModel.onIntent(LockedVaultIntent.ClosePinSetup) },
+        )
+    }
+
+    if (state.showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.onIntent(LockedVaultIntent.DismissDeleteConfirm) },
+            title = { Text(stringResource(R.string.vault_delete_confirm_title)) },
+            text = {
+                Text(stringResource(R.string.vault_delete_confirm_desc, state.selectedIds.size))
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.onIntent(LockedVaultIntent.ConfirmDeleteSelected) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = QingShapeTokens.Pill,
+                ) {
+                    Text(stringResource(R.string.trash_delete_forever_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onIntent(LockedVaultIntent.DismissDeleteConfirm) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    state.previewItem?.let { item ->
+        VaultMediaPreviewDialog(
+            item = item,
+            vaultRepository = vaultRepository,
+            keyProvider = keyProvider,
+            onRestoreClick = { viewModel.onIntent(LockedVaultIntent.RestoreSingle(item)) },
+            onDeleteClick = { viewModel.onIntent(LockedVaultIntent.DeleteSingle(item)) },
+            onDismiss = { viewModel.onIntent(LockedVaultIntent.ClosePreview) },
+        )
+    }
+}

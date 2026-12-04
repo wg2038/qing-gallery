@@ -47,16 +47,19 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
+import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
+import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
 /**
  * Clean M3E Settings & About screen organizing dynamic theme, grid density,
- * video playback defaults, hidden folders, cache cleanup, and brand card.
+ * video playback defaults, privacy & app lock, hidden folders, cache cleanup, and brand card.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
+    onOpenLockedVault: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -82,26 +85,7 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = QingIcons.Back,
-                        contentDescription = stringResource(R.string.viewer_back),
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            SettingsTopBar(onNavigateBack = onNavigateBack)
         },
     ) { innerPadding ->
         LazyColumn(
@@ -283,6 +267,24 @@ fun SettingsScreen(
                 SettingsSectionHeader(stringResource(R.string.settings_section_library))
             }
 
+            item(key = "privacy_security_card") {
+                val canBiometric = androidx.compose.runtime.remember(context) {
+                    BiometricAuthHelper.canUseBiometric(context)
+                }
+                PrivacySecuritySettingsCard(
+                    privacy = state.privacySettings,
+                    canUseBiometric = canBiometric,
+                    onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
+                    onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
+                    onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
+                    onBlockScreenshotsToggle = {
+                        viewModel.onIntent(SettingsIntent.BlockScreenshotsChanged(it))
+                    },
+                    onSetupOrChangePinClick = { viewModel.onIntent(SettingsIntent.OpenPinSetupDialog) },
+                    onOpenLockedVaultClick = onOpenLockedVault,
+                )
+            }
+
             item(key = "library_actions") {
                 Surface(
                     shape = QingShapeTokens.AlbumCard,
@@ -372,6 +374,14 @@ fun SettingsScreen(
             hiddenAlbums = state.hiddenAlbums,
             onUnhide = { id -> viewModel.onIntent(SettingsIntent.UnhideBucket(id)) },
             onDismiss = { viewModel.onIntent(SettingsIntent.CloseHiddenSheet) },
+        )
+    }
+
+    if (state.showPinSetupDialog) {
+        PinSetupDialog(
+            isChangingExisting = state.privacySettings.hasPin,
+            onPinConfirmed = { pin -> viewModel.onIntent(SettingsIntent.SavePin(pin)) },
+            onDismiss = { viewModel.onIntent(SettingsIntent.ClosePinSetupDialog) },
         )
     }
 }

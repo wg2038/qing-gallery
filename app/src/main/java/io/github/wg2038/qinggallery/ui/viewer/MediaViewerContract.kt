@@ -10,6 +10,7 @@ import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
 import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.io.File
 
 enum class ViewerWriteAction {
@@ -41,6 +42,7 @@ data class MediaViewerUiState(
     val showShareSheet: Boolean = false,
     val customAlbums: List<CustomAlbum> = emptyList(),
     val showAddToAlbumSheet: Boolean = false,
+    val showPinSetupForVault: Boolean = false,
     val isCustomAlbumScope: Boolean = false,
 ) : UiState {
     val currentMedia: MediaItem?
@@ -78,6 +80,13 @@ sealed interface MediaViewerIntent : UiIntent {
     data class AddCurrentToAlbum(val albumId: Long) : MediaViewerIntent
     data class CreateAlbumAndAddCurrent(val name: String) : MediaViewerIntent
     data object RemoveFromCurrentAlbumClicked : MediaViewerIntent
+    data object MoveCurrentToVaultClicked : MediaViewerIntent
+    data class PinConfiguredForVault(val pin: String) : MediaViewerIntent
+    data object DismissVaultPinSetup : MediaViewerIntent
+    data class VaultMoveCompleted(
+        val pending: PendingVaultMove,
+        val approved: Boolean,
+    ) : MediaViewerIntent
     data class CopyTextClicked(val text: String) : MediaViewerIntent
     data class CopyExifSummaryClicked(val metadata: ExifMetadata) : MediaViewerIntent
     data class SystemWriteCompleted(
@@ -100,6 +109,10 @@ sealed interface MediaViewerEffect : UiEffect {
         val intentSender: IntentSender,
         val action: ViewerWriteAction,
         val targetId: Long,
+    ) : MediaViewerEffect
+    data class LaunchVaultDeleteIntentSender(
+        val intentSender: IntentSender,
+        val pending: PendingVaultMove,
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
     data class ShowMessage(

@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 
 data class CollectionsUiState(
     val isLoading: Boolean = true,
@@ -94,6 +95,7 @@ data class AlbumDetailUiState(
     val showAddToAlbumSheet: Boolean = false,
     val showCustomizeSheet: Boolean = false,
     val showRenameDialog: Boolean = false,
+    val showPinSetupForVault: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -122,6 +124,13 @@ sealed interface AlbumDetailIntent : UiIntent {
     data object OpenRenameDialog : AlbumDetailIntent
     data object CloseRenameDialog : AlbumDetailIntent
     data class RenameCustomAlbum(val newName: String) : AlbumDetailIntent
+    data object MoveSelectedToVaultClicked : AlbumDetailIntent
+    data class PinConfiguredForVault(val pin: String) : AlbumDetailIntent
+    data object DismissVaultPinSetup : AlbumDetailIntent
+    data class VaultMoveCompleted(
+        val pending: PendingVaultMove,
+        val approved: Boolean,
+    ) : AlbumDetailIntent
     data class SystemWriteCompleted(
         val action: DetailWriteAction,
         val targetIds: List<Long>,
@@ -136,6 +145,10 @@ sealed interface AlbumDetailEffect : UiEffect {
         val intentSender: IntentSender,
         val action: DetailWriteAction,
         val targetIds: List<Long>,
+    ) : AlbumDetailEffect
+    data class LaunchVaultDeleteIntentSender(
+        val intentSender: IntentSender,
+        val pending: PendingVaultMove,
     ) : AlbumDetailEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,

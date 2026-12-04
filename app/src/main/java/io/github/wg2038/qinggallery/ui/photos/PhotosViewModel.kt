@@ -19,6 +19,8 @@ import io.github.wg2038.qinggallery.domain.usecase.MemoryStrings
 import io.github.wg2038.qinggallery.domain.usecase.PhotoStackUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
+import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
+import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -34,6 +36,7 @@ class PhotosViewModel(
     private val mediaRepository: MediaRepository,
     private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     private val memoriesUseCase: MemoriesClusterUseCase = MemoriesClusterUseCase(),
@@ -59,20 +62,8 @@ class PhotosViewModel(
     }
 
     private fun observeTimelineAndPreferences() {
-        val dateFormatter = DefaultTimelineDateFormatter(
-            todayLabel = appContext.getString(R.string.timeline_today),
-            yesterdayLabel = appContext.getString(R.string.timeline_yesterday),
-        )
-        val memoryStrings = MemoryStrings(
-            onThisDayTitle = appContext.getString(R.string.memory_on_this_day),
-            yearsAgoSubtitle = { years -> appContext.getString(R.string.memory_years_ago, years) },
-            lastWeekendTitle = appContext.getString(R.string.memory_last_weekend),
-            lastWeekendSubtitle = { count -> appContext.getString(R.string.memory_moments_count, count) },
-            recentHighlightsTitle = appContext.getString(R.string.memory_recent_highlights),
-            recentHighlightsSubtitle = { count -> appContext.getString(R.string.memory_moments_count, count) },
-            flashbackTitle = appContext.getString(R.string.memory_flashback),
-            flashbackSubtitle = { year, month -> "$year-${month.toString().padStart(2, '0')}" },
-        )
+        val dateFormatter = buildPhotosDateFormatter(appContext)
+        val memoryStrings = buildPhotosMemoryStrings(appContext)
 
         viewModelScope.launch {
             combine(
@@ -180,19 +171,12 @@ class PhotosViewModel(
                 val groupSet = intent.groupIds.toSet()
                 setState {
                     val allSelected = groupSet.isNotEmpty() && groupSet.all { it in selectedIds }
-                    val updated = if (allSelected) {
-                        selectedIds - groupSet
-                    } else {
-                        selectedIds + groupSet
-                    }
-                    copy(selectedIds = updated)
+                    copy(selectedIds = if (allSelected) selectedIds - groupSet else selectedIds + groupSet)
                 }
             }
 
             is PhotosIntent.ApplyDragSelection -> {
-                setState {
-                    copy(selectedIds = intent.baselineSelectedIds + intent.rangeIds)
-                }
+                setState { copy(selectedIds = intent.baselineSelectedIds + intent.rangeIds) }
             }
 
             PhotosIntent.SelectAllClicked -> {
@@ -202,12 +186,7 @@ class PhotosViewModel(
                     .map { it.media.id }
                     .toSet()
                 setState {
-                    val next = if (selectedIds.size == allIds.size && allIds.isNotEmpty()) {
-                        emptySet()
-                    } else {
-                        allIds
-                    }
-                    copy(selectedIds = next)
+                    copy(selectedIds = if (selectedIds.size == allIds.size && allIds.isNotEmpty()) emptySet() else allIds)
                 }
             }
 
@@ -313,6 +292,31 @@ class PhotosViewModel(
                 )
             }
 
+            PhotosIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
+
+            is PhotosIntent.PinConfiguredForVault -> {
+                setState { copy(showPinSetupForVault = false) }
+                viewModelScope.launch {
+                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) {
+                        startMoveSelectedToVault()
+                    }
+                }
+            }
+
+            PhotosIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
+
+            is PhotosIntent.VaultMoveCompleted -> {
+                viewModelScope.launch {
+                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
+                    if (moved > 0) {
+                        setState { copy(selectedIds = emptySet()) }
+                        sendEffect(PhotosEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                    } else {
+                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_system_action_cancelled))
+                    }
+                }
+            }
+
             is PhotosIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
             }
@@ -323,6 +327,20 @@ class PhotosViewModel(
 
             PhotosIntent.CloseMemoryStory -> {
                 setState { copy(activeMemoryStory = null) }
+            }
+        }
+    }
+
+    private fun startMoveSelectedToVault() {
+        val selectedItems = selectedMediaItems()
+        if (selectedItems.isEmpty()) return
+        viewModelScope.launch {
+            when (val res = vaultMoveCoordinator.prepareMove(selectedItems)) {
+                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
+                VaultMovePrepResult.Failed -> sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.Ready -> sendEffect(
+                    PhotosEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
+                )
             }
         }
     }
