@@ -4,6 +4,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
+import androidx.sqlite.db.SimpleSQLiteQuery
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.local.dao.MediaDao
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
@@ -58,6 +59,10 @@ class MediaRepositoryImpl(
                 .map { entities -> entities.map(MediaEntity::toDomain) }
         }
 
+    override fun observeAllIndexedMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeAllIndexedMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
     override fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>> =
         preferencesRepository.hiddenBucketIds.flatMapLatest { hiddenIds ->
             val hasHidden = if (hiddenIds.isEmpty()) 0 else 1
@@ -73,6 +78,55 @@ class MediaRepositoryImpl(
                 },
             ).flow.map { pagingData -> pagingData.map(MediaEntity::toDomain) }
         }
+
+    override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
+        val clean = rawQuery.trim()
+        if (clean.isEmpty()) return observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed } }
+
+        val ftsTokens = clean
+            .split(Regex("\\s+"))
+            .mapNotNull { token ->
+                val sanitized = token.replace(Regex("[\"'*():^-]"), "").trim()
+                if (sanitized.isEmpty()) null else "$sanitized*"
+            }
+            .joinToString(" AND ")
+
+        val likePattern = "%$clean%"
+        val sqlQuery = if (ftsTokens.isNotEmpty()) {
+            SimpleSQLiteQuery(
+                """
+                SELECT m.* FROM media_items m
+                WHERE m.isTrashed = 0 AND (
+                    m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
+                    OR m.displayName LIKE ?
+                    OR m.bucketName LIKE ?
+                    OR m.relativePath LIKE ?
+                    OR COALESCE(m.locationLabel, '') LIKE ?
+                    OR m.mimeType LIKE ?
+                )
+                ORDER BY m.effectiveDateMillis DESC, m.id DESC
+                """.trimIndent(),
+                arrayOf(ftsTokens, likePattern, likePattern, likePattern, likePattern, likePattern),
+            )
+        } else {
+            SimpleSQLiteQuery(
+                """
+                SELECT m.* FROM media_items m
+                WHERE m.isTrashed = 0 AND (
+                    m.displayName LIKE ?
+                    OR m.bucketName LIKE ?
+                    OR m.relativePath LIKE ?
+                    OR COALESCE(m.locationLabel, '') LIKE ?
+                    OR m.mimeType LIKE ?
+                )
+                ORDER BY m.effectiveDateMillis DESC, m.id DESC
+                """.trimIndent(),
+                arrayOf(likePattern, likePattern, likePattern, likePattern, likePattern),
+            )
+        }
+
+        return mediaDao.searchFts(sqlQuery).map { entities -> entities.map(MediaEntity::toDomain) }
+    }
 
     override suspend fun syncWithMediaStore(forceFullScan: Boolean) {
         withContext(dispatchers.io) {

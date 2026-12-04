@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -10,34 +11,47 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
@@ -70,6 +84,8 @@ object QingIcons {
     val Favorite: ImageVector get() = Icons.Rounded.Favorite
     val FavoriteBorder: ImageVector get() = Icons.Rounded.FavoriteBorder
     val Delete: ImageVector get() = Icons.Rounded.DeleteOutline
+    val DeleteForever: ImageVector get() = Icons.Rounded.DeleteForever
+    val Restore: ImageVector get() = Icons.Rounded.RestoreFromTrash
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
     val Pause: ImageVector get() = Icons.Rounded.Pause
     val VolumeUp: ImageVector get() = Icons.AutoMirrored.Rounded.VolumeUp
@@ -81,6 +97,18 @@ object QingIcons {
     val Location: ImageVector get() = Icons.Rounded.LocationOn
     val Camera: ImageVector get() = Icons.Rounded.CameraAlt
     val Folder: ImageVector get() = Icons.Rounded.FolderOpen
+    val VideoCam: ImageVector get() = Icons.Rounded.Videocam
+    val Screenshot: ImageVector get() = Icons.Rounded.Screenshot
+    val Document: ImageVector get() = Icons.Rounded.Description
+    val Gif: ImageVector get() = Icons.Rounded.GifBox
+    val History: ImageVector get() = Icons.Rounded.History
+    val Pin: ImageVector get() = Icons.Rounded.PushPin
+    val VisibilityOff: ImageVector get() = Icons.Rounded.VisibilityOff
+    val Visibility: ImageVector get() = Icons.Rounded.Visibility
+    val Sort: ImageVector get() = Icons.AutoMirrored.Rounded.Sort
+    val MoreVert: ImageVector get() = Icons.Rounded.MoreVert
+    val Storage: ImageVector get() = Icons.Rounded.Storage
+    val CleanCache: ImageVector get() = Icons.Rounded.CleaningServices
     val Refresh: ImageVector get() = Icons.Rounded.Refresh
     val DragHandleVertical: ImageVector get() = Icons.Rounded.UnfoldMore
     val ThemeAuto: ImageVector get() = Icons.Rounded.BrightnessAuto

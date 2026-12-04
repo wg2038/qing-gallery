@@ -1,0 +1,41 @@
+package io.github.wg2038.qinggallery.ui.settings
+
+import androidx.annotation.StringRes
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
+import io.github.wg2038.qinggallery.core.mvi.UiEffect
+import io.github.wg2038.qinggallery.core.mvi.UiIntent
+import io.github.wg2038.qinggallery.core.mvi.UiState
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+
+data class SettingsUiState(
+    val settings: UserGallerySettings = UserGallerySettings(),
+    val hiddenAlbums: List<AlbumBucket> = emptyList(),
+    val cacheSizeBytes: Long = 0L,
+    val isRescanning: Boolean = false,
+    val showHiddenSheet: Boolean = false,
+) : UiState
+
+sealed interface SettingsIntent : UiIntent {
+    data class DynamicColorChanged(val enabled: Boolean) : SettingsIntent
+    data class ThemeModeChanged(val mode: QingThemeMode) : SettingsIntent
+    data class PaletteSelected(val palette: QingSeedPalette) : SettingsIntent
+    data class AmoledChanged(val enabled: Boolean) : SettingsIntent
+    data class GridDensitySelected(val density: GridDensityMode) : SettingsIntent
+    data class VideoMutedChanged(val muted: Boolean) : SettingsIntent
+    data class VideoAutoPlayChanged(val autoPlay: Boolean) : SettingsIntent
+    data class UnhideBucket(val bucketId: Long) : SettingsIntent
+    data object OpenHiddenSheet : SettingsIntent
+    data object CloseHiddenSheet : SettingsIntent
+    data object RescanMediaClicked : SettingsIntent
+    data object ClearCacheClicked : SettingsIntent
+}
+
+sealed interface SettingsEffect : UiEffect {
+    data class ShowMessage(
+        @param:StringRes val messageRes: Int,
+        val arg: Int? = null,
+    ) : SettingsEffect
+}

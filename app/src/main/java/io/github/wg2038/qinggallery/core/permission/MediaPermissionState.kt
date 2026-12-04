@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.core.permission
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -66,6 +67,7 @@ object MediaPermissionEvaluator {
     /**
      * Returns the runtime permissions array required for requesting gallery access on [sdkInt].
      */
+    @SuppressLint("InlinedApi")
     fun requiredPermissionsForSdk(sdkInt: Int): Array<String> =
         if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             arrayOf(
@@ -83,6 +85,7 @@ object MediaPermissionEvaluator {
     /**
      * Evaluates a runtime permission grant map returned by ActivityResultContracts.
      */
+    @SuppressLint("InlinedApi")
     fun fromGrantResults(
         results: Map<String, Boolean>,
         sdkInt: Int,

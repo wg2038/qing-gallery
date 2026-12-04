@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,10 +73,11 @@ fun PhotosScreen(
     onSelectionModeChanged: (selectedCount: Int, areAllFavorites: Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
     onOpenMediaViewer: (Long) -> Unit,
-    gridState: LazyGridState = rememberLazyGridState(),
     modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -136,7 +138,7 @@ fun PhotosScreen(
                 is PhotosEffect.LaunchShareChooser -> {
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
-                        chooserTitle = context.getString(R.string.share_chooser_title),
+                        chooserTitle = resources.getString(R.string.share_chooser_title),
                     )
                     if (shareIntent != null) {
                         context.startActivity(shareIntent)
@@ -152,9 +154,9 @@ fun PhotosScreen(
 
                 is PhotosEffect.ShowMessage -> {
                     val msg = if (effect.arg != null) {
-                        context.getString(effect.messageRes, effect.arg)
+                        resources.getString(effect.messageRes, effect.arg)
                     } else {
-                        context.getString(effect.messageRes)
+                        resources.getString(effect.messageRes)
                     }
                     onShowMessage(msg)
                 }

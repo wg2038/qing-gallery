@@ -8,8 +8,15 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -18,8 +25,10 @@ import kotlinx.coroutines.launch
  */
 class MediaViewerViewModel(
     private val initialMediaId: Long,
+    private val sourceScope: String = "timeline",
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val exifResolver: LocalExifResolver,
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(initialMediaId = initialMediaId),
@@ -29,12 +38,31 @@ class MediaViewerViewModel(
     private var lastAnchorId: Long = initialMediaId
 
     init {
+        loadVideoPreferences()
         observeLibrary()
+    }
+
+    private fun loadVideoPreferences() {
+        viewModelScope.launch {
+            val defaultMuted = preferencesRepository.videoDefaultMuted.first()
+            val autoPlay = preferencesRepository.videoAutoPlay.first()
+            setState {
+                copy(
+                    isMuted = defaultMuted,
+                    autoPlayVideo = autoPlay,
+                )
+            }
+        }
     }
 
     private fun observeLibrary() {
         viewModelScope.launch {
-            mediaRepository.observeTimelineMedia().collect { items ->
+            val flow = if (sourceScope == "timeline") {
+                mediaRepository.observeTimelineMedia()
+            } else {
+                mediaRepository.observeAllIndexedMedia().map { all -> filterByScope(all, sourceScope) }
+            }
+            flow.collect { items ->
                 if (items.isEmpty()) {
                     if (currentState.hasLoadedLibrary) {
                         sendEffect(MediaViewerEffect.CloseViewer)
@@ -160,6 +188,24 @@ class MediaViewerViewModel(
             is MediaViewerIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
             }
+        }
+    }
+
+    private fun filterByScope(allItems: List<MediaItem>, scope: String): List<MediaItem> {
+        val aggregator = AlbumAggregationUseCase()
+        return when {
+            scope == "all" -> allItems.filter { !it.isTrashed }
+            scope == "QUICK_FAVORITES" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.FAVORITES)
+            scope == "QUICK_TRASH" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.TRASH)
+            scope == "QUICK_VIDEOS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.VIDEOS)
+            scope == "QUICK_SCREENSHOTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
+            scope == "QUICK_GIFS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
+            scope == "QUICK_DOCUMENTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.DOCUMENTS)
+            scope.startsWith("bucket_") -> {
+                val bucketId = scope.removePrefix("bucket_").toLongOrNull()
+                if (bucketId == null) allItems else allItems.filter { !it.isTrashed && it.bucketId == bucketId }
+            }
+            else -> allItems.filter { !it.isTrashed }
         }
     }
 

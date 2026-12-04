@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -65,6 +66,7 @@ fun MediaViewerScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val view = LocalView.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -118,7 +120,7 @@ fun MediaViewerScreen(
                 is MediaViewerEffect.LaunchShareChooser -> {
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = listOf(effect.item),
-                        chooserTitle = context.getString(R.string.share_chooser_title),
+                        chooserTitle = resources.getString(R.string.share_chooser_title),
                     )
                     if (shareIntent != null) context.startActivity(shareIntent)
                 }
@@ -135,13 +137,13 @@ fun MediaViewerScreen(
                         context.startActivity(
                             Intent.createChooser(
                                 attachIntent,
-                                context.getString(R.string.exif_set_wallpaper),
+                                resources.getString(R.string.exif_set_wallpaper),
                             ),
                         )
                     }.onFailure {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.exif_wallpaper_unavailable),
+                            resources.getString(R.string.exif_wallpaper_unavailable),
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -160,7 +162,7 @@ fun MediaViewerScreen(
                 }
 
                 is MediaViewerEffect.ShowMessage -> {
-                    Toast.makeText(context, context.getString(effect.messageRes), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(effect.messageRes), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -198,6 +200,7 @@ fun MediaViewerScreen(
                     media = item,
                     isActivePage = isCurrent,
                     isMuted = state.isMuted,
+                    autoPlayVideo = state.autoPlayVideo,
                     showChrome = chromeVisible,
                     onToggleChrome = { viewModel.onIntent(MediaViewerIntent.ToggleChrome) },
                     onToggleMute = { viewModel.onIntent(MediaViewerIntent.ToggleMute) },

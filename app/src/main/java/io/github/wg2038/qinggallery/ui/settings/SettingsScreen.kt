@@ -1,0 +1,350 @@
+package io.github.wg2038.qinggallery.ui.settings
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
+
+/**
+ * Clean M3E Settings & About screen organizing dynamic theme, grid density,
+ * video playback defaults, hidden folders, cache cleanup, and brand card.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is SettingsEffect.ShowMessage -> {
+                    val msg = if (effect.arg != null) {
+                        resources.getString(effect.messageRes, effect.arg)
+                    } else {
+                        resources.getString(effect.messageRes)
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = QingIcons.Back,
+                        contentDescription = stringResource(R.string.viewer_back),
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineSmall.emphasized(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+        ) {
+            item(key = "section_appearance") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_appearance))
+            }
+
+            item(key = "theme_controls") {
+                val theme = state.settings.themeConfig
+                Surface(
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        SettingsSwitchRow(
+                            icon = QingIcons.Sparkle,
+                            title = stringResource(R.string.theme_dynamic_color),
+                            checked = theme.useDynamicColor,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.DynamicColorChanged(it))
+                            },
+                        )
+
+                        val modeOptions = listOf(
+                            QingThemeMode.SYSTEM to R.string.theme_mode_system,
+                            QingThemeMode.LIGHT to R.string.theme_mode_light,
+                            QingThemeMode.DARK to R.string.theme_mode_dark,
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            modeOptions.forEachIndexed { idx, (mode, labelRes) ->
+                                SegmentedButton(
+                                    selected = theme.themeMode == mode,
+                                    onClick = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(mode)) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, modeOptions.size),
+                                ) {
+                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+
+                        SettingsSwitchRow(
+                            icon = QingIcons.Amoled,
+                            title = stringResource(R.string.theme_amoled_black),
+                            checked = theme.amoledPureBlack,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.AmoledChanged(it))
+                            },
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            QingSeedPalette.entries.forEach { palette ->
+                                val selected = !theme.useDynamicColor && theme.palette == palette
+                                SettingsPaletteChip(
+                                    palette = palette,
+                                    selected = selected,
+                                    onClick = { viewModel.onIntent(SettingsIntent.PaletteSelected(palette)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "section_browsing") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_browsing))
+            }
+
+            item(key = "grid_density") {
+                Surface(
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_default_density),
+                            style = MaterialTheme.typography.titleSmall.emphasized(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        val densityOptions = listOf(
+                            GridDensityMode.STANDARD_3 to R.string.timeline_density_3,
+                            GridDensityMode.COMPACT_4 to R.string.timeline_density_4,
+                            GridDensityMode.MONTHLY_5 to R.string.timeline_density_5,
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            densityOptions.forEachIndexed { idx, (density, labelRes) ->
+                                SegmentedButton(
+                                    selected = state.settings.gridDensityMode == density,
+                                    onClick = { viewModel.onIntent(SettingsIntent.GridDensitySelected(density)) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, densityOptions.size),
+                                ) {
+                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "section_playback") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_playback))
+            }
+
+            item(key = "video_prefs") {
+                Surface(
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SettingsSwitchRow(
+                            icon = QingIcons.VolumeOff,
+                            title = stringResource(R.string.settings_video_muted),
+                            checked = state.settings.videoDefaultMuted,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.VideoMutedChanged(it))
+                            },
+                        )
+                        SettingsSwitchRow(
+                            icon = QingIcons.Play,
+                            title = stringResource(R.string.settings_video_autoplay),
+                            checked = state.settings.videoAutoPlay,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.VideoAutoPlayChanged(it))
+                            },
+                        )
+                    }
+                }
+            }
+
+            item(key = "section_library") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_library))
+            }
+
+            item(key = "library_actions") {
+                Surface(
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        SettingsActionRow(
+                            icon = QingIcons.VisibilityOff,
+                            title = stringResource(R.string.settings_manage_hidden),
+                            subtitle = stringResource(
+                                R.string.settings_manage_hidden_desc,
+                                state.hiddenAlbums.size,
+                            ),
+                            onClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
+                        )
+                        SettingsActionRow(
+                            icon = QingIcons.Refresh,
+                            title = stringResource(R.string.settings_rescan_media),
+                            subtitle = stringResource(R.string.settings_rescan_desc),
+                            trailing = {
+                                if (state.isRescanning) {
+                                    QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp))
+                                }
+                            },
+                            onClick = { viewModel.onIntent(SettingsIntent.RescanMediaClicked) },
+                        )
+                    }
+                }
+            }
+
+            item(key = "section_storage") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_storage))
+            }
+
+            item(key = "cache_card") {
+                Surface(
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = QingIcons.Storage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_image_cache),
+                                style = MaterialTheme.typography.titleSmall.emphasized(),
+                            )
+                            Text(
+                                text = ExifFormatter.formatFileSize(state.cacheSizeBytes),
+                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.onIntent(SettingsIntent.ClearCacheClicked) },
+                        ) {
+                            Icon(
+                                imageVector = QingIcons.CleanCache,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_clear_cache))
+                        }
+                    }
+                }
+            }
+
+            item(key = "about_card") {
+                AboutQingCard()
+            }
+        }
+    }
+
+    if (state.showHiddenSheet) {
+        HiddenFoldersSheet(
+            hiddenAlbums = state.hiddenAlbums,
+            onUnhide = { id -> viewModel.onIntent(SettingsIntent.UnhideBucket(id)) },
+            onDismiss = { viewModel.onIntent(SettingsIntent.CloseHiddenSheet) },
+        )
+    }
+}

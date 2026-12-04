@@ -2,9 +2,11 @@ package io.github.wg2038.qinggallery.domain.repository
 
 import androidx.paging.PagingData
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,7 +18,11 @@ interface MediaRepository {
 
     fun observeTimelineMedia(): Flow<List<MediaItem>>
 
+    fun observeAllIndexedMedia(): Flow<List<MediaItem>>
+
     fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>>
+
+    fun searchFtsText(rawQuery: String): Flow<List<MediaItem>>
 
     suspend fun syncWithMediaStore(forceFullScan: Boolean = false)
 
@@ -38,11 +44,20 @@ interface MediaRepository {
  * Persistent user preferences stored in Jetpack DataStore Preferences.
  */
 interface PreferencesRepository {
+    val settings: Flow<UserGallerySettings>
     val themeConfig: Flow<QingThemeConfig>
     val gridDensityMode: Flow<GridDensityMode>
     val hiddenBucketIds: Flow<Set<Long>>
+    val pinnedBucketIds: Flow<Set<Long>>
+    val albumSortOrder: Flow<AlbumSortOrder>
+    val videoDefaultMuted: Flow<Boolean>
+    val videoAutoPlay: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
     suspend fun setBucketHidden(bucketId: Long, hidden: Boolean)
+    suspend fun setBucketPinned(bucketId: Long, pinned: Boolean)
+    suspend fun setAlbumSortOrder(order: AlbumSortOrder)
+    suspend fun setVideoDefaultMuted(muted: Boolean)
+    suspend fun setVideoAutoPlay(autoPlay: Boolean)
 }

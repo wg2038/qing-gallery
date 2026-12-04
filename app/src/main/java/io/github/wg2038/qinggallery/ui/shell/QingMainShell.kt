@@ -44,15 +44,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.ui.collections.CollectionsScreen
+import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosScreen
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
+import io.github.wg2038.qinggallery.ui.search.SearchScreen
+import io.github.wg2038.qinggallery.ui.search.SearchViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -69,14 +74,17 @@ enum class QingMainTab(
 
 /**
  * Main navigation shell hosting the scroll-aware floating M3E capsule bottom bar,
- * contextual multi-selection bars, and Photos timeline.
+ * contextual multi-selection bars, Photos timeline, Collections, and offline Search.
  */
 @Composable
 fun QingMainShell(
     photosViewModel: PhotosViewModel,
-    themeConfig: QingThemeConfig,
-    onThemeConfigChange: (QingThemeConfig) -> Unit,
-    onOpenMediaViewer: (Long) -> Unit,
+    collectionsViewModel: CollectionsViewModel,
+    searchViewModel: SearchViewModel,
+    onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
+    onOpenQuickCollection: (QuickCollectionType) -> Unit,
+    onOpenAlbumBucket: (AlbumBucket) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -87,7 +95,6 @@ fun QingMainShell(
     val photosState by photosViewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(QingMainTab.PHOTOS) }
-    var showThemeSheet by rememberSaveable { mutableStateOf(false) }
     var selectionCount by remember { mutableIntStateOf(0) }
     var selectionAllFavorites by remember { mutableStateOf(false) }
 
@@ -176,7 +183,7 @@ fun QingMainShell(
                         onCycleDensityClick = {
                             photosViewModel.onIntent(PhotosIntent.CycleDensityClicked)
                         },
-                        onThemePreviewClick = { showThemeSheet = true },
+                        onSettingsClick = onOpenSettings,
                     )
                 }
             }
@@ -263,29 +270,32 @@ fun QingMainShell(
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
-                            onOpenMediaViewer = onOpenMediaViewer,
+                            onOpenMediaViewer = { mediaId ->
+                                onOpenMediaViewer(mediaId, "timeline")
+                            },
                             gridState = photosGridState,
                         )
                     }
 
-                    QingMainTab.COLLECTIONS,
-                    QingMainTab.SEARCH,
-                    -> {
-                        PhaseTwoRemainingTabPlaceholder(
-                            tab = tab,
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                    QingMainTab.COLLECTIONS -> {
+                        CollectionsScreen(
+                            viewModel = collectionsViewModel,
+                            onOpenQuickCollection = onOpenQuickCollection,
+                            onOpenAlbumBucket = onOpenAlbumBucket,
+                        )
+                    }
+
+                    QingMainTab.SEARCH -> {
+                        SearchScreen(
+                            viewModel = searchViewModel,
+                            onOpenMediaViewer = { mediaId ->
+                                onOpenMediaViewer(mediaId, "all")
+                            },
+                            onOpenCategory = onOpenQuickCollection,
                         )
                     }
                 }
             }
         }
-    }
-
-    if (showThemeSheet) {
-        ThemePreviewSheet(
-            config = themeConfig,
-            onConfigChange = onThemeConfigChange,
-            onDismiss = { showThemeSheet = false },
-        )
     }
 }

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">晴相册</string>
-    <string name="brand_wordmark">晴</string>
-    <string name="brand_subtitle">本地优先相册</string>
 
     <!-- Palettes -->
     <string name="palette_qing_sky">晴空蓝</string>
@@ -75,11 +73,9 @@
     <string name="viewer_mute">静音</string>
     <string name="viewer_unmute">取消静音</string>
     <string name="viewer_speed_label">%1$sx</string>
-    <string name="exif_sheet_title">照片详情</string>
     <string name="exif_camera_section">拍摄设备与参数</string>
     <string name="exif_file_section">分辨率与文件</string>
     <string name="exif_location_section">拍摄地点</string>
-    <string name="exif_location_unknown">离线暂无地名解析</string>
     <string name="exif_path_section">本机存储路径</string>
     <string name="exif_copy_info">复制信息</string>
     <string name="exif_copy_path">复制路径</string>
@@ -90,15 +86,67 @@
     <string name="msg_favorite_confirmed">已更新收藏状态</string>
     <string name="msg_system_action_cancelled">已取消系统操作</string>
 
+    <!-- Collections & Albums (Phase 4) -->
+    <string name="collection_favorites">收藏夹</string>
+    <string name="collection_trash">回收站</string>
+    <string name="collection_videos">视频</string>
+    <string name="collection_screenshots">屏幕截图</string>
+    <string name="collection_gifs">动图</string>
+    <string name="collection_documents">文档</string>
+    <string name="collections_albums_title">设备上的相册</string>
+    <string name="collections_sort_recent">最近更新</string>
+    <string name="collections_sort_count">数量最多</string>
+    <string name="collections_sort_name">名称排序</string>
+    <string name="collections_hidden_folders">已隐藏 (%1$d)</string>
+    <string name="collections_hidden_sheet_title">已从时间轴隐藏的文件夹</string>
+    <string name="collections_hidden_empty">暂无隐藏文件夹。隐藏仅在晴相册内生效，不会创建 .nomedia 影响其他应用。</string>
+    <string name="album_pin">置顶相册</string>
+    <string name="album_unpin">取消置顶</string>
+    <string name="album_hide">从时间轴隐藏</string>
+    <string name="album_unhide">恢复显示</string>
+    <string name="album_items_count">%1$d 项</string>
+    <string name="trash_empty_action">清空回收站</string>
+    <string name="trash_restore_action">恢复</string>
+    <string name="trash_delete_forever_action">永久删除</string>
+    <string name="trash_empty_state">回收站为空</string>
+    <string name="collection_empty_state">此合集暂无内容</string>
+    <string name="msg_restored_confirmed">已恢复 %1$d 项</string>
+    <string name="msg_deleted_forever_confirmed">已永久删除 %1$d 项</string>
+
+    <!-- Search (Phase 4) -->
+    <string name="search_placeholder">搜地点、年月（如 2026年12月）、mp4、文件名…</string>
+    <string name="search_places_title">地点</string>
+    <string name="search_categories_title">本地分类</string>
+    <string name="search_dates_title">按时间快捷浏览</string>
+    <string name="search_albums_title">相册文件夹</string>
+    <string name="search_results_count">找到 %1$d 项</string>
+    <string name="search_no_results_title">未找到匹配的媒体</string>
+    <string name="search_no_results_desc">试试搜索城市名、年份月份（如“2025年10月”）、“mp4”、“动图”或相册名。</string>
+    <string name="search_places_empty_hint">打开任意含位置信息的照片详情卡片后，将自动本地解析并归档城市地点。</string>
+
+    <!-- Settings & About (Phase 4) -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_appearance">外观与 M3E 主题</string>
+    <string name="settings_section_browsing">网格与浏览习惯</string>
+    <string name="settings_default_density">默认时间轴网格密度</string>
+    <string name="settings_section_playback">视频播放设置</string>
+    <string name="settings_video_muted">默认静音播放视频</string>
+    <string name="settings_video_autoplay">滑到视频时自动播放</string>
+    <string name="settings_section_library">媒体库与隐私管理</string>
+    <string name="settings_manage_hidden">隐藏文件夹管理</string>
+    <string name="settings_manage_hidden_desc">已隐藏 %1$d 个文件夹（不生成 .nomedia）</string>
+    <string name="settings_rescan_media">重新扫描本地媒体</string>
+    <string name="settings_rescan_desc">立即增量同步 MediaStore 变更</string>
+    <string name="settings_section_storage">存储与缓存</string>
+    <string name="settings_image_cache">缩略图与解码缓存</string>
+    <string name="settings_clear_cache">清理缓存</string>
+    <string name="settings_cache_cleared">缓存已清理</string>
+    <string name="settings_rescan_done">媒体库同步完成（共 %1$d 项）</string>
+    <string name="settings_about_tagline" formatted="false">100% 本地离线 · 零追踪 · MIT 开源</string>
+    <string name="settings_about_version">版本 %1$s</string>
+
     <!-- Shell & Theme -->
-    <string name="phase1_preview_pill">待接入</string>
-    <string name="phase1_collections_placeholder_title">合集与相册（Phase 4 接入）</string>
-    <string name="phase1_collections_placeholder_desc">收藏夹、回收站、视频、屏幕截图与本机文件夹将在此聚合。</string>
-    <string name="phase1_search_placeholder_title">本地搜索（Phase 4 接入）</string>
-    <string name="phase1_search_placeholder_desc">支持按日期、城市、媒体类型与文件名实时离线检索。</string>
     <string name="action_settings">设置</string>
-    <string name="action_theme_preview">主题预览</string>
-    <string name="theme_preview_title">M3E 外观设置</string>
     <string name="theme_dynamic_color">壁纸动态取色</string>
     <string name="theme_amoled_black">AMOLED 纯黑模式</string>
     <string name="theme_mode_system">跟随系统</string>

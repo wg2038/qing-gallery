@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
+import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -26,7 +28,7 @@ class PreferencesRepositoryImpl(
 
     private val dataStore = context.applicationContext.qingDataStore
 
-    override val themeConfig: Flow<QingThemeConfig> = dataStore.data.map { prefs ->
+    override val settings: Flow<UserGallerySettings> = dataStore.data.map { prefs ->
         val palette = prefs[KEY_PALETTE]?.let { name ->
             QingSeedPalette.entries.firstOrNull { it.name == name }
         } ?: QingSeedPalette.QingSky
@@ -35,26 +37,37 @@ class PreferencesRepositoryImpl(
             QingThemeMode.entries.firstOrNull { it.name == name }
         } ?: QingThemeMode.SYSTEM
 
-        QingThemeConfig(
-            useDynamicColor = prefs[KEY_USE_DYNAMIC_COLOR] ?: true,
-            palette = palette,
-            themeMode = themeMode,
-            amoledPureBlack = prefs[KEY_AMOLED_PURE_BLACK] ?: false,
+        val gridDensity = prefs[KEY_GRID_DENSITY]?.let { name ->
+            GridDensityMode.entries.firstOrNull { it.name == name }
+        } ?: GridDensityMode.STANDARD_3
+
+        val sortOrder = prefs[KEY_ALBUM_SORT]?.let { name ->
+            AlbumSortOrder.entries.firstOrNull { it.name == name }
+        } ?: AlbumSortOrder.RECENT
+
+        UserGallerySettings(
+            themeConfig = QingThemeConfig(
+                useDynamicColor = prefs[KEY_USE_DYNAMIC_COLOR] ?: true,
+                palette = palette,
+                themeMode = themeMode,
+                amoledPureBlack = prefs[KEY_AMOLED_PURE_BLACK] ?: false,
+            ),
+            gridDensityMode = gridDensity,
+            videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
+            videoAutoPlay = prefs[KEY_VIDEO_AUTO_PLAY] ?: true,
+            albumSortOrder = sortOrder,
+            pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
+            hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
         )
     }
 
-    override val gridDensityMode: Flow<GridDensityMode> = dataStore.data.map { prefs ->
-        prefs[KEY_GRID_DENSITY]?.let { name ->
-            GridDensityMode.entries.firstOrNull { it.name == name }
-        } ?: GridDensityMode.STANDARD_3
-    }
-
-    override val hiddenBucketIds: Flow<Set<Long>> = dataStore.data.map { prefs ->
-        prefs[KEY_HIDDEN_BUCKETS]
-            .orEmpty()
-            .mapNotNull { it.toLongOrNull() }
-            .toSet()
-    }
+    override val themeConfig: Flow<QingThemeConfig> = settings.map { it.themeConfig }
+    override val gridDensityMode: Flow<GridDensityMode> = settings.map { it.gridDensityMode }
+    override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }
+    override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }
+    override val albumSortOrder: Flow<AlbumSortOrder> = settings.map { it.albumSortOrder }
+    override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }
+    override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -72,14 +85,40 @@ class PreferencesRepositoryImpl(
     }
 
     override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {
+        updateIdSet(KEY_HIDDEN_BUCKETS, bucketId, hidden)
+    }
+
+    override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {
+        updateIdSet(KEY_PINNED_BUCKETS, bucketId, pinned)
+    }
+
+    override suspend fun setAlbumSortOrder(order: AlbumSortOrder) {
         dataStore.edit { prefs ->
-            val current = prefs[KEY_HIDDEN_BUCKETS].orEmpty().toMutableSet()
-            if (hidden) {
-                current.add(bucketId.toString())
-            } else {
-                current.remove(bucketId.toString())
-            }
-            prefs[KEY_HIDDEN_BUCKETS] = current
+            prefs[KEY_ALBUM_SORT] = order.name
+        }
+    }
+
+    override suspend fun setVideoDefaultMuted(muted: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VIDEO_MUTED] = muted
+        }
+    }
+
+    override suspend fun setVideoAutoPlay(autoPlay: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VIDEO_AUTO_PLAY] = autoPlay
+        }
+    }
+
+    private suspend fun updateIdSet(
+        key: Preferences.Key<Set<String>>,
+        bucketId: Long,
+        present: Boolean,
+    ) {
+        dataStore.edit { prefs ->
+            val current = prefs[key].orEmpty().toMutableSet()
+            if (present) current.add(bucketId.toString()) else current.remove(bucketId.toString())
+            prefs[key] = current
         }
     }
 
@@ -89,6 +128,10 @@ class PreferencesRepositoryImpl(
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_AMOLED_PURE_BLACK = booleanPreferencesKey("theme_amoled_pure_black")
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
+        val KEY_ALBUM_SORT = stringPreferencesKey("album_sort_order")
+        val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
+        val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")
+        val KEY_PINNED_BUCKETS = stringSetPreferencesKey("pinned_bucket_ids")
     }
 }

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Qing Gallery</string>
-    <string name="brand_wordmark">Qing</string>
-    <string name="brand_subtitle">Local-first gallery</string>
 
     <!-- Palettes -->
     <string name="palette_qing_sky">Qing Sky</string>
@@ -75,11 +73,9 @@
     <string name="viewer_mute">Mute</string>
     <string name="viewer_unmute">Unmute</string>
     <string name="viewer_speed_label">%1$sx</string>
-    <string name="exif_sheet_title">Details</string>
     <string name="exif_camera_section">Camera</string>
     <string name="exif_file_section">File &amp; Dimensions</string>
     <string name="exif_location_section">Location</string>
-    <string name="exif_location_unknown">Location unavailable offline</string>
     <string name="exif_path_section">Device folder</string>
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>
@@ -90,15 +86,67 @@
     <string name="msg_favorite_confirmed">Updated favorite status</string>
     <string name="msg_system_action_cancelled">Action cancelled</string>
 
+    <!-- Collections & Albums (Phase 4) -->
+    <string name="collection_favorites">Favorites</string>
+    <string name="collection_trash">Trash</string>
+    <string name="collection_videos">Videos</string>
+    <string name="collection_screenshots">Screenshots</string>
+    <string name="collection_gifs">GIFs</string>
+    <string name="collection_documents">Documents</string>
+    <string name="collections_albums_title">Albums on device</string>
+    <string name="collections_sort_recent">Recent</string>
+    <string name="collections_sort_count">Most items</string>
+    <string name="collections_sort_name">A–Z</string>
+    <string name="collections_hidden_folders">Hidden folders (%1$d)</string>
+    <string name="collections_hidden_sheet_title">Hidden from timeline</string>
+    <string name="collections_hidden_empty">No hidden folders. Hiding a folder only hides it inside Qing Gallery without creating .nomedia files.</string>
+    <string name="album_pin">Pin to top</string>
+    <string name="album_unpin">Unpin</string>
+    <string name="album_hide">Hide from timeline</string>
+    <string name="album_unhide">Show in timeline</string>
+    <string name="album_items_count">%1$d items</string>
+    <string name="trash_empty_action">Empty trash</string>
+    <string name="trash_restore_action">Restore</string>
+    <string name="trash_delete_forever_action">Delete</string>
+    <string name="trash_empty_state">Trash is empty</string>
+    <string name="collection_empty_state">No items in this collection</string>
+    <string name="msg_restored_confirmed">Restored %1$d item(s)</string>
+    <string name="msg_deleted_forever_confirmed">Permanently deleted %1$d item(s)</string>
+
+    <!-- Search (Phase 4) -->
+    <string name="search_placeholder">Search places, dates, files, “mp4”…</string>
+    <string name="search_places_title">Places</string>
+    <string name="search_categories_title">Categories</string>
+    <string name="search_dates_title">Quick dates</string>
+    <string name="search_albums_title">Folders</string>
+    <string name="search_results_count">%1$d results</string>
+    <string name="search_no_results_title">No matching media</string>
+    <string name="search_no_results_desc">Try a city name, month (e.g. “2026–12”), “mp4”, “gif”, or album name.</string>
+    <string name="search_places_empty_hint">Open a photo’s details sheet to index GPS place names locally.</string>
+
+    <!-- Settings & About (Phase 4) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance &amp; M3E Theme</string>
+    <string name="settings_section_browsing">Timeline &amp; Browsing</string>
+    <string name="settings_default_density">Default grid density</string>
+    <string name="settings_section_playback">Video Playback</string>
+    <string name="settings_video_muted">Mute videos by default</string>
+    <string name="settings_video_autoplay">Auto-play videos in viewer</string>
+    <string name="settings_section_library">Library &amp; Privacy</string>
+    <string name="settings_manage_hidden">Hidden folders</string>
+    <string name="settings_manage_hidden_desc">%1$d folder(s) hidden in-app (no .nomedia)</string>
+    <string name="settings_rescan_media">Rescan local media</string>
+    <string name="settings_rescan_desc">Sync incremental changes from MediaStore</string>
+    <string name="settings_section_storage">Cache &amp; Storage</string>
+    <string name="settings_image_cache">Thumbnail &amp; image cache</string>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="settings_cache_cleared">Cache cleared</string>
+    <string name="settings_rescan_done">Library synced (%1$d items)</string>
+    <string name="settings_about_tagline" formatted="false">100% offline • Zero tracking • MIT Open Source</string>
+    <string name="settings_about_version">Version %1$s</string>
+
     <!-- Shell & Theme -->
-    <string name="phase1_preview_pill">Ready for next phase</string>
-    <string name="phase1_collections_placeholder_title">Collections ready for Phase 4</string>
-    <string name="phase1_collections_placeholder_desc">Favorites, Trash, Videos, Screenshots, and device album folders will live here.</string>
-    <string name="phase1_search_placeholder_title">Offline Search ready for Phase 4</string>
-    <string name="phase1_search_placeholder_desc">On-device search by date, city, media type, and filename will live here.</string>
     <string name="action_settings">Settings</string>
-    <string name="action_theme_preview">Theme Preview</string>
-    <string name="theme_preview_title">M3E Appearance</string>
     <string name="theme_dynamic_color">Wallpaper Dynamic Color</string>
     <string name="theme_amoled_black">AMOLED Pure Black</string>
     <string name="theme_mode_system">System</string>

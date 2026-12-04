@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ fun ViewerVideoPlayer(
     media: MediaItem,
     isActivePage: Boolean,
     isMuted: Boolean,
+    autoPlay: Boolean,
     showControls: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
@@ -113,19 +115,19 @@ fun ViewerVideoPlayer(
         return
     }
 
-    var isPlaying by remember(media.id) { mutableStateOf(true) }
+    var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
     var durationMs by remember(media.id) { mutableLongStateOf(media.durationMillis.coerceAtLeast(1L)) }
     var positionMs by remember(media.id) { mutableLongStateOf(0L) }
     var isScrubbing by remember(media.id) { mutableStateOf(false) }
     var scrubPositionMs by remember(media.id) { mutableLongStateOf(0L) }
-    var speedIndex by remember(media.id) { mutableStateOf(1) } // 1.0f
+    var speedIndex by remember(media.id) { mutableIntStateOf(1) } // 1.0f
 
     val exoPlayer = remember(media.id) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
             setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
             prepare()
-            playWhenReady = true
+            playWhenReady = autoPlay
         }
     }
 

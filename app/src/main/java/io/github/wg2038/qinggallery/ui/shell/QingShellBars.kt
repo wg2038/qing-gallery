@@ -5,11 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,10 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -42,7 +37,7 @@ fun QingMainTopBar(
     showDensityButton: Boolean,
     densityMode: GridDensityMode,
     onCycleDensityClick: () -> Unit,
-    onThemePreviewClick: () -> Unit,
+    onSettingsClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -104,10 +99,10 @@ fun QingMainTopBar(
                 }
             }
         }
-        FilledTonalIconButton(onClick = onThemePreviewClick) {
+        FilledTonalIconButton(onClick = onSettingsClick) {
             Icon(
-                imageVector = QingIcons.Palette,
-                contentDescription = stringResource(R.string.action_theme_preview),
+                imageVector = QingIcons.Settings,
+                contentDescription = stringResource(R.string.action_settings),
             )
         }
     }
@@ -184,70 +179,6 @@ fun QingFloatingNavBar(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun PhaseTwoRemainingTabPlaceholder(
-    tab: QingMainTab,
-    modifier: Modifier = Modifier,
-) {
-    val (titleRes, descRes) = when (tab) {
-        QingMainTab.COLLECTIONS -> R.string.phase1_collections_placeholder_title to R.string.phase1_collections_placeholder_desc
-        QingMainTab.SEARCH -> R.string.phase1_search_placeholder_title to R.string.phase1_search_placeholder_desc
-        QingMainTab.PHOTOS -> R.string.phase1_collections_placeholder_title to R.string.phase1_collections_placeholder_desc
-    }
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-        shape = QingShapeTokens.HeroMemoryCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(64.dp),
-                shape = QingExpressiveShapes.cookieNine(),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
-
-            QingExpressivePill(
-                text = stringResource(R.string.phase1_preview_pill),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.headlineSmall.emphasized(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Text(
-                text = stringResource(descRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            QingExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
         }
     }
 }

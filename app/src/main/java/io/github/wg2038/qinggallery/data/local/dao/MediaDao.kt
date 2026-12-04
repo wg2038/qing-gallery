@@ -17,6 +17,14 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeAllIndexedMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
         WHERE isTrashed = 0
           AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC

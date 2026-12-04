@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -12,18 +13,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
+import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.ui.collections.AlbumDetailScreen
+import io.github.wg2038.qinggallery.ui.collections.AlbumDetailViewModel
+import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
+import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
 import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingScreen
 import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
+import io.github.wg2038.qinggallery.ui.search.SearchViewModel
+import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
+import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
 import io.github.wg2038.qinggallery.ui.shell.QingMainShell
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
@@ -31,10 +41,22 @@ import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 object QingRoute {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
-    const val VIEWER_ARG_ID = "mediaId"
-    const val VIEWER_PATTERN = "viewer/{$VIEWER_ARG_ID}"
+    const val SETTINGS = "settings"
 
-    fun viewer(mediaId: Long): String = "viewer/$mediaId"
+    const val VIEWER_ARG_ID = "mediaId"
+    const val VIEWER_ARG_SCOPE = "scope"
+    const val VIEWER_PATTERN = "viewer/{$VIEWER_ARG_ID}?scope={$VIEWER_ARG_SCOPE}"
+
+    const val DETAIL_ARG_TARGET = "target"
+    const val DETAIL_ARG_BUCKET = "bucketId"
+    const val DETAIL_ARG_TITLE = "title"
+    const val DETAIL_PATTERN = "collection/{$DETAIL_ARG_TARGET}/{$DETAIL_ARG_BUCKET}?title={$DETAIL_ARG_TITLE}"
+
+    fun viewer(mediaId: Long, scope: String = "timeline"): String =
+        "viewer/$mediaId?scope=${Uri.encode(scope)}"
+
+    fun collectionDetail(target: CollectionTarget, bucketId: Long, title: String): String =
+        "collection/${target.name}/$bucketId?title=${Uri.encode(title)}"
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -63,18 +85,17 @@ fun Modifier.qingSharedMedia(
 }
 
 /**
- * Root navigation graph wrapped inside a [SharedTransitionLayout] supporting
- * smooth grid <-> fullscreen shared-element transitions.
+ * Root navigation graph wrapped inside a [SharedTransitionLayout] connecting Onboarding,
+ * Main Shell (Photos/Collections/Search), Album Detail, Fullscreen Viewer, and Settings.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun QingNavGraph(
     appContainer: QingAppContainer,
-    themeConfig: QingThemeConfig,
-    onThemeConfigChange: (QingThemeConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val navController = rememberNavController()
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
     val startDestination = remember(initialSnapshot) {
@@ -120,12 +141,90 @@ fun QingNavGraph(
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
+                        val collectionsViewModel = remember {
+                            CollectionsViewModel(
+                                mediaRepository = appContainer.mediaRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
+                        val searchViewModel = remember {
+                            SearchViewModel(
+                                mediaRepository = appContainer.mediaRepository,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
                         QingMainShell(
                             photosViewModel = photosViewModel,
-                            themeConfig = themeConfig,
-                            onThemeConfigChange = onThemeConfigChange,
-                            onOpenMediaViewer = { mediaId ->
-                                navController.navigate(QingRoute.viewer(mediaId))
+                            collectionsViewModel = collectionsViewModel,
+                            searchViewModel = searchViewModel,
+                            onOpenMediaViewer = { mediaId, scope ->
+                                navController.navigate(QingRoute.viewer(mediaId, scope))
+                            },
+                            onOpenQuickCollection = { type ->
+                                val title = resources.getString(quickCollectionTitleRes(type))
+                                navController.navigate(
+                                    QingRoute.collectionDetail(
+                                        target = CollectionTarget.fromQuickType(type),
+                                        bucketId = -1L,
+                                        title = title,
+                                    ),
+                                )
+                            },
+                            onOpenAlbumBucket = { bucket ->
+                                navController.navigate(
+                                    QingRoute.collectionDetail(
+                                        target = CollectionTarget.BUCKET,
+                                        bucketId = bucket.bucketId,
+                                        title = bucket.bucketName,
+                                    ),
+                                )
+                            },
+                            onOpenSettings = {
+                                navController.navigate(QingRoute.SETTINGS)
+                            },
+                        )
+                    }
+                }
+
+                composable(
+                    route = QingRoute.DETAIL_PATTERN,
+                    arguments = listOf(
+                        navArgument(QingRoute.DETAIL_ARG_TARGET) { type = NavType.StringType },
+                        navArgument(QingRoute.DETAIL_ARG_BUCKET) { type = NavType.LongType },
+                        navArgument(QingRoute.DETAIL_ARG_TITLE) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                        val targetName = entry.arguments?.getString(QingRoute.DETAIL_ARG_TARGET)
+                            ?: CollectionTarget.BUCKET.name
+                        val target = CollectionTarget.entries.firstOrNull { it.name == targetName }
+                            ?: CollectionTarget.BUCKET
+                        val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
+                        val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
+                        val viewerScope = if (target == CollectionTarget.BUCKET) {
+                            "bucket_$bucketId"
+                        } else {
+                            target.name
+                        }
+                        val detailViewModel = remember(target, bucketId) {
+                            AlbumDetailViewModel(
+                                target = target,
+                                bucketId = bucketId,
+                                initialTitle = title,
+                                appContext = context.applicationContext,
+                                mediaRepository = appContainer.mediaRepository,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
+                        AlbumDetailScreen(
+                            viewModel = detailViewModel,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenViewer = { mediaId ->
+                                navController.navigate(QingRoute.viewer(mediaId, viewerScope))
                             },
                         )
                     }
@@ -135,15 +234,22 @@ fun QingNavGraph(
                     route = QingRoute.VIEWER_PATTERN,
                     arguments = listOf(
                         navArgument(QingRoute.VIEWER_ARG_ID) { type = NavType.LongType },
+                        navArgument(QingRoute.VIEWER_ARG_SCOPE) {
+                            type = NavType.StringType
+                            defaultValue = "timeline"
+                        },
                     ),
                 ) { backStackEntry ->
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                         val mediaId = backStackEntry.arguments?.getLong(QingRoute.VIEWER_ARG_ID) ?: -1L
-                        val viewerViewModel = remember(mediaId) {
+                        val scope = backStackEntry.arguments?.getString(QingRoute.VIEWER_ARG_SCOPE) ?: "timeline"
+                        val viewerViewModel = remember(mediaId, scope) {
                             MediaViewerViewModel(
                                 initialMediaId = mediaId,
+                                sourceScope = scope,
                                 appContext = context.applicationContext,
                                 mediaRepository = appContainer.mediaRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
                                 exifResolver = appContainer.exifResolver,
                             )
                         }
@@ -153,7 +259,33 @@ fun QingNavGraph(
                         )
                     }
                 }
+
+                composable(QingRoute.SETTINGS) {
+                    CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                        val settingsViewModel = remember {
+                            SettingsViewModel(
+                                appContext = context.applicationContext,
+                                mediaRepository = appContainer.mediaRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
+                        SettingsScreen(
+                            viewModel = settingsViewModel,
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+private fun quickCollectionTitleRes(type: QuickCollectionType): Int = when (type) {
+    QuickCollectionType.FAVORITES -> R.string.collection_favorites
+    QuickCollectionType.TRASH -> R.string.collection_trash
+    QuickCollectionType.VIDEOS -> R.string.collection_videos
+    QuickCollectionType.SCREENSHOTS -> R.string.collection_screenshots
+    QuickCollectionType.GIFS -> R.string.collection_gifs
+    QuickCollectionType.DOCUMENTS -> R.string.collection_documents
 }

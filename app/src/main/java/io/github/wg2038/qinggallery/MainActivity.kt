@@ -21,11 +21,7 @@ class MainActivity : ComponentActivity() {
             val themeConfig by appContainer.themeConfig.collectAsStateWithLifecycle()
 
             QingGalleryTheme(config = themeConfig) {
-                QingNavGraph(
-                    appContainer = appContainer,
-                    themeConfig = themeConfig,
-                    onThemeConfigChange = appContainer::updateThemeConfig,
-                )
+                QingNavGraph(appContainer = appContainer)
             }
         }
     }
