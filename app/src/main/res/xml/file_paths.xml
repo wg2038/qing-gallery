@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="shared_clean" path="shared_clean/" />
+    <cache-path name="motion_preview" path="motion_preview/" />
+    <cache-path name="clipboard_media" path="clipboard_media/" />
+    <cache-path name="export_temp" path="export_temp/" />
+</paths>

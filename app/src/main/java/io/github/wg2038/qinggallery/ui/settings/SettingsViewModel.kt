@@ -80,6 +80,21 @@ class SettingsViewModel(
                 viewModelScope.launch { preferencesRepository.setGridDensityMode(intent.density) }
             }
 
+            is SettingsIntent.StackSimilarChanged -> {
+                viewModelScope.launch { preferencesRepository.setStackSimilarPhotos(intent.enabled) }
+            }
+
+            is SettingsIntent.StripExifOnShareChanged -> {
+                viewModelScope.launch { preferencesRepository.setStripExifOnShare(intent.enabled) }
+            }
+
+            is SettingsIntent.TrashRetentionSelected -> {
+                viewModelScope.launch {
+                    preferencesRepository.setTrashRetentionDays(intent.days)
+                    io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker.enqueueCheckOnce(appContext)
+                }
+            }
+
             is SettingsIntent.VideoMutedChanged -> {
                 viewModelScope.launch { preferencesRepository.setVideoDefaultMuted(intent.muted) }
             }

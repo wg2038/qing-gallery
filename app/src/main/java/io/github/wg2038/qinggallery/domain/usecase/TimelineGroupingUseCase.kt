@@ -77,7 +77,10 @@ sealed interface TimelineEntry {
         override val stableKey: String,
         val media: MediaItem,
         val groupKey: String,
-    ) : TimelineEntry
+        val stackItems: List<MediaItem> = emptyList(),
+    ) : TimelineEntry {
+        val stackCount: Int get() = stackItems.size.coerceAtLeast(1)
+    }
 }
 
 data class FastScrollSection(
@@ -109,69 +112,85 @@ class TimelineGroupingUseCase {
             todayLabel = "Today",
             yesterdayLabel = "Yesterday",
         ),
+        collapseStacks: Boolean = false,
+        photoStackUseCase: PhotoStackUseCase = PhotoStackUseCase(),
     ): TimelineFeed {
         if (items.isEmpty()) return TimelineFeed()
 
         val sorted = items.sortedByDescending { it.effectiveDateMillis }
-        val entries = ArrayList<TimelineEntry>(sorted.size + 32)
+        val stacks = if (collapseStacks) {
+            photoStackUseCase.groupStacks(sorted)
+        } else {
+            sorted.map { MediaStack(representative = it, items = listOf(it)) }
+        }
+
+        val entries = ArrayList<TimelineEntry>(stacks.size + 32)
         val sections = ArrayList<FastScrollSection>()
 
         val groupByMonth = densityMode == GridDensityMode.MONTHLY_5
 
         if (groupByMonth) {
-            val grouped = sorted.groupBy { item ->
-                val date = Instant.ofEpochMilli(item.effectiveDateMillis).atZone(zoneId).toLocalDate()
+            val grouped = stacks.groupBy { stack ->
+                val date = Instant.ofEpochMilli(stack.representative.effectiveDateMillis)
+                    .atZone(zoneId)
+                    .toLocalDate()
                 YearMonth.from(date)
             }
-            for ((month, groupItems) in grouped) {
+            for ((month, groupStacks) in grouped) {
                 val groupKey = "month_${month.year}_${month.monthValue}"
                 val title = formatter.formatMonthHeader(month, today)
                 val firstDate = month.atDay(1)
                 val headerIndex = entries.size
+                val allIds = groupStacks.flatMap { stack -> stack.items.map { it.id } }
                 entries += TimelineEntry.DateHeader(
                     stableKey = groupKey,
                     title = title,
-                    itemIds = groupItems.map { it.id },
-                    itemCount = groupItems.size,
+                    itemIds = allIds,
+                    itemCount = groupStacks.sumOf { it.size },
                     dateEpochDay = firstDate.toEpochDay(),
                 )
                 sections += FastScrollSection(
                     entryIndex = headerIndex,
                     label = title,
-                    itemCountInSection = groupItems.size,
+                    itemCountInSection = groupStacks.sumOf { it.size },
                 )
-                for (media in groupItems) {
+                for (stack in groupStacks) {
                     entries += TimelineEntry.MediaTile(
-                        stableKey = "media_${media.id}",
-                        media = media,
+                        stableKey = "media_${stack.representative.id}",
+                        media = stack.representative,
                         groupKey = groupKey,
+                        stackItems = if (stack.isStack) stack.items else emptyList(),
                     )
                 }
             }
         } else {
-            val grouped = sorted.groupBy { item ->
-                Instant.ofEpochMilli(item.effectiveDateMillis).atZone(zoneId).toLocalDate()
+            val grouped = stacks.groupBy { stack ->
+                Instant.ofEpochMilli(stack.representative.effectiveDateMillis)
+                    .atZone(zoneId)
+                    .toLocalDate()
             }
-            for ((date, groupItems) in grouped) {
+            for ((date, groupStacks) in grouped) {
                 val groupKey = "day_${date.toEpochDay()}"
                 val headerIndex = entries.size
+                val allIds = groupStacks.flatMap { stack -> stack.items.map { it.id } }
                 entries += TimelineEntry.DateHeader(
                     stableKey = groupKey,
                     title = formatter.formatDayHeader(date, today),
-                    itemIds = groupItems.map { it.id },
-                    itemCount = groupItems.size,
+                    itemIds = allIds,
+                    itemCount = groupStacks.sumOf { it.size },
                     dateEpochDay = date.toEpochDay(),
                 )
                 sections += FastScrollSection(
                     entryIndex = headerIndex,
                     label = formatter.formatFastScrollBubble(date, today),
-                    itemCountInSection = groupItems.size,
+                    itemCountInSection = groupStacks.sumOf { it.size },
                 )
-                for (media in groupItems) {
+                for (stack in groupStacks) {
                     entries += TimelineEntry.MediaTile(
-                        stableKey = "media_${media.id}",
-                        media = media,
+                        stableKey = "media_${stack.representative.id}",
+                        media = stack.representative,
                         groupKey = groupKey,
+                        stackItems = if (stack.isStack) stack.items else emptyList(),
                     )
                 }
             }

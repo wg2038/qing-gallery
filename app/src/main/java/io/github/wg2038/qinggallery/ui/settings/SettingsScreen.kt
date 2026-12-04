@@ -214,8 +214,35 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        SettingsSwitchRow(
+                            icon = QingIcons.Stack,
+                            title = stringResource(R.string.settings_stack_similar),
+                            checked = state.settings.stackSimilarPhotos,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.StackSimilarChanged(it))
+                            },
+                        )
+
+                        SettingsSwitchRow(
+                            icon = QingIcons.Shield,
+                            title = stringResource(R.string.settings_strip_exif_share),
+                            checked = state.settings.stripExifOnShare,
+                            onCheckedChange = {
+                                viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it))
+                            },
+                        )
                     }
                 }
+            }
+
+            item(key = "trash_retention") {
+                TrashRetentionCard(
+                    selectedDays = state.settings.trashRetentionDays,
+                    onSelectDays = { days ->
+                        viewModel.onIntent(SettingsIntent.TrashRetentionSelected(days))
+                    },
+                )
             }
 
             item(key = "section_playback") {

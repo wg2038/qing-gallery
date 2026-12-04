@@ -96,6 +96,7 @@ fun MediaGridTile(
     compactMode: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    stackCount: Int = 1,
 ) {
     val context = LocalContext.current
     val cornerRadius by animateDpAsState(
@@ -158,6 +159,48 @@ fun MediaGridTile(
                         )
                     }
                 }
+            }
+        } else if (stackCount > 1 && !compactMode) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+                shape = QingShapeTokens.Pill,
+                color = Color.Black.copy(alpha = 0.56f),
+                contentColor = Color.White,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = QingIcons.Stack,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = stackCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                    )
+                }
+            }
+        }
+
+        if (media.isRaw && !compactMode) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp),
+                shape = QingShapeTokens.Pill,
+                color = Color.Black.copy(alpha = 0.56f),
+                contentColor = Color.White,
+            ) {
+                Text(
+                    text = "RAW",
+                    style = MaterialTheme.typography.labelSmall.emphasized(),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
 

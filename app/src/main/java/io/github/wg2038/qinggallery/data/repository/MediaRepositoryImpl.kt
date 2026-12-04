@@ -100,15 +100,36 @@ class MediaRepositoryImpl(
                 _scanState.update { it.copy(isScanning = true) }
                 try {
                     val scanned = scanner.scanAll()
-                    val existingStamps = mediaDao.getAllSyncStamps()
+                    val preservedFields = mediaDao.getAllPreservedLocalFields()
+                    val preservedById = preservedFields.associateBy { it.id }
+                    val existingStamps = preservedFields.map { it.toSyncStamp() }
                     val delta = MediaSyncDiffCalculator.calculate(
                         scanned = scanned,
                         existingStamps = existingStamps,
                         forceFullReplace = forceFullScan,
                     )
                     if (delta.hasChanges) {
+                        val now = System.currentTimeMillis()
+                        val enrichedUpserts = delta.upserts.map { item ->
+                            val prev = preservedById[item.id]
+                            val resolvedTrashedAt = when {
+                                !item.isTrashed -> null
+                                prev?.trashedAtMillis != null -> prev.trashedAtMillis
+                                item.dateModifiedSeconds > 0L -> item.dateModifiedSeconds * 1000L
+                                else -> now
+                            }
+                            MediaEntity.fromDomain(
+                                item.copy(
+                                    latitude = item.latitude ?: prev?.latitude,
+                                    longitude = item.longitude ?: prev?.longitude,
+                                    locationLabel = item.locationLabel ?: prev?.locationLabel,
+                                    trashedAtMillis = resolvedTrashedAt,
+                                    dHash = item.dHash ?: prev?.dHash,
+                                ),
+                            )
+                        }
                         mediaDao.applySyncDelta(
-                            upserts = delta.upserts.map(MediaEntity.Companion::fromDomain),
+                            upserts = enrichedUpserts,
                             removedIds = delta.removedIds,
                         )
                     }
@@ -140,9 +161,10 @@ class MediaRepositoryImpl(
 
     override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {
         if (ids.isEmpty()) return
+        val trashedAt = if (isTrashed) System.currentTimeMillis() else null
         withContext(dispatchers.io) {
             ids.chunked(400).forEach { chunk ->
-                mediaDao.updateTrashedByIds(chunk, isTrashed)
+                mediaDao.updateTrashedByIds(chunk, isTrashed, trashedAt)
             }
         }
     }
@@ -169,6 +191,31 @@ class MediaRepositoryImpl(
                 longitude = longitude,
                 locationLabel = locationLabel,
             )
+        }
+    }
+
+    override suspend fun updateDHash(id: Long, dHash: Long) {
+        withContext(dispatchers.io) {
+            mediaDao.updateDHash(id, dHash)
+        }
+    }
+
+    override suspend fun getImagesMissingDHash(limit: Int): List<MediaItem> =
+        withContext(dispatchers.io) {
+            mediaDao.getImagesMissingDHash(limit).map(MediaEntity::toDomain)
+        }
+
+    override suspend fun getTrashedMedia(): List<MediaItem> =
+        withContext(dispatchers.io) {
+            mediaDao.getTrashedMedia().map(MediaEntity::toDomain)
+        }
+
+    override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> {
+        if (ids.isEmpty()) return emptyList()
+        return withContext(dispatchers.io) {
+            ids.chunked(400).flatMap { chunk ->
+                mediaDao.getMediaByIds(chunk).map(MediaEntity::toDomain)
+            }
         }
     }
 

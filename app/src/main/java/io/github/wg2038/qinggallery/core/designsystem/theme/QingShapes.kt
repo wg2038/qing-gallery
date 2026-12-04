@@ -17,6 +17,7 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
+import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
 
 /**
  * Expressive geometry and corner radius tokens used across Qing Gallery surfaces.
@@ -155,6 +156,20 @@ object QingExpressiveShapes {
         RoundedPolygon.circle(numVertices = 9).normalized()
     }
 
+    val DiamondPolygon: RoundedPolygon by lazy {
+        RoundedPolygon(
+            numVertices = 4,
+            rounding = CornerRounding(radius = 0.22f, smoothing = 0.45f),
+        ).normalized()
+    }
+
+    val RoundedRectPolygon: RoundedPolygon by lazy {
+        RoundedPolygon(
+            numVertices = 4,
+            rounding = CornerRounding(radius = 0.26f, smoothing = 0.55f),
+        ).normalized()
+    }
+
     fun sunnyBadge(): Shape = RoundedPolygonShape(SunnyPolygon)
 
     fun cloverEmblem(): Shape = RoundedPolygonShape(CloverFourPolygon, rotationDegrees = 45f)
@@ -162,4 +177,24 @@ object QingExpressiveShapes {
     fun cookieNine(): Shape = RoundedPolygonShape(CookieNinePolygon)
 
     fun gem(): Shape = RoundedPolygonShape(GemPolygon, rotationDegrees = 15f)
+
+    fun diamond(): Shape = RoundedPolygonShape(DiamondPolygon)
+
+    fun softCircle(): Shape = RoundedPolygonShape(SoftCirclePolygon)
+
+    fun polygonAndRotation(style: AlbumCoverShape): Pair<RoundedPolygon, Float> = when (style) {
+        AlbumCoverShape.ROUNDED_RECT -> RoundedRectPolygon to 45f
+        AlbumCoverShape.CIRCLE -> SoftCirclePolygon to 0f
+        AlbumCoverShape.CLOVER -> CloverFourPolygon to 45f
+        AlbumCoverShape.DIAMOND -> DiamondPolygon to 0f
+        AlbumCoverShape.STAR -> SunnyPolygon to 0f
+    }
+
+    fun shapeForAlbumCover(style: AlbumCoverShape): Shape = when (style) {
+        AlbumCoverShape.ROUNDED_RECT -> QingShapeTokens.AlbumCard
+        AlbumCoverShape.CIRCLE -> CircleShape
+        AlbumCoverShape.CLOVER -> cloverEmblem()
+        AlbumCoverShape.DIAMOND -> diamond()
+        AlbumCoverShape.STAR -> sunnyBadge()
+    }
 }

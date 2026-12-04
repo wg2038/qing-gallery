@@ -47,10 +47,12 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
+import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.MemoriesCarousel
 import io.github.wg2038.qinggallery.ui.photos.components.MemoryStoryOverlay
+import io.github.wg2038.qinggallery.ui.photos.components.PhotoStackSheet
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
@@ -298,8 +300,14 @@ fun PhotosScreen(
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = entry.media.id in state.selectedIds,
                                     compactMode = state.densityMode.columns >= 5,
+                                    stackCount = entry.stackCount,
                                     onClick = {
-                                        viewModel.onIntent(PhotosIntent.MediaTapped(entry.media))
+                                        viewModel.onIntent(
+                                            PhotosIntent.MediaTapped(
+                                                media = entry.media,
+                                                stackItems = entry.stackItems,
+                                            ),
+                                        )
                                     },
                                 )
                             }
@@ -336,6 +344,33 @@ fun PhotosScreen(
         MemoryStoryOverlay(
             cluster = storyCluster,
             onDismiss = { viewModel.onIntent(PhotosIntent.CloseMemoryStory) },
+        )
+    }
+
+    state.activePhotoStack?.let { stack ->
+        PhotoStackSheet(
+            stackItems = stack.items,
+            bestPickId = stack.bestPickId,
+            onOpenInViewer = { media ->
+                viewModel.onIntent(PhotosIntent.OpenStackItemInViewer(media))
+            },
+            onKeepSelectedTrashRest = { _, trashItems ->
+                viewModel.onIntent(PhotosIntent.TrashStackItems(trashItems))
+            },
+            onDismiss = { viewModel.onIntent(PhotosIntent.ClosePhotoStack) },
+        )
+    }
+
+    if (state.showAddToAlbumSheet) {
+        AddToAlbumBottomSheet(
+            albums = state.customAlbums,
+            onSelectAlbum = { album ->
+                viewModel.onIntent(PhotosIntent.AddSelectedToAlbum(album.id))
+            },
+            onCreateNewAlbum = { name ->
+                viewModel.onIntent(PhotosIntent.CreateAlbumAndAddSelected(name))
+            },
+            onDismiss = { viewModel.onIntent(PhotosIntent.CloseAddToAlbumSheet) },
         )
     }
 }

@@ -1,7 +1,10 @@
 package io.github.wg2038.qinggallery
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build
+import android.os.Process
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -16,18 +19,30 @@ import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
+import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
+import io.github.wg2038.qinggallery.data.media.RawImageDecoder
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
+import io.github.wg2038.qinggallery.data.repository.CustomAlbumRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.MediaRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
+import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
+import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
+import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.ui.crash.CrashRecoveryActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.time.Instant
+import kotlin.system.exitProcess
 
 /**
  * Lightweight dependency container initialized at app startup.
@@ -41,6 +56,9 @@ class QingAppContainer(
 
     val database: QingDatabase by lazy { QingDatabase.create(appContext) }
     val exifResolver: LocalExifResolver by lazy { LocalExifResolver(appContext, dispatchers) }
+    val motionPhotoExtractor: MotionPhotoExtractor by lazy {
+        MotionPhotoExtractor(appContext, dispatchers)
+    }
     val preferencesRepository: PreferencesRepository by lazy {
         PreferencesRepositoryImpl(appContext)
     }
@@ -50,6 +68,12 @@ class QingAppContainer(
             scanner = MediaStoreScanner(appContext.contentResolver),
             contentObserver = MediaContentObserver(appContext.contentResolver),
             preferencesRepository = preferencesRepository,
+            dispatchers = dispatchers,
+        )
+    }
+    val customAlbumRepository: CustomAlbumRepository by lazy {
+        CustomAlbumRepositoryImpl(
+            customAlbumDao = database.customAlbumDao(),
             dispatchers = dispatchers,
         )
     }
@@ -74,25 +98,61 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        installCrashLogger()
+        if (isCrashProcess()) return
+        installCrashRecoveryHandler()
         container = QingAppContainer(this)
+        TrashCleanupWorker.schedulePeriodic(this)
+        MediaHashWorker.enqueueIncremental(this)
     }
 
-    private fun installCrashLogger() {
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    private fun isCrashProcess(): Boolean {
+        val processName = getProcessNameCompat()
+        return processName.endsWith(":crash")
+    }
+
+    private fun getProcessNameCompat(): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return getProcessName()
+        }
+        val pid = Process.myPid()
+        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+        return am?.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName.orEmpty()
+    }
+
+    private fun installCrashRecoveryHandler() {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
+            val fullTrace = buildCrashReportText(thread.name, throwable)
             runCatching {
                 val baseDir = getExternalFilesDir(null) ?: filesDir
-                val crashFile = java.io.File(baseDir, "last_crash.txt")
-                val trace = java.io.StringWriter().also { writer ->
-                    throwable.printStackTrace(java.io.PrintWriter(writer))
-                }.toString()
-                crashFile.writeText(
-                    "Thread: ${thread.name}\n$trace",
-                    Charsets.UTF_8,
+                File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
+            }
+            runCatching {
+                startActivity(
+                    CrashRecoveryActivity.createLaunchIntent(
+                        context = this,
+                        summary = summary,
+                        stackTrace = fullTrace,
+                    ),
                 )
             }
-            previousHandler?.uncaughtException(thread, throwable)
+            Process.killProcess(Process.myPid())
+            exitProcess(10)
+        }
+    }
+
+    private fun buildCrashReportText(threadName: String, throwable: Throwable): String {
+        val trace = StringWriter().also { writer ->
+            throwable.printStackTrace(PrintWriter(writer))
+        }.toString()
+        return buildString {
+            appendLine("Qing Gallery Crash Report")
+            appendLine("Time: ${Instant.now()}")
+            appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Thread: $threadName")
+            appendLine()
+            append(trace)
         }
     }
 
@@ -113,6 +173,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                 add(VideoFrameDecoder.Factory())
                 add(AnimatedImageDecoder.Factory())
                 add(SvgDecoder.Factory())
+                add(RawImageDecoder.Factory())
             }
             .crossfade(180)
             .build()

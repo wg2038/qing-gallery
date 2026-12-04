@@ -41,12 +41,16 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
+import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
+import io.github.wg2038.qinggallery.ui.viewer.components.ViewerSystemActions
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
 import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
 
@@ -121,8 +125,39 @@ fun MediaViewerScreen(
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = listOf(effect.item),
                         chooserTitle = resources.getString(R.string.share_chooser_title),
+                        overrideUris = listOf(effect.shareUri),
                     )
                     if (shareIntent != null) context.startActivity(shareIntent)
+                }
+
+                is MediaViewerEffect.CopyImageToClipboard -> {
+                    val ok = ViewerSystemActions.copyImageToClipboard(
+                        context = context,
+                        item = effect.item,
+                        dispatchers = DefaultDispatcherProvider,
+                    )
+                    Toast.makeText(
+                        context,
+                        resources.getString(
+                            if (ok) R.string.viewer_image_copied else R.string.viewer_action_failed,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+
+                is MediaViewerEffect.PrintImage -> {
+                    val ok = ViewerSystemActions.printImage(
+                        context = context,
+                        item = effect.item,
+                        dispatchers = DefaultDispatcherProvider,
+                    )
+                    if (!ok) {
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.viewer_print_unavailable),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
 
                 is MediaViewerEffect.LaunchWallpaperChooser -> {
@@ -162,7 +197,12 @@ fun MediaViewerScreen(
                 }
 
                 is MediaViewerEffect.ShowMessage -> {
-                    Toast.makeText(context, resources.getString(effect.messageRes), Toast.LENGTH_SHORT).show()
+                    val msg = if (effect.arg != null) {
+                        resources.getString(effect.messageRes, effect.arg)
+                    } else {
+                        resources.getString(effect.messageRes)
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -215,6 +255,19 @@ fun MediaViewerScreen(
                         mediaId = item.id,
                         enabled = isCurrent,
                     ),
+                    isMotionPhoto = isCurrent && state.isCurrentMotionPhoto,
+                    motionPreviewFile = if (isCurrent) state.motionPreviewFile else null,
+                    isMotionPlaying = isCurrent && state.isMotionPlaying,
+                    motionLoop = state.isMotionLoop,
+                    onMotionLongPressStart = {
+                        viewModel.onIntent(MediaViewerIntent.StartMotionHoldPlayback)
+                    },
+                    onMotionLongPressEnd = {
+                        viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
+                    },
+                    onMotionPlaybackFinished = {
+                        viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
+                    },
                 )
             }
         }
@@ -233,8 +286,21 @@ fun MediaViewerScreen(
                 } else {
                     ""
                 },
+                isMotionPhoto = state.isCurrentMotionPhoto,
+                isMotionPlaying = state.isMotionPlaying,
+                isImage = current?.mediaType == MediaType.IMAGE,
+                isCustomAlbumScope = state.isCustomAlbumScope,
                 onBackClick = onNavigateBack,
+                onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
                 onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
+                onCopyImageClick = { viewModel.onIntent(MediaViewerIntent.CopyImageClicked) },
+                onPrintClick = { viewModel.onIntent(MediaViewerIntent.PrintImageClicked) },
+                onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
+                onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
+                onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
+                onRemoveFromAlbumClick = {
+                    viewModel.onIntent(MediaViewerIntent.RemoveFromCurrentAlbumClicked)
+                },
             )
         }
 
@@ -255,11 +321,38 @@ fun MediaViewerScreen(
                     onFavoriteClick = {
                         viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
                     },
+                    onAddToAlbumClick = {
+                        viewModel.onIntent(MediaViewerIntent.OpenAddToAlbumSheet)
+                    },
                     onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
                     onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
                 )
             }
         }
+    }
+
+    if (state.showShareSheet) {
+        SharePrivacyBottomSheet(
+            stripMetadata = state.stripExifOnShare,
+            onStripToggleChanged = { strip ->
+                viewModel.onIntent(MediaViewerIntent.StripExifShareChanged(strip))
+            },
+            onConfirmShare = { viewModel.onIntent(MediaViewerIntent.ConfirmShareClicked) },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseShareSheet) },
+        )
+    }
+
+    if (state.showAddToAlbumSheet) {
+        AddToAlbumBottomSheet(
+            albums = state.customAlbums,
+            onSelectAlbum = { album ->
+                viewModel.onIntent(MediaViewerIntent.AddCurrentToAlbum(album.id))
+            },
+            onCreateNewAlbum = { name ->
+                viewModel.onIntent(MediaViewerIntent.CreateAlbumAndAddCurrent(name))
+            },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseAddToAlbumSheet) },
+        )
     }
 
     if (state.showExifSheet) {

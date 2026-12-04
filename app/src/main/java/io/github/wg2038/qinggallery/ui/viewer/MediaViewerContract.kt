@@ -1,12 +1,16 @@
 package io.github.wg2038.qinggallery.ui.viewer
 
 import android.content.IntentSender
+import android.net.Uri
 import androidx.annotation.StringRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
+import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
+import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import java.io.File
 
 enum class ViewerWriteAction {
     FAVORITE,
@@ -28,9 +32,22 @@ data class MediaViewerUiState(
     val isLoadingExif: Boolean = false,
     val currentExif: ExifMetadata? = null,
     val hasLoadedLibrary: Boolean = false,
+    val currentMotionMediaId: Long? = null,
+    val currentMotionInfo: MotionPhotoInfo? = null,
+    val motionPreviewFile: File? = null,
+    val isMotionPlaying: Boolean = false,
+    val isMotionLoop: Boolean = false,
+    val stripExifOnShare: Boolean = false,
+    val showShareSheet: Boolean = false,
+    val customAlbums: List<CustomAlbum> = emptyList(),
+    val showAddToAlbumSheet: Boolean = false,
+    val isCustomAlbumScope: Boolean = false,
 ) : UiState {
     val currentMedia: MediaItem?
         get() = items.getOrNull(currentIndex)
+
+    val isCurrentMotionPhoto: Boolean
+        get() = currentMotionInfo != null && currentMotionMediaId == currentMedia?.id
 }
 
 /**
@@ -43,9 +60,24 @@ sealed interface MediaViewerIntent : UiIntent {
     data object OpenExifSheet : MediaViewerIntent
     data object CloseExifSheet : MediaViewerIntent
     data object ShareCurrentClicked : MediaViewerIntent
+    data class StripExifShareChanged(val strip: Boolean) : MediaViewerIntent
+    data object ConfirmShareClicked : MediaViewerIntent
+    data object CloseShareSheet : MediaViewerIntent
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
     data object SetWallpaperClicked : MediaViewerIntent
+    data object CopyImageClicked : MediaViewerIntent
+    data object PrintImageClicked : MediaViewerIntent
+    data object ToggleMotionPlayback : MediaViewerIntent
+    data object StartMotionHoldPlayback : MediaViewerIntent
+    data object StopMotionPlayback : MediaViewerIntent
+    data object ExportMotionVideoClicked : MediaViewerIntent
+    data object ExtractStillFrameClicked : MediaViewerIntent
+    data object OpenAddToAlbumSheet : MediaViewerIntent
+    data object CloseAddToAlbumSheet : MediaViewerIntent
+    data class AddCurrentToAlbum(val albumId: Long) : MediaViewerIntent
+    data class CreateAlbumAndAddCurrent(val name: String) : MediaViewerIntent
+    data object RemoveFromCurrentAlbumClicked : MediaViewerIntent
     data class CopyTextClicked(val text: String) : MediaViewerIntent
     data class CopyExifSummaryClicked(val metadata: ExifMetadata) : MediaViewerIntent
     data class SystemWriteCompleted(
@@ -60,13 +92,18 @@ sealed interface MediaViewerIntent : UiIntent {
  */
 sealed interface MediaViewerEffect : UiEffect {
     data object CloseViewer : MediaViewerEffect
-    data class LaunchShareChooser(val item: MediaItem) : MediaViewerEffect
+    data class LaunchShareChooser(val item: MediaItem, val shareUri: Uri) : MediaViewerEffect
     data class LaunchWallpaperChooser(val item: MediaItem) : MediaViewerEffect
+    data class CopyImageToClipboard(val item: MediaItem) : MediaViewerEffect
+    data class PrintImage(val item: MediaItem) : MediaViewerEffect
     data class LaunchSystemIntentSender(
         val intentSender: IntentSender,
         val action: ViewerWriteAction,
         val targetId: Long,
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
-    data class ShowMessage(@param:StringRes val messageRes: Int) : MediaViewerEffect
+    data class ShowMessage(
+        @param:StringRes val messageRes: Int,
+        val arg: Int? = null,
+    ) : MediaViewerEffect
 }

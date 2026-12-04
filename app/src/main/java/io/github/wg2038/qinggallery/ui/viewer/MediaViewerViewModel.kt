@@ -4,52 +4,73 @@ import android.content.Context
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.exif.ExifStripper
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
+import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
-import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
-import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * MVI ViewModel managing fullscreen media paging, embedded video mute preference,
- * lazy EXIF/Geocoder inspection, and native MediaStore favorite/trash confirmations.
+ * MVI ViewModel managing fullscreen media paging, Motion Photos, privacy-stripped sharing,
+ * embedded video mute preference, lazy EXIF/Geocoder inspection, and native MediaStore requests.
  */
 class MediaViewerViewModel(
     private val initialMediaId: Long,
     private val sourceScope: String = "timeline",
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
+    private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
     private val exifResolver: LocalExifResolver,
+    private val motionPhotoExtractor: MotionPhotoExtractor,
+    private val dispatchers: DispatcherProvider,
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
-    initialState = MediaViewerUiState(initialMediaId = initialMediaId),
+    initialState = MediaViewerUiState(
+        initialMediaId = initialMediaId,
+        isCustomAlbumScope = sourceScope.startsWith("custom_"),
+    ),
 ) {
 
     private var exifJob: Job? = null
+    private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
+    private val customAlbumId: Long? = sourceScope.removePrefix("custom_").toLongOrNull()
+        ?.takeIf { sourceScope.startsWith("custom_") }
 
     init {
-        loadVideoPreferences()
+        loadPreferences()
         observeLibrary()
+        observeCustomAlbums()
     }
 
-    private fun loadVideoPreferences() {
+    private fun observeCustomAlbums() {
+        viewModelScope.launch {
+            customAlbumRepository.observeCustomAlbums().collect { albums ->
+                setState { copy(customAlbums = albums) }
+            }
+        }
+    }
+
+    private fun loadPreferences() {
         viewModelScope.launch {
             val defaultMuted = preferencesRepository.videoDefaultMuted.first()
             val autoPlay = preferencesRepository.videoAutoPlay.first()
+            val stripExif = preferencesRepository.stripExifOnShare.first()
             setState {
                 copy(
                     isMuted = defaultMuted,
                     autoPlayVideo = autoPlay,
+                    stripExifOnShare = stripExif,
                 )
             }
         }
@@ -57,10 +78,10 @@ class MediaViewerViewModel(
 
     private fun observeLibrary() {
         viewModelScope.launch {
-            val flow = if (sourceScope == "timeline") {
-                mediaRepository.observeTimelineMedia()
-            } else {
-                mediaRepository.observeAllIndexedMedia().map { all -> filterByScope(all, sourceScope) }
+            val flow = when {
+                customAlbumId != null -> customAlbumRepository.observeAlbumMedia(customAlbumId)
+                sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
+                else -> mediaRepository.observeAllIndexedMedia().map { all -> filterByScope(all, sourceScope) }
             }
             flow.collect { items ->
                 if (items.isEmpty()) {
@@ -88,6 +109,7 @@ class MediaViewerViewModel(
                     )
                 }
 
+                probeMotionPhotoFor(items[resolvedIdx])
                 if (currentState.showExifSheet) {
                     loadExifForCurrent()
                 }
@@ -107,7 +129,14 @@ class MediaViewerViewModel(
                     copy(
                         currentIndex = safeIdx,
                         currentExif = if (currentExif?.mediaId == item?.id) currentExif else null,
+                        isMotionPlaying = false,
+                        isMotionLoop = false,
+                        currentMotionInfo = if (currentMotionMediaId == item?.id) currentMotionInfo else null,
+                        motionPreviewFile = if (currentMotionMediaId == item?.id) motionPreviewFile else null,
                     )
+                }
+                if (item != null) {
+                    probeMotionPhotoFor(item)
                 }
                 if (currentState.showExifSheet) {
                     loadExifForCurrent()
@@ -133,8 +162,36 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.ShareCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                sendEffect(MediaViewerEffect.LaunchShareChooser(item))
+                if (item.mediaType == MediaType.IMAGE && !item.isAnimatedOrGif && !item.isRaw) {
+                    setState { copy(showShareSheet = true) }
+                } else {
+                    sendEffect(MediaViewerEffect.LaunchShareChooser(item, item.contentUri.toUri()))
+                }
             }
+
+            is MediaViewerIntent.StripExifShareChanged -> {
+                setState { copy(stripExifOnShare = intent.strip) }
+                viewModelScope.launch {
+                    preferencesRepository.setStripExifOnShare(intent.strip)
+                }
+            }
+
+            MediaViewerIntent.ConfirmShareClicked -> {
+                val item = currentState.currentMedia ?: return
+                val strip = currentState.stripExifOnShare
+                setState { copy(showShareSheet = false) }
+                viewModelScope.launch {
+                    val uri = ExifStripper.createShareUri(
+                        context = appContext,
+                        item = item,
+                        stripMetadata = strip,
+                        dispatchers = dispatchers,
+                    )
+                    sendEffect(MediaViewerEffect.LaunchShareChooser(item, uri))
+                }
+            }
+
+            MediaViewerIntent.CloseShareSheet -> setState { copy(showShareSheet = false) }
 
             MediaViewerIntent.ToggleFavoriteCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
@@ -174,13 +231,79 @@ class MediaViewerViewModel(
                 sendEffect(MediaViewerEffect.LaunchWallpaperChooser(item))
             }
 
+            MediaViewerIntent.CopyImageClicked -> {
+                val item = currentState.currentMedia ?: return
+                sendEffect(MediaViewerEffect.CopyImageToClipboard(item))
+            }
+
+            MediaViewerIntent.PrintImageClicked -> {
+                val item = currentState.currentMedia ?: return
+                sendEffect(MediaViewerEffect.PrintImage(item))
+            }
+
+            MediaViewerIntent.ToggleMotionPlayback -> {
+                if (!currentState.isCurrentMotionPhoto) return
+                if (currentState.isMotionPlaying) {
+                    setState { copy(isMotionPlaying = false, isMotionLoop = false) }
+                } else {
+                    startMotionPlayback(loop = false)
+                }
+            }
+
+            MediaViewerIntent.StartMotionHoldPlayback -> {
+                if (!currentState.isCurrentMotionPhoto) return
+                startMotionPlayback(loop = true)
+            }
+
+            MediaViewerIntent.StopMotionPlayback -> {
+                if (currentState.isMotionPlaying) {
+                    setState { copy(isMotionPlaying = false, isMotionLoop = false) }
+                }
+            }
+
+            MediaViewerIntent.ExportMotionVideoClicked -> exportMotionAsset(extractStillOnly = false)
+            MediaViewerIntent.ExtractStillFrameClicked -> exportMotionAsset(extractStillOnly = true)
+
+            MediaViewerIntent.OpenAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = true) }
+            MediaViewerIntent.CloseAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = false) }
+
+            is MediaViewerIntent.AddCurrentToAlbum -> {
+                val item = currentState.currentMedia ?: return
+                setState { copy(showAddToAlbumSheet = false) }
+                viewModelScope.launch {
+                    customAlbumRepository.addMediaToAlbum(intent.albumId, listOf(item.id))
+                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_added_to_album, 1))
+                }
+            }
+
+            is MediaViewerIntent.CreateAlbumAndAddCurrent -> {
+                val item = currentState.currentMedia ?: return
+                setState { copy(showAddToAlbumSheet = false) }
+                viewModelScope.launch {
+                    customAlbumRepository.createAlbum(
+                        name = intent.name,
+                        initialMediaIds = listOf(item.id),
+                    )
+                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_added_to_album, 1))
+                }
+            }
+
+            MediaViewerIntent.RemoveFromCurrentAlbumClicked -> {
+                val albumId = customAlbumId ?: return
+                val item = currentState.currentMedia ?: return
+                viewModelScope.launch {
+                    customAlbumRepository.removeMediaFromAlbum(albumId, listOf(item.id))
+                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_removed_from_album, 1))
+                }
+            }
+
             is MediaViewerIntent.CopyTextClicked -> {
                 sendEffect(MediaViewerEffect.CopyToClipboard("QingGallery", intent.text))
                 sendEffect(MediaViewerEffect.ShowMessage(R.string.exif_copied_message))
             }
 
             is MediaViewerIntent.CopyExifSummaryClicked -> {
-                val summary = formatSummaryForClipboard(intent.metadata)
+                val summary = MediaViewerHelpers.formatSummaryForClipboard(intent.metadata)
                 sendEffect(MediaViewerEffect.CopyToClipboard("ExifDetails", summary))
                 sendEffect(MediaViewerEffect.ShowMessage(R.string.exif_copied_message))
             }
@@ -191,21 +314,49 @@ class MediaViewerViewModel(
         }
     }
 
-    private fun filterByScope(allItems: List<MediaItem>, scope: String): List<MediaItem> {
-        val aggregator = AlbumAggregationUseCase()
-        return when {
-            scope == "all" -> allItems.filter { !it.isTrashed }
-            scope == "QUICK_FAVORITES" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.FAVORITES)
-            scope == "QUICK_TRASH" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.TRASH)
-            scope == "QUICK_VIDEOS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.VIDEOS)
-            scope == "QUICK_SCREENSHOTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
-            scope == "QUICK_GIFS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
-            scope == "QUICK_DOCUMENTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.DOCUMENTS)
-            scope.startsWith("bucket_") -> {
-                val bucketId = scope.removePrefix("bucket_").toLongOrNull()
-                if (bucketId == null) allItems else allItems.filter { !it.isTrashed && it.bucketId == bucketId }
+    private fun exportMotionAsset(extractStillOnly: Boolean) {
+        val item = currentState.currentMedia ?: return
+        val info = currentState.currentMotionInfo ?: return
+        viewModelScope.launch {
+            val msgRes = MediaViewerHelpers.exportMotionAsset(
+                extractor = motionPhotoExtractor,
+                mediaRepository = mediaRepository,
+                item = item,
+                info = info,
+                extractStillOnly = extractStillOnly,
+            )
+            sendEffect(MediaViewerEffect.ShowMessage(msgRes))
+        }
+    }
+
+    private fun filterByScope(allItems: List<MediaItem>, scope: String): List<MediaItem> =
+        MediaViewerHelpers.filterByScope(allItems, scope)
+
+    private fun probeMotionPhotoFor(item: MediaItem) {
+        if (item.mediaType != MediaType.IMAGE) return
+        if (currentState.currentMotionMediaId == item.id && currentState.currentMotionInfo != null) return
+        motionProbeJob?.cancel()
+        motionProbeJob = viewModelScope.launch {
+            val info = motionPhotoExtractor.probe(item)
+            if (currentState.currentMedia?.id == item.id) {
+                setState { copy(currentMotionMediaId = item.id, currentMotionInfo = info, motionPreviewFile = null) }
             }
-            else -> allItems.filter { !it.isTrashed }
+        }
+    }
+
+    private fun startMotionPlayback(loop: Boolean) {
+        val item = currentState.currentMedia ?: return
+        val info = currentState.currentMotionInfo ?: return
+        val existing = currentState.motionPreviewFile
+        if (existing != null && existing.exists()) {
+            setState { copy(isMotionPlaying = true, isMotionLoop = loop) }
+            return
+        }
+        viewModelScope.launch {
+            val preview = motionPhotoExtractor.extractPreviewVideoFile(item, info) ?: return@launch
+            if (currentState.currentMedia?.id == item.id) {
+                setState { copy(motionPreviewFile = preview, isMotionPlaying = true, isMotionLoop = loop) }
+            }
         }
     }
 
@@ -216,24 +367,13 @@ class MediaViewerViewModel(
         exifJob?.cancel()
         exifJob = viewModelScope.launch {
             setState { copy(isLoadingExif = true) }
-            val resolved = exifResolver.resolve(item)
-            if (resolved.latitude != null && resolved.longitude != null &&
-                (item.latitude == null || item.locationLabel.isNullOrBlank())
-            ) {
-                mediaRepository.updateLocationMetadata(
-                    id = item.id,
-                    latitude = resolved.latitude,
-                    longitude = resolved.longitude,
-                    locationLabel = resolved.resolvedLocation,
-                )
-            }
+            val resolved = MediaViewerHelpers.resolveExifAndSyncLocation(
+                exifResolver = exifResolver,
+                mediaRepository = mediaRepository,
+                item = item,
+            )
             if (currentState.currentMedia?.id == item.id) {
-                setState {
-                    copy(
-                        isLoadingExif = false,
-                        currentExif = resolved,
-                    )
-                }
+                setState { copy(isLoadingExif = false, currentExif = resolved) }
             }
         }
     }
@@ -243,50 +383,15 @@ class MediaViewerViewModel(
             sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_system_action_cancelled))
             return
         }
-
         viewModelScope.launch {
-            when (intent.action) {
-                ViewerWriteAction.FAVORITE -> {
-                    mediaRepository.applyFavoriteState(listOf(intent.targetId), isFavorite = true)
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed))
-                }
-
-                ViewerWriteAction.UNFAVORITE -> {
-                    mediaRepository.applyFavoriteState(listOf(intent.targetId), isFavorite = false)
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed))
-                }
-
-                ViewerWriteAction.TRASH -> {
-                    val currentItems = currentState.items
-                    val idx = currentItems.indexOfFirst { it.id == intent.targetId }
-                    val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
-                    if (nextAnchor != null) {
-                        lastAnchorId = nextAnchor.id
-                    }
-                    mediaRepository.applyTrashedState(listOf(intent.targetId), isTrashed = true)
-                    if (nextAnchor == null) {
-                        sendEffect(MediaViewerEffect.CloseViewer)
-                    }
-                }
-            }
-            mediaRepository.syncWithMediaStore(forceFullScan = false)
+            val (nextAnchorId, effect) = MediaViewerHelpers.applySystemWriteResult(
+                action = intent.action,
+                targetId = intent.targetId,
+                currentItems = currentState.items,
+                mediaRepository = mediaRepository,
+            )
+            if (nextAnchorId != null) lastAnchorId = nextAnchorId
+            if (effect != null) sendEffect(effect)
         }
-    }
-
-    private fun formatSummaryForClipboard(meta: ExifMetadata): String = buildString {
-        appendLine(meta.displayName)
-        appendLine(meta.dateTimeFormatted)
-        meta.cameraName?.let { appendLine(it) }
-        val specs = listOfNotNull(
-            meta.apertureFormatted,
-            meta.shutterSpeedFormatted,
-            meta.isoFormatted,
-            meta.focalLengthFormatted,
-        ).joinToString(" · ")
-        if (specs.isNotEmpty()) appendLine(specs)
-        appendLine("${meta.resolutionText} · ${meta.fileSizeFormatted}")
-        meta.resolvedLocation?.let { appendLine(it) }
-        meta.coordinatesFormatted?.let { appendLine(it) }
-        append(meta.storagePathText)
     }
 }

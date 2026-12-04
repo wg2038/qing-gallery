@@ -5,17 +5,25 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.wg2038.qinggallery.data.local.dao.CustomAlbumDao
 import io.github.wg2038.qinggallery.data.local.dao.MediaDao
+import io.github.wg2038.qinggallery.data.local.entity.AlbumEntity
+import io.github.wg2038.qinggallery.data.local.entity.AlbumMediaCrossRef
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 
 @Database(
-    entities = [MediaEntity::class],
-    version = 1,
+    entities = [
+        MediaEntity::class,
+        AlbumEntity::class,
+        AlbumMediaCrossRef::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class QingDatabase : RoomDatabase() {
 
     abstract fun mediaDao(): MediaDao
+    abstract fun customAlbumDao(): CustomAlbumDao
 
     companion object {
         private const val DATABASE_NAME = "qing_gallery.db"
@@ -30,8 +38,8 @@ abstract class QingDatabase : RoomDatabase() {
                 QingDatabase::class.java,
                 DATABASE_NAME,
             )
+                .addMigrations(*QingMigrations.ALL_MIGRATIONS)
                 .addCallback(FtsSchemaCallback)
-                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
 
         /**

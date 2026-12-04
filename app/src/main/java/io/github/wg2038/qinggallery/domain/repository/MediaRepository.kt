@@ -38,6 +38,14 @@ interface MediaRepository {
         longitude: Double?,
         locationLabel: String?,
     )
+
+    suspend fun updateDHash(id: Long, dHash: Long)
+
+    suspend fun getImagesMissingDHash(limit: Int = 120): List<MediaItem>
+
+    suspend fun getTrashedMedia(): List<MediaItem>
+
+    suspend fun getMediaByIds(ids: List<Long>): List<MediaItem>
 }
 
 /**
@@ -52,6 +60,9 @@ interface PreferencesRepository {
     val albumSortOrder: Flow<AlbumSortOrder>
     val videoDefaultMuted: Flow<Boolean>
     val videoAutoPlay: Flow<Boolean>
+    val trashRetentionDays: Flow<Int>
+    val stripExifOnShare: Flow<Boolean>
+    val stackSimilarPhotos: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
@@ -60,4 +71,8 @@ interface PreferencesRepository {
     suspend fun setAlbumSortOrder(order: AlbumSortOrder)
     suspend fun setVideoDefaultMuted(muted: Boolean)
     suspend fun setVideoAutoPlay(autoPlay: Boolean)
+    suspend fun setTrashRetentionDays(days: Int)
+    suspend fun setStripExifOnShare(strip: Boolean)
+    suspend fun setStackSimilarPhotos(stack: Boolean)
+    suspend fun setPendingExpiredTrashCount(count: Int)
 }

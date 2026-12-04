@@ -152,4 +152,76 @@
     <string name="theme_mode_system">跟随系统</string>
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
+
+    <!-- Milestone 1: 自定义相册、异形封面、连拍折叠、动态照片、回收站与崩溃恢复 -->
+    <string name="action_confirm">确定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_add_to_album">添加到相册</string>
+    <string name="action_album_short">相册</string>
+    <string name="action_remove_short">移出</string>
+    <string name="custom_albums_section_title">我的相册</string>
+    <string name="custom_album_new_button">新建相册</string>
+    <string name="custom_album_new_title">新建虚拟相册</string>
+    <string name="custom_album_name_hint">相册名称</string>
+    <string name="custom_album_empty_hint">创建虚拟相册以跨文件夹整理照片，不移动任何物理文件。</string>
+    <string name="custom_album_rename">重命名</string>
+    <string name="custom_album_customize">封面与异形裁剪</string>
+    <string name="custom_album_move_up">向前移动</string>
+    <string name="custom_album_move_down">向后移动</string>
+    <string name="custom_album_delete">删除相册</string>
+    <string name="custom_album_shape_title">封面形状</string>
+    <string name="custom_album_cover_pick">自定义封面照片</string>
+    <string name="custom_album_cover_auto">自动最新</string>
+    <string name="custom_album_remove_item">从当前相册移除</string>
+    <string name="shape_rounded_rect">圆角矩形</string>
+    <string name="shape_circle">圆形</string>
+    <string name="shape_clover">四叶草</string>
+    <string name="shape_diamond">菱形</string>
+    <string name="shape_star">星形</string>
+    <string name="msg_added_to_album">已添加 %1$d 项到相册</string>
+    <string name="msg_removed_from_album">已从相册移出 %1$d 项</string>
+
+    <string name="trash_retention_banner">回收站项目将在 %1$d 天后到期清理</string>
+    <string name="trash_retention_never_banner">已关闭回收站自动过期清理</string>
+    <string name="trash_expired_pending_desc">有 %1$d 项已到期，可立即永久清理</string>
+    <string name="trash_clean_expired_cta">立即清理</string>
+    <string name="trash_retention_7d">7 天</string>
+    <string name="trash_retention_15d">15 天</string>
+    <string name="trash_retention_30d">30 天</string>
+    <string name="trash_retention_60d">60 天</string>
+    <string name="trash_retention_never">不自动清空</string>
+    <string name="settings_trash_retention">回收站自动清空周期</string>
+    <string name="settings_stack_similar">智能折叠相似连拍照片</string>
+    <string name="settings_strip_exif_share">分享前默认抹除位置与相机元数据</string>
+
+    <string name="photo_stack_sheet_title">连拍堆叠（共 %1$d 张）</string>
+    <string name="photo_stack_keeping">保留</string>
+    <string name="photo_stack_mark_keep">设为保留</string>
+    <string name="photo_stack_best_pick">最佳瞬间</string>
+    <string name="photo_stack_open_viewer">看图浏览</string>
+    <string name="photo_stack_trash_others">清理其余 %1$d 张</string>
+
+    <string name="viewer_motion_badge">动态</string>
+    <string name="viewer_copy_image">复制图片</string>
+    <string name="viewer_print_image">系统打印</string>
+    <string name="viewer_image_copied">图片已复制到剪贴板</string>
+    <string name="viewer_action_failed">操作未成功</string>
+    <string name="viewer_print_unavailable">当前设备不支持系统打印</string>
+    <string name="motion_export_video">导出动态视频</string>
+    <string name="motion_extract_still">提取高清静帧</string>
+    <string name="motion_export_video_success">已保存动态视频到 Movies/QingGallery</string>
+    <string name="motion_extract_still_success">已提取静帧到 Pictures/QingGallery</string>
+    <string name="motion_export_failed">导出失败</string>
+
+    <string name="share_privacy_title">隐私分享选项</string>
+    <string name="share_strip_exif_label">剥离 EXIF 敏感元数据</string>
+    <string name="share_strip_exif_desc">分享副本前自动清除拍摄位置坐标、相机型号及序列号等隐私信息</string>
+    <string name="share_continue_action">立即分享</string>
+
+    <string name="crash_recovery_title">晴相册已从异常中恢复</string>
+    <string name="crash_recovery_subtitle">应用遇到未预期错误，您的照片与本地相册数据完好无损。</string>
+    <string name="crash_no_trace">未捕获到异常堆栈。</string>
+    <string name="crash_copy_log">复制报错信息</string>
+    <string name="crash_copied_toast">报错信息已复制</string>
+    <string name="crash_restart_app">重启应用</string>
 </resources>

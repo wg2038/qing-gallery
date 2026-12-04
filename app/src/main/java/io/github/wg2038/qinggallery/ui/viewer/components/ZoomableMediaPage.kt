@@ -42,6 +42,7 @@ import io.github.wg2038.qinggallery.domain.usecase.DragDismissMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.abs
 
 /**
@@ -67,6 +68,13 @@ fun ZoomableMediaPage(
     onOpenExifSheet: () -> Unit,
     modifier: Modifier = Modifier,
     sharedElementModifier: Modifier = Modifier,
+    isMotionPhoto: Boolean = false,
+    motionPreviewFile: File? = null,
+    isMotionPlaying: Boolean = false,
+    motionLoop: Boolean = false,
+    onMotionLongPressStart: () -> Unit = {},
+    onMotionLongPressEnd: () -> Unit = {},
+    onMotionPlaybackFinished: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -90,6 +98,10 @@ fun ZoomableMediaPage(
     val latestDismissProgress by rememberUpdatedState(onDragDismissProgress)
     val latestDismiss by rememberUpdatedState(onDismiss)
     val latestOpenExif by rememberUpdatedState(onOpenExifSheet)
+    val latestMotionStart by rememberUpdatedState(onMotionLongPressStart)
+    val latestMotionEnd by rememberUpdatedState(onMotionLongPressEnd)
+    val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
+    var motionHoldActive by remember(media.id) { mutableStateOf(false) }
 
     // Reset zoom smoothly if user swipes to another page
     LaunchedEffect(isActivePage) {
@@ -122,6 +134,22 @@ fun ZoomableMediaPage(
             }
             .pointerInput(media.id, media.mediaType) {
                 detectTapGestures(
+                    onPress = {
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            if (motionHoldActive) {
+                                motionHoldActive = false
+                                latestMotionEnd()
+                            }
+                        }
+                    },
+                    onLongPress = {
+                        if (latestMotionPhoto && !transform.isZoomed && media.mediaType == MediaType.IMAGE) {
+                            motionHoldActive = true
+                            latestMotionStart()
+                        }
+                    },
                     onTap = { latestToggleChrome() },
                     onDoubleTap = { tapOffset ->
                         if (media.mediaType == MediaType.VIDEO) {
@@ -290,14 +318,32 @@ fun ZoomableMediaPage(
                 modifier = pageModifier,
             )
         } else {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(media.contentUri)
-                    .build(),
-                contentDescription = media.displayName,
-                contentScale = ContentScale.Fit,
-                modifier = pageModifier,
-            )
+            Box(modifier = pageModifier) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(media.contentUri)
+                        .build(),
+                    contentDescription = media.displayName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isActivePage && !(isMotionPlaying && motionPreviewFile != null)) {
+                    TiledRegionImageLayer(
+                        media = media,
+                        transform = transform,
+                        viewportWidth = viewportW,
+                        viewportHeight = viewportH,
+                    )
+                }
+                if (isActivePage && isMotionPlaying && motionPreviewFile != null) {
+                    MotionPhotoVideoOverlay(
+                        videoFile = motionPreviewFile,
+                        isMuted = isMuted,
+                        loopWhilePlaying = motionLoop,
+                        onPlaybackEnded = onMotionPlaybackFinished,
+                    )
+                }
+            }
         }
     }
 }

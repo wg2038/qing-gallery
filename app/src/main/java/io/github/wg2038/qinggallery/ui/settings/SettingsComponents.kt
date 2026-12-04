@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,6 +166,51 @@ fun SettingsPaletteChip(
                 text = stringResource(palette.labelRes),
                 style = MaterialTheme.typography.labelMedium.emphasized(),
             )
+        }
+    }
+}
+
+@Composable
+fun TrashRetentionCard(
+    selectedDays: Int,
+    onSelectDays: (Int) -> Unit,
+) {
+    val options = listOf(
+        7 to R.string.trash_retention_7d,
+        15 to R.string.trash_retention_15d,
+        30 to R.string.trash_retention_30d,
+        60 to R.string.trash_retention_60d,
+        0 to R.string.trash_retention_never,
+    )
+    Surface(
+        shape = QingShapeTokens.AlbumCard,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_trash_retention),
+                style = MaterialTheme.typography.titleSmall.emphasized(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(options) { (days, labelRes) ->
+                    FilterChip(
+                        selected = selectedDays == days,
+                        onClick = { onSelectDays(days) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelMedium.emphasized(),
+                            )
+                        },
+                        shape = QingShapeTokens.Pill,
+                    )
+                }
+            }
         }
     }
 }

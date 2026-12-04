@@ -8,6 +8,23 @@ enum class AlbumSortOrder {
     NAME_ASC,
 }
 
+/**
+ * M3E expressive cover shapes supported by custom virtual albums.
+ */
+enum class AlbumCoverShape {
+    ROUNDED_RECT,
+    CIRCLE,
+    CLOVER,
+    DIAMOND,
+    STAR,
+    ;
+
+    companion object {
+        fun fromStorage(raw: String?): AlbumCoverShape =
+            entries.firstOrNull { it.name == raw } ?: ROUNDED_RECT
+    }
+}
+
 enum class QuickCollectionType {
     FAVORITES,
     TRASH,
@@ -32,6 +49,22 @@ data class AlbumBucket(
 )
 
 /**
+ * User-created virtual album stored in Room with non-destructive cross-references
+ * and customizable M3E cover shapes.
+ */
+data class CustomAlbum(
+    val id: Long,
+    val name: String,
+    val itemCount: Int,
+    val coverUri: String?,
+    val customCoverMediaId: Long?,
+    val shapeStyle: AlbumCoverShape,
+    val isPinned: Boolean,
+    val sortOrder: Int,
+    val updatedAtMillis: Long,
+)
+
+/**
  * Highlight summary for the 2x2 Collections quick cards and Search categories.
  */
 data class QuickCollectionSummary(
@@ -51,4 +84,8 @@ data class UserGallerySettings(
     val albumSortOrder: AlbumSortOrder = AlbumSortOrder.RECENT,
     val pinnedBucketIds: Set<Long> = emptySet(),
     val hiddenBucketIds: Set<Long> = emptySet(),
+    val trashRetentionDays: Int = 30,
+    val stripExifOnShare: Boolean = false,
+    val stackSimilarPhotos: Boolean = true,
+    val pendingExpiredTrashCount: Int = 0,
 )

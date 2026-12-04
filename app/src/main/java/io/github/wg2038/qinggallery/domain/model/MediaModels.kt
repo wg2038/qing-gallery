@@ -54,6 +54,8 @@ data class MediaItem(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationLabel: String? = null,
+    val trashedAtMillis: Long? = null,
+    val dHash: Long? = null,
 ) {
     /** Effective timestamp in milliseconds prioritizing DATE_TAKEN over DATE_ADDED. */
     val effectiveDateMillis: Long
@@ -61,6 +63,25 @@ data class MediaItem(
 
     val isAnimatedOrGif: Boolean
         get() = mimeType.equals("image/gif", ignoreCase = true)
+
+    val isRaw: Boolean
+        get() {
+            if (mediaType != MediaType.IMAGE) return false
+            val lowerMime = mimeType.lowercase()
+            if (lowerMime.contains("dng") || lowerMime.contains("raw") ||
+                lowerMime.contains("cr2") || lowerMime.contains("nef") || lowerMime.contains("arw")
+            ) {
+                return true
+            }
+            val dotIdx = displayName.lastIndexOf('.')
+            if (dotIdx < 0) return false
+            val ext = displayName.substring(dotIdx + 1).lowercase()
+            return ext in RAW_EXTENSIONS
+        }
+
+    companion object {
+        private val RAW_EXTENSIONS = setOf("dng", "raw", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef")
+    }
 }
 
 /**

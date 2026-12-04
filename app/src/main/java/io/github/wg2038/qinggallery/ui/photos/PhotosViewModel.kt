@@ -7,13 +7,16 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
+import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.MemoriesClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.MemoryStrings
+import io.github.wg2038.qinggallery.domain.usecase.PhotoStackUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import kotlinx.coroutines.flow.combine
@@ -23,16 +26,18 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * MVI ViewModel driving the Photos timeline grid, Memories clusters, pinch density persistence,
- * drag-to-select state, and Android native MediaStore write requests.
+ * MVI ViewModel driving the Photos timeline grid, Memories clusters, Photo Stacks,
+ * pinch density persistence, drag-to-select state, and Android native MediaStore write requests.
  */
 class PhotosViewModel(
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
+    private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     private val memoriesUseCase: MemoriesClusterUseCase = MemoriesClusterUseCase(),
+    private val photoStackUseCase: PhotoStackUseCase = PhotoStackUseCase(),
 ) : MviViewModel<PhotosUiState, PhotosIntent, PhotosEffect>(
     initialState = PhotosUiState(),
 ) {
@@ -41,7 +46,16 @@ class PhotosViewModel(
 
     init {
         observeTimelineAndPreferences()
+        observeCustomAlbums()
         onIntent(PhotosIntent.SyncRequested)
+    }
+
+    private fun observeCustomAlbums() {
+        viewModelScope.launch {
+            customAlbumRepository.observeCustomAlbums().collect { albums ->
+                setState { copy(customAlbums = albums) }
+            }
+        }
     }
 
     private fun observeTimelineAndPreferences() {
@@ -64,8 +78,9 @@ class PhotosViewModel(
             combine(
                 mediaRepository.observeTimelineMedia(),
                 preferencesRepository.gridDensityMode,
+                preferencesRepository.stackSimilarPhotos,
                 mediaRepository.scanState,
-            ) { items, density, scanState ->
+            ) { items, density, stackEnabled, scanState ->
                 cachedMediaItems = items
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
@@ -75,6 +90,8 @@ class PhotosViewModel(
                     today = today,
                     zoneId = zoneId,
                     formatter = dateFormatter,
+                    collapseStacks = stackEnabled,
+                    photoStackUseCase = photoStackUseCase,
                 )
                 val memories = memoriesUseCase.computeMemories(
                     items = items,
@@ -83,35 +100,47 @@ class PhotosViewModel(
                     strings = memoryStrings,
                 )
                 val validIds = items.asSequence().map { it.id }.toHashSet()
-                Triple(
-                    feed to memories,
-                    density,
-                    scanState.isScanning to validIds,
+                TimelineSnapshotBundle(
+                    feed = feed,
+                    memories = memories,
+                    density = density,
+                    stackEnabled = stackEnabled,
+                    isScanning = scanState.isScanning,
+                    validIds = validIds,
                 )
             }
                 .flowOn(dispatchers.default)
-                .collect { (feedAndMemories, density, scanningAndValidIds) ->
-                    val (feed, memories) = feedAndMemories
-                    val (isScanning, validIds) = scanningAndValidIds
+                .collect { bundle ->
                     setState {
                         copy(
                             isInitialLoading = false,
-                            isSyncing = isScanning,
-                            densityMode = density,
-                            memories = memories,
-                            timelineFeed = feed,
-                            selectedIds = selectedIds.intersect(validIds),
+                            isSyncing = bundle.isScanning,
+                            densityMode = bundle.density,
+                            stackSimilarPhotos = bundle.stackEnabled,
+                            memories = bundle.memories,
+                            timelineFeed = bundle.feed,
+                            selectedIds = selectedIds.intersect(bundle.validIds),
                         )
                     }
                 }
         }
     }
 
+    private data class TimelineSnapshotBundle(
+        val feed: io.github.wg2038.qinggallery.domain.usecase.TimelineFeed,
+        val memories: List<io.github.wg2038.qinggallery.domain.model.MemoryCluster>,
+        val density: GridDensityMode,
+        val stackEnabled: Boolean,
+        val isScanning: Boolean,
+        val validIds: Set<Long>,
+    )
+
     override fun onIntent(intent: PhotosIntent) {
         when (intent) {
             PhotosIntent.SyncRequested -> {
                 viewModelScope.launch {
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    MediaHashWorker.enqueueIncremental(appContext)
                 }
             }
 
@@ -131,6 +160,15 @@ class PhotosViewModel(
             is PhotosIntent.MediaTapped -> {
                 if (currentState.isSelectionMode) {
                     toggleSingleId(intent.media.id)
+                } else if (intent.stackItems.size > 1) {
+                    setState {
+                        copy(
+                            activePhotoStack = ActivePhotoStack(
+                                bestPickId = intent.media.id,
+                                items = intent.stackItems,
+                            ),
+                        )
+                    }
                 } else {
                     sendEffect(PhotosEffect.OpenMediaViewer(intent.media.id))
                 }
@@ -210,6 +248,57 @@ class PhotosViewModel(
                 if (selectedItems.isEmpty()) return
                 val uris = selectedItems.map { it.contentUri.toUri() }
                 val ids = selectedItems.map { it.id }
+                val sender = SystemMediaRequests.createTrashIntentSender(
+                    context = appContext,
+                    uris = uris,
+                    isTrashed = true,
+                ) ?: return
+                sendEffect(
+                    PhotosEffect.LaunchSystemIntentSender(
+                        intentSender = sender,
+                        action = MediaActionType.TRASH,
+                        targetIds = ids,
+                    ),
+                )
+            }
+
+            PhotosIntent.OpenAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = true) }
+            PhotosIntent.CloseAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = false) }
+
+            is PhotosIntent.AddSelectedToAlbum -> {
+                val ids = currentState.selectedIds.toList()
+                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
+                if (ids.isNotEmpty()) {
+                    viewModelScope.launch {
+                        customAlbumRepository.addMediaToAlbum(intent.albumId, ids)
+                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
+                    }
+                }
+            }
+
+            is PhotosIntent.CreateAlbumAndAddSelected -> {
+                val ids = currentState.selectedIds.toList()
+                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
+                if (ids.isNotEmpty()) {
+                    viewModelScope.launch {
+                        customAlbumRepository.createAlbum(name = intent.name, initialMediaIds = ids)
+                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
+                    }
+                }
+            }
+
+            PhotosIntent.ClosePhotoStack -> setState { copy(activePhotoStack = null) }
+
+            is PhotosIntent.OpenStackItemInViewer -> {
+                setState { copy(activePhotoStack = null) }
+                sendEffect(PhotosEffect.OpenMediaViewer(intent.media.id))
+            }
+
+            is PhotosIntent.TrashStackItems -> {
+                if (intent.items.isEmpty()) return
+                setState { copy(activePhotoStack = null) }
+                val uris = intent.items.map { it.contentUri.toUri() }
+                val ids = intent.items.map { it.id }
                 val sender = SystemMediaRequests.createTrashIntentSender(
                     context = appContext,
                     uris = uris,

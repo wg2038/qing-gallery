@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -58,6 +59,10 @@ class PreferencesRepositoryImpl(
             albumSortOrder = sortOrder,
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
+            trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
+            stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: false,
+            stackSimilarPhotos = prefs[KEY_STACK_SIMILAR_PHOTOS] ?: true,
+            pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
         )
     }
 
@@ -68,6 +73,9 @@ class PreferencesRepositoryImpl(
     override val albumSortOrder: Flow<AlbumSortOrder> = settings.map { it.albumSortOrder }
     override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }
     override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }
+    override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }
+    override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }
+    override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -110,6 +118,30 @@ class PreferencesRepositoryImpl(
         }
     }
 
+    override suspend fun setTrashRetentionDays(days: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TRASH_RETENTION_DAYS] = days
+        }
+    }
+
+    override suspend fun setStripExifOnShare(strip: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_STRIP_EXIF_ON_SHARE] = strip
+        }
+    }
+
+    override suspend fun setStackSimilarPhotos(stack: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_STACK_SIMILAR_PHOTOS] = stack
+        }
+    }
+
+    override suspend fun setPendingExpiredTrashCount(count: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] = count.coerceAtLeast(0)
+        }
+    }
+
     private suspend fun updateIdSet(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
@@ -133,5 +165,9 @@ class PreferencesRepositoryImpl(
         val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")
         val KEY_PINNED_BUCKETS = stringSetPreferencesKey("pinned_bucket_ids")
+        val KEY_TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
+        val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
+        val KEY_STACK_SIMILAR_PHOTOS = booleanPreferencesKey("stack_similar_photos")
+        val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
     }
 }

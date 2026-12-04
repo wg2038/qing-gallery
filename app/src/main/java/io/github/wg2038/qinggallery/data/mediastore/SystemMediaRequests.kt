@@ -45,10 +45,11 @@ object SystemMediaRequests {
     fun createShareChooserIntent(
         items: List<MediaItem>,
         chooserTitle: CharSequence,
+        overrideUris: List<Uri>? = null,
     ): Intent? {
         if (items.isEmpty()) return null
 
-        val uris = items.map { it.contentUri.toUri() }
+        val uris = overrideUris?.takeIf { it.size == items.size } ?: items.map { it.contentUri.toUri() }
         val hasVideo = items.any { it.mediaType == MediaType.VIDEO }
         val hasImage = items.any { it.mediaType == MediaType.IMAGE }
         val commonMimeType = when {

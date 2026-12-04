@@ -24,6 +24,9 @@ sealed interface SettingsIntent : UiIntent {
     data class PaletteSelected(val palette: QingSeedPalette) : SettingsIntent
     data class AmoledChanged(val enabled: Boolean) : SettingsIntent
     data class GridDensitySelected(val density: GridDensityMode) : SettingsIntent
+    data class StackSimilarChanged(val enabled: Boolean) : SettingsIntent
+    data class StripExifOnShareChanged(val enabled: Boolean) : SettingsIntent
+    data class TrashRetentionSelected(val days: Int) : SettingsIntent
     data class VideoMutedChanged(val muted: Boolean) : SettingsIntent
     data class VideoAutoPlayChanged(val autoPlay: Boolean) : SettingsIntent
     data class UnhideBucket(val bucketId: Long) : SettingsIntent

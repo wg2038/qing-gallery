@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
+import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import kotlinx.coroutines.flow.Flow
 
@@ -51,6 +52,34 @@ interface MediaDao {
     @Query("SELECT id, dateModifiedSeconds, isFavorite, isTrashed FROM media_items")
     suspend fun getAllSyncStamps(): List<MediaSyncStamp>
 
+    @Query(
+        """
+        SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
+               latitude, longitude, locationLabel, trashedAtMillis, dHash
+        FROM media_items
+        """,
+    )
+    suspend fun getAllPreservedLocalFields(): List<MediaPreservedLocalFields>
+
+    @Query("SELECT * FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC")
+    suspend fun getTrashedMedia(): List<MediaEntity>
+
+    @Query("SELECT * FROM media_items WHERE id IN (:ids)")
+    suspend fun getMediaByIds(ids: List<Long>): List<MediaEntity>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND mediaType = 'IMAGE' AND dHash IS NULL
+        ORDER BY effectiveDateMillis DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getImagesMissingDHash(limit: Int): List<MediaEntity>
+
+    @Query("UPDATE media_items SET dHash = :dHash WHERE id = :id")
+    suspend fun updateDHash(id: Long, dHash: Long)
+
     @Query("SELECT COUNT(*) FROM media_items WHERE isTrashed = 0")
     suspend fun countActiveMedia(): Int
 
@@ -63,8 +92,8 @@ interface MediaDao {
     @Query("UPDATE media_items SET isFavorite = :isFavorite WHERE id IN (:ids)")
     suspend fun updateFavoriteByIds(ids: List<Long>, isFavorite: Boolean)
 
-    @Query("UPDATE media_items SET isTrashed = :isTrashed WHERE id IN (:ids)")
-    suspend fun updateTrashedByIds(ids: List<Long>, isTrashed: Boolean)
+    @Query("UPDATE media_items SET isTrashed = :isTrashed, trashedAtMillis = :trashedAtMillis WHERE id IN (:ids)")
+    suspend fun updateTrashedByIds(ids: List<Long>, isTrashed: Boolean, trashedAtMillis: Long?)
 
     @Query("UPDATE media_items SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel WHERE id = :id")
     suspend fun updateLocationMetadata(

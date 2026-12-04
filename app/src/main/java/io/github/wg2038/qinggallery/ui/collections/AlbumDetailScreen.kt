@@ -21,10 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Icon
@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,8 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -56,7 +53,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
@@ -184,6 +180,20 @@ fun AlbumDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (state.isCustomAlbum) {
+                        IconButton(onClick = { viewModel.onIntent(AlbumDetailIntent.OpenCustomizeSheet) }) {
+                            Icon(
+                                imageVector = QingIcons.Shape,
+                                contentDescription = stringResource(R.string.custom_album_customize),
+                            )
+                        }
+                        IconButton(onClick = { viewModel.onIntent(AlbumDetailIntent.OpenRenameDialog) }) {
+                            Icon(
+                                imageVector = QingIcons.Edit,
+                                contentDescription = stringResource(R.string.custom_album_rename),
+                            )
+                        }
+                    }
                     if (state.isTrash && state.items.isNotEmpty()) {
                         TextButton(onClick = { viewModel.onIntent(AlbumDetailIntent.EmptyTrashClicked) }) {
                             Text(
@@ -222,6 +232,12 @@ fun AlbumDetailScreen(
                             areAllSelectedFavorite = allFav,
                             onShareClick = { viewModel.onIntent(AlbumDetailIntent.ShareSelectedClicked) },
                             onFavoriteClick = { viewModel.onIntent(AlbumDetailIntent.FavoriteSelectedClicked) },
+                            onAddToAlbumClick = { viewModel.onIntent(AlbumDetailIntent.OpenAddToAlbumSheet) },
+                            onRemoveFromAlbumClick = if (state.isCustomAlbum) {
+                                { viewModel.onIntent(AlbumDetailIntent.RemoveSelectedFromAlbumClicked) }
+                            } else {
+                                null
+                            },
                             onTrashClick = { viewModel.onIntent(AlbumDetailIntent.TrashSelectedClicked) },
                         )
                     }
@@ -254,6 +270,21 @@ fun AlbumDetailScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
+                if (state.isTrash) {
+                    item(
+                        key = "trash_retention_banner",
+                        span = { GridItemSpan(3) },
+                    ) {
+                        TrashRetentionBanner(
+                            retentionDays = state.trashRetentionDays,
+                            expiredCount = state.expiredTrashIds.size,
+                            onCleanExpiredClick = {
+                                viewModel.onIntent(AlbumDetailIntent.CleanExpiredTrashClicked)
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 items(
                     items = state.items,
                     key = { it.id },
@@ -276,55 +307,42 @@ fun AlbumDetailScreen(
             }
         }
     }
-}
 
-@Composable
-private fun TrashActionBar(
-    onRestoreClick: () -> Unit,
-    onDeleteForeverClick: () -> Unit,
-) {
-    Surface(
-        shape = QingShapeTokens.FloatingNavBar,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 2.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TrashActionPill(
-                icon = QingIcons.Restore,
-                label = stringResource(R.string.trash_restore_action),
-                tint = MaterialTheme.colorScheme.primary,
-                onClick = onRestoreClick,
-            )
-            TrashActionPill(
-                icon = QingIcons.DeleteForever,
-                label = stringResource(R.string.trash_delete_forever_action),
-                tint = MaterialTheme.colorScheme.error,
-                onClick = onDeleteForeverClick,
+    if (state.showAddToAlbumSheet) {
+        AddToAlbumBottomSheet(
+            albums = state.customAlbums,
+            onSelectAlbum = { album ->
+                viewModel.onIntent(AlbumDetailIntent.AddSelectedToAlbum(album.id))
+            },
+            onCreateNewAlbum = { name ->
+                viewModel.onIntent(AlbumDetailIntent.CreateAlbumAndAddSelected(name))
+            },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseAddToAlbumSheet) },
+        )
+    }
+
+    if (state.showCustomizeSheet) {
+        state.customAlbum?.let { album ->
+            AlbumAppearanceSheet(
+                album = album,
+                candidateMedia = state.items,
+                onShapeSelected = { shape ->
+                    viewModel.onIntent(AlbumDetailIntent.UpdateCustomAlbumShape(shape))
+                },
+                onCoverSelected = { mediaId ->
+                    viewModel.onIntent(AlbumDetailIntent.UpdateCustomAlbumCover(mediaId))
+                },
+                onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseCustomizeSheet) },
             )
         }
     }
-}
 
-@Composable
-private fun TrashActionPill(
-    icon: ImageVector,
-    label: String,
-    tint: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .clip(QingShapeTokens.ThumbnailChip)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Text(text = label, style = MaterialTheme.typography.labelSmall.emphasized(), color = tint)
+    if (state.showRenameDialog) {
+        CreateOrRenameAlbumDialog(
+            initialName = state.title,
+            isRename = true,
+            onConfirm = { newName -> viewModel.onIntent(AlbumDetailIntent.RenameCustomAlbum(newName)) },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseRenameDialog) },
+        )
     }
 }

@@ -139,6 +139,7 @@ fun QingNavGraph(
                             PhotosViewModel(
                                 appContext = context.applicationContext,
                                 mediaRepository = appContainer.mediaRepository,
+                                customAlbumRepository = appContainer.customAlbumRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
                                 dispatchers = appContainer.dispatchers,
                             )
@@ -146,6 +147,7 @@ fun QingNavGraph(
                         val collectionsViewModel = remember {
                             CollectionsViewModel(
                                 mediaRepository = appContainer.mediaRepository,
+                                customAlbumRepository = appContainer.customAlbumRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
                                 dispatchers = appContainer.dispatchers,
                             )
@@ -182,6 +184,15 @@ fun QingNavGraph(
                                     ),
                                 )
                             },
+                            onOpenCustomAlbum = { album ->
+                                navController.navigate(
+                                    QingRoute.collectionDetail(
+                                        target = CollectionTarget.CUSTOM_ALBUM,
+                                        bucketId = album.id,
+                                        title = album.name,
+                                    ),
+                                )
+                            },
                             onOpenSettings = {
                                 navController.navigate(QingRoute.SETTINGS)
                             },
@@ -207,10 +218,10 @@ fun QingNavGraph(
                             ?: CollectionTarget.BUCKET
                         val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
                         val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
-                        val viewerScope = if (target == CollectionTarget.BUCKET) {
-                            "bucket_$bucketId"
-                        } else {
-                            target.name
+                        val viewerScope = when (target) {
+                            CollectionTarget.BUCKET -> "bucket_$bucketId"
+                            CollectionTarget.CUSTOM_ALBUM -> "custom_$bucketId"
+                            else -> target.name
                         }
                         val detailViewModel = remember(target, bucketId) {
                             AlbumDetailViewModel(
@@ -219,6 +230,8 @@ fun QingNavGraph(
                                 initialTitle = title,
                                 appContext = context.applicationContext,
                                 mediaRepository = appContainer.mediaRepository,
+                                customAlbumRepository = appContainer.customAlbumRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
@@ -251,8 +264,11 @@ fun QingNavGraph(
                                 sourceScope = scope,
                                 appContext = context.applicationContext,
                                 mediaRepository = appContainer.mediaRepository,
+                                customAlbumRepository = appContainer.customAlbumRepository,
                                 preferencesRepository = appContainer.preferencesRepository,
                                 exifResolver = appContainer.exifResolver,
+                                motionPhotoExtractor = appContainer.motionPhotoExtractor,
+                                dispatchers = appContainer.dispatchers,
                             )
                         }
                         MediaViewerScreen(

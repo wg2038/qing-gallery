@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,12 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +43,22 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 fun ViewerTopOverlayBar(
     dateText: String,
     counterText: String,
+    isMotionPhoto: Boolean,
+    isMotionPlaying: Boolean,
+    isImage: Boolean,
+    isCustomAlbumScope: Boolean,
     onBackClick: () -> Unit,
+    onToggleMotionPlay: () -> Unit,
     onInfoClick: () -> Unit,
+    onCopyImageClick: () -> Unit,
+    onPrintClick: () -> Unit,
+    onSetWallpaperClick: () -> Unit,
+    onExportMotionVideoClick: () -> Unit,
+    onExtractStillFrameClick: () -> Unit,
+    onRemoveFromAlbumClick: () -> Unit,
 ) {
+    var showOverflow by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -76,12 +96,113 @@ fun ViewerTopOverlayBar(
                 )
             }
         }
+        if (isMotionPhoto) {
+            Surface(
+                shape = QingShapeTokens.Pill,
+                color = if (isMotionPlaying) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.White.copy(alpha = 0.2f)
+                },
+                contentColor = Color.White,
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .clip(QingShapeTokens.Pill)
+                    .clickable(onClick = onToggleMotionPlay),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isMotionPlaying) QingIcons.Pause else QingIcons.MotionPhoto,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.viewer_motion_badge),
+                        style = MaterialTheme.typography.labelSmall.emphasized(),
+                    )
+                }
+            }
+        }
         IconButton(onClick = onInfoClick) {
             Icon(
                 imageVector = QingIcons.Info,
                 contentDescription = stringResource(R.string.viewer_info),
                 tint = Color.White,
             )
+        }
+        if (isImage || isCustomAlbumScope) {
+            Box {
+                IconButton(onClick = { showOverflow = true }) {
+                    Icon(
+                        imageVector = QingIcons.MoreVert,
+                        contentDescription = null,
+                        tint = Color.White,
+                    )
+                }
+                DropdownMenu(
+                    expanded = showOverflow,
+                    onDismissRequest = { showOverflow = false },
+                ) {
+                    if (isImage) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.viewer_copy_image)) },
+                            leadingIcon = { Icon(QingIcons.Copy, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onCopyImageClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.viewer_print_image)) },
+                            leadingIcon = { Icon(QingIcons.Print, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onPrintClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.exif_set_wallpaper)) },
+                            leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onSetWallpaperClick()
+                            },
+                        )
+                    }
+                    if (isMotionPhoto) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.motion_export_video)) },
+                            leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onExportMotionVideoClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.motion_extract_still)) },
+                            leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onExtractStillFrameClick()
+                            },
+                        )
+                    }
+                    if (isCustomAlbumScope) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.custom_album_remove_item)) },
+                            leadingIcon = { Icon(QingIcons.RemoveFromAlbum, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onRemoveFromAlbumClick()
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -91,6 +212,7 @@ fun ViewerBottomActionCapsule(
     isFavorite: Boolean,
     onShareClick: () -> Unit,
     onFavoriteClick: () -> Unit,
+    onAddToAlbumClick: () -> Unit,
     onInfoClick: () -> Unit,
     onTrashClick: () -> Unit,
 ) {
@@ -100,8 +222,8 @@ fun ViewerBottomActionCapsule(
         contentColor = Color.White,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ViewerCapsuleButton(
@@ -116,6 +238,11 @@ fun ViewerBottomActionCapsule(
                 ),
                 tint = if (isFavorite) Color(0xFFFF6B81) else Color.White,
                 onClick = onFavoriteClick,
+            )
+            ViewerCapsuleButton(
+                icon = QingIcons.AddToAlbum,
+                label = stringResource(R.string.action_album_short),
+                onClick = onAddToAlbumClick,
             )
             ViewerCapsuleButton(
                 icon = QingIcons.Info,

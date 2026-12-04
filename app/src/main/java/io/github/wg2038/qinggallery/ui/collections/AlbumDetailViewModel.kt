@@ -9,15 +9,18 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel backing [AlbumDetailScreen] for both standard device folders / smart collections
- * and Android system Trash (supporting Restore and Permanent Delete).
+ * ViewModel backing [AlbumDetailScreen] for device folders, smart collections,
+ * user custom virtual albums, and Android system Trash.
  */
 class AlbumDetailViewModel(
     private val target: CollectionTarget,
@@ -25,41 +28,92 @@ class AlbumDetailViewModel(
     private val initialTitle: String,
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
+    private val customAlbumRepository: CustomAlbumRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
     initialState = AlbumDetailUiState(
         title = initialTitle,
         isTrash = target == CollectionTarget.QUICK_TRASH,
+        isCustomAlbum = target == CollectionTarget.CUSTOM_ALBUM,
     ),
 ) {
 
     init {
         observeCollectionItems()
+        observeCustomAlbumsList()
+    }
+
+    private fun observeCustomAlbumsList() {
+        viewModelScope.launch {
+            customAlbumRepository.observeCustomAlbums().collect { albums ->
+                val currentAlbum = if (target == CollectionTarget.CUSTOM_ALBUM) {
+                    albums.firstOrNull { it.id == bucketId }
+                } else {
+                    null
+                }
+                setState {
+                    copy(
+                        customAlbums = albums,
+                        customAlbum = currentAlbum ?: customAlbum,
+                        title = currentAlbum?.name ?: title,
+                    )
+                }
+            }
+        }
     }
 
     private fun observeCollectionItems() {
         viewModelScope.launch {
-            mediaRepository.observeAllIndexedMedia()
-                .map { allItems ->
-                    filterItems(allItems).sortedByDescending { it.effectiveDateMillis }
-                }
-                .flowOn(dispatchers.default)
-                .collect { items ->
-                    val validIds = items.asSequence().map { it.id }.toHashSet()
-                    setState {
-                        val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
-                            items.first().bucketName
-                        } else {
-                            title
+            if (target == CollectionTarget.CUSTOM_ALBUM) {
+                customAlbumRepository.observeAlbumMedia(bucketId)
+                    .flowOn(dispatchers.default)
+                    .collect { items ->
+                        val validIds = items.asSequence().map { it.id }.toHashSet()
+                        setState {
+                            copy(
+                                items = items,
+                                selectedIds = selectedIds.intersect(validIds),
+                            )
                         }
-                        copy(
-                            title = resolvedTitle,
-                            items = items,
-                            selectedIds = selectedIds.intersect(validIds),
-                        )
                     }
+            } else {
+                combine(
+                    mediaRepository.observeAllIndexedMedia(),
+                    preferencesRepository.trashRetentionDays,
+                ) { allItems, retentionDays ->
+                    val filtered = filterItems(allItems).sortedByDescending { it.effectiveDateMillis }
+                    val expiredIds = if (target == CollectionTarget.QUICK_TRASH) {
+                        TrashCleanupUseCase.findExpiredTrashedItems(
+                            items = filtered,
+                            retentionDays = retentionDays,
+                            nowMillis = System.currentTimeMillis(),
+                        ).map { it.id }
+                    } else {
+                        emptyList()
+                    }
+                    Triple(filtered, retentionDays, expiredIds)
                 }
+                    .flowOn(dispatchers.default)
+                    .collect { (items, retentionDays, expiredIds) ->
+                        val validIds = items.asSequence().map { it.id }.toHashSet()
+                        setState {
+                            val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
+                                items.first().bucketName
+                            } else {
+                                title
+                            }
+                            copy(
+                                title = resolvedTitle,
+                                trashRetentionDays = retentionDays,
+                                expiredTrashIds = expiredIds,
+                                items = items,
+                                selectedIds = selectedIds.intersect(validIds),
+                            )
+                        }
+                    }
+            }
         }
     }
 
@@ -78,6 +132,8 @@ class AlbumDetailViewModel(
             aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.DOCUMENTS)
         CollectionTarget.BUCKET ->
             allItems.filter { !it.isTrashed && it.bucketId == bucketId }
+        CollectionTarget.CUSTOM_ALBUM ->
+            emptyList()
     }
 
     override fun onIntent(intent: AlbumDetailIntent) {
@@ -167,6 +223,72 @@ class AlbumDetailViewModel(
 
             AlbumDetailIntent.EmptyTrashClicked -> {
                 launchPermanentDelete(currentState.items)
+            }
+
+            AlbumDetailIntent.CleanExpiredTrashClicked -> {
+                val expiredSet = currentState.expiredTrashIds.toSet()
+                val expiredItems = currentState.items.filter { it.id in expiredSet }
+                launchPermanentDelete(expiredItems)
+            }
+
+            AlbumDetailIntent.OpenAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = true) }
+            AlbumDetailIntent.CloseAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = false) }
+
+            is AlbumDetailIntent.AddSelectedToAlbum -> {
+                val ids = currentState.selectedIds.toList()
+                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
+                viewModelScope.launch {
+                    customAlbumRepository.addMediaToAlbum(intent.albumId, ids)
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
+                }
+            }
+
+            is AlbumDetailIntent.CreateAlbumAndAddSelected -> {
+                val ids = currentState.selectedIds.toList()
+                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
+                viewModelScope.launch {
+                    customAlbumRepository.createAlbum(name = intent.name, initialMediaIds = ids)
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
+                }
+            }
+
+            AlbumDetailIntent.RemoveSelectedFromAlbumClicked -> {
+                if (target != CollectionTarget.CUSTOM_ALBUM) return
+                val ids = currentState.selectedIds.toList()
+                if (ids.isEmpty()) return
+                setState { copy(selectedIds = emptySet()) }
+                viewModelScope.launch {
+                    customAlbumRepository.removeMediaFromAlbum(bucketId, ids)
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_removed_from_album, ids.size))
+                }
+            }
+
+            AlbumDetailIntent.OpenCustomizeSheet -> setState { copy(showCustomizeSheet = true) }
+            AlbumDetailIntent.CloseCustomizeSheet -> setState { copy(showCustomizeSheet = false) }
+
+            is AlbumDetailIntent.UpdateCustomAlbumShape -> {
+                if (target != CollectionTarget.CUSTOM_ALBUM) return
+                viewModelScope.launch {
+                    customAlbumRepository.updateCoverShape(bucketId, intent.shape)
+                }
+            }
+
+            is AlbumDetailIntent.UpdateCustomAlbumCover -> {
+                if (target != CollectionTarget.CUSTOM_ALBUM) return
+                viewModelScope.launch {
+                    customAlbumRepository.updateCoverMedia(bucketId, intent.mediaId)
+                }
+            }
+
+            AlbumDetailIntent.OpenRenameDialog -> setState { copy(showRenameDialog = true) }
+            AlbumDetailIntent.CloseRenameDialog -> setState { copy(showRenameDialog = false) }
+
+            is AlbumDetailIntent.RenameCustomAlbum -> {
+                setState { copy(showRenameDialog = false) }
+                if (target != CollectionTarget.CUSTOM_ALBUM) return
+                viewModelScope.launch {
+                    customAlbumRepository.renameAlbum(bucketId, intent.newName)
+                }
             }
 
             is AlbumDetailIntent.SystemWriteCompleted -> handleWriteCompleted(intent)

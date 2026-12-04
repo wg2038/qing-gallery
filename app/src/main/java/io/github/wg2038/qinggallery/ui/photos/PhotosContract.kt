@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
+import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MemoryCluster
@@ -16,6 +17,11 @@ enum class MediaActionType {
     TRASH,
 }
 
+data class ActivePhotoStack(
+    val bestPickId: Long,
+    val items: List<MediaItem>,
+)
+
 /**
  * Immutable UI state for the Photos timeline screen.
  */
@@ -23,10 +29,14 @@ data class PhotosUiState(
     val isInitialLoading: Boolean = true,
     val isSyncing: Boolean = false,
     val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
+    val stackSimilarPhotos: Boolean = true,
     val memories: List<MemoryCluster> = emptyList(),
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
     val activeMemoryStory: MemoryCluster? = null,
+    val activePhotoStack: ActivePhotoStack? = null,
+    val customAlbums: List<CustomAlbum> = emptyList(),
+    val showAddToAlbumSheet: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
         get() = selectedIds.isNotEmpty()
@@ -42,7 +52,7 @@ sealed interface PhotosIntent : UiIntent {
     data object SyncRequested : PhotosIntent
     data class DensityModeChanged(val mode: GridDensityMode) : PhotosIntent
     data object CycleDensityClicked : PhotosIntent
-    data class MediaTapped(val media: MediaItem) : PhotosIntent
+    data class MediaTapped(val media: MediaItem, val stackItems: List<MediaItem> = emptyList()) : PhotosIntent
     data class ToggleSelection(val mediaId: Long) : PhotosIntent
     data class ToggleGroupSelection(val groupIds: List<Long>) : PhotosIntent
     data class ApplyDragSelection(
@@ -54,6 +64,13 @@ sealed interface PhotosIntent : UiIntent {
     data object ShareSelectedClicked : PhotosIntent
     data object FavoriteSelectedClicked : PhotosIntent
     data object TrashSelectedClicked : PhotosIntent
+    data object OpenAddToAlbumSheet : PhotosIntent
+    data object CloseAddToAlbumSheet : PhotosIntent
+    data class AddSelectedToAlbum(val albumId: Long) : PhotosIntent
+    data class CreateAlbumAndAddSelected(val name: String) : PhotosIntent
+    data object ClosePhotoStack : PhotosIntent
+    data class OpenStackItemInViewer(val media: MediaItem) : PhotosIntent
+    data class TrashStackItems(val items: List<MediaItem>) : PhotosIntent
     data class SystemWriteCompleted(
         val action: MediaActionType,
         val targetIds: List<Long>,

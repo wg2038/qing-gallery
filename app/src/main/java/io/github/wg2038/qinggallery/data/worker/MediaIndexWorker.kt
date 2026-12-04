@@ -30,6 +30,7 @@ class MediaIndexWorker(
         private const val UNIQUE_WORK_NAME = "qing_media_incremental_sync"
 
         fun enqueueOneTime(context: Context) {
+            if (!WorkManager.isInitialized()) return
             val request = OneTimeWorkRequestBuilder<MediaIndexWorker>().build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,

@@ -152,4 +152,76 @@
     <string name="theme_mode_system">System</string>
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
+
+    <!-- Milestone 1: Custom Albums, M3E Shapes, Photo Stacks, Motion Photo, Trash & Crash -->
+    <string name="action_confirm">Confirm</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_add_to_album">Add to album</string>
+    <string name="action_album_short">Album</string>
+    <string name="action_remove_short">Remove</string>
+    <string name="custom_albums_section_title">My albums</string>
+    <string name="custom_album_new_button">New album</string>
+    <string name="custom_album_new_title">Create virtual album</string>
+    <string name="custom_album_name_hint">Album name</string>
+    <string name="custom_album_empty_hint">Create a virtual album to organize photos across folders without moving files.</string>
+    <string name="custom_album_rename">Rename</string>
+    <string name="custom_album_customize">Cover &amp; shape</string>
+    <string name="custom_album_move_up">Move earlier</string>
+    <string name="custom_album_move_down">Move later</string>
+    <string name="custom_album_delete">Delete album</string>
+    <string name="custom_album_shape_title">Cover shape</string>
+    <string name="custom_album_cover_pick">Cover photo</string>
+    <string name="custom_album_cover_auto">Auto latest</string>
+    <string name="custom_album_remove_item">Remove from album</string>
+    <string name="shape_rounded_rect">Rounded</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_clover">Clover</string>
+    <string name="shape_diamond">Diamond</string>
+    <string name="shape_star">Starburst</string>
+    <string name="msg_added_to_album">Added %1$d item(s) to album</string>
+    <string name="msg_removed_from_album">Removed %1$d item(s) from album</string>
+
+    <string name="trash_retention_banner">Trash auto-expires after %1$d days</string>
+    <string name="trash_retention_never_banner">Auto-cleanup disabled for Trash</string>
+    <string name="trash_expired_pending_desc">%1$d expired item(s) ready for permanent removal</string>
+    <string name="trash_clean_expired_cta">Clean now</string>
+    <string name="trash_retention_7d">7 days</string>
+    <string name="trash_retention_15d">15 days</string>
+    <string name="trash_retention_30d">30 days</string>
+    <string name="trash_retention_60d">60 days</string>
+    <string name="trash_retention_never">Never</string>
+    <string name="settings_trash_retention">Trash auto-empty retention</string>
+    <string name="settings_stack_similar">Smart stack burst photos</string>
+    <string name="settings_strip_exif_share">Strip location &amp; camera EXIF on share</string>
+
+    <string name="photo_stack_sheet_title">Photo stack (%1$d shots)</string>
+    <string name="photo_stack_keeping">Keeping</string>
+    <string name="photo_stack_mark_keep">Keep</string>
+    <string name="photo_stack_best_pick">Top pick</string>
+    <string name="photo_stack_open_viewer">View full</string>
+    <string name="photo_stack_trash_others">Trash %1$d other(s)</string>
+
+    <string name="viewer_motion_badge">Motion</string>
+    <string name="viewer_copy_image">Copy image</string>
+    <string name="viewer_print_image">Print</string>
+    <string name="viewer_image_copied">Image copied to clipboard</string>
+    <string name="viewer_action_failed">Action could not be completed</string>
+    <string name="viewer_print_unavailable">System print service unavailable</string>
+    <string name="motion_export_video">Export motion video</string>
+    <string name="motion_extract_still">Save still frame</string>
+    <string name="motion_export_video_success">Saved motion video to Movies/QingGallery</string>
+    <string name="motion_extract_still_success">Saved still frame to Pictures/QingGallery</string>
+    <string name="motion_export_failed">Export failed</string>
+
+    <string name="share_privacy_title">Share options</string>
+    <string name="share_strip_exif_label">Strip sensitive EXIF metadata</string>
+    <string name="share_strip_exif_desc">Remove GPS coordinates, camera model, and serial info from shared copy</string>
+    <string name="share_continue_action">Share now</string>
+
+    <string name="crash_recovery_title">Qing Gallery recovered</string>
+    <string name="crash_recovery_subtitle">An unexpected error occurred. Your media files are safe.</string>
+    <string name="crash_no_trace">No stack trace captured.</string>
+    <string name="crash_copy_log">Copy error</string>
+    <string name="crash_copied_toast">Error report copied</string>
+    <string name="crash_restart_app">Restart app</string>
 </resources>

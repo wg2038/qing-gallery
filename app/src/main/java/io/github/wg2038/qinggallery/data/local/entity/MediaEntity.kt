@@ -38,6 +38,8 @@ data class MediaEntity(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationLabel: String? = null,
+    val trashedAtMillis: Long? = null,
+    val dHash: Long? = null,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -60,6 +62,8 @@ data class MediaEntity(
         latitude = latitude,
         longitude = longitude,
         locationLabel = locationLabel,
+        trashedAtMillis = trashedAtMillis,
+        dHash = dHash,
     )
 
     companion object {
@@ -85,6 +89,8 @@ data class MediaEntity(
             latitude = item.latitude,
             longitude = item.longitude,
             locationLabel = item.locationLabel,
+            trashedAtMillis = item.trashedAtMillis,
+            dHash = item.dHash,
         )
     }
 }
@@ -98,3 +104,25 @@ data class MediaSyncStamp(
     val isFavorite: Boolean,
     val isTrashed: Boolean,
 )
+
+/**
+ * Local-only enrichments preserved across MediaStore incremental sync upserts.
+ */
+data class MediaPreservedLocalFields(
+    val id: Long,
+    val dateModifiedSeconds: Long,
+    val isFavorite: Boolean,
+    val isTrashed: Boolean,
+    val latitude: Double?,
+    val longitude: Double?,
+    val locationLabel: String?,
+    val trashedAtMillis: Long?,
+    val dHash: Long?,
+) {
+    fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
+        id = id,
+        dateModifiedSeconds = dateModifiedSeconds,
+        isFavorite = isFavorite,
+        isTrashed = isTrashed,
+    )
+}

@@ -48,6 +48,7 @@ import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
+import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.collections.CollectionsScreen
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
@@ -84,6 +85,7 @@ fun QingMainShell(
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
+    onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -224,6 +226,9 @@ fun QingMainShell(
                                 onFavoriteClick = {
                                     photosViewModel.onIntent(PhotosIntent.FavoriteSelectedClicked)
                                 },
+                                onAddToAlbumClick = {
+                                    photosViewModel.onIntent(PhotosIntent.OpenAddToAlbumSheet)
+                                },
                                 onTrashClick = {
                                     photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked)
                                 },
@@ -282,6 +287,7 @@ fun QingMainShell(
                             viewModel = collectionsViewModel,
                             onOpenQuickCollection = onOpenQuickCollection,
                             onOpenAlbumBucket = onOpenAlbumBucket,
+                            onOpenCustomAlbum = onOpenCustomAlbum,
                         )
                     }
 
