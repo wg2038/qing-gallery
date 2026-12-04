@@ -20,32 +20,63 @@ abstract class QingDatabase : RoomDatabase() {
     companion object {
         private const val DATABASE_NAME = "qing_gallery.db"
 
+        @Volatile
+        var isFtsTableReady: Boolean = false
+            private set
+
         fun create(context: Context): QingDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 QingDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addCallback(Fts5SchemaCallback)
+                .addCallback(FtsSchemaCallback)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
 
         /**
-         * Installs and maintains SQLite FTS5 virtual table + external content triggers
-         * synchronized automatically with `media_items`.
+         * Installs full-text search virtual table (`media_fts`) and sync triggers.
+         * Attempts SQLite FTS5 first; automatically falls back to AOSP-universal FTS4
+         * when system `libsqlite` is built without `SQLITE_ENABLE_FTS5`.
          */
-        private object Fts5SchemaCallback : Callback() {
+        private object FtsSchemaCallback : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                ensureFts5Objects(db)
+                ensureFtsObjects(db)
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
-                ensureFts5Objects(db)
+                ensureFtsObjects(db)
             }
 
-            private fun ensureFts5Objects(db: SupportSQLiteDatabase) {
+            private fun ensureFtsObjects(db: SupportSQLiteDatabase) {
+                if (hasTable(db, "media_fts")) {
+                    isFtsTableReady = true
+                    return
+                }
+                if (tryInstallFts5(db)) {
+                    isFtsTableReady = true
+                    return
+                }
+                dropFtsObjects(db)
+                if (tryInstallFts4(db)) {
+                    isFtsTableReady = true
+                    return
+                }
+                dropFtsObjects(db)
+                isFtsTableReady = false
+            }
+
+            private fun hasTable(db: SupportSQLiteDatabase, name: String): Boolean =
+                runCatching {
+                    db.query(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        arrayOf(name),
+                    ).use { cursor -> cursor.moveToFirst() }
+                }.getOrDefault(false)
+
+            private fun tryInstallFts5(db: SupportSQLiteDatabase): Boolean = runCatching {
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts5(
@@ -86,6 +117,63 @@ abstract class QingDatabase : RoomDatabase() {
                     END
                     """.trimIndent(),
                 )
+                true
+            }.getOrDefault(false)
+
+            private fun tryInstallFts4(db: SupportSQLiteDatabase): Boolean = runCatching {
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts4(
+                        displayName,
+                        bucketName,
+                        relativePath,
+                        locationLabel,
+                        mimeType,
+                        content="media_items",
+                        tokenize=unicode61
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS media_items_fts_ai AFTER INSERT ON media_items BEGIN
+                        INSERT INTO media_fts(docid, displayName, bucketName, relativePath, locationLabel, mimeType)
+                        VALUES (new.id, new.displayName, new.bucketName, new.relativePath, COALESCE(new.locationLabel, ''), new.mimeType);
+                    END
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS media_items_fts_bd BEFORE DELETE ON media_items BEGIN
+                        DELETE FROM media_fts WHERE docid = old.id;
+                    END
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS media_items_fts_bu BEFORE UPDATE ON media_items BEGIN
+                        DELETE FROM media_fts WHERE docid = old.id;
+                    END
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS media_items_fts_au AFTER UPDATE ON media_items BEGIN
+                        INSERT INTO media_fts(docid, displayName, bucketName, relativePath, locationLabel, mimeType)
+                        VALUES (new.id, new.displayName, new.bucketName, new.relativePath, COALESCE(new.locationLabel, ''), new.mimeType);
+                    END
+                    """.trimIndent(),
+                )
+                true
+            }.getOrDefault(false)
+
+            private fun dropFtsObjects(db: SupportSQLiteDatabase) {
+                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ai") }
+                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ad") }
+                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_bd") }
+                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_bu") }
+                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_au") }
+                runCatching { db.execSQL("DROP TABLE IF EXISTS media_fts") }
             }
         }
     }

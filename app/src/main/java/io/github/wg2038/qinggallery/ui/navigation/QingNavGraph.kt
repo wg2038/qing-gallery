@@ -122,9 +122,11 @@ fun QingNavGraph(
                         PermissionOnboardingScreen(
                             viewModel = viewModel,
                             onNavigateToGallery = {
-                                navController.navigate(QingRoute.MAIN) {
-                                    popUpTo(QingRoute.ONBOARDING) { inclusive = true }
-                                    launchSingleTop = true
+                                if (navController.currentDestination?.route == QingRoute.ONBOARDING) {
+                                    navController.navigate(QingRoute.MAIN) {
+                                        popUpTo(QingRoute.ONBOARDING) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
                                 }
                             },
                         )

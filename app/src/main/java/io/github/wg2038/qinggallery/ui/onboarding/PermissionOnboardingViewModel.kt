@@ -14,6 +14,7 @@ class PermissionOnboardingViewModel(
         accessLevel = initialSnapshot.accessLevel,
     ),
 ) {
+    private var navigationEmitted = false
 
     override fun onIntent(intent: PermissionOnboardingIntent) {
         when (intent) {
@@ -60,7 +61,10 @@ class PermissionOnboardingViewModel(
                     showSettingsFallback = false,
                 )
             }
-            sendEffect(PermissionOnboardingEffect.NavigateToMainGallery)
+            if (!navigationEmitted) {
+                navigationEmitted = true
+                sendEffect(PermissionOnboardingEffect.NavigateToMainGallery)
+            }
         } else {
             setState {
                 val nextAttempts = if (isUserAttempt) requestAttemptCount + 1 else requestAttemptCount

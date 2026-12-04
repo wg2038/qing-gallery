@@ -68,7 +68,17 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.bundles.compose)
     implementation(libs.androidx.graphics.shapes)
-    implementation(libs.material.kolor)
+    implementation(libs.material.kolor) {
+        exclude(group = "org.jetbrains.compose.animation")
+        exclude(group = "org.jetbrains.compose.annotation-internal")
+        exclude(group = "org.jetbrains.compose.collection-internal")
+        exclude(group = "org.jetbrains.compose.foundation")
+        exclude(group = "org.jetbrains.compose.material")
+        exclude(group = "org.jetbrains.compose.material3")
+        exclude(group = "org.jetbrains.compose.runtime")
+        exclude(group = "org.jetbrains.compose.ui")
+        exclude(group = "org.jetbrains.androidx.lifecycle")
+    }
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.bundles.coil)

@@ -27,19 +27,23 @@ class MediaContentObserver(
             }
         }
 
-        contentResolver.registerContentObserver(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            true,
-            observer,
-        )
-        contentResolver.registerContentObserver(
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-            true,
-            observer,
-        )
+        runCatching {
+            contentResolver.registerContentObserver(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
+            )
+            contentResolver.registerContentObserver(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
+            )
+        }
 
         awaitClose {
-            contentResolver.unregisterContentObserver(observer)
+            runCatching {
+                contentResolver.unregisterContentObserver(observer)
+            }
         }
     }.debounce(debounceMillis)
 }

@@ -17,28 +17,19 @@ class MediaStoreScanner(
 ) {
     fun scanAll(): List<MediaItem> {
         val collectionUri = MediaStore.Files.getContentUri("external")
-        val queryArgs = Bundle().apply {
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
-            putString(
-                ContentResolver.QUERY_ARG_SQL_SELECTION,
-                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
-            )
-            putStringArray(
-                ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-                arrayOf(
-                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
-                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
-                ),
-            )
-            putString(
-                ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
-                "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns.DATE_ADDED} DESC",
-            )
-        }
-
         val items = ArrayList<MediaItem>(256)
-        contentResolver.query(collectionUri, PROJECTION, queryArgs, null)?.use { cursor ->
+
+        val primaryCursor = runCatching {
+            contentResolver.query(collectionUri, PROJECTION, buildQueryArgs(includeTrashed = true), null)
+        }.getOrNull()
+
+        val cursorToRead = primaryCursor ?: runCatching {
+            contentResolver.query(collectionUri, PROJECTION, buildQueryArgs(includeTrashed = false), null)
+        }.getOrNull()
+
+        cursorToRead?.use { cursor ->
             val colIdx = ColumnIndices(cursor)
+            if (colIdx.id < 0 || colIdx.mediaType < 0) return emptyList()
             while (cursor.moveToNext()) {
                 val item = cursor.toMediaItem(colIdx) ?: continue
                 items.add(item)
@@ -47,9 +38,31 @@ class MediaStoreScanner(
         return items
     }
 
+    private fun buildQueryArgs(includeTrashed: Boolean): Bundle = Bundle().apply {
+        if (includeTrashed) {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        putString(
+            ContentResolver.QUERY_ARG_SQL_SELECTION,
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
+        )
+        putStringArray(
+            ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+            arrayOf(
+                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
+            ),
+        )
+        putString(
+            ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+            "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns.DATE_ADDED} DESC",
+        )
+    }
+
     private fun Cursor.toMediaItem(idx: ColumnIndices): MediaItem? {
-        val id = getLong(idx.id)
-        val rawMediaType = getInt(idx.mediaType)
+        val id = safeLong(idx.id)
+        if (id <= 0L) return null
+        val rawMediaType = safeInt(idx.mediaType)
         val mediaType = when (rawMediaType) {
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaType.IMAGE
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaType.VIDEO
@@ -63,8 +76,8 @@ class MediaStoreScanner(
         }
         val contentUri = ContentUris.withAppendedId(baseUri, id).toString()
 
-        val displayName = getString(idx.displayName).orEmpty().ifBlank { "media_$id" }
-        val mimeType = getString(idx.mimeType).orEmpty().ifBlank {
+        val displayName = safeString(idx.displayName).ifBlank { "media_$id" }
+        val mimeType = safeString(idx.mimeType).ifBlank {
             if (mediaType == MediaType.VIDEO) "video/*" else "image/*"
         }
 
@@ -74,38 +87,47 @@ class MediaStoreScanner(
             displayName = displayName,
             mimeType = mimeType,
             mediaType = mediaType,
-            dateTakenMillis = getLong(idx.dateTaken),
-            dateAddedSeconds = getLong(idx.dateAdded),
-            dateModifiedSeconds = getLong(idx.dateModified),
-            sizeBytes = getLong(idx.size),
-            width = getInt(idx.width),
-            height = getInt(idx.height),
-            durationMillis = getLong(idx.duration),
-            bucketId = getLong(idx.bucketId),
-            bucketName = getString(idx.bucketName).orEmpty().ifBlank { "Device" },
-            relativePath = getString(idx.relativePath).orEmpty(),
-            isFavorite = getInt(idx.isFavorite) == 1,
-            isTrashed = getInt(idx.isTrashed) == 1,
+            dateTakenMillis = safeLong(idx.dateTaken),
+            dateAddedSeconds = safeLong(idx.dateAdded),
+            dateModifiedSeconds = safeLong(idx.dateModified),
+            sizeBytes = safeLong(idx.size),
+            width = safeInt(idx.width),
+            height = safeInt(idx.height),
+            durationMillis = safeLong(idx.duration),
+            bucketId = safeLong(idx.bucketId),
+            bucketName = safeString(idx.bucketName).ifBlank { "Device" },
+            relativePath = safeString(idx.relativePath),
+            isFavorite = safeInt(idx.isFavorite) == 1,
+            isTrashed = safeInt(idx.isTrashed) == 1,
         )
     }
 
+    private fun Cursor.safeLong(colIndex: Int): Long =
+        if (colIndex >= 0) getLong(colIndex) else 0L
+
+    private fun Cursor.safeInt(colIndex: Int): Int =
+        if (colIndex >= 0) getInt(colIndex) else 0
+
+    private fun Cursor.safeString(colIndex: Int): String =
+        if (colIndex >= 0) getString(colIndex).orEmpty() else ""
+
     private class ColumnIndices(cursor: Cursor) {
-        val id = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-        val displayName = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-        val mimeType = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
-        val mediaType = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
-        val dateTaken = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN)
-        val dateAdded = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
-        val dateModified = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
-        val size = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-        val width = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH)
-        val height = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT)
-        val duration = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DURATION)
-        val bucketId = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_ID)
-        val bucketName = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
-        val relativePath = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
-        val isFavorite = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_FAVORITE)
-        val isTrashed = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_TRASHED)
+        val id = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+        val displayName = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+        val mimeType = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+        val mediaType = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+        val dateTaken = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
+        val dateAdded = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+        val dateModified = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+        val size = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+        val width = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
+        val height = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
+        val duration = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+        val bucketId = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_ID)
+        val bucketName = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        val relativePath = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+        val isFavorite = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
+        val isTrashed = cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
     }
 
     private companion object {

@@ -5,7 +5,10 @@ import io.github.wg2038.qinggallery.core.permission.MediaPermissionSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -130,5 +133,41 @@ class PermissionOnboardingViewModelTest {
 
         assertEquals(MediaAccessLevel.FULL, vm.uiState.value.accessLevel)
         assertEquals(PermissionOnboardingEffect.NavigateToMainGallery, vm.effects.first())
+    }
+
+    @Test
+    fun `granted access emits navigation effect at most once across permission result and resume`() = runTest(testDispatcher) {
+        val vm = PermissionOnboardingViewModel(
+            initialSnapshot = MediaPermissionSnapshot(
+                hasImages = false,
+                hasVideo = false,
+                hasPartialSelected = false,
+            ),
+        )
+        val emitted = mutableListOf<PermissionOnboardingEffect>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testDispatcher.scheduler)) {
+            vm.effects.collect { emitted.add(it) }
+        }
+
+        val fullSnapshot = MediaPermissionSnapshot(
+            hasImages = true,
+            hasVideo = true,
+            hasPartialSelected = false,
+        )
+        vm.onIntent(
+            PermissionOnboardingIntent.PermissionResultReceived(
+                snapshot = fullSnapshot,
+                canRequestAgain = true,
+            ),
+        )
+        vm.onIntent(
+            PermissionOnboardingIntent.LifecyclePermissionRefreshed(
+                snapshot = fullSnapshot,
+            ),
+        )
+        advanceUntilIdle()
+        collector.cancel()
+
+        assertEquals(listOf(PermissionOnboardingEffect.NavigateToMainGallery), emitted)
     }
 }

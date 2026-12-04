@@ -6,6 +6,7 @@ import androidx.paging.PagingData
 import androidx.paging.map
 import androidx.sqlite.db.SimpleSQLiteQuery
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.data.local.QingDatabase
 import io.github.wg2038.qinggallery.data.local.dao.MediaDao
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
@@ -14,6 +15,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -83,49 +85,13 @@ class MediaRepositoryImpl(
         val clean = rawQuery.trim()
         if (clean.isEmpty()) return observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed } }
 
-        val ftsTokens = clean
-            .split(Regex("\\s+"))
-            .mapNotNull { token ->
-                val sanitized = token.replace(Regex("[\"'*():^-]"), "").trim()
-                if (sanitized.isEmpty()) null else "$sanitized*"
-            }
-            .joinToString(" AND ")
-
-        val likePattern = "%$clean%"
-        val sqlQuery = if (ftsTokens.isNotEmpty()) {
-            SimpleSQLiteQuery(
-                """
-                SELECT m.* FROM media_items m
-                WHERE m.isTrashed = 0 AND (
-                    m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
-                    OR m.displayName LIKE ?
-                    OR m.bucketName LIKE ?
-                    OR m.relativePath LIKE ?
-                    OR COALESCE(m.locationLabel, '') LIKE ?
-                    OR m.mimeType LIKE ?
-                )
-                ORDER BY m.effectiveDateMillis DESC, m.id DESC
-                """.trimIndent(),
-                arrayOf(ftsTokens, likePattern, likePattern, likePattern, likePattern, likePattern),
-            )
-        } else {
-            SimpleSQLiteQuery(
-                """
-                SELECT m.* FROM media_items m
-                WHERE m.isTrashed = 0 AND (
-                    m.displayName LIKE ?
-                    OR m.bucketName LIKE ?
-                    OR m.relativePath LIKE ?
-                    OR COALESCE(m.locationLabel, '') LIKE ?
-                    OR m.mimeType LIKE ?
-                )
-                ORDER BY m.effectiveDateMillis DESC, m.id DESC
-                """.trimIndent(),
-                arrayOf(likePattern, likePattern, likePattern, likePattern, likePattern),
-            )
-        }
-
-        return mediaDao.searchFts(sqlQuery).map { entities -> entities.map(MediaEntity::toDomain) }
+        val spec = buildSearchSqlSpec(
+            rawQuery = clean,
+            ftsReady = QingDatabase.isFtsTableReady,
+        )
+        return mediaDao.searchFts(
+            SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
+        ).map { entities -> entities.map(MediaEntity::toDomain) }
     }
 
     override suspend fun syncWithMediaStore(forceFullScan: Boolean) {
@@ -152,6 +118,10 @@ class MediaRepositoryImpl(
                         lastSyncedAtMillis = System.currentTimeMillis(),
                         indexedCount = activeCount,
                     )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    _scanState.update { it.copy(isScanning = false) }
                 } finally {
                     _scanState.update { it.copy(isScanning = false) }
                 }
@@ -199,6 +169,62 @@ class MediaRepositoryImpl(
                 longitude = longitude,
                 locationLabel = locationLabel,
             )
+        }
+    }
+
+    internal data class MediaSearchSqlSpec(
+        val sql: String,
+        val bindArgs: List<String>,
+    )
+
+    companion object {
+        internal fun buildSearchSqlSpec(
+            rawQuery: String,
+            ftsReady: Boolean,
+        ): MediaSearchSqlSpec {
+            val clean = rawQuery.trim()
+            val ftsTokens = clean
+                .split(Regex("\\s+"))
+                .mapNotNull { token ->
+                    val sanitized = token.replace(Regex("[\"'*():^-]"), "").trim()
+                    if (sanitized.isEmpty()) null else "$sanitized*"
+                }
+                .joinToString(" AND ")
+
+            val likePattern = "%$clean%"
+            val useFts = ftsReady && ftsTokens.isNotEmpty()
+            return if (useFts) {
+                MediaSearchSqlSpec(
+                    sql = """
+                    SELECT m.* FROM media_items m
+                    WHERE m.isTrashed = 0 AND (
+                        m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
+                        OR m.displayName LIKE ?
+                        OR m.bucketName LIKE ?
+                        OR m.relativePath LIKE ?
+                        OR COALESCE(m.locationLabel, '') LIKE ?
+                        OR m.mimeType LIKE ?
+                    )
+                    ORDER BY m.effectiveDateMillis DESC, m.id DESC
+                    """.trimIndent(),
+                    bindArgs = listOf(ftsTokens, likePattern, likePattern, likePattern, likePattern, likePattern),
+                )
+            } else {
+                MediaSearchSqlSpec(
+                    sql = """
+                    SELECT m.* FROM media_items m
+                    WHERE m.isTrashed = 0 AND (
+                        m.displayName LIKE ?
+                        OR m.bucketName LIKE ?
+                        OR m.relativePath LIKE ?
+                        OR COALESCE(m.locationLabel, '') LIKE ?
+                        OR m.mimeType LIKE ?
+                    )
+                    ORDER BY m.effectiveDateMillis DESC, m.id DESC
+                    """.trimIndent(),
+                    bindArgs = listOf(likePattern, likePattern, likePattern, likePattern, likePattern),
+                )
+            }
         }
     }
 }

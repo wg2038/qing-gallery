@@ -74,7 +74,26 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        installCrashLogger()
         container = QingAppContainer(this)
+    }
+
+    private fun installCrashLogger() {
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val baseDir = getExternalFilesDir(null) ?: filesDir
+                val crashFile = java.io.File(baseDir, "last_crash.txt")
+                val trace = java.io.StringWriter().also { writer ->
+                    throwable.printStackTrace(java.io.PrintWriter(writer))
+                }.toString()
+                crashFile.writeText(
+                    "Thread: ${thread.name}\n$trace",
+                    Charsets.UTF_8,
+                )
+            }
+            previousHandler?.uncaughtException(thread, throwable)
+        }
     }
 
     override fun newImageLoader(context: Context): ImageLoader =
