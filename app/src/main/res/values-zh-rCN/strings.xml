@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">晴相册</string>
+    <string name="brand_wordmark">晴</string>
+    <string name="brand_subtitle">本地优先相册</string>
+
+    <!-- Palettes -->
+    <string name="palette_qing_sky">晴空蓝</string>
+    <string name="palette_warm_sun">暖阳琥珀</string>
+    <string name="palette_jade_mist">青翠竹影</string>
+    <string name="palette_sakura_cloud">暮霞樱粉</string>
+    <string name="palette_iris_violet">星夜鸢尾</string>
+    <string name="palette_monochrome_ink">水墨素影</string>
+
+    <!-- Navigation tabs -->
+    <string name="nav_photos">照片</string>
+    <string name="nav_collections">合集</string>
+    <string name="nav_search">搜索</string>
+
+    <!-- Onboarding & Permissions -->
+    <string name="onboarding_badge">100% 本地离线 · 零追踪</string>
+    <string name="onboarding_title">纯粹流畅，\n把回忆留在本地。</string>
+    <string name="onboarding_subtitle">晴相册直接读取本机照片与视频，采用 Material 3 Expressive 动效设计，无云端同步、无广告追踪。</string>
+    <string name="onboarding_feature_local_title">完全离线优先</string>
+    <string name="onboarding_feature_local_desc">无需账号，不上传任何图片与隐私数据。</string>
+    <string name="onboarding_feature_safe_title">系统级安全操作</string>
+    <string name="onboarding_feature_safe_desc">删除、移入回收站与收藏均调用 Android 系统授权弹窗。</string>
+    <string name="onboarding_feature_partial_title">支持局部照片授权</string>
+    <string name="onboarding_feature_partial_desc">可授权全部媒体库，或随时只挑选部分照片。</string>
+    <string name="onboarding_grant_cta">授权访问照片</string>
+    <string name="onboarding_open_settings_cta">前往系统设置</string>
+    <string name="onboarding_denied_hint">相册访问权限已被拒绝，请前往系统设置开启媒体权限。</string>
+
+    <!-- Partial access banner (Android 14+) -->
+    <string name="partial_access_title">仅访问已选照片</string>
+    <string name="partial_access_desc">当前仅授权浏览部分照片，您可以随时继续添加更多照片。</string>
+    <string name="partial_access_action">继续添加</string>
+
+    <!-- Phase 1 shell preview -->
+    <string name="phase1_preview_pill">Phase 1 底座已就绪</string>
+    <string name="phase1_photos_placeholder_title">照片时间轴（Phase 2 接入）</string>
+    <string name="phase1_photos_placeholder_desc">MediaStore 增量扫描、Room 缓存、双指捏合密度缩放与回忆横幅将在此呈现。</string>
+    <string name="phase1_collections_placeholder_title">合集与相册（Phase 4 接入）</string>
+    <string name="phase1_collections_placeholder_desc">收藏夹、回收站、视频、屏幕截图与本机文件夹将在此聚合。</string>
+    <string name="phase1_search_placeholder_title">本地搜索（Phase 4 接入）</string>
+    <string name="phase1_search_placeholder_desc">支持按日期、城市、媒体类型与文件名实时离线检索。</string>
+    <string name="action_settings">设置</string>
+    <string name="action_theme_preview">主题预览</string>
+    <string name="theme_preview_title">M3E 外观设置</string>
+    <string name="theme_dynamic_color">壁纸动态取色</string>
+    <string name="theme_amoled_black">AMOLED 纯黑模式</string>
+    <string name="theme_mode_system">跟随系统</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
+</resources>

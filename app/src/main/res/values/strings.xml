@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Qing Gallery</string>
+    <string name="brand_wordmark">Qing</string>
+    <string name="brand_subtitle">Local-first gallery</string>
+
+    <!-- Palettes -->
+    <string name="palette_qing_sky">Qing Sky</string>
+    <string name="palette_warm_sun">Warm Sun</string>
+    <string name="palette_jade_mist">Jade Mist</string>
+    <string name="palette_sakura_cloud">Sakura Cloud</string>
+    <string name="palette_iris_violet">Iris Violet</string>
+    <string name="palette_monochrome_ink">Monochrome Ink</string>
+
+    <!-- Navigation tabs -->
+    <string name="nav_photos">Photos</string>
+    <string name="nav_collections">Collections</string>
+    <string name="nav_search">Search</string>
+
+    <!-- Onboarding & Permissions -->
+    <string name="onboarding_badge">100% Offline • Zero Tracking</string>
+    <string name="onboarding_title">Your memories,\nfast and private.</string>
+    <string name="onboarding_subtitle">Qing Gallery reads photos and videos directly from your device with Material 3 Expressive craft and zero cloud sync.</string>
+    <string name="onboarding_feature_local_title">Purely on-device</string>
+    <string name="onboarding_feature_local_desc">No accounts, no cloud uploads, and no background telemetry.</string>
+    <string name="onboarding_feature_safe_title">Safe system actions</string>
+    <string name="onboarding_feature_safe_desc">Deletions, trash, and favorites always go through Android system confirmations.</string>
+    <string name="onboarding_feature_partial_title">Full or selected access</string>
+    <string name="onboarding_feature_partial_desc">Grant full library access or pick individual photos anytime.</string>
+    <string name="onboarding_grant_cta">Allow photo access</string>
+    <string name="onboarding_open_settings_cta">Open system settings</string>
+    <string name="onboarding_denied_hint">Photo permission is currently blocked. Open system settings to allow access.</string>
+
+    <!-- Partial access banner (Android 14+) -->
+    <string name="partial_access_title">Selected photos only</string>
+    <string name="partial_access_desc">You have shared specific photos with Qing Gallery. Add more photos or manage access anytime.</string>
+    <string name="partial_access_action">Add more</string>
+
+    <!-- Phase 1 shell preview -->
+    <string name="phase1_preview_pill">Phase 1 Foundation Ready</string>
+    <string name="phase1_photos_placeholder_title">Timeline ready for Phase 2</string>
+    <string name="phase1_photos_placeholder_desc">MediaStore indexing, Room FTS5 cache, pinch-to-zoom grid, and Memories banner will connect here.</string>
+    <string name="phase1_collections_placeholder_title">Collections ready for Phase 4</string>
+    <string name="phase1_collections_placeholder_desc">Favorites, Trash, Videos, Screenshots, and device album folders will live here.</string>
+    <string name="phase1_search_placeholder_title">Offline Search ready for Phase 4</string>
+    <string name="phase1_search_placeholder_desc">On-device search by date, city, media type, and filename will live here.</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_theme_preview">Theme Preview</string>
+    <string name="theme_preview_title">M3E Appearance</string>
+    <string name="theme_dynamic_color">Wallpaper Dynamic Color</string>
+    <string name="theme_amoled_black">AMOLED Pure Black</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+</resources>
