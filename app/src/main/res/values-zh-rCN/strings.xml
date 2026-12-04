@@ -408,4 +408,48 @@
     <plurals name="cleaner_trashed_toast">
         <item quantity="other">已将 %1$d 张冗余照片移入系统回收站</item>
     </plurals>
+
+    <string name="people_title">人物与人脸</string>
+    <string name="people_entry_desc">100% 本地离线人脸检测与向量聚类</string>
+    <string name="people_view_all">管理</string>
+    <string name="people_unnamed_fmt">人物 #%1$d</string>
+    <string name="people_merge_action">合并</string>
+    <string name="people_merge_count_title">选择需要合并的人物 (%1$d)</string>
+    <string name="people_merged_toast">人物聚类已合并</string>
+    <string name="people_rename_title">为此人物命名</string>
+    <string name="people_rename_hint">输入姓名（如“妈妈”，支持直接搜索）</string>
+    <string name="people_empty_title">暂无人物分组</string>
+    <string name="people_empty_desc">点击右上角扫描或下载 MobileFaceNet 模型以进行离线人脸聚类。</string>
+    <string name="people_model_card_title">本地离线 AI 引擎</string>
+    <string name="people_ai_stats_fmt">已索引文字图片：%1$d 张 · 人脸照片：%2$d 张</string>
+    <string name="people_model_setup_desc">下载 InsightFace MobileFaceNet（约 13.6 MB）或手动导入本地 .onnx 模型，100% 本机完成人脸聚类，零云端上传。</string>
+    <string name="people_model_download_btn">下载模型</string>
+    <string name="people_model_import_btn">导入 .onnx</string>
+    <string name="people_model_retry_btn">重试下载</string>
+    <string name="people_model_downloading_fmt">正在下载 (%1$s)… %2$d%%</string>
+    <string name="people_model_verifying">正在校验 SHA-256 与 ONNX 张量格式…</string>
+    <string name="people_model_ready_toast">人脸模型校验通过并已就绪</string>
+    <string name="people_model_deleted_toast">已删除本地人脸模型</string>
+    <string name="people_model_error_fmt">模型准备失败：%1$s</string>
+
+    <string name="doc_cat_all">全部</string>
+    <string name="doc_cat_bill">账单小票</string>
+    <string name="doc_cat_invoice">电子发票</string>
+    <string name="doc_cat_courier">快递物流</string>
+    <string name="doc_cat_id">证件卡照</string>
+    <string name="doc_cat_chat">聊天截图</string>
+    <string name="doc_cat_notes">笔记幻灯片</string>
+
+    <string name="viewer_ocr_section">图中文字识别 (OCR)</string>
+    <string name="viewer_ocr_copy">复制文字</string>
+    <string name="viewer_ocr_scanning">正在本地识别中英文与数字…</string>
+    <string name="viewer_ocr_recognize_btn">立即识别图中文字</string>
+    <string name="viewer_ocr_no_text">未识别到文字（点击重试）</string>
+
+    <string name="settings_local_ai_toggle">本地 AI 索引（中文 OCR 与人脸聚类）</string>
+    <string name="settings_local_ai_charging">仅在充电时执行后台 AI 分析</string>
+    <string name="settings_people_entry_desc">管理人物分组、姓名与本地 ONNX 模型</string>
+    <string name="settings_ai_reindex">立即执行一次本地 AI 扫描</string>
+    <string name="settings_ai_reindex_desc">文字识别与人脸向量全程本地运算、绝不上传云端</string>
+    <string name="settings_ai_reindex_started">已加入本地 OCR 与人脸扫描队列</string>
 </resources>

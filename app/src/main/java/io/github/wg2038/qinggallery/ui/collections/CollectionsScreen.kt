@@ -48,6 +48,7 @@ fun CollectionsScreen(
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
+    onOpenPeopleDirectory: () -> Unit,
     onOpenImageEditor: () -> Unit,
     onOpenVideoEditor: () -> Unit,
     onOpenCollage: () -> Unit,
@@ -86,6 +87,13 @@ fun CollectionsScreen(
             span = { GridItemSpan(2) },
         ) {
             PlacesEntryCard(onClick = onOpenPlacesMap)
+        }
+
+        item(
+            key = "people_faces_entry",
+            span = { GridItemSpan(2) },
+        ) {
+            PeopleEntryCard(onClick = onOpenPeopleDirectory)
         }
 
         item(

@@ -412,4 +412,48 @@
         <item quantity="one">Moved %1$d duplicate item to Trash</item>
         <item quantity="other">Moved %1$d duplicate items to Trash</item>
     </plurals>
+
+    <string name="people_title">People &amp; Faces</string>
+    <string name="people_entry_desc">100% on-device face detection &amp; clustering</string>
+    <string name="people_view_all">Manage</string>
+    <string name="people_unnamed_fmt">Person #%1$d</string>
+    <string name="people_merge_action">Merge</string>
+    <string name="people_merge_count_title">Select people to merge (%1$d)</string>
+    <string name="people_merged_toast">Merged person clusters</string>
+    <string name="people_rename_title">Name this person</string>
+    <string name="people_rename_hint">Enter name (searchable offline)</string>
+    <string name="people_empty_title">No grouped people yet</string>
+    <string name="people_empty_desc">Tap refresh or download MobileFaceNet to cluster faces offline.</string>
+    <string name="people_model_card_title">On-Device AI Engine</string>
+    <string name="people_ai_stats_fmt">OCR indexed: %1$d · Face photos: %2$d</string>
+    <string name="people_model_setup_desc">Download InsightFace MobileFaceNet (~13.6 MB) or import a local .onnx model to cluster faces 100% offline.</string>
+    <string name="people_model_download_btn">Download model</string>
+    <string name="people_model_import_btn">Import .onnx</string>
+    <string name="people_model_retry_btn">Retry download</string>
+    <string name="people_model_downloading_fmt">Downloading (%1$s)… %2$d%%</string>
+    <string name="people_model_verifying">Verifying SHA-256 &amp; ONNX schema…</string>
+    <string name="people_model_ready_toast">Face recognition model verified &amp; ready</string>
+    <string name="people_model_deleted_toast">Removed local face model</string>
+    <string name="people_model_error_fmt">Model setup failed: %1$s</string>
+
+    <string name="doc_cat_all">All</string>
+    <string name="doc_cat_bill">Bills &amp; Receipts</string>
+    <string name="doc_cat_invoice">Invoices</string>
+    <string name="doc_cat_courier">Couriers</string>
+    <string name="doc_cat_id">IDs &amp; Cards</string>
+    <string name="doc_cat_chat">Chats</string>
+    <string name="doc_cat_notes">Notes &amp; Docs</string>
+
+    <string name="viewer_ocr_section">Recognized text (OCR)</string>
+    <string name="viewer_ocr_copy">Copy text</string>
+    <string name="viewer_ocr_scanning">Recognizing Chinese &amp; English text…</string>
+    <string name="viewer_ocr_recognize_btn">Recognize text in image</string>
+    <string name="viewer_ocr_no_text">No text detected (tap to re-scan)</string>
+
+    <string name="settings_local_ai_toggle">On-device AI indexing (Chinese OCR &amp; Faces)</string>
+    <string name="settings_local_ai_charging">Run background AI only while charging</string>
+    <string name="settings_people_entry_desc">Manage face clusters, names, and local ONNX model</string>
+    <string name="settings_ai_reindex">Run AI scan now</string>
+    <string name="settings_ai_reindex_desc">All OCR and face vectors stay 100% offline</string>
+    <string name="settings_ai_reindex_started">Queued local OCR &amp; face scan</string>
 </resources>

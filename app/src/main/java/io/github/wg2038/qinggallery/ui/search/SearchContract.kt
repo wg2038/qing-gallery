@@ -5,6 +5,7 @@ import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.PersonCluster
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
 
@@ -13,6 +14,7 @@ data class SearchUiState(
     val isSearchActive: Boolean = false,
     val results: List<MediaItem> = emptyList(),
     val suggestions: List<String> = emptyList(),
+    val people: List<PersonCluster> = emptyList(),
     val locations: List<LocationCluster> = emptyList(),
     val categorySummaries: List<QuickCollectionSummary> = emptyList(),
     val quickDateChips: List<String> = emptyList(),

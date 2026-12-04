@@ -45,6 +45,7 @@ import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
@@ -70,6 +71,7 @@ fun MediaViewerScreen(
     viewModel: MediaViewerViewModel,
     onNavigateBack: () -> Unit,
     onEditMedia: (Long, MediaType) -> Unit,
+    aiRepository: AiRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -386,6 +388,8 @@ fun MediaViewerScreen(
                 viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked)
             },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
+            currentMedia = state.currentMedia,
+            aiRepository = aiRepository,
         )
     }
 

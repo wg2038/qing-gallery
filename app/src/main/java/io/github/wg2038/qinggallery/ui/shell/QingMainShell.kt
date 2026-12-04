@@ -88,6 +88,8 @@ fun QingMainShell(
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
+    onOpenPeopleDirectory: () -> Unit,
+    onOpenPersonDetail: (Long) -> Unit,
     onOpenImageEditor: (Long) -> Unit,
     onOpenVideoEditor: (Long) -> Unit,
     onOpenCollage: (List<Long>) -> Unit,
@@ -310,6 +312,7 @@ fun QingMainShell(
                             onOpenCustomAlbum = onOpenCustomAlbum,
                             onOpenLockedVault = onOpenLockedVault,
                             onOpenPlacesMap = onOpenPlacesMap,
+                            onOpenPeopleDirectory = onOpenPeopleDirectory,
                             onOpenImageEditor = { onOpenImageEditor(-1L) },
                             onOpenVideoEditor = { onOpenVideoEditor(-1L) },
                             onOpenCollage = { onOpenCollage(emptyList()) },
@@ -326,6 +329,8 @@ fun QingMainShell(
                             },
                             onOpenCategory = onOpenQuickCollection,
                             onOpenPlacesMap = onOpenPlacesMap,
+                            onOpenPeopleDirectory = onOpenPeopleDirectory,
+                            onOpenPersonDetail = onOpenPersonDetail,
                         )
                     }
                 }

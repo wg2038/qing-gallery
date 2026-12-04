@@ -39,6 +39,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.repository.AiRepository
 
 /**
  * Google Photos-inspired M3E half-sheet presenting local EXIF parameters, coordinates,
@@ -55,6 +57,8 @@ fun ExifInfoBottomSheet(
     onShareClick: () -> Unit,
     onSetWallpaperClick: () -> Unit,
     onDismiss: () -> Unit,
+    currentMedia: MediaItem? = null,
+    aiRepository: AiRepository? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
@@ -206,6 +210,14 @@ fun ExifInfoBottomSheet(
                     }
                 },
             )
+
+            if (isImage && currentMedia != null && aiRepository != null) {
+                ViewerOcrCard(
+                    media = currentMedia,
+                    aiRepository = aiRepository,
+                    onCopyRecognizedText = onCopyPath,
+                )
+            }
         }
     }
 }

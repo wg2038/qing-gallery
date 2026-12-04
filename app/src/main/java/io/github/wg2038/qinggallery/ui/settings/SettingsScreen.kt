@@ -60,6 +60,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onOpenLockedVault: () -> Unit,
+    onOpenPeopleDirectory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -282,6 +283,16 @@ fun SettingsScreen(
                     },
                     onSetupOrChangePinClick = { viewModel.onIntent(SettingsIntent.OpenPinSetupDialog) },
                     onOpenLockedVaultClick = onOpenLockedVault,
+                )
+            }
+
+            item(key = "local_ai_card") {
+                SettingsLocalAiCard(
+                    settings = state.settings,
+                    onAiEnabledToggle = { viewModel.onIntent(SettingsIntent.LocalAiEnabledChanged(it)) },
+                    onAiChargingToggle = { viewModel.onIntent(SettingsIntent.AiRequireChargingChanged(it)) },
+                    onOpenPeopleClick = onOpenPeopleDirectory,
+                    onReindexAiClick = { viewModel.onIntent(SettingsIntent.ReindexAiClicked) },
                 )
             }
 

@@ -76,6 +76,8 @@ interface PreferencesRepository {
     val stripExifOnShare: Flow<Boolean>
     val stackSimilarPhotos: Flow<Boolean>
     val onlineMapTilesEnabled: Flow<Boolean>
+    val localAiIndexingEnabled: Flow<Boolean>
+    val aiRequireCharging: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
@@ -89,4 +91,6 @@ interface PreferencesRepository {
     suspend fun setStackSimilarPhotos(stack: Boolean)
     suspend fun setPendingExpiredTrashCount(count: Int)
     suspend fun setOnlineMapTilesEnabled(enabled: Boolean)
+    suspend fun setLocalAiIndexingEnabled(enabled: Boolean)
+    suspend fun setAiRequireCharging(requireCharging: Boolean)
 }

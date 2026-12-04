@@ -56,6 +56,9 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
+import io.github.wg2038.qinggallery.domain.model.DocumentCategory
+import io.github.wg2038.qinggallery.domain.repository.AiRepository
+import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
@@ -78,6 +81,9 @@ fun AlbumDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenViewer: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    isDocumentsCollection: Boolean = false,
+    aiRepository: AiRepository? = null,
+    mediaRepository: MediaRepository? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -87,6 +93,14 @@ fun AlbumDetailScreen(
 
     var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
     var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
+    var selectedDocCategory by remember { mutableStateOf<DocumentCategory?>(null) }
+    val (displayedItems, docCategoryCounts) = rememberDocumentsGridState(
+        isDocumentsCollection = isDocumentsCollection,
+        baseItems = state.items,
+        selectedCategory = selectedDocCategory,
+        aiRepository = aiRepository,
+        mediaRepository = mediaRepository,
+    )
 
     val vaultDeleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -273,7 +287,7 @@ fun AlbumDetailScreen(
             }
         },
     ) { innerPadding ->
-        if (state.items.isEmpty()) {
+        if (displayedItems.isEmpty() && !isDocumentsCollection) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -298,6 +312,15 @@ fun AlbumDetailScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
+                if (isDocumentsCollection) {
+                    item(key = "doc_category_strip", span = { GridItemSpan(3) }) {
+                        DocumentCategoryFilterStrip(
+                            selectedCategory = selectedDocCategory,
+                            categoryCounts = docCategoryCounts,
+                            onSelectCategory = { selectedDocCategory = it },
+                        )
+                    }
+                }
                 if (state.isTrash) {
                     item(
                         key = "trash_retention_banner",
@@ -314,7 +337,7 @@ fun AlbumDetailScreen(
                     }
                 }
                 items(
-                    items = state.items,
+                    items = displayedItems,
                     key = { it.id },
                 ) { media ->
                     Box(

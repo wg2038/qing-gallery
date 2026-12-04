@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,7 @@ class VaultMoveCoordinator(
     private val securityStore: SecurityPreferencesStore,
     private val vaultRepository: LockedVaultRepository,
     private val mediaRepository: MediaRepository,
+    private val aiRepository: AiRepository? = null,
 ) {
     suspend fun prepareMove(items: List<MediaItem>): VaultMovePrepResult {
         if (items.isEmpty()) return VaultMovePrepResult.Failed
@@ -67,6 +69,7 @@ class VaultMoveCoordinator(
     suspend fun finishMove(pending: PendingVaultMove, approved: Boolean): Int {
         return if (approved) {
             mediaRepository.removeDeletedIds(pending.mediaIds)
+            aiRepository?.purgeMediaIds(pending.mediaIds)
             mediaRepository.syncWithMediaStore(forceFullScan = false)
             pending.stagedVaultIds.size
         } else {

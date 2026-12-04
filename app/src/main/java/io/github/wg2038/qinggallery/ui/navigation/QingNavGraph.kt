@@ -111,6 +111,7 @@ fun QingNavGraph(
             securityStore = appContainer.securityPreferencesStore,
             vaultRepository = appContainer.lockedVaultRepository,
             mediaRepository = appContainer.mediaRepository,
+            aiRepository = appContainer.aiRepository,
         )
     }
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
@@ -172,6 +173,7 @@ fun QingNavGraph(
                         val searchViewModel = remember {
                             SearchViewModel(
                                 mediaRepository = appContainer.mediaRepository,
+                                aiRepository = appContainer.aiRepository,
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
@@ -215,6 +217,12 @@ fun QingNavGraph(
                             },
                             onOpenPlacesMap = {
                                 navController.navigate(QingRoute.PLACES_MAP)
+                            },
+                            onOpenPeopleDirectory = {
+                                navController.navigate(QingToolboxRoute.PEOPLE_DIRECTORY)
+                            },
+                            onOpenPersonDetail = { clusterId ->
+                                navController.navigate(QingToolboxRoute.personDetail(clusterId))
                             },
                             onOpenImageEditor = { mediaId ->
                                 navController.navigate(QingToolboxRoute.imageEditor(mediaId))
@@ -280,6 +288,9 @@ fun QingNavGraph(
                             onOpenViewer = { mediaId ->
                                 navController.navigate(QingRoute.viewer(mediaId, viewerScope))
                             },
+                            isDocumentsCollection = target == CollectionTarget.QUICK_DOCUMENTS,
+                            aiRepository = appContainer.aiRepository,
+                            mediaRepository = appContainer.mediaRepository,
                         )
                     }
                 }
@@ -321,6 +332,7 @@ fun QingNavGraph(
                                     navController.navigate(QingToolboxRoute.imageEditor(targetId))
                                 }
                             },
+                            aiRepository = appContainer.aiRepository,
                         )
                     }
                 }
@@ -340,6 +352,7 @@ fun QingNavGraph(
                             viewModel = settingsViewModel,
                             onNavigateBack = { navController.popBackStack() },
                             onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
+                            onOpenPeopleDirectory = { navController.navigate(QingToolboxRoute.PEOPLE_DIRECTORY) },
                         )
                     }
                 }
