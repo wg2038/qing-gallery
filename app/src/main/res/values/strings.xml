@@ -307,4 +307,109 @@
         <item quantity="one">%1$d item across %2$d places</item>
         <item quantity="other">%1$d items across %2$d places</item>
     </plurals>
+
+    <string name="action_clear">Clear</string>
+    <string name="toolbox_section_title">Creation &amp; Cleanup Toolbox</string>
+    <string name="toolbox_item_editor">Edit Photo</string>
+    <string name="toolbox_item_video">Trim Video</string>
+    <string name="toolbox_item_collage">Collage</string>
+    <string name="toolbox_item_stitch">Long Stitch</string>
+    <string name="toolbox_item_cleaner">Clean Duplicates</string>
+    <string name="toolbox_choose_photo">Choose a photo</string>
+    <string name="toolbox_choose_video">Choose a video</string>
+    <string name="toolbox_no_media_available">No matching media found on device.</string>
+    <string name="toolbox_picker_count_hint">Selected %1$d (%2$d–%3$d allowed)</string>
+    <string name="toolbox_confirm_count">Done (%1$d)</string>
+
+    <string name="editor_title">Photo Editor</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_reset">Reset</string>
+    <string name="editor_save_copy">Save copy</string>
+    <string name="editor_saved_copy_msg">Saved edited copy to Pictures/QingGallery</string>
+    <string name="editor_save_failed">Failed to export image</string>
+    <string name="editor_load_failed">Unable to decode image</string>
+    <string name="editor_pick_prompt">Select a photo to edit</string>
+    <string name="editor_hold_compare">Hold to compare</string>
+    <string name="editor_original_badge">Original</string>
+    <string name="editor_tab_crop">Crop</string>
+    <string name="editor_tab_adjust">Adjust</string>
+    <string name="editor_tab_filters">Filters</string>
+    <string name="editor_tab_markup">Markup</string>
+    <string name="editor_rotate">Rotate 90°</string>
+    <string name="editor_flip">Mirror horizontal</string>
+    <string name="editor_aspect_free">Free</string>
+    <string name="editor_aspect_1_1">1:1</string>
+    <string name="editor_aspect_4_3">4:3</string>
+    <string name="editor_aspect_3_4">3:4</string>
+    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_adj_brightness">Brightness</string>
+    <string name="editor_adj_contrast">Contrast</string>
+    <string name="editor_adj_saturation">Saturation</string>
+    <string name="editor_adj_highlights">Highlights</string>
+    <string name="editor_adj_shadows">Shadows</string>
+    <string name="editor_adj_warmth">Warmth</string>
+    <string name="editor_adj_sharpness">Sharpness</string>
+    <string name="editor_filter_original">Original</string>
+    <string name="editor_filter_vivid">Vivid</string>
+    <string name="editor_filter_warm_film">Warm Film</string>
+    <string name="editor_filter_cool">Cool Cinema</string>
+    <string name="editor_filter_fade">Fade</string>
+    <string name="editor_filter_noir">Noir</string>
+    <string name="editor_filter_forest">Forest</string>
+    <string name="editor_filter_golden">Golden</string>
+    <string name="editor_tool_brush">Brush</string>
+    <string name="editor_tool_highlighter">Highlight</string>
+    <string name="editor_tool_rect">Box</string>
+    <string name="editor_tool_arrow">Arrow</string>
+    <string name="editor_tool_mosaic">Mosaic Blur</string>
+    <string name="editor_mosaic_hint">Drag over sensitive areas to pixelate</string>
+
+    <string name="video_editor_title">Video Studio</string>
+    <string name="video_pick_prompt">Select a video to trim or capture frames</string>
+    <string name="video_extract_frame">Frame</string>
+    <string name="video_export_clip">Export</string>
+    <string name="video_exporting_progress">Exporting clip… %1$d%%</string>
+    <string name="video_trim_range_label">Clip %1$s – %2$s</string>
+    <string name="video_mute_export">Mute audio track</string>
+    <string name="video_frame_saved">Captured frame saved to Pictures/QingGallery</string>
+    <string name="video_frame_failed">Could not extract frame at this position</string>
+    <string name="video_export_saved">Trimmed video saved to Movies/QingGallery</string>
+    <string name="video_export_failed">Failed to export video clip</string>
+
+    <string name="collage_title">Collage Maker</string>
+    <string name="collage_pick_photos">Pick 2–9 photos</string>
+    <string name="collage_empty_hint">Select 2 to 9 photos to create a collage</string>
+    <string name="collage_layout_n">Layout %1$d</string>
+    <string name="collage_aspect_4_5">4:5</string>
+    <string name="collage_aspect_9_16">9:16</string>
+    <string name="collage_spacing">Gap</string>
+    <string name="collage_corners">Radius</string>
+    <string name="collage_swap_hint">Tap two tiles to swap</string>
+
+    <string name="stitch_title">Long Stitch</string>
+    <string name="stitch_pick_photos">Pick screenshots or photos</string>
+    <string name="stitch_empty_hint">Select 2 or more images to stitch seamlessly</string>
+    <string name="stitch_vertical">Vertical Stitch</string>
+    <string name="stitch_horizontal">Horizontal Stitch</string>
+
+    <string name="cleaner_title">Duplicate &amp; Similar Cleaner</string>
+    <string name="cleaner_scanning_title">Analyzing photo similarity &amp; sharpness…</string>
+    <string name="cleaner_empty_title">Library looks clean</string>
+    <string name="cleaner_empty_desc">No exact duplicates or similar bursts detected right now.</string>
+    <string name="cleaner_filter_all">All groups (%1$d)</string>
+    <string name="cleaner_filter_exact">Exact matches</string>
+    <string name="cleaner_select_recommended">Auto-pick</string>
+    <string name="cleaner_group_exact">Exact / Near duplicate (%1$d)</string>
+    <string name="cleaner_group_similar">Similar shots (%1$d)</string>
+    <string name="cleaner_best_badge">Best</string>
+    <string name="cleaner_reclaim_fmt">Est. freed: %1$s</string>
+    <plurals name="cleaner_selected_count">
+        <item quantity="one">%1$d item to trash</item>
+        <item quantity="other">%1$d items to trash</item>
+    </plurals>
+    <plurals name="cleaner_trashed_toast">
+        <item quantity="one">Moved %1$d duplicate item to Trash</item>
+        <item quantity="other">Moved %1$d duplicate items to Trash</item>
+    </plurals>
 </resources>

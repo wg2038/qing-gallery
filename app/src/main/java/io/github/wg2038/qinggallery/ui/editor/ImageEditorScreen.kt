@@ -1,0 +1,233 @@
+package io.github.wg2038.qinggallery.ui.editor
+
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ImageEditorScreen(
+    viewModel: ImageEditorViewModel,
+    onNavigateBack: () -> Unit,
+    onSavedExit: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is ImageEditorEffect.ShowMessage -> {
+                    snackbarHostState.showSnackbar(context.getString(effect.messageRes))
+                }
+                is ImageEditorEffect.SavedAndFinished -> {
+                    snackbarHostState.showSnackbar(context.getString(R.string.editor_saved_copy_msg))
+                    onSavedExit()
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.editor_title),
+                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(QingIcons.Back, contentDescription = stringResource(R.string.viewer_back))
+                    }
+                },
+                actions = {
+                    if (state.strokes.isNotEmpty() || state.redoStrokes.isNotEmpty()) {
+                        IconButton(
+                            enabled = state.strokes.isNotEmpty(),
+                            onClick = { viewModel.onIntent(ImageEditorIntent.UndoStroke) },
+                        ) {
+                            Icon(QingIcons.Undo, contentDescription = stringResource(R.string.editor_undo))
+                        }
+                        IconButton(
+                            enabled = state.redoStrokes.isNotEmpty(),
+                            onClick = { viewModel.onIntent(ImageEditorIntent.RedoStroke) },
+                        ) {
+                            Icon(QingIcons.Redo, contentDescription = stringResource(R.string.editor_redo))
+                        }
+                    }
+                    if (state.hasAnyEdits) {
+                        TextButton(onClick = { viewModel.onIntent(ImageEditorIntent.ResetAllEdits) }) {
+                            Text(stringResource(R.string.editor_reset))
+                        }
+                    }
+                    Button(
+                        enabled = !state.isLoading && !state.isSaving && state.selectedMedia != null,
+                        onClick = { viewModel.onIntent(ImageEditorIntent.SaveCopyClicked) },
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        if (state.isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Icon(QingIcons.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.editor_save_copy))
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            if (state.selectedMedia != null && !state.isLoading) {
+                ImageEditorControlsPanel(
+                    state = state,
+                    onIntent = viewModel::onIntent,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            when {
+                state.isLoading -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                }
+                state.selectedMedia == null -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.align(Alignment.Center),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_pick_prompt),
+                            style = MaterialTheme.typography.titleMedium.emphasized(),
+                        )
+                        FilledTonalButton(onClick = { viewModel.onIntent(ImageEditorIntent.OpenMediaPicker) }) {
+                            Icon(QingIcons.AddPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.toolbox_choose_photo))
+                        }
+                    }
+                }
+                else -> {
+                    ImageEditorCanvas(
+                        stageBitmap = state.stageBitmap,
+                        originalBitmap = state.originalBitmap,
+                        isComparingOriginal = state.isComparingOriginal,
+                        colorMatrix4x5 = state.colorMatrix4x5,
+                        activeTab = state.activeTab,
+                        cropRect = state.transform.cropRect,
+                        markupTool = state.markupTool,
+                        markupColorArgb = state.markupColorArgb,
+                        markupWidthFraction = state.markupWidthFraction,
+                        onCropDrag = { handle, dx, dy ->
+                            viewModel.onIntent(ImageEditorIntent.DragCropHandle(handle, dx, dy))
+                        },
+                        onStrokeCommitted = { pts ->
+                            viewModel.onIntent(ImageEditorIntent.CommitStroke(pts))
+                        },
+                        modifier = Modifier.padding(14.dp),
+                    )
+
+                    if (state.hasAnyEdits) {
+                        Surface(
+                            shape = QingShapeTokens.Pill,
+                            color = if (state.isComparingOriginal) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(18.dp)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(true))
+                                            tryAwaitRelease()
+                                            viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(false))
+                                        },
+                                    )
+                                },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (state.isComparingOriginal) R.string.editor_original_badge else R.string.editor_hold_compare,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium.emphasized(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showMediaPicker) {
+        SingleMediaPickerSheet(
+            title = stringResource(R.string.toolbox_choose_photo),
+            items = state.availableImages,
+            onSelect = { viewModel.onIntent(ImageEditorIntent.PickImage(it)) },
+            onDismiss = {
+                if (state.selectedMedia == null) onNavigateBack()
+                else viewModel.onIntent(ImageEditorIntent.DismissMediaPicker)
+            },
+        )
+    }
+}

@@ -48,6 +48,11 @@ fun CollectionsScreen(
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
+    onOpenImageEditor: () -> Unit,
+    onOpenVideoEditor: () -> Unit,
+    onOpenCollage: () -> Unit,
+    onOpenLongStitch: () -> Unit,
+    onOpenCleaner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -81,6 +86,19 @@ fun CollectionsScreen(
             span = { GridItemSpan(2) },
         ) {
             PlacesEntryCard(onClick = onOpenPlacesMap)
+        }
+
+        item(
+            key = "creative_toolbox_strip",
+            span = { GridItemSpan(2) },
+        ) {
+            CreativeToolboxStrip(
+                onOpenImageEditor = onOpenImageEditor,
+                onOpenVideoEditor = onOpenVideoEditor,
+                onOpenCollage = onOpenCollage,
+                onOpenLongStitch = onOpenLongStitch,
+                onOpenCleaner = onOpenCleaner,
+            )
         }
 
         item(

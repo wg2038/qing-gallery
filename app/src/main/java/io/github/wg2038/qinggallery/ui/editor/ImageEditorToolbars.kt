@@ -1,0 +1,377 @@
+package io.github.wg2038.qinggallery.ui.editor
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
+import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
+import kotlin.math.roundToInt
+
+@Composable
+fun ImageEditorControlsPanel(
+    state: ImageEditorUiState,
+    onIntent: (ImageEditorIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = QingShapeTokens.SheetTop,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)) {
+            when (state.activeTab) {
+                EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
+                EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
+                EditorTab.FILTER -> FilterPresetsRow(state.filterThumbBitmap, state.filterPreset) {
+                    onIntent(ImageEditorIntent.SelectFilterPreset(it))
+                }
+                EditorTab.MARKUP -> MarkupControls(state, onIntent)
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                EditorTab.entries.forEach { tab ->
+                    val (labelRes, icon) = when (tab) {
+                        EditorTab.CROP -> R.string.editor_tab_crop to QingIcons.Crop
+                        EditorTab.ADJUST -> R.string.editor_tab_adjust to QingIcons.Tune
+                        EditorTab.FILTER -> R.string.editor_tab_filters to QingIcons.Filter
+                        EditorTab.MARKUP -> R.string.editor_tab_markup to QingIcons.Brush
+                    }
+                    NavigationBarItem(
+                        selected = state.activeTab == tab,
+                        onClick = { onIntent(ImageEditorIntent.SelectTab(tab)) },
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(stringResource(labelRes), maxLines = 1) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropAndGeometryControls(
+    state: ImageEditorUiState,
+    onIntent: (ImageEditorIntent) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = "${state.transform.straightenDegrees.roundToInt()}°",
+                style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(38.dp),
+            )
+            Slider(
+                value = state.transform.straightenDegrees,
+                onValueChange = { onIntent(ImageEditorIntent.SetStraighten(it)) },
+                valueRange = -45f..45f,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { onIntent(ImageEditorIntent.Rotate90Clockwise) }) {
+                Icon(QingIcons.RotateRight, contentDescription = stringResource(R.string.editor_rotate))
+            }
+            IconButton(onClick = { onIntent(ImageEditorIntent.ToggleFlipHorizontal) }) {
+                Icon(QingIcons.Flip, contentDescription = stringResource(R.string.editor_flip))
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            CropAspectPreset.entries.forEach { preset ->
+                val labelRes = when (preset) {
+                    CropAspectPreset.FREE -> R.string.editor_aspect_free
+                    CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
+                    CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
+                    CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
+                    CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
+                }
+                FilterChip(
+                    selected = state.transform.cropPreset == preset,
+                    onClick = { onIntent(ImageEditorIntent.SelectCropPreset(preset)) },
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdjustmentsControls(
+    state: ImageEditorUiState,
+    onIntent: (ImageEditorIntent) -> Unit,
+) {
+    val kind = state.activeAdjustKind
+    val (value, range, defaultVal) = adjustSpec(state.adjustments, kind)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val pct = (((value - defaultVal) / ((range.endInclusive - range.start) * 0.5f)) * 100f).roundToInt()
+            Text(
+                text = if (pct > 0) "+$pct" else "$pct",
+                style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(42.dp),
+            )
+            Slider(
+                value = value,
+                onValueChange = { onIntent(ImageEditorIntent.UpdateAdjustmentValue(kind, it)) },
+                valueRange = range,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 8.dp),
+        ) {
+            items(AdjustSliderKind.entries) { itemKind ->
+                FilterChip(
+                    selected = itemKind == kind,
+                    onClick = { onIntent(ImageEditorIntent.SelectAdjustKind(itemKind)) },
+                    label = { Text(stringResource(adjustLabelRes(itemKind))) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPresetsRow(
+    thumbBitmap: Bitmap?,
+    selectedPreset: EditorFilterPreset,
+    onSelect: (EditorFilterPreset) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(EditorFilterPreset.entries) { preset ->
+            val matrix = remember(preset) {
+                ImageEditorMath.buildCombinedColorMatrix4x5(EditorAdjustments(), preset)
+            }
+            val selected = preset == selectedPreset
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(QingShapeTokens.ThumbnailChip)
+                    .clickable { onSelect(preset) }
+                    .padding(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(QingShapeTokens.ThumbnailChip)
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = QingShapeTokens.ThumbnailChip,
+                        ),
+                ) {
+                    if (thumbBitmap != null) {
+                        Image(
+                            bitmap = thumbBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = ColorFilter.colorMatrix(ColorMatrix(matrix)),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(filterLabelRes(preset)),
+                    style = MaterialTheme.typography.labelSmall.emphasized(),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkupControls(
+    state: ImageEditorUiState,
+    onIntent: (ImageEditorIntent) -> Unit,
+) {
+    val paletteColors = remember {
+        listOf(
+            AndroidColor.parseColor("#FF5252"),
+            AndroidColor.parseColor("#FFB300"),
+            AndroidColor.parseColor("#4CAF50"),
+            AndroidColor.parseColor("#29B6F6"),
+            AndroidColor.parseColor("#FFFFFF"),
+            AndroidColor.parseColor("#1A1C1E"),
+        )
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            MarkupTool.entries.forEach { tool ->
+                val (labelRes, icon) = when (tool) {
+                    MarkupTool.BRUSH -> R.string.editor_tool_brush to QingIcons.Brush
+                    MarkupTool.HIGHLIGHTER -> R.string.editor_tool_highlighter to QingIcons.Highlighter
+                    MarkupTool.RECTANGLE -> R.string.editor_tool_rect to QingIcons.RectShape
+                    MarkupTool.ARROW -> R.string.editor_tool_arrow to QingIcons.ArrowShape
+                    MarkupTool.MOSAIC_BLUR -> R.string.editor_tool_mosaic to QingIcons.MosaicBlur
+                }
+                FilterChip(
+                    selected = state.markupTool == tool,
+                    onClick = { onIntent(ImageEditorIntent.SelectMarkupTool(tool)) },
+                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (state.markupTool != MarkupTool.MOSAIC_BLUR) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    paletteColors.forEach { argb ->
+                        val selected = state.markupColorArgb == argb
+                        Box(
+                            modifier = Modifier
+                                .size(if (selected) 26.dp else 22.dp)
+                                .clip(CircleShape)
+                                .background(Color(argb))
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    shape = CircleShape,
+                                )
+                                .clickable { onIntent(ImageEditorIntent.SelectMarkupColor(argb)) },
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.editor_mosaic_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (state.markupTool != MarkupTool.MOSAIC_BLUR) {
+                Spacer(Modifier.weight(1f))
+            }
+            Slider(
+                value = state.markupWidthFraction,
+                onValueChange = { onIntent(ImageEditorIntent.SetMarkupWidth(it)) },
+                valueRange = 0.006f..0.040f,
+                modifier = Modifier.width(120.dp),
+            )
+        }
+    }
+}
+
+private fun adjustSpec(
+    adj: EditorAdjustments,
+    kind: AdjustSliderKind,
+): Triple<Float, ClosedFloatingPointRange<Float>, Float> = when (kind) {
+    AdjustSliderKind.BRIGHTNESS -> Triple(adj.brightness, -0.45f..0.45f, 0f)
+    AdjustSliderKind.CONTRAST -> Triple(adj.contrast, 0.55f..1.75f, 1f)
+    AdjustSliderKind.SATURATION -> Triple(adj.saturation, 0f..1.9f, 1f)
+    AdjustSliderKind.HIGHLIGHTS -> Triple(adj.highlights, -0.5f..0.5f, 0f)
+    AdjustSliderKind.SHADOWS -> Triple(adj.shadows, -0.5f..0.5f, 0f)
+    AdjustSliderKind.WARMTH -> Triple(adj.warmth, -0.8f..0.8f, 0f)
+    AdjustSliderKind.SHARPNESS -> Triple(adj.sharpness, 0f..1f, 0f)
+}
+
+private fun adjustLabelRes(kind: AdjustSliderKind): Int = when (kind) {
+    AdjustSliderKind.BRIGHTNESS -> R.string.editor_adj_brightness
+    AdjustSliderKind.CONTRAST -> R.string.editor_adj_contrast
+    AdjustSliderKind.SATURATION -> R.string.editor_adj_saturation
+    AdjustSliderKind.HIGHLIGHTS -> R.string.editor_adj_highlights
+    AdjustSliderKind.SHADOWS -> R.string.editor_adj_shadows
+    AdjustSliderKind.WARMTH -> R.string.editor_adj_warmth
+    AdjustSliderKind.SHARPNESS -> R.string.editor_adj_sharpness
+}
+
+private fun filterLabelRes(preset: EditorFilterPreset): Int = when (preset) {
+    EditorFilterPreset.ORIGINAL -> R.string.editor_filter_original
+    EditorFilterPreset.VIVID -> R.string.editor_filter_vivid
+    EditorFilterPreset.WARM_FILM -> R.string.editor_filter_warm_film
+    EditorFilterPreset.COOL_CINEMA -> R.string.editor_filter_cool
+    EditorFilterPreset.MORNING_FADE -> R.string.editor_filter_fade
+    EditorFilterPreset.NOIR_BW -> R.string.editor_filter_noir
+    EditorFilterPreset.FOREST_GREEN -> R.string.editor_filter_forest
+    EditorFilterPreset.GOLDEN_HOUR -> R.string.editor_filter_golden
+}

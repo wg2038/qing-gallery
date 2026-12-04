@@ -88,6 +88,11 @@ fun QingMainShell(
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
+    onOpenImageEditor: (Long) -> Unit,
+    onOpenVideoEditor: (Long) -> Unit,
+    onOpenCollage: (List<Long>) -> Unit,
+    onOpenLongStitch: (List<Long>) -> Unit,
+    onOpenCleaner: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -178,6 +183,16 @@ fun QingMainShell(
                         },
                         onSelectAll = {
                             photosViewModel.onIntent(PhotosIntent.SelectAllClicked)
+                        },
+                        onCollageClick = {
+                            val ids = photosState.selectedIds.toList()
+                            photosViewModel.onIntent(PhotosIntent.ClearSelectionClicked)
+                            onOpenCollage(ids)
+                        },
+                        onStitchClick = {
+                            val ids = photosState.selectedIds.toList()
+                            photosViewModel.onIntent(PhotosIntent.ClearSelectionClicked)
+                            onOpenLongStitch(ids)
                         },
                     )
                 } else {
@@ -295,6 +310,11 @@ fun QingMainShell(
                             onOpenCustomAlbum = onOpenCustomAlbum,
                             onOpenLockedVault = onOpenLockedVault,
                             onOpenPlacesMap = onOpenPlacesMap,
+                            onOpenImageEditor = { onOpenImageEditor(-1L) },
+                            onOpenVideoEditor = { onOpenVideoEditor(-1L) },
+                            onOpenCollage = { onOpenCollage(emptyList()) },
+                            onOpenLongStitch = { onOpenLongStitch(emptyList()) },
+                            onOpenCleaner = onOpenCleaner,
                         )
                     }
 

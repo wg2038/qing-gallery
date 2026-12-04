@@ -23,6 +23,7 @@ import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailScreen
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailViewModel
@@ -215,6 +216,21 @@ fun QingNavGraph(
                             onOpenPlacesMap = {
                                 navController.navigate(QingRoute.PLACES_MAP)
                             },
+                            onOpenImageEditor = { mediaId ->
+                                navController.navigate(QingToolboxRoute.imageEditor(mediaId))
+                            },
+                            onOpenVideoEditor = { mediaId ->
+                                navController.navigate(QingToolboxRoute.videoEditor(mediaId))
+                            },
+                            onOpenCollage = { ids ->
+                                navController.navigate(QingToolboxRoute.collage(ids))
+                            },
+                            onOpenLongStitch = { ids ->
+                                navController.navigate(QingToolboxRoute.stitch(ids))
+                            },
+                            onOpenCleaner = {
+                                navController.navigate(QingToolboxRoute.DUPLICATE_CLEANER)
+                            },
                             onOpenSettings = {
                                 navController.navigate(QingRoute.SETTINGS)
                             },
@@ -298,6 +314,13 @@ fun QingNavGraph(
                         MediaViewerScreen(
                             viewModel = viewerViewModel,
                             onNavigateBack = { navController.popBackStack() },
+                            onEditMedia = { targetId, mediaType ->
+                                if (mediaType == MediaType.VIDEO) {
+                                    navController.navigate(QingToolboxRoute.videoEditor(targetId))
+                                } else {
+                                    navController.navigate(QingToolboxRoute.imageEditor(targetId))
+                                }
+                            },
                         )
                     }
                 }
@@ -362,16 +385,9 @@ fun QingNavGraph(
                         )
                     }
                 }
+
+                addCreationToolboxRoutes(navController = navController, appContainer = appContainer)
             }
         }
     }
-}
-
-private fun quickCollectionTitleRes(type: QuickCollectionType): Int = when (type) {
-    QuickCollectionType.FAVORITES -> R.string.collection_favorites
-    QuickCollectionType.TRASH -> R.string.collection_trash
-    QuickCollectionType.VIDEOS -> R.string.collection_videos
-    QuickCollectionType.SCREENSHOTS -> R.string.collection_screenshots
-    QuickCollectionType.GIFS -> R.string.collection_gifs
-    QuickCollectionType.DOCUMENTS -> R.string.collection_documents
 }

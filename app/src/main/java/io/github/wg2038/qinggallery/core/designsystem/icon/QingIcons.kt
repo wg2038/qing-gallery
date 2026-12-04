@@ -2,8 +2,11 @@ package io.github.wg2038.qinggallery.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
@@ -11,7 +14,10 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.BurstMode
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Category
@@ -20,10 +26,17 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.CropLandscape
+import androidx.compose.material.icons.rounded.CropPortrait
+import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -35,9 +48,11 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FilterNone
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -48,20 +63,25 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MotionPhotosOn
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoFilter
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Rectangle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Rotate90DegreesCw
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -69,9 +89,12 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -161,6 +184,29 @@ object QingIcons {
     val Encrypted: ImageVector get() = Icons.Rounded.EnhancedEncryption
     val Map: ImageVector get() = Icons.Rounded.Map
     val Globe: ImageVector get() = Icons.Rounded.Public
+    val Crop: ImageVector get() = Icons.Rounded.Crop
+    val CropSquare: ImageVector get() = Icons.Rounded.CropSquare
+    val CropPortrait: ImageVector get() = Icons.Rounded.CropPortrait
+    val CropLandscape: ImageVector get() = Icons.Rounded.CropLandscape
+    val RotateRight: ImageVector get() = Icons.Rounded.Rotate90DegreesCw
+    val Flip: ImageVector get() = Icons.Rounded.Flip
+    val Tune: ImageVector get() = Icons.Rounded.Tune
+    val Filter: ImageVector get() = Icons.Rounded.PhotoFilter
+    val AutoFix: ImageVector get() = Icons.Rounded.AutoFixHigh
+    val Brush: ImageVector get() = Icons.Rounded.Brush
+    val Highlighter: ImageVector get() = Icons.Rounded.Highlight
+    val RectShape: ImageVector get() = Icons.Rounded.Rectangle
+    val ArrowShape: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowForward
+    val MosaicBlur: ImageVector get() = Icons.Rounded.BlurOn
+    val Undo: ImageVector get() = Icons.AutoMirrored.Rounded.Undo
+    val Redo: ImageVector get() = Icons.AutoMirrored.Rounded.Redo
+    val Compare: ImageVector get() = Icons.Rounded.Compare
+    val Save: ImageVector get() = Icons.Rounded.Save
+    val Trim: ImageVector get() = Icons.Rounded.ContentCut
+    val CaptureFrame: ImageVector get() = Icons.Rounded.PhotoCamera
+    val Collage: ImageVector get() = Icons.Rounded.DashboardCustomize
+    val StitchVertical: ImageVector get() = Icons.Rounded.ViewAgenda
+    val StitchHorizontal: ImageVector get() = Icons.Rounded.ViewColumn
 
     @Composable
     fun brandMarkPainter(): Painter = painterResource(id = R.drawable.ic_qing_mark)

@@ -49,6 +49,7 @@ fun ViewerTopOverlayBar(
     isCustomAlbumScope: Boolean,
     onBackClick: () -> Unit,
     onToggleMotionPlay: () -> Unit,
+    onEditClick: () -> Unit,
     onInfoClick: () -> Unit,
     onCopyImageClick: () -> Unit,
     onPrintClick: () -> Unit,
@@ -127,6 +128,13 @@ fun ViewerTopOverlayBar(
                     )
                 }
             }
+        }
+        IconButton(onClick = onEditClick) {
+            Icon(
+                imageVector = QingIcons.Edit,
+                contentDescription = stringResource(R.string.editor_title),
+                tint = Color.White,
+            )
         }
         IconButton(onClick = onInfoClick) {
             Icon(

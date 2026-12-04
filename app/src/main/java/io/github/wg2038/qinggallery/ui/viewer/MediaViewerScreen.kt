@@ -69,6 +69,7 @@ private data class PendingViewerWrite(
 fun MediaViewerScreen(
     viewModel: MediaViewerViewModel,
     onNavigateBack: () -> Unit,
+    onEditMedia: (Long, MediaType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -298,6 +299,9 @@ fun MediaViewerScreen(
                 isCustomAlbumScope = state.isCustomAlbumScope,
                 onBackClick = onNavigateBack,
                 onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
+                onEditClick = {
+                    current?.let { onEditMedia(it.id, it.mediaType) }
+                },
                 onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
                 onCopyImageClick = { viewModel.onIntent(MediaViewerIntent.CopyImageClicked) },
                 onPrintClick = { viewModel.onIntent(MediaViewerIntent.PrintImageClicked) },

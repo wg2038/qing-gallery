@@ -305,4 +305,107 @@
     <plurals name="map_geotagged_summary">
         <item quantity="other">%1$d 个足迹 · %2$d 个地点</item>
     </plurals>
+
+    <string name="action_clear">清空</string>
+    <string name="toolbox_section_title">创作与清理工具箱</string>
+    <string name="toolbox_item_editor">图片编辑</string>
+    <string name="toolbox_item_video">视频剪辑</string>
+    <string name="toolbox_item_collage">拼图排版</string>
+    <string name="toolbox_item_stitch">长图拼接</string>
+    <string name="toolbox_item_cleaner">相似清理</string>
+    <string name="toolbox_choose_photo">选择一张照片</string>
+    <string name="toolbox_choose_video">选择一段视频</string>
+    <string name="toolbox_no_media_available">当前图库没有可选媒体。</string>
+    <string name="toolbox_picker_count_hint">已选 %1$d 张（可选 %2$d–%3$d 张）</string>
+    <string name="toolbox_confirm_count">完成 (%1$d)</string>
+
+    <string name="editor_title">图片编辑器</string>
+    <string name="editor_undo">撤销</string>
+    <string name="editor_redo">重做</string>
+    <string name="editor_reset">重置</string>
+    <string name="editor_save_copy">存为副本</string>
+    <string name="editor_saved_copy_msg">已保存副本到 Pictures/QingGallery</string>
+    <string name="editor_save_failed">图片保存失败</string>
+    <string name="editor_load_failed">图片解码失败</string>
+    <string name="editor_pick_prompt">请选择要编辑的照片</string>
+    <string name="editor_hold_compare">长按对比原图</string>
+    <string name="editor_original_badge">原图</string>
+    <string name="editor_tab_crop">裁剪校正</string>
+    <string name="editor_tab_adjust">调色</string>
+    <string name="editor_tab_filters">滤镜</string>
+    <string name="editor_tab_markup">标注脱敏</string>
+    <string name="editor_rotate">顺时针旋转 90°</string>
+    <string name="editor_flip">水平镜像</string>
+    <string name="editor_aspect_free">自由</string>
+    <string name="editor_aspect_1_1">1:1</string>
+    <string name="editor_aspect_4_3">4:3</string>
+    <string name="editor_aspect_3_4">3:4</string>
+    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_adj_brightness">亮度</string>
+    <string name="editor_adj_contrast">对比度</string>
+    <string name="editor_adj_saturation">饱和度</string>
+    <string name="editor_adj_highlights">高光</string>
+    <string name="editor_adj_shadows">阴影</string>
+    <string name="editor_adj_warmth">色温</string>
+    <string name="editor_adj_sharpness">锐度</string>
+    <string name="editor_filter_original">原图</string>
+    <string name="editor_filter_vivid">鲜明</string>
+    <string name="editor_filter_warm_film">暖阳胶片</string>
+    <string name="editor_filter_cool">冷调电影</string>
+    <string name="editor_filter_fade">褪色晨雾</string>
+    <string name="editor_filter_noir">黑白纪实</string>
+    <string name="editor_filter_forest">森系青</string>
+    <string name="editor_filter_golden">日落金</string>
+    <string name="editor_tool_brush">画笔</string>
+    <string name="editor_tool_highlighter">荧光笔</string>
+    <string name="editor_tool_rect">矩形</string>
+    <string name="editor_tool_arrow">箭头</string>
+    <string name="editor_tool_mosaic">马赛克脱敏</string>
+    <string name="editor_mosaic_hint">涂抹需要遮挡或脱敏的局部区域</string>
+
+    <string name="video_editor_title">视频剪辑与抽帧</string>
+    <string name="video_pick_prompt">请选择一段视频进行裁剪或抽帧</string>
+    <string name="video_extract_frame">提取帧</string>
+    <string name="video_export_clip">导出视频</string>
+    <string name="video_exporting_progress">正在转码导出… %1$d%%</string>
+    <string name="video_trim_range_label">片段 %1$s – %2$s</string>
+    <string name="video_mute_export">静音导出（移除音轨）</string>
+    <string name="video_frame_saved">当前帧已保存到 Pictures/QingGallery</string>
+    <string name="video_frame_failed">无法提取该时间点画面帧</string>
+    <string name="video_export_saved">剪辑视频已保存到 Movies/QingGallery</string>
+    <string name="video_export_failed">视频导出失败</string>
+
+    <string name="collage_title">拼图工坊</string>
+    <string name="collage_pick_photos">选择 2–9 张照片</string>
+    <string name="collage_empty_hint">请选择 2 至 9 张照片进行拼图</string>
+    <string name="collage_layout_n">模板 %1$d</string>
+    <string name="collage_aspect_4_5">4:5</string>
+    <string name="collage_aspect_9_16">9:16</string>
+    <string name="collage_spacing">间距</string>
+    <string name="collage_corners">圆角</string>
+    <string name="collage_swap_hint">点击任意两格可互换照片位置</string>
+
+    <string name="stitch_title">长图无缝拼接</string>
+    <string name="stitch_pick_photos">选择截图或照片</string>
+    <string name="stitch_empty_hint">请选择 2 张及以上图片拼接为长图</string>
+    <string name="stitch_vertical">纵向长图</string>
+    <string name="stitch_horizontal">横向全景拼接</string>
+
+    <string name="cleaner_title">重复与相似照片清理</string>
+    <string name="cleaner_scanning_title">正在本地比对感知哈希与清晰度…</string>
+    <string name="cleaner_empty_title">相册非常整洁</string>
+    <string name="cleaner_empty_desc">暂未检测到重复或高度相似的照片分组。</string>
+    <string name="cleaner_filter_all">全部分组 (%1$d)</string>
+    <string name="cleaner_filter_exact">完全重复</string>
+    <string name="cleaner_select_recommended">智能全选冗余</string>
+    <string name="cleaner_group_exact">完全重复 / 极近 (%1$d 张)</string>
+    <string name="cleaner_group_similar">高度相似连拍 (%1$d 张)</string>
+    <string name="cleaner_best_badge">最佳保留</string>
+    <string name="cleaner_reclaim_fmt">预计释放空间：%1$s</string>
+    <plurals name="cleaner_selected_count">
+        <item quantity="other">已选 %1$d 张移入回收站</item>
+    </plurals>
+    <plurals name="cleaner_trashed_toast">
+        <item quantity="other">已将 %1$d 张冗余照片移入系统回收站</item>
+    </plurals>
 </resources>

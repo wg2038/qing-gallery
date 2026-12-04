@@ -1,0 +1,96 @@
+package io.github.wg2038.qinggallery.ui.editor
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import io.github.wg2038.qinggallery.core.mvi.UiEffect
+import io.github.wg2038.qinggallery.core.mvi.UiIntent
+import io.github.wg2038.qinggallery.core.mvi.UiState
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
+import io.github.wg2038.qinggallery.domain.usecase.CropHandle
+import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
+import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
+import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
+
+enum class EditorTab {
+    CROP,
+    ADJUST,
+    FILTER,
+    MARKUP,
+}
+
+enum class AdjustSliderKind {
+    BRIGHTNESS,
+    CONTRAST,
+    SATURATION,
+    HIGHLIGHTS,
+    SHADOWS,
+    WARMTH,
+    SHARPNESS,
+}
+
+data class ImageEditorUiState(
+    val selectedMedia: MediaItem? = null,
+    val availableImages: List<MediaItem> = emptyList(),
+    val showMediaPicker: Boolean = false,
+    val isLoading: Boolean = true,
+    val isSaving: Boolean = false,
+    val activeTab: EditorTab = EditorTab.CROP,
+    val isComparingOriginal: Boolean = false,
+    val transform: EditorTransformState = EditorTransformState(),
+    val adjustments: EditorAdjustments = EditorAdjustments(),
+    val activeAdjustKind: AdjustSliderKind = AdjustSliderKind.BRIGHTNESS,
+    val filterPreset: EditorFilterPreset = EditorFilterPreset.ORIGINAL,
+    val markupTool: MarkupTool = MarkupTool.BRUSH,
+    val markupColorArgb: Int = Color.parseColor("#FF5252"),
+    val markupWidthFraction: Float = 0.014f,
+    val strokes: List<MarkupStroke> = emptyList(),
+    val redoStrokes: List<MarkupStroke> = emptyList(),
+    val originalBitmap: Bitmap? = null,
+    val stageBitmap: Bitmap? = null,
+    val filterThumbBitmap: Bitmap? = null,
+    val colorMatrix4x5: FloatArray = FloatArray(20),
+) : UiState {
+    val hasAnyEdits: Boolean
+        get() = transform.hasGeometricChanges ||
+            !adjustments.isDefault ||
+            filterPreset != EditorFilterPreset.ORIGINAL ||
+            strokes.isNotEmpty()
+}
+
+sealed interface ImageEditorIntent : UiIntent {
+    data class PickImage(val media: MediaItem) : ImageEditorIntent
+    data object OpenMediaPicker : ImageEditorIntent
+    data object DismissMediaPicker : ImageEditorIntent
+    data class SelectTab(val tab: EditorTab) : ImageEditorIntent
+    data class SetComparingOriginal(val active: Boolean) : ImageEditorIntent
+    data object Rotate90Clockwise : ImageEditorIntent
+    data object ToggleFlipHorizontal : ImageEditorIntent
+    data class SetStraighten(val degrees: Float) : ImageEditorIntent
+    data class SelectCropPreset(val preset: CropAspectPreset) : ImageEditorIntent
+    data class DragCropHandle(
+        val handle: CropHandle,
+        val dxFraction: Float,
+        val dyFraction: Float,
+    ) : ImageEditorIntent
+    data class SelectAdjustKind(val kind: AdjustSliderKind) : ImageEditorIntent
+    data class UpdateAdjustmentValue(val kind: AdjustSliderKind, val value: Float) : ImageEditorIntent
+    data class SelectFilterPreset(val preset: EditorFilterPreset) : ImageEditorIntent
+    data class SelectMarkupTool(val tool: MarkupTool) : ImageEditorIntent
+    data class SelectMarkupColor(val argb: Int) : ImageEditorIntent
+    data class SetMarkupWidth(val widthFraction: Float) : ImageEditorIntent
+    data class CommitStroke(val points: List<NormalizedPoint>) : ImageEditorIntent
+    data object UndoStroke : ImageEditorIntent
+    data object RedoStroke : ImageEditorIntent
+    data object ResetAllEdits : ImageEditorIntent
+    data object SaveCopyClicked : ImageEditorIntent
+}
+
+sealed interface ImageEditorEffect : UiEffect {
+    data class ShowMessage(val messageRes: Int) : ImageEditorEffect
+    data class SavedAndFinished(val savedUri: String) : ImageEditorEffect
+}
