@@ -47,6 +47,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
 import java.util.Locale
 
 @Composable
@@ -123,6 +124,7 @@ fun MediaGridTile(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
+                .qingSharedMedia(mediaId = media.id)
                 .graphicsLayer {
                     scaleX = contentScaleFactor
                     scaleY = contentScaleFactor

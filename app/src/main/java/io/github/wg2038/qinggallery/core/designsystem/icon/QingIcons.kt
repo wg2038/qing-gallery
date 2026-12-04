@@ -1,22 +1,31 @@
 package io.github.wg2038.qinggallery.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -26,8 +35,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +49,7 @@ import io.github.wg2038.qinggallery.R
  * Centralized rounded symbol icon registry for Qing Gallery.
  */
 object QingIcons {
+    val Back: ImageVector get() = Icons.AutoMirrored.Rounded.ArrowBack
     val Photos: ImageVector get() = Icons.Rounded.Photo
     val PhotosLibrary: ImageVector get() = Icons.Rounded.PhotoLibrary
     val Collections: ImageVector get() = Icons.Rounded.Collections
@@ -59,6 +71,16 @@ object QingIcons {
     val FavoriteBorder: ImageVector get() = Icons.Rounded.FavoriteBorder
     val Delete: ImageVector get() = Icons.Rounded.DeleteOutline
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
+    val Pause: ImageVector get() = Icons.Rounded.Pause
+    val VolumeUp: ImageVector get() = Icons.AutoMirrored.Rounded.VolumeUp
+    val VolumeOff: ImageVector get() = Icons.AutoMirrored.Rounded.VolumeOff
+    val Speed: ImageVector get() = Icons.Rounded.Speed
+    val Info: ImageVector get() = Icons.Rounded.Info
+    val Copy: ImageVector get() = Icons.Rounded.ContentCopy
+    val Wallpaper: ImageVector get() = Icons.Rounded.Wallpaper
+    val Location: ImageVector get() = Icons.Rounded.LocationOn
+    val Camera: ImageVector get() = Icons.Rounded.CameraAlt
+    val Folder: ImageVector get() = Icons.Rounded.FolderOpen
     val Refresh: ImageVector get() = Icons.Rounded.Refresh
     val DragHandleVertical: ImageVector get() = Icons.Rounded.UnfoldMore
     val ThemeAuto: ImageVector get() = Icons.Rounded.BrightnessAuto

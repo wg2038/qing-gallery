@@ -1,0 +1,109 @@
+package io.github.wg2038.qinggallery.domain.usecase
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewerGestureMathTest {
+
+    @Test
+    fun `double tap toggles between 1x and 2_5x clamped inside viewport`() {
+        val zoomed = ViewerGestureMath.onDoubleTap(
+            current = ViewerTransform(),
+            tapX = 900f,
+            tapY = 1600f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+
+        assertTrue(zoomed.isZoomed)
+        assertEquals(2.5f, zoomed.scale, 0.001f)
+        // maxX = (2500 - 1000) / 2 = 750
+        assertTrue(zoomed.offsetX in -750f..750f)
+        assertTrue(zoomed.offsetY in -1500f..1500f)
+
+        val reset = ViewerGestureMath.onDoubleTap(
+            current = zoomed,
+            tapX = 500f,
+            tapY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+
+        assertFalse(reset.isZoomed)
+        assertEquals(1f, reset.scale, 0.001f)
+        assertEquals(0f, reset.offsetX, 0.001f)
+        assertEquals(0f, reset.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `zoomed pan consumes inside bounds and hands off to pager at left or right edge`() {
+        val zoomedAtLeftEdge = ViewerTransform(
+            scale = 2f,
+            offsetX = 500f, // maxX for width=1000, scale=2 is 500
+            offsetY = 0f,
+        )
+
+        // Dragging right (dx > 0) while already at left edge must yield to HorizontalPager
+        val edgeRight = ViewerGestureMath.onZoomedPan(
+            current = zoomedAtLeftEdge,
+            panDx = 30f,
+            panDy = 2f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertFalse(edgeRight.consumedHorizontal)
+
+        // Dragging left (dx < 0) moves inward and is consumed by pan
+        val inwardLeft = ViewerGestureMath.onZoomedPan(
+            current = zoomedAtLeftEdge,
+            panDx = -40f,
+            panDy = 0f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertTrue(inwardLeft.consumedHorizontal)
+        assertEquals(460f, inwardLeft.transform.offsetX, 0.001f)
+    }
+
+    @Test
+    fun `pinch zoom clamps to min 1x and max 4x`() {
+        val overZoomed = ViewerGestureMath.onPinchZoom(
+            current = ViewerTransform(scale = 3f),
+            zoomFactor = 2f,
+            panDx = 0f,
+            panDy = 0f,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(4f, overZoomed.scale, 0.001f)
+
+        val underZoomed = ViewerGestureMath.onPinchZoom(
+            current = ViewerTransform(scale = 1.2f, offsetX = 40f, offsetY = 20f),
+            zoomFactor = 0.5f,
+            panDx = 0f,
+            panDy = 0f,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(1f, underZoomed.scale, 0.001f)
+        assertEquals(0f, underZoomed.offsetX, 0.001f)
+    }
+
+    @Test
+    fun `drag dismiss visuals interpolate scale and backdrop alpha smoothly`() {
+        val mid = DragDismissMath.visualsForOffset(dragOffsetY = 150f, thresholdPx = 300f)
+        assertEquals(0.5f, mid.progress, 0.001f)
+        assertEquals(0.86f, mid.contentScale, 0.001f)
+        assertTrue(mid.backdropAlpha in 0.4f..0.7f)
+
+        assertTrue(DragDismissMath.shouldDismiss(dragOffsetY = 310f, velocityY = 100f, thresholdPx = 300f))
+        assertTrue(DragDismissMath.shouldDismiss(dragOffsetY = 120f, velocityY = 1200f, thresholdPx = 300f))
+        assertFalse(DragDismissMath.shouldDismiss(dragOffsetY = 80f, velocityY = 200f, thresholdPx = 300f))
+    }
+}

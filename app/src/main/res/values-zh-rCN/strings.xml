@@ -67,7 +67,25 @@
     <string name="action_unfavorite">取消收藏</string>
     <string name="action_move_to_trash">移入回收站</string>
     <string name="share_chooser_title">分享媒体</string>
-    <string name="msg_viewer_phase3_preview">全屏看图器将在 Phase 3 接入</string>
+    <!-- Viewer & EXIF Info Sheet (Phase 3) -->
+    <string name="viewer_back">返回</string>
+    <string name="viewer_info">详情</string>
+    <string name="viewer_play">播放</string>
+    <string name="viewer_pause">暂停</string>
+    <string name="viewer_mute">静音</string>
+    <string name="viewer_unmute">取消静音</string>
+    <string name="viewer_speed_label">%1$sx</string>
+    <string name="exif_sheet_title">照片详情</string>
+    <string name="exif_camera_section">拍摄设备与参数</string>
+    <string name="exif_file_section">分辨率与文件</string>
+    <string name="exif_location_section">拍摄地点</string>
+    <string name="exif_location_unknown">离线暂无地名解析</string>
+    <string name="exif_path_section">本机存储路径</string>
+    <string name="exif_copy_info">复制信息</string>
+    <string name="exif_copy_path">复制路径</string>
+    <string name="exif_set_wallpaper">设为壁纸</string>
+    <string name="exif_copied_message">已复制到剪贴板</string>
+    <string name="exif_wallpaper_unavailable">未找到系统壁纸设置入口</string>
     <string name="msg_trash_confirmed">已将 %1$d 项移入回收站</string>
     <string name="msg_favorite_confirmed">已更新收藏状态</string>
     <string name="msg_system_action_cancelled">已取消系统操作</string>

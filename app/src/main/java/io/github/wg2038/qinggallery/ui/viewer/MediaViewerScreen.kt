@@ -1,0 +1,284 @@
+package io.github.wg2038.qinggallery.ui.viewer
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
+import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
+import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
+import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
+import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
+import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
+
+private data class PendingViewerWrite(
+    val action: ViewerWriteAction,
+    val targetId: Long,
+)
+
+/**
+ * Immersive fullscreen media viewer supporting shared-element transitions, drag-to-dismiss,
+ * conflict-free zoom/pan/pager gestures, embedded Media3 video playback, and swipe-up EXIF details.
+ */
+@Composable
+fun MediaViewerScreen(
+    viewModel: MediaViewerViewModel,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var dragDismissProgress by remember { mutableFloatStateOf(0f) }
+    var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
+
+    val intentSenderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingWrite
+        pendingWrite = null
+        if (pending != null) {
+            viewModel.onIntent(
+                MediaViewerIntent.SystemWriteCompleted(
+                    action = pending.action,
+                    targetId = pending.targetId,
+                    approved = result.resultCode == Activity.RESULT_OK,
+                ),
+            )
+        }
+    }
+
+    if (!view.isInEditMode) {
+        DisposableEffect(Unit) {
+            val window = (view.context as? Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            val prevStatusLight = controller?.isAppearanceLightStatusBars ?: false
+            val prevNavLight = controller?.isAppearanceLightNavigationBars ?: false
+            controller?.isAppearanceLightStatusBars = false
+            controller?.isAppearanceLightNavigationBars = false
+            onDispose {
+                controller?.isAppearanceLightStatusBars = prevStatusLight
+                controller?.isAppearanceLightNavigationBars = prevNavLight
+            }
+        }
+    }
+
+    BackHandler {
+        if (state.showExifSheet) {
+            viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
+        } else {
+            onNavigateBack()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                MediaViewerEffect.CloseViewer -> onNavigateBack()
+
+                is MediaViewerEffect.LaunchShareChooser -> {
+                    val shareIntent = SystemMediaRequests.createShareChooserIntent(
+                        items = listOf(effect.item),
+                        chooserTitle = context.getString(R.string.share_chooser_title),
+                    )
+                    if (shareIntent != null) context.startActivity(shareIntent)
+                }
+
+                is MediaViewerEffect.LaunchWallpaperChooser -> {
+                    runCatching {
+                        val uri = effect.item.contentUri.toUri()
+                        val attachIntent = Intent(Intent.ACTION_ATTACH_DATA).apply {
+                            addCategory(Intent.CATEGORY_DEFAULT)
+                            setDataAndType(uri, effect.item.mimeType)
+                            putExtra("mimeType", effect.item.mimeType)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(
+                                attachIntent,
+                                context.getString(R.string.exif_set_wallpaper),
+                            ),
+                        )
+                    }.onFailure {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.exif_wallpaper_unavailable),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+
+                is MediaViewerEffect.LaunchSystemIntentSender -> {
+                    pendingWrite = PendingViewerWrite(effect.action, effect.targetId)
+                    intentSenderLauncher.launch(
+                        IntentSenderRequest.Builder(effect.intentSender).build(),
+                    )
+                }
+
+                is MediaViewerEffect.CopyToClipboard -> {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(effect.label, effect.text))
+                }
+
+                is MediaViewerEffect.ShowMessage -> {
+                    Toast.makeText(context, context.getString(effect.messageRes), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val backdropAlpha = (1f - dragDismissProgress * 0.85f).coerceIn(0.15f, 1f)
+    val chromeVisible = state.showChrome && dragDismissProgress < 0.04f
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = backdropAlpha)),
+    ) {
+        if (state.items.isNotEmpty()) {
+            val pagerState = rememberPagerState(
+                initialPage = state.currentIndex.coerceIn(0, state.items.lastIndex),
+                pageCount = { state.items.size },
+            )
+
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }.collect { settled ->
+                    viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                key = { page -> state.items[page].id },
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val item = state.items[page]
+                val isCurrent = page == pagerState.currentPage
+                ZoomableMediaPage(
+                    media = item,
+                    isActivePage = isCurrent,
+                    isMuted = state.isMuted,
+                    showChrome = chromeVisible,
+                    onToggleChrome = { viewModel.onIntent(MediaViewerIntent.ToggleChrome) },
+                    onToggleMute = { viewModel.onIntent(MediaViewerIntent.ToggleMute) },
+                    onDragDismissProgress = { progress ->
+                        if (isCurrent) {
+                            dragDismissProgress = progress
+                        }
+                    },
+                    onDismiss = onNavigateBack,
+                    onOpenExifSheet = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
+                    sharedElementModifier = Modifier.qingSharedMedia(
+                        mediaId = item.id,
+                        enabled = isCurrent,
+                    ),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(QingMotionTokens.effectsFast()),
+            exit = fadeOut(QingMotionTokens.effectsFast()),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            val current = state.currentMedia
+            ViewerTopOverlayBar(
+                dateText = current?.let { ExifFormatter.formatDateTime(it.effectiveDateMillis) }.orEmpty(),
+                counterText = if (state.items.isNotEmpty()) {
+                    "${state.currentIndex + 1} / ${state.items.size}"
+                } else {
+                    ""
+                },
+                onBackClick = onNavigateBack,
+                onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible && state.currentMedia != null,
+            enter = fadeIn(QingMotionTokens.effectsFast()),
+            exit = fadeOut(QingMotionTokens.effectsFast()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp),
+        ) {
+            val current = state.currentMedia
+            if (current != null) {
+                ViewerBottomActionCapsule(
+                    isFavorite = current.isFavorite,
+                    onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
+                    onFavoriteClick = {
+                        viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
+                    },
+                    onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
+                    onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
+                )
+            }
+        }
+    }
+
+    if (state.showExifSheet) {
+        ExifInfoBottomSheet(
+            metadata = state.currentExif,
+            isLoading = state.isLoadingExif,
+            isImage = state.currentMedia?.mediaType == MediaType.IMAGE,
+            onCopySummary = { meta ->
+                viewModel.onIntent(MediaViewerIntent.CopyExifSummaryClicked(meta))
+            },
+            onCopyPath = { text ->
+                viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
+            },
+            onShareClick = {
+                viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
+                viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked)
+            },
+            onSetWallpaperClick = {
+                viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
+                viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked)
+            },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
+        )
+    }
+}

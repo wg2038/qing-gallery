@@ -58,6 +58,14 @@ interface MediaDao {
     @Query("UPDATE media_items SET isTrashed = :isTrashed WHERE id IN (:ids)")
     suspend fun updateTrashedByIds(ids: List<Long>, isTrashed: Boolean)
 
+    @Query("UPDATE media_items SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel WHERE id = :id")
+    suspend fun updateLocationMetadata(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+    )
+
     @Transaction
     suspend fun applySyncDelta(
         upserts: List<MediaEntity>,

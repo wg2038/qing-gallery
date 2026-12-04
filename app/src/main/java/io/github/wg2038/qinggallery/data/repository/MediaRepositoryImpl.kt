@@ -131,4 +131,20 @@ class MediaRepositoryImpl(
             }
         }
     }
+
+    override suspend fun updateLocationMetadata(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+    ) {
+        withContext(dispatchers.io) {
+            mediaDao.updateLocationMetadata(
+                id = id,
+                latitude = latitude,
+                longitude = longitude,
+                locationLabel = locationLabel,
+            )
+        }
+    }
 }

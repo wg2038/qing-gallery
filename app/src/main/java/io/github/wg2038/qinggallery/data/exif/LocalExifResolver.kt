@@ -1,0 +1,162 @@
+package io.github.wg2038.qinggallery.data.exif
+
+import android.content.Context
+import android.location.Address
+import android.location.Geocoder
+import androidx.core.net.toUri
+import androidx.exifinterface.media.ExifInterface
+import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.model.ExifMetadata
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import kotlin.coroutines.resume
+
+/**
+ * Extracts local EXIF parameters using `androidx.exifinterface` and resolves local
+ * geographic place names via Android 13+ async [Geocoder].
+ */
+class LocalExifResolver(
+    private val context: Context,
+    private val dispatchers: DispatcherProvider,
+) {
+    suspend fun resolve(item: MediaItem): ExifMetadata = withContext(dispatchers.io) {
+        var make: String? = null
+        var model: String? = null
+        var aperture: Double? = null
+        var exposure: Double? = null
+        var iso: String? = null
+        var focalMm: Double? = null
+        var exifWidth = item.width
+        var exifHeight = item.height
+        var lat = item.latitude
+        var lon = item.longitude
+
+        if (item.mediaType == MediaType.IMAGE) {
+            runCatching {
+                context.contentResolver.openInputStream(item.contentUri.toUri())?.use { stream ->
+                    val exif = ExifInterface(stream)
+                    make = exif.getAttribute(ExifInterface.TAG_MAKE)
+                    model = exif.getAttribute(ExifInterface.TAG_MODEL)
+                    aperture = exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, -1.0)
+                        .takeIf { it > 0.0 }
+                    exposure = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, -1.0)
+                        .takeIf { it > 0.0 }
+                    @Suppress("DEPRECATION")
+                    iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
+                        ?: exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
+                    focalMm = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, -1.0)
+                        .takeIf { it > 0.0 }
+                        ?: exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)
+                            .takeIf { it > 0.0 }
+
+                    if (exifWidth <= 0 || exifHeight <= 0) {
+                        val w = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
+                        val h = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
+                        if (w > 0 && h > 0) {
+                            exifWidth = w
+                            exifHeight = h
+                        }
+                    }
+
+                    exif.latLong?.let { coords ->
+                        if (coords.size >= 2) {
+                            lat = coords[0]
+                            lon = coords[1]
+                        }
+                    }
+                }
+            }
+        }
+
+        val safeLat = lat
+        val safeLon = lon
+        val resolvedLocation = when {
+            !item.locationLabel.isNullOrBlank() -> item.locationLabel
+            safeLat != null && safeLon != null -> reverseGeocode(safeLat, safeLon)
+            else -> null
+        }
+
+        val resolutionText = if (exifWidth > 0 && exifHeight > 0) {
+            "$exifWidth × $exifHeight"
+        } else {
+            "—"
+        }
+
+        val storagePath = buildString {
+            if (item.relativePath.isNotBlank()) {
+                append(item.relativePath.trimEnd('/'))
+                append('/')
+            }
+            append(item.displayName)
+        }
+
+        ExifMetadata(
+            mediaId = item.id,
+            displayName = item.displayName,
+            mimeType = item.mimeType,
+            dateTimeFormatted = ExifFormatter.formatDateTime(item.effectiveDateMillis),
+            resolutionText = resolutionText,
+            megapixelsText = ExifFormatter.formatMegapixels(exifWidth, exifHeight),
+            fileSizeFormatted = ExifFormatter.formatFileSize(item.sizeBytes),
+            cameraName = ExifFormatter.formatCameraName(make, model),
+            apertureFormatted = ExifFormatter.formatAperture(aperture),
+            shutterSpeedFormatted = ExifFormatter.formatExposureTime(exposure),
+            isoFormatted = ExifFormatter.formatIso(iso),
+            focalLengthFormatted = ExifFormatter.formatFocalLength(focalMm),
+            latitude = safeLat,
+            longitude = safeLon,
+            coordinatesFormatted = if (safeLat != null && safeLon != null) {
+                ExifFormatter.formatCoordinates(safeLat, safeLon)
+            } else {
+                null
+            },
+            resolvedLocation = resolvedLocation,
+            storagePathText = storagePath,
+        )
+    }
+
+    private suspend fun reverseGeocode(lat: Double, lon: Double): String? {
+        if (!Geocoder.isPresent()) return null
+        return withTimeoutOrNull(2200L) {
+            suspendCancellableCoroutine { cont ->
+                runCatching {
+                    val geocoder = Geocoder(context, Locale.getDefault())
+                    geocoder.getFromLocation(
+                        lat,
+                        lon,
+                        1,
+                        object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) {
+                                val first = addresses.firstOrNull()
+                                val label = formatAddress(first)
+                                if (cont.isActive) cont.resume(label)
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        },
+                    )
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+    }
+
+    private fun formatAddress(address: Address?): String? {
+        if (address == null) return null
+        val parts = listOfNotNull(
+            address.locality?.takeIf { it.isNotBlank() },
+            address.subLocality?.takeIf { it.isNotBlank() },
+            address.adminArea?.takeIf { it.isNotBlank() },
+            address.countryName?.takeIf { it.isNotBlank() },
+        ).distinct()
+        return parts.take(3).joinToString(" · ").ifBlank { null }
+    }
+}

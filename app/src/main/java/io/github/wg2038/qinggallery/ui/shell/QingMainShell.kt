@@ -76,6 +76,7 @@ fun QingMainShell(
     photosViewModel: PhotosViewModel,
     themeConfig: QingThemeConfig,
     onThemeConfigChange: (QingThemeConfig) -> Unit,
+    onOpenMediaViewer: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -262,14 +263,7 @@ fun QingMainShell(
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
-                            onOpenMediaViewer = { _ ->
-                                coroutineScope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(
-                                        context.getString(R.string.msg_viewer_phase3_preview),
-                                    )
-                                }
-                            },
+                            onOpenMediaViewer = onOpenMediaViewer,
                             gridState = photosGridState,
                         )
                     }

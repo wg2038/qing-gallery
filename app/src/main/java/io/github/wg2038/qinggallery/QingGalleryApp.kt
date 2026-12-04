@@ -14,6 +14,7 @@ import coil3.video.VideoFrameDecoder
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
@@ -39,6 +40,7 @@ class QingAppContainer(
     private val appScope = CoroutineScope(SupervisorJob() + dispatchers.main)
 
     val database: QingDatabase by lazy { QingDatabase.create(appContext) }
+    val exifResolver: LocalExifResolver by lazy { LocalExifResolver(appContext, dispatchers) }
     val preferencesRepository: PreferencesRepository by lazy {
         PreferencesRepositoryImpl(appContext)
     }

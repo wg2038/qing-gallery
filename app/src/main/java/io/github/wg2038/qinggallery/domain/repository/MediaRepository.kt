@@ -25,6 +25,13 @@ interface MediaRepository {
     suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean)
 
     suspend fun removeDeletedIds(ids: List<Long>)
+
+    suspend fun updateLocationMetadata(
+        id: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+    )
 }
 
 /**
