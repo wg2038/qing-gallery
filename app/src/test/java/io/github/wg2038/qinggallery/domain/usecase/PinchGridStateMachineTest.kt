@@ -1,0 +1,48 @@
+package io.github.wg2038.qinggallery.domain.usecase
+
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PinchGridStateMachineTest {
+
+    @Test
+    fun `pinch in steps smoothly from 3 to 4 to 5 columns and clamps`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
+
+        assertNull(machine.onPinchDelta(0.90f))
+        assertEquals(GridDensityMode.STANDARD_3, machine.currentMode)
+
+        val stepTo4 = machine.onPinchDelta(0.84f) // 0.90 * 0.84 = 0.756 <= 0.78
+        assertEquals(GridDensityMode.COMPACT_4, stepTo4)
+
+        val stepTo5 = machine.onPinchDelta(0.75f)
+        assertEquals(GridDensityMode.MONTHLY_5, stepTo5)
+
+        // Clamped at 5 columns
+        assertNull(machine.onPinchDelta(0.65f))
+        assertEquals(GridDensityMode.MONTHLY_5, machine.currentMode)
+    }
+
+    @Test
+    fun `pinch out steps smoothly from 5 to 4 to 3 columns`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.MONTHLY_5)
+
+        assertEquals(GridDensityMode.COMPACT_4, machine.onPinchDelta(1.30f))
+        assertEquals(GridDensityMode.STANDARD_3, machine.onPinchDelta(1.28f))
+        assertNull(machine.onPinchDelta(1.50f))
+        assertEquals(GridDensityMode.STANDARD_3, machine.currentMode)
+    }
+
+    @Test
+    fun `pinch end resets accumulated delta and visual preview scale`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
+        machine.onPinchDelta(0.85f)
+        machine.onPinchEnd()
+
+        assertEquals(1f, machine.visualScale, 0.001f)
+        // Fresh gesture requires full threshold again
+        assertNull(machine.onPinchDelta(0.85f))
+    }
+}

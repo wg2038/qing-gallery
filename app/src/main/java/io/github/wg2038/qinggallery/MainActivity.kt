@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
             QingGalleryTheme(config = themeConfig) {
                 QingNavGraph(
+                    appContainer = appContainer,
                     themeConfig = themeConfig,
                     onThemeConfigChange = appContainer::updateThemeConfig,
                 )

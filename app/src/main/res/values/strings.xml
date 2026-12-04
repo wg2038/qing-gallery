@@ -36,10 +36,44 @@
     <string name="partial_access_desc">You have shared specific photos with Qing Gallery. Add more photos or manage access anytime.</string>
     <string name="partial_access_action">Add more</string>
 
-    <!-- Phase 1 shell preview -->
-    <string name="phase1_preview_pill">Phase 1 Foundation Ready</string>
-    <string name="phase1_photos_placeholder_title">Timeline ready for Phase 2</string>
-    <string name="phase1_photos_placeholder_desc">MediaStore indexing, Room FTS5 cache, pinch-to-zoom grid, and Memories banner will connect here.</string>
+    <!-- Phase 2 Photos Timeline -->
+    <string name="timeline_today">Today</string>
+    <string name="timeline_yesterday">Yesterday</string>
+    <string name="timeline_empty_title">No photos or videos yet</string>
+    <string name="timeline_empty_desc">Photos and videos on your device will appear here automatically. Pull or tap refresh to rescan.</string>
+    <string name="timeline_rescan">Rescan device</string>
+    <string name="timeline_syncing">Indexing device media…</string>
+    <string name="timeline_density_switch">Switch grid density</string>
+    <string name="timeline_density_3">Standard • 3 cols</string>
+    <string name="timeline_density_4">Compact • 4 cols</string>
+    <string name="timeline_density_5">Months • 5 cols</string>
+
+    <!-- Memories -->
+    <string name="memories_section_title">Memories</string>
+    <string name="memory_on_this_day">On this day</string>
+    <string name="memory_years_ago">%1$d years ago</string>
+    <string name="memory_last_weekend">Last weekend</string>
+    <string name="memory_recent_highlights">Recent highlights</string>
+    <string name="memory_flashback">Look back</string>
+    <string name="memory_moments_count">%1$d moments</string>
+    <string name="memory_close">Close memory</string>
+
+    <!-- Multi-selection & System Actions -->
+    <string name="selection_count">%1$d selected</string>
+    <string name="selection_select_all">Select all</string>
+    <string name="selection_clear">Clear selection</string>
+    <string name="action_share">Share</string>
+    <string name="action_favorite">Favorite</string>
+    <string name="action_unfavorite">Unfavorite</string>
+    <string name="action_move_to_trash">Trash</string>
+    <string name="share_chooser_title">Share media</string>
+    <string name="msg_viewer_phase3_preview">Fullscreen viewer arrives in Phase 3</string>
+    <string name="msg_trash_confirmed">Moved %1$d item(s) to Trash</string>
+    <string name="msg_favorite_confirmed">Updated favorite status</string>
+    <string name="msg_system_action_cancelled">Action cancelled</string>
+
+    <!-- Shell & Theme -->
+    <string name="phase1_preview_pill">Ready for next phase</string>
     <string name="phase1_collections_placeholder_title">Collections ready for Phase 4</string>
     <string name="phase1_collections_placeholder_desc">Favorites, Trash, Videos, Screenshots, and device album folders will live here.</string>
     <string name="phase1_search_placeholder_title">Offline Search ready for Phase 4</string>

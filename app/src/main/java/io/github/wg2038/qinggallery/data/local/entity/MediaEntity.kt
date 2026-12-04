@@ -1,0 +1,100 @@
+package io.github.wg2038.qinggallery.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+
+@Entity(
+    tableName = "media_items",
+    indices = [
+        Index(value = ["effectiveDateMillis"]),
+        Index(value = ["bucketId"]),
+        Index(value = ["isTrashed", "effectiveDateMillis"]),
+        Index(value = ["isFavorite", "isTrashed"]),
+        Index(value = ["mediaType", "isTrashed"]),
+    ],
+)
+data class MediaEntity(
+    @PrimaryKey val id: Long,
+    val contentUri: String,
+    val displayName: String,
+    val mimeType: String,
+    val mediaType: String,
+    val dateTakenMillis: Long,
+    val dateAddedSeconds: Long,
+    val dateModifiedSeconds: Long,
+    val effectiveDateMillis: Long,
+    val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
+    val durationMillis: Long,
+    val bucketId: Long,
+    val bucketName: String,
+    val relativePath: String,
+    val isFavorite: Boolean,
+    val isTrashed: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationLabel: String? = null,
+) {
+    fun toDomain(): MediaItem = MediaItem(
+        id = id,
+        contentUri = contentUri,
+        displayName = displayName,
+        mimeType = mimeType,
+        mediaType = if (mediaType == MediaType.VIDEO.name) MediaType.VIDEO else MediaType.IMAGE,
+        dateTakenMillis = dateTakenMillis,
+        dateAddedSeconds = dateAddedSeconds,
+        dateModifiedSeconds = dateModifiedSeconds,
+        sizeBytes = sizeBytes,
+        width = width,
+        height = height,
+        durationMillis = durationMillis,
+        bucketId = bucketId,
+        bucketName = bucketName,
+        relativePath = relativePath,
+        isFavorite = isFavorite,
+        isTrashed = isTrashed,
+        latitude = latitude,
+        longitude = longitude,
+        locationLabel = locationLabel,
+    )
+
+    companion object {
+        fun fromDomain(item: MediaItem): MediaEntity = MediaEntity(
+            id = item.id,
+            contentUri = item.contentUri,
+            displayName = item.displayName,
+            mimeType = item.mimeType,
+            mediaType = item.mediaType.name,
+            dateTakenMillis = item.dateTakenMillis,
+            dateAddedSeconds = item.dateAddedSeconds,
+            dateModifiedSeconds = item.dateModifiedSeconds,
+            effectiveDateMillis = item.effectiveDateMillis,
+            sizeBytes = item.sizeBytes,
+            width = item.width,
+            height = item.height,
+            durationMillis = item.durationMillis,
+            bucketId = item.bucketId,
+            bucketName = item.bucketName,
+            relativePath = item.relativePath,
+            isFavorite = item.isFavorite,
+            isTrashed = item.isTrashed,
+            latitude = item.latitude,
+            longitude = item.longitude,
+            locationLabel = item.locationLabel,
+        )
+    }
+}
+
+/**
+ * Lightweight projection used for fast incremental delta checks during MediaStore sync.
+ */
+data class MediaSyncStamp(
+    val id: Long,
+    val dateModifiedSeconds: Long,
+    val isFavorite: Boolean,
+    val isTrashed: Boolean,
+)

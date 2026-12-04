@@ -5,16 +5,28 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
@@ -37,6 +49,18 @@ object QingIcons {
     val Verified: ImageVector get() = Icons.Rounded.VerifiedUser
     val Sparkle: ImageVector get() = Icons.Rounded.AutoAwesome
     val Check: ImageVector get() = Icons.Rounded.Check
+    val CheckCircle: ImageVector get() = Icons.Rounded.CheckCircle
+    val UncheckedCircle: ImageVector get() = Icons.Rounded.RadioButtonUnchecked
+    val Close: ImageVector get() = Icons.Rounded.Close
+    val SelectAll: ImageVector get() = Icons.Rounded.DoneAll
+    val GridView: ImageVector get() = Icons.Rounded.GridView
+    val Share: ImageVector get() = Icons.Rounded.Share
+    val Favorite: ImageVector get() = Icons.Rounded.Favorite
+    val FavoriteBorder: ImageVector get() = Icons.Rounded.FavoriteBorder
+    val Delete: ImageVector get() = Icons.Rounded.DeleteOutline
+    val Play: ImageVector get() = Icons.Rounded.PlayArrow
+    val Refresh: ImageVector get() = Icons.Rounded.Refresh
+    val DragHandleVertical: ImageVector get() = Icons.Rounded.UnfoldMore
     val ThemeAuto: ImageVector get() = Icons.Rounded.BrightnessAuto
     val ThemeDark: ImageVector get() = Icons.Rounded.DarkMode
     val ThemeLight: ImageVector get() = Icons.Rounded.LightMode

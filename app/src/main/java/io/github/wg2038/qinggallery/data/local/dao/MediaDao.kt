@@ -1,0 +1,79 @@
+package io.github.wg2038.qinggallery.data.local.dao
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.Transaction
+import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
+import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
+import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MediaDao {
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeTimelineMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun pagingSourceTimeline(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): PagingSource<Int, MediaEntity>
+
+    @Query("SELECT id, dateModifiedSeconds, isFavorite, isTrashed FROM media_items")
+    suspend fun getAllSyncStamps(): List<MediaSyncStamp>
+
+    @Query("SELECT COUNT(*) FROM media_items WHERE isTrashed = 0")
+    suspend fun countActiveMedia(): Int
+
+    @Upsert
+    suspend fun upsertAll(items: List<MediaEntity>)
+
+    @Query("DELETE FROM media_items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE media_items SET isFavorite = :isFavorite WHERE id IN (:ids)")
+    suspend fun updateFavoriteByIds(ids: List<Long>, isFavorite: Boolean)
+
+    @Query("UPDATE media_items SET isTrashed = :isTrashed WHERE id IN (:ids)")
+    suspend fun updateTrashedByIds(ids: List<Long>, isTrashed: Boolean)
+
+    @Transaction
+    suspend fun applySyncDelta(
+        upserts: List<MediaEntity>,
+        removedIds: List<Long>,
+    ) {
+        if (upserts.isNotEmpty()) {
+            upserts.chunked(400).forEach { chunk -> upsertAll(chunk) }
+        }
+        if (removedIds.isNotEmpty()) {
+            removedIds.chunked(400).forEach { chunk -> deleteByIds(chunk) }
+        }
+    }
+
+    /**
+     * Executes SQLite FTS5 search queries against `media_fts` joined with `media_items`.
+     */
+    @RawQuery(observedEntities = [MediaEntity::class])
+    fun searchFts(query: SupportSQLiteQuery): Flow<List<MediaEntity>>
+}

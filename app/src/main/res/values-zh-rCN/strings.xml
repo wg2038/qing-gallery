@@ -36,10 +36,44 @@
     <string name="partial_access_desc">当前仅授权浏览部分照片，您可以随时继续添加更多照片。</string>
     <string name="partial_access_action">继续添加</string>
 
-    <!-- Phase 1 shell preview -->
-    <string name="phase1_preview_pill">Phase 1 底座已就绪</string>
-    <string name="phase1_photos_placeholder_title">照片时间轴（Phase 2 接入）</string>
-    <string name="phase1_photos_placeholder_desc">MediaStore 增量扫描、Room 缓存、双指捏合密度缩放与回忆横幅将在此呈现。</string>
+    <!-- Phase 2 Photos Timeline -->
+    <string name="timeline_today">今天</string>
+    <string name="timeline_yesterday">昨天</string>
+    <string name="timeline_empty_title">暂无照片或视频</string>
+    <string name="timeline_empty_desc">本机媒体库中的照片和视频会自动在此呈现，也可以手动刷新扫描。</string>
+    <string name="timeline_rescan">重新扫描</string>
+    <string name="timeline_syncing">正在索引本机媒体…</string>
+    <string name="timeline_density_switch">切换网格密度</string>
+    <string name="timeline_density_3">标准 · 3 列</string>
+    <string name="timeline_density_4">紧凑 · 4 列</string>
+    <string name="timeline_density_5">月度 · 5 列</string>
+
+    <!-- Memories -->
+    <string name="memories_section_title">回忆</string>
+    <string name="memory_on_this_day">往年今日</string>
+    <string name="memory_years_ago">%1$d 年前</string>
+    <string name="memory_last_weekend">上周末</string>
+    <string name="memory_recent_highlights">近期精选</string>
+    <string name="memory_flashback">时光拾遗</string>
+    <string name="memory_moments_count">%1$d 个瞬间</string>
+    <string name="memory_close">关闭回忆</string>
+
+    <!-- Multi-selection & System Actions -->
+    <string name="selection_count">已选 %1$d 项</string>
+    <string name="selection_select_all">全选</string>
+    <string name="selection_clear">取消多选</string>
+    <string name="action_share">分享</string>
+    <string name="action_favorite">收藏</string>
+    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_move_to_trash">移入回收站</string>
+    <string name="share_chooser_title">分享媒体</string>
+    <string name="msg_viewer_phase3_preview">全屏看图器将在 Phase 3 接入</string>
+    <string name="msg_trash_confirmed">已将 %1$d 项移入回收站</string>
+    <string name="msg_favorite_confirmed">已更新收藏状态</string>
+    <string name="msg_system_action_cancelled">已取消系统操作</string>
+
+    <!-- Shell & Theme -->
+    <string name="phase1_preview_pill">待接入</string>
     <string name="phase1_collections_placeholder_title">合集与相册（Phase 4 接入）</string>
     <string name="phase1_collections_placeholder_desc">收藏夹、回收站、视频、屏幕截图与本机文件夹将在此聚合。</string>
     <string name="phase1_search_placeholder_title">本地搜索（Phase 4 接入）</string>
