@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -73,6 +74,7 @@ fun VideoEditorScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     val exoPlayer = remember {
@@ -116,7 +118,7 @@ fun VideoEditorScreen(
                     if (effect.play) exoPlayer.play() else exoPlayer.pause()
                 }
                 is VideoEditorEffect.ShowMessage -> {
-                    snackbarHostState.showSnackbar(context.getString(effect.messageRes))
+                    snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 }
                 VideoEditorEffect.VideoExportedExit -> onExportedExit()
             }

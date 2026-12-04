@@ -32,7 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,17 +50,17 @@ fun ImageEditorScreen(
     onSavedExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is ImageEditorEffect.ShowMessage -> {
-                    snackbarHostState.showSnackbar(context.getString(effect.messageRes))
+                    snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 }
                 is ImageEditorEffect.SavedAndFinished -> {
-                    snackbarHostState.showSnackbar(context.getString(R.string.editor_saved_copy_msg))
+                    snackbarHostState.showSnackbar(resources.getString(R.string.editor_saved_copy_msg))
                     onSavedExit()
                 }
             }

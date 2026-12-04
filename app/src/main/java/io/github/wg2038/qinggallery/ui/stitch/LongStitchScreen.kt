@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,13 +71,13 @@ fun LongStitchScreen(
     onSavedExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is LongStitchEffect.ShowMessage -> snackbarHostState.showSnackbar(context.getString(effect.messageRes))
+                is LongStitchEffect.ShowMessage -> snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 LongStitchEffect.SavedAndFinished -> onSavedExit()
             }
         }

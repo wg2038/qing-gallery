@@ -456,4 +456,12 @@
     <string name="settings_ai_reindex">Run AI scan now</string>
     <string name="settings_ai_reindex_desc">All OCR and face vectors stay 100% offline</string>
     <string name="settings_ai_reindex_started">Queued local OCR &amp; face scan</string>
+
+    <string name="settings_backup_title">Configuration Backup (JSON)</string>
+    <string name="settings_backup_desc">Export or restore theme, album layouts, hidden folders &amp; AI preferences. PINs, biometrics &amp; Locked Folder secrets are strictly excluded.</string>
+    <string name="settings_backup_export">Export JSON</string>
+    <string name="settings_backup_import">Import JSON</string>
+    <string name="settings_backup_exported">Exported configuration JSON</string>
+    <string name="settings_backup_imported">Restored preferences and custom albums</string>
+    <string name="settings_backup_failed">Could not read or write backup JSON</string>
 </resources>

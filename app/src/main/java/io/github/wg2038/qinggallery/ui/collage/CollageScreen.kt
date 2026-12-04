@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -71,13 +72,13 @@ fun CollageScreen(
     onSavedExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is CollageEffect.ShowMessage -> snackbarHostState.showSnackbar(context.getString(effect.messageRes))
+                is CollageEffect.ShowMessage -> snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 CollageEffect.SavedAndFinished -> onSavedExit()
             }
         }

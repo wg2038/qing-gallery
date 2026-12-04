@@ -1,6 +1,8 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -66,6 +68,18 @@ fun SettingsScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val exportConfigLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.onIntent(SettingsIntent.ExportConfigToUri(uri))
+    }
+
+    val importConfigLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.onIntent(SettingsIntent.ImportConfigFromUri(uri))
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -293,6 +307,13 @@ fun SettingsScreen(
                     onAiChargingToggle = { viewModel.onIntent(SettingsIntent.AiRequireChargingChanged(it)) },
                     onOpenPeopleClick = onOpenPeopleDirectory,
                     onReindexAiClick = { viewModel.onIntent(SettingsIntent.ReindexAiClicked) },
+                )
+            }
+
+            item(key = "backup_restore_card") {
+                SettingsBackupCard(
+                    onExportConfigClick = { exportConfigLauncher.launch("qing_gallery_config.json") },
+                    onImportConfigClick = { importConfigLauncher.launch(arrayOf("application/json", "*/*")) },
                 )
             }
 

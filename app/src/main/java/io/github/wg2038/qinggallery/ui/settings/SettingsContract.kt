@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.settings
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
@@ -49,6 +50,8 @@ sealed interface SettingsIntent : UiIntent {
     data object CloseHiddenSheet : SettingsIntent
     data object RescanMediaClicked : SettingsIntent
     data object ClearCacheClicked : SettingsIntent
+    data class ExportConfigToUri(val uri: Uri) : SettingsIntent
+    data class ImportConfigFromUri(val uri: Uri) : SettingsIntent
 }
 
 sealed interface SettingsEffect : UiEffect {

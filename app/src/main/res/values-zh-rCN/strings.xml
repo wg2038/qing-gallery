@@ -452,4 +452,12 @@
     <string name="settings_ai_reindex">立即执行一次本地 AI 扫描</string>
     <string name="settings_ai_reindex_desc">文字识别与人脸向量全程本地运算、绝不上传云端</string>
     <string name="settings_ai_reindex_started">已加入本地 OCR 与人脸扫描队列</string>
+
+    <string name="settings_backup_title">配置备份与恢复 (JSON)</string>
+    <string name="settings_backup_desc">导出或导入主题、网格布局、隐藏目录与本地 AI 设置，严格剔除密码、生物识别与锁定文件夹密钥。</string>
+    <string name="settings_backup_export">导出 JSON</string>
+    <string name="settings_backup_import">导入 JSON</string>
+    <string name="settings_backup_exported">配置已导出为 JSON</string>
+    <string name="settings_backup_imported">已恢复主题偏好与自定义相册</string>
+    <string name="settings_backup_failed">配置文件读写或解析失败</string>
 </resources>

@@ -166,6 +166,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
     }
 
     private fun installCrashRecoveryHandler() {
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
             val fullTrace = buildCrashReportText(thread.name, throwable)
@@ -173,7 +174,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                 val baseDir = getExternalFilesDir(null) ?: filesDir
                 File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
             }
-            runCatching {
+            val launchedRecovery = runCatching {
                 startActivity(
                     CrashRecoveryActivity.createLaunchIntent(
                         context = this,
@@ -181,9 +182,13 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                         stackTrace = fullTrace,
                     ),
                 )
+            }.isSuccess
+            if (!launchedRecovery && previousHandler != null) {
+                previousHandler.uncaughtException(thread, throwable)
+            } else {
+                Process.killProcess(Process.myPid())
+                exitProcess(10)
             }
-            Process.killProcess(Process.myPid())
-            exitProcess(10)
         }
     }
 

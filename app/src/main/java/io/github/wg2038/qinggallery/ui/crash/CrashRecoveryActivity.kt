@@ -176,7 +176,7 @@ private fun CrashRecoveryScreen(
                     .weight(1f),
             ) {
                 val traceToDisplay = stackTrace.ifBlank {
-                    context.getString(R.string.crash_no_trace)
+                    stringResource(R.string.crash_no_trace)
                 }
                 Text(
                     text = traceToDisplay,
