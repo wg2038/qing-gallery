@@ -1,13 +1,25 @@
 package io.github.wg2038.qinggallery.core.designsystem
 
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontListFontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.theme.GoogleSansFlexFontFamily
+import io.github.wg2038.qinggallery.core.designsystem.theme.OutfitFontFamily
+import io.github.wg2038.qinggallery.core.designsystem.theme.PlusJakartaFontFamily
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingFontAxisBuilder
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingTypography
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingVariableFont
 import io.github.wg2038.qinggallery.core.designsystem.theme.buildQingTypography
+import io.github.wg2038.qinggallery.core.designsystem.theme.buildUnifiedVariableFontFamily
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QingTypographyAndFontAxisTest {
@@ -64,5 +76,76 @@ class QingTypographyAndFontAxisTest {
         assertEquals(12.sp, navCapsule.fontSize)
         assertEquals(FontWeight.SemiBold, navCapsule.fontWeight)
         assertEquals(FontFamily.SansSerif, navCapsule.fontFamily)
+    }
+
+    @Test
+    fun `unified font families register discrete standard weights W400 to W700 synced with wght axis`() {
+        val expectedWeights = listOf(
+            FontWeight.Normal,
+            FontWeight.Medium,
+            FontWeight.SemiBold,
+            FontWeight.Bold,
+        )
+        listOf(GoogleSansFlexFontFamily, OutfitFontFamily, PlusJakartaFontFamily).forEach { family ->
+            val listFamily = family as FontListFontFamily
+            assertEquals(expectedWeights, listFamily.fonts.map { it.weight })
+            listFamily.fonts.forEach { font ->
+                val variableFont = font as QingVariableFont
+                assertEquals(FontLoadingStrategy.Blocking, variableFont.loadingStrategy)
+                assertTrue(variableFont.axisString.contains("'wght' ${variableFont.weight.weight}"))
+            }
+        }
+    }
+
+    @Test
+    fun `typography shares single primary family, discrete weights, and CJK weight solidity`() {
+        val discreteWeights = setOf(
+            FontWeight.Normal,
+            FontWeight.Medium,
+            FontWeight.SemiBold,
+            FontWeight.Bold,
+        )
+        val styles = listOf(
+            QingTypography.displayLarge,
+            QingTypography.displayMedium,
+            QingTypography.displaySmall,
+            QingTypography.headlineLarge,
+            QingTypography.headlineMedium,
+            QingTypography.headlineSmall,
+            QingTypography.titleLarge,
+            QingTypography.titleMedium,
+            QingTypography.titleSmall,
+            QingTypography.bodyLarge,
+            QingTypography.bodyMedium,
+            QingTypography.bodySmall,
+            QingTypography.labelLarge,
+            QingTypography.labelMedium,
+            QingTypography.labelSmall,
+        )
+
+        styles.forEach { style ->
+            assertSame(GoogleSansFlexFontFamily, style.fontFamily)
+            assertTrue("Expected discrete standard weight, got ${style.fontWeight}", style.fontWeight in discreteWeights)
+            assertTrue(style.emphasized().fontWeight in setOf(FontWeight.SemiBold, FontWeight.Bold))
+        }
+
+        assertTrue((QingTypography.titleLarge.fontWeight?.weight ?: 0) >= FontWeight.Medium.weight)
+        assertTrue((QingTypography.titleMedium.fontWeight?.weight ?: 0) >= FontWeight.Medium.weight)
+        assertTrue((QingTypography.labelLarge.fontWeight?.weight ?: 0) >= FontWeight.Medium.weight)
+        assertEquals(QingTypography.headlineMedium.fontWeight, QingTypography.titleLarge.fontWeight)
+    }
+
+    @Test
+    fun `unified variable font builder attaches reserved CJK fallback resource per weight tier`() {
+        val familyWithCjk = buildUnifiedVariableFontFamily(
+            latinResId = R.font.google_sans_flex,
+            cjkFallbackProvider = { weight -> 1000 + weight.weight },
+        ) as FontListFontFamily
+
+        assertEquals(4, familyWithCjk.fonts.size)
+        familyWithCjk.fonts.forEach { font ->
+            val vFont = font as QingVariableFont
+            assertEquals(1000 + vFont.weight.weight, vFont.cjkFallbackResId)
+        }
     }
 }

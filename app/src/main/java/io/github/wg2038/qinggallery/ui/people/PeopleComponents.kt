@@ -335,7 +335,12 @@ internal fun PersonRenameDialog(
     var nameInput by remember(cluster.clusterId) { mutableStateOf(cluster.name.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.people_rename_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.people_rename_title),
+                style = MaterialTheme.typography.headlineSmall.emphasized(),
+            )
+        },
         text = {
             OutlinedTextField(
                 value = nameInput,

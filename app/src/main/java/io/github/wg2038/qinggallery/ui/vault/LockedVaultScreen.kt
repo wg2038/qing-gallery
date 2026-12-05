@@ -279,7 +279,12 @@ fun LockedVaultScreen(
     if (state.showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.onIntent(LockedVaultIntent.DismissDeleteConfirm) },
-            title = { Text(stringResource(R.string.vault_delete_confirm_title)) },
+            title = {
+                Text(
+                    text = stringResource(R.string.vault_delete_confirm_title),
+                    style = MaterialTheme.typography.headlineSmall.emphasized(),
+                )
+            },
             text = {
                 Text(stringResource(R.string.vault_delete_confirm_desc, state.selectedIds.size))
             },

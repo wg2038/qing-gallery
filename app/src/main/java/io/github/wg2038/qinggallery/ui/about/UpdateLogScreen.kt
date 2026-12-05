@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
@@ -108,14 +109,17 @@ fun UpdateLogScreen(
                 )
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     tabs.forEachIndexed { idx, (tab, labelRes) ->
+                        val isTabSelected = state.selectedTab == tab
                         SegmentedButton(
-                            selected = state.selectedTab == tab,
+                            selected = isTabSelected,
                             onClick = { viewModel.onIntent(UpdateLogIntent.TabSelected(tab)) },
                             shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
                         ) {
                             Text(
                                 text = stringResource(labelRes),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
                             )
                         }
                     }

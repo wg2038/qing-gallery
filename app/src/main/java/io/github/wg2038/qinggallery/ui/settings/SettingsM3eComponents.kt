@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -271,7 +272,7 @@ fun <T> M3eConnectedButtonGroup(
                         style = if (selected) {
                             MaterialTheme.typography.labelLarge.emphasized()
                         } else {
-                            MaterialTheme.typography.labelLarge
+                            MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
                         },
                         maxLines = 1,
                         softWrap = false,
