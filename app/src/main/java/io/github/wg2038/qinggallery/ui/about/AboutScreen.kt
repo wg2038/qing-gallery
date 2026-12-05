@@ -119,7 +119,6 @@ fun AboutScreen(
             item(key = "about_author_spotlight") {
                 AboutAuthorSpotlightCard(
                     onOpenProfile = { openUrlExternal(context, QingRepoConfig.AUTHOR_PROFILE_URL) },
-                    onOpenRepo = { openUrlExternal(context, QingRepoConfig.REPO_HTML_URL) },
                 )
             }
 

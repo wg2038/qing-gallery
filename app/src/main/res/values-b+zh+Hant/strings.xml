@@ -1,0 +1,509 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">晴相簿</string>
+
+    <!-- Palettes -->
+    <string name="palette_qing_sky">晴空藍</string>
+    <string name="palette_warm_sun">暖陽琥珀</string>
+    <string name="palette_jade_mist">青翠竹影</string>
+    <string name="palette_sakura_cloud">暮霞櫻粉</string>
+    <string name="palette_iris_violet">星夜鳶尾</string>
+    <string name="palette_monochrome_ink">水墨素影</string>
+    <string name="palette_coral_sunset">珊瑚落日</string>
+    <string name="palette_teal_lagoon">青碧瀉湖</string>
+    <string name="palette_matcha_moss">抹茶青苔</string>
+    <string name="palette_glacier_cyan">冰川晴青</string>
+    <string name="palette_plum_dusk">暮梅紫韻</string>
+    <string name="palette_warm_sand">暖沙米棕</string>
+
+    <!-- Navigation tabs -->
+    <string name="nav_photos">照片</string>
+    <string name="nav_albums">相簿</string>
+    <string name="nav_tools">工具</string>
+    <string name="hero_title_photos">照片</string>
+    <string name="hero_title_albums">相簿</string>
+    <string name="hero_title_toolbox">工具箱</string>
+    <string name="action_search">搜尋圖庫</string>
+    <string name="nav_collections">合集</string>
+    <string name="nav_search">搜尋</string>
+
+    <!-- Onboarding & Permissions -->
+    <string name="onboarding_badge">100% 本機離線 · 零追蹤</string>
+    <string name="onboarding_title">純粹流暢，\n將回憶留在本機。</string>
+    <string name="onboarding_subtitle">晴相簿直接讀取本機照片與影片，採用 Material 3 Expressive 動態設計，無雲端同步、無廣告追蹤。</string>
+    <string name="onboarding_feature_local_title">完全離線優先</string>
+    <string name="onboarding_feature_local_desc">無需帳號，不上傳任何圖片與隱私資料。</string>
+    <string name="onboarding_feature_safe_title">系統級安全操作</string>
+    <string name="onboarding_feature_safe_desc">刪除、移至垃圾桶與收藏皆會喚起 Android 系統確認對話框。</string>
+    <string name="onboarding_feature_partial_title">支援選取部分照片授權</string>
+    <string name="onboarding_feature_partial_desc">可授權全部媒體庫，或隨時僅挑選部分照片。</string>
+    <string name="onboarding_grant_cta">授權存取照片</string>
+    <string name="onboarding_open_settings_cta">前往系統設定</string>
+    <string name="onboarding_denied_hint">相簿存取權限已被拒絕，請前往系統設定開啟媒體權限。</string>
+
+    <!-- Partial access banner (Android 14+) -->
+    <string name="partial_access_title">僅存取已選照片</string>
+    <string name="partial_access_desc">目前已授權瀏覽部分照片，您可隨時繼續新增更多照片。</string>
+    <string name="partial_access_action">繼續新增</string>
+
+    <!-- Phase 2 Photos Timeline -->
+    <string name="timeline_today">今天</string>
+    <string name="timeline_yesterday">昨天</string>
+    <string name="timeline_empty_title">尚無照片或影片</string>
+    <string name="timeline_empty_desc">本機媒體庫中的照片與影片會自動在此呈現，亦可手動重新整理掃描。</string>
+    <string name="timeline_rescan">重新掃描</string>
+    <string name="timeline_syncing">正在索引本機媒體…</string>
+    <string name="timeline_density_3">標準 · 3 欄</string>
+    <string name="timeline_density_4">緊湊 · 4 欄</string>
+    <string name="timeline_density_5">月度 · 5 欄</string>
+
+    <!-- Memories -->
+    <string name="memories_section_title">回憶</string>
+    <string name="memory_on_this_day">往年今日</string>
+    <string name="memory_years_ago">%1$d 年前</string>
+    <string name="memory_last_weekend">上週末</string>
+    <string name="memory_recent_highlights">近期精選</string>
+    <string name="memory_flashback">時光拾遺</string>
+    <string name="memory_moments_count">%1$d 個瞬間</string>
+    <string name="memory_close">關閉回憶</string>
+
+    <!-- Multi-selection & System Actions -->
+    <string name="selection_count">已選 %1$d 項</string>
+    <string name="selection_select_all">全選</string>
+    <string name="selection_clear">取消選取</string>
+    <string name="action_share">分享</string>
+    <string name="action_favorite">收藏</string>
+    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_move_to_trash">移至垃圾桶</string>
+    <string name="share_chooser_title">分享媒體</string>
+    <!-- Viewer & EXIF Info Sheet (Phase 3) -->
+    <string name="viewer_back">返回</string>
+    <string name="viewer_info">詳細資料</string>
+    <string name="viewer_play">播放</string>
+    <string name="viewer_pause">暫停</string>
+    <string name="viewer_mute">靜音</string>
+    <string name="viewer_unmute">取消靜音</string>
+    <string name="viewer_speed_label">%1$sx</string>
+    <string name="exif_camera_section">拍攝裝置與參數</string>
+    <string name="exif_file_section">解析度與檔案</string>
+    <string name="exif_location_section">拍攝地點</string>
+    <string name="exif_path_section">本機儲存路徑</string>
+    <string name="exif_copy_info">複製資訊</string>
+    <string name="exif_copy_path">複製路徑</string>
+    <string name="exif_set_wallpaper">設為桌布</string>
+    <string name="exif_copied_message">已複製到剪貼簿</string>
+    <string name="exif_wallpaper_unavailable">找不到系統桌布設定入口</string>
+    <string name="msg_trash_confirmed">已將 %1$d 項移至垃圾桶</string>
+    <string name="msg_favorite_confirmed">已更新收藏狀態</string>
+    <string name="msg_system_action_cancelled">已取消系統操作</string>
+
+    <!-- Collections & Albums (Phase 4) -->
+    <string name="collection_favorites">收藏夾</string>
+    <string name="collection_trash">垃圾桶</string>
+    <string name="collection_videos">影片</string>
+    <string name="collection_screenshots">螢幕截圖</string>
+    <string name="collection_gifs">動圖</string>
+    <string name="collection_documents">文件</string>
+    <string name="collections_albums_title">裝置上的相簿</string>
+    <string name="collections_hidden_folders">已隱藏 (%1$d)</string>
+    <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
+    <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在晴相簿內生效，不會建立 .nomedia 影響其他應用程式。</string>
+    <string name="album_pin">置頂相簿</string>
+    <string name="album_unpin">取消置頂</string>
+    <string name="album_hide">從時間軸隱藏</string>
+    <string name="album_unhide">恢復顯示</string>
+    <string name="album_items_count">%1$d 項</string>
+    <string name="trash_empty_action">清空垃圾桶</string>
+    <string name="trash_restore_action">還原</string>
+    <string name="trash_delete_forever_action">永久刪除</string>
+    <string name="trash_empty_state">垃圾桶為空</string>
+    <string name="collection_empty_state">此合集尚無內容</string>
+    <string name="msg_restored_confirmed">已還原 %1$d 項</string>
+    <string name="msg_deleted_forever_confirmed">已永久刪除 %1$d 項</string>
+
+    <!-- Search (Phase 4) -->
+    <string name="search_placeholder">搜尋地點、年月（如 2026年12月）、mp4、檔名…</string>
+    <string name="search_places_title">地點</string>
+    <string name="search_categories_title">本機分類</string>
+    <string name="search_dates_title">按時間快速瀏覽</string>
+    <string name="search_albums_title">相簿資料夾</string>
+    <string name="search_results_count">找到 %1$d 項</string>
+    <string name="search_no_results_title">找不到相符的媒體</string>
+    <string name="search_no_results_desc">試著搜尋城市名稱、年份月份（如「2025年10月」）、「mp4」、「動圖」或相簿名稱。</string>
+    <string name="search_places_empty_hint">開啟任意含位置資訊的照片詳細資訊後，將自動在本機解析並歸檔城市地點。</string>
+
+    <!-- Settings & About (Phase 4) -->
+    <string name="settings_title">設定</string>
+    <string name="settings_section_appearance">外觀與 M3E 主題</string>
+    <string name="settings_section_browsing">網格與瀏覽習慣</string>
+    <string name="settings_default_density">預設時間軸網格密度</string>
+    <string name="settings_section_playback">影片播放設定</string>
+    <string name="settings_video_muted">預設靜音播放影片</string>
+    <string name="settings_video_autoplay">滑動至影片時自動播放</string>
+    <string name="settings_section_library">媒體庫與隱私管理</string>
+    <string name="settings_manage_hidden">隱藏資料夾管理</string>
+    <string name="settings_manage_hidden_desc">已隱藏 %1$d 個資料夾（不產生 .nomedia）</string>
+    <string name="settings_rescan_media">重新掃描本機媒體</string>
+    <string name="settings_rescan_desc">立即增量同步 MediaStore 變更</string>
+    <string name="settings_section_storage">儲存與快取</string>
+    <string name="settings_image_cache">縮圖與解碼快取</string>
+    <string name="settings_clear_cache">清除快取</string>
+    <string name="settings_cache_cleared">快取已清除</string>
+    <string name="settings_rescan_done">媒體庫同步完成（共 %1$d 項）</string>
+    <string name="settings_about_tagline" formatted="false">100% 本機離線 · 零追蹤 · MIT 開源</string>
+    <string name="settings_about_version">版本 %1$s</string>
+
+    <!-- Shell & Theme -->
+    <string name="action_settings">設定</string>
+    <string name="theme_dynamic_color">桌布動態取色</string>
+    <string name="theme_amoled_black">AMOLED 純黑模式</string>
+    <string name="theme_mode_system">跟隨系統</string>
+    <string name="theme_mode_light">淺色</string>
+    <string name="theme_mode_dark">深色</string>
+    <string name="settings_language">應用程式語言</string>
+    <string name="language_system">跟隨系統</string>
+
+    <string name="action_confirm">確定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_rename">重新命名</string>
+
+    <string name="trash_retention_banner">垃圾桶項目將於 %1$d 天後到期清理</string>
+    <string name="trash_retention_never_banner">已關閉垃圾桶自動過期清理</string>
+    <string name="trash_expired_pending_desc">有 %1$d 項已到期，可立即永久清理</string>
+    <string name="trash_clean_expired_cta">立即清理</string>
+    <string name="trash_retention_7d">7 天</string>
+    <string name="trash_retention_15d">15 天</string>
+    <string name="trash_retention_30d">30 天</string>
+    <string name="trash_retention_60d">60 天</string>
+    <string name="trash_retention_never">永不自動清空</string>
+    <string name="settings_trash_retention">垃圾桶自動清空週期</string>
+    <string name="settings_stack_similar">智慧摺疊相似連拍照片</string>
+    <string name="settings_strip_exif_share">分享前預設清除位置與相機中繼資料</string>
+
+    <string name="photo_stack_sheet_title">連拍堆疊（共 %1$d 張）</string>
+    <string name="photo_stack_keeping">保留</string>
+    <string name="photo_stack_mark_keep">設為保留</string>
+    <string name="photo_stack_best_pick">最佳瞬間</string>
+    <string name="photo_stack_open_viewer">看圖瀏覽</string>
+    <string name="photo_stack_trash_others">清理其餘 %1$d 張</string>
+
+    <string name="viewer_motion_badge">動態</string>
+    <string name="viewer_copy_image">複製圖片</string>
+    <string name="viewer_print_image">系統列印</string>
+    <string name="viewer_image_copied">圖片已複製到剪貼簿</string>
+    <string name="viewer_action_failed">操作未成功</string>
+    <string name="viewer_print_unavailable">目前裝置不支援系統列印</string>
+    <string name="motion_export_video">匯出動態影片</string>
+    <string name="motion_extract_still">擷取高畫質靜格</string>
+    <string name="motion_export_video_success">已儲存動態影片到 Movies/QingGallery</string>
+    <string name="motion_extract_still_success">已擷取靜格到 Pictures/QingGallery</string>
+    <string name="motion_export_failed">匯出失敗</string>
+
+    <string name="share_privacy_title">隱私分享選項</string>
+    <string name="share_strip_exif_label">清除 EXIF 敏感中繼資料</string>
+    <string name="share_strip_exif_desc">分享副本前自動清除拍攝位置座標、相機型號及序號等隱私資訊</string>
+    <string name="share_continue_action">立即分享</string>
+
+    <string name="crash_recovery_title">晴相簿已從異常中恢復</string>
+    <string name="crash_recovery_subtitle">應用程式發生未預期錯誤，您的照片與本機相簿資料完好無損。</string>
+    <string name="crash_no_trace">未擷取到異常堆疊資訊。</string>
+    <string name="crash_copy_log">複製錯誤資訊</string>
+    <string name="crash_copied_toast">錯誤資訊已複製</string>
+    <string name="crash_restart_app">重新啟動應用程式</string>
+
+    <!-- Milestone 2: App Lock, Privacy & Locked Folder -->
+    <string name="action_lock_short">鎖定</string>
+    <string name="action_move_to_vault">移至已鎖定資料夾</string>
+    <string name="vault_title">已鎖定資料夾</string>
+    <string name="vault_entry_desc">生物辨識或密碼保護 · 與一般圖庫實體隔離</string>
+    <string name="vault_lock_now">立即鎖定</string>
+    <string name="vault_unlock_title">驗證以進入已鎖定資料夾</string>
+    <string name="vault_unlock_subtitle">請透過生物辨識或隱私 PIN 碼解鎖加密空間</string>
+    <string name="vault_biometric_title">已鎖定資料夾</string>
+    <string name="vault_biometric_subtitle">驗證身分以檢視加密媒體</string>
+    <string name="vault_setup_title">啟用已鎖定資料夾保護</string>
+    <string name="vault_setup_desc">請先設定 4–6 位數字隱私密碼。移入的內容會串流加密儲存至應用程式私人目錄，並從公開相簿安全移除。</string>
+    <string name="vault_setup_cta">設定隱私密碼</string>
+    <string name="vault_empty_title">已鎖定資料夾為空</string>
+    <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
+    <string name="vault_restore_action">移出至相簿</string>
+    <string name="vault_moved_in_msg">已加密並移入 %1$d 項至已鎖定資料夾</string>
+    <string name="vault_restored_msg">已還原 %1$d 項至公開相簿</string>
+    <string name="vault_deleted_msg">已徹底銷毀 %1$d 項加密內容</string>
+    <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
+    <string name="vault_delete_confirm_desc">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</string>
+
+    <string name="app_lock_title">晴相簿已鎖定</string>
+    <string name="app_lock_subtitle">請輸入隱私密碼或使用生物辨識解鎖</string>
+    <string name="app_lock_biometric_title">解鎖晴相簿</string>
+    <string name="app_lock_biometric_subtitle">請驗證身分以繼續瀏覽</string>
+    <string name="security_use_pin">改用密碼</string>
+    <string name="security_biometric_unlock">生物辨識解鎖</string>
+    <string name="security_pin_backspace">退格</string>
+    <string name="security_unlock_action">解鎖</string>
+    <string name="security_pin_wrong">密碼不正確，請重試</string>
+    <string name="security_pin_create_title">設定隱私密碼</string>
+    <string name="security_pin_change_title">變更隱私密碼</string>
+    <string name="security_pin_confirm_title">再次確認密碼</string>
+    <string name="security_pin_rules_desc">請輸入 4 至 6 位數字密碼，僅以加鹽 PBKDF2 雜湊儲存。</string>
+    <string name="security_pin_confirm_desc">請再次輸入剛才的密碼以確認。</string>
+    <string name="security_pin_error_length">密碼長度須為 4 至 6 位數字</string>
+    <string name="security_pin_error_mismatch">兩次輸入的密碼不一致</string>
+    <string name="security_pin_next">下一步</string>
+
+    <string name="settings_app_lock">應用程式鎖</string>
+    <string name="settings_biometric_unlock">生物辨識解鎖</string>
+    <string name="settings_app_lock_timeout">離開前景後自動鎖定時間</string>
+    <string name="timeout_immediate">立即</string>
+    <string name="timeout_20s">20 秒</string>
+    <string name="timeout_1m">1 分鐘</string>
+    <string name="timeout_5m">5 分鐘</string>
+    <string name="settings_set_pin">設定隱私密碼</string>
+    <string name="settings_change_pin">變更隱私密碼</string>
+    <string name="settings_pin_configured">已設定（加鹽雜湊保護）</string>
+    <string name="settings_pin_not_set">尚未設定隱私密碼</string>
+    <string name="settings_pin_saved">隱私密碼已更新</string>
+
+    <string name="map_places_title">地點足跡</string>
+    <string name="map_entry_desc">在互動地圖與城市列表中探索拍攝足跡</string>
+    <string name="search_open_places_map">足跡地圖</string>
+    <string name="map_mode_map">地圖足跡</string>
+    <string name="map_mode_places">城市列表</string>
+    <string name="map_online_tiles_toggle">線上地圖圖磚</string>
+    <string name="map_offline_badge">僅離線快取</string>
+    <string name="map_layer_standard">標準街道</string>
+    <string name="map_layer_topo">高畫質地形</string>
+    <string name="map_layer_dark">深色對比</string>
+    <string name="map_layers_menu">地圖圖層與離線選項</string>
+    <string name="map_rescan_locations">掃描照片地點</string>
+    <string name="map_unknown_city">座標足跡點</string>
+    <string name="map_location_perm_title">開啟照片精準位置讀取</string>
+    <string name="map_location_perm_desc">授權讀取媒體位置資訊，以解析照片和影片中的 GPS 足跡。</string>
+    <string name="map_location_perm_cta">授權</string>
+    <string name="map_empty_title">尚無含地點的照片</string>
+    <string name="map_empty_desc">可點選右上角掃描本機 EXIF GPS，或連線解析城市名稱。</string>
+    <string name="map_no_gps_pins_hint">尚未發現 GPS 足跡點，可點選右上角重新整理掃描。</string>
+    <plurals name="map_photo_count">
+        <item quantity="other">%1$d 張照片/影片</item>
+    </plurals>
+    <plurals name="map_geotagged_summary">
+        <item quantity="other">%1$d 個足跡 · %2$d 個地點</item>
+    </plurals>
+
+    <string name="action_clear">清空</string>
+    <string name="toolbox_section_title">創作與清理工具箱</string>
+    <string name="toolbox_item_editor">圖片編輯</string>
+    <string name="toolbox_item_video">影片剪輯</string>
+    <string name="toolbox_item_collage">拼圖排版</string>
+    <string name="toolbox_item_stitch">長圖拼接</string>
+    <string name="toolbox_item_cleaner">相似清理</string>
+    <string name="toolbox_choose_photo">選擇一張照片</string>
+    <string name="toolbox_choose_video">選擇一段影片</string>
+    <string name="toolbox_no_media_available">目前圖庫沒有可選媒體。</string>
+    <string name="toolbox_picker_count_hint">已選 %1$d 張（可選 %2$d–%3$d 張）</string>
+    <string name="toolbox_confirm_count">完成 (%1$d)</string>
+
+    <string name="editor_title">圖片編輯器</string>
+    <string name="editor_undo">復原</string>
+    <string name="editor_redo">重做</string>
+    <string name="editor_reset">重設</string>
+    <string name="editor_save_copy">存為副本</string>
+    <string name="editor_saved_copy_msg">已儲存副本至 Pictures/QingGallery</string>
+    <string name="editor_save_failed">圖片儲存失敗</string>
+    <string name="editor_load_failed">圖片解碼失敗</string>
+    <string name="editor_pick_prompt">請選擇要編輯的照片</string>
+    <string name="editor_hold_compare">長按對比原圖</string>
+    <string name="editor_original_badge">原圖</string>
+    <string name="editor_tab_crop">裁切校正</string>
+    <string name="editor_tab_adjust">調色</string>
+    <string name="editor_tab_filters">濾鏡</string>
+    <string name="editor_tab_markup">標註遮罩</string>
+    <string name="editor_rotate">順時針旋轉 90°</string>
+    <string name="editor_flip">水平翻轉</string>
+    <string name="editor_aspect_free">自由</string>
+    <string name="editor_aspect_1_1">1:1</string>
+    <string name="editor_aspect_4_3">4:3</string>
+    <string name="editor_aspect_3_4">3:4</string>
+    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_adj_brightness">亮度</string>
+    <string name="editor_adj_contrast">對比度</string>
+    <string name="editor_adj_saturation">飽和度</string>
+    <string name="editor_adj_highlights">亮部</string>
+    <string name="editor_adj_shadows">陰影</string>
+    <string name="editor_adj_warmth">色溫</string>
+    <string name="editor_adj_sharpness">銳利度</string>
+    <string name="editor_filter_original">原圖</string>
+    <string name="editor_filter_vivid">鮮明</string>
+    <string name="editor_filter_warm_film">暖陽底片</string>
+    <string name="editor_filter_cool">冷調電影</string>
+    <string name="editor_filter_fade">褪色晨霧</string>
+    <string name="editor_filter_noir">黑白紀實</string>
+    <string name="editor_filter_forest">森系青</string>
+    <string name="editor_filter_golden">日落金</string>
+    <string name="editor_tool_brush">畫筆</string>
+    <string name="editor_tool_highlighter">螢光筆</string>
+    <string name="editor_tool_rect">矩形</string>
+    <string name="editor_tool_arrow">箭頭</string>
+    <string name="editor_tool_mosaic">馬賽克遮罩</string>
+    <string name="editor_mosaic_hint">塗抹需要遮擋或模糊的局部區域</string>
+
+    <string name="video_editor_title">影片剪輯與擷取畫格</string>
+    <string name="video_pick_prompt">請選擇一段影片進行裁切或擷取畫格</string>
+    <string name="video_extract_frame">擷取畫格</string>
+    <string name="video_export_clip">匯出影片</string>
+    <string name="video_exporting_progress">正在轉碼匯出… %1$d%%</string>
+    <string name="video_trim_range_label">片段 %1$s – %2$s</string>
+    <string name="video_mute_export">靜音匯出（移除音軌）</string>
+    <string name="video_frame_saved">目前畫格已儲存至 Pictures/QingGallery</string>
+    <string name="video_frame_failed">無法擷取該時間點的畫面</string>
+    <string name="video_export_saved">剪輯影片已儲存至 Movies/QingGallery</string>
+    <string name="video_export_failed">影片匯出失敗</string>
+
+    <string name="collage_title">拼圖工坊</string>
+    <string name="collage_pick_photos">選擇 2–9 張照片</string>
+    <string name="collage_empty_hint">請選擇 2 至 9 張照片進行拼圖</string>
+    <string name="collage_layout_n">版型 %1$d</string>
+    <string name="collage_aspect_4_5">4:5</string>
+    <string name="collage_aspect_9_16">9:16</string>
+    <string name="collage_spacing">間距</string>
+    <string name="collage_corners">圓角</string>
+    <string name="collage_swap_hint">點選任意兩格即可互換照片位置</string>
+
+    <string name="stitch_title">長圖無縫拼接</string>
+    <string name="stitch_pick_photos">選擇截圖或照片</string>
+    <string name="stitch_empty_hint">請選擇 2 張以上圖片拼接為長圖</string>
+    <string name="stitch_vertical">縱向長圖</string>
+    <string name="stitch_horizontal">橫向全景拼接</string>
+
+    <string name="cleaner_title">重複與相似照片清理</string>
+    <string name="cleaner_scanning_title">正在本機比對感知雜湊與清晰度…</string>
+    <string name="cleaner_empty_title">相簿非常整潔</string>
+    <string name="cleaner_empty_desc">目前未偵測到重複或高度相似的照片分組。</string>
+    <string name="cleaner_filter_all">全部分組 (%1$d)</string>
+    <string name="cleaner_filter_exact">完全重複</string>
+    <string name="cleaner_select_recommended">智慧全選多餘照片</string>
+    <string name="cleaner_group_exact">完全重複 / 極近 (%1$d 張)</string>
+    <string name="cleaner_group_similar">高度相似連拍 (%1$d 張)</string>
+    <string name="cleaner_best_badge">最佳保留</string>
+    <string name="cleaner_reclaim_fmt">預計釋放空間：%1$s</string>
+    <plurals name="cleaner_selected_count">
+        <item quantity="other">已選 %1$d 張移至垃圾桶</item>
+    </plurals>
+    <plurals name="cleaner_trashed_toast">
+        <item quantity="other">已將 %1$d 張多餘照片移至系統垃圾桶</item>
+    </plurals>
+
+    <string name="people_title">人物與人臉</string>
+    <string name="people_entry_desc">100% 本機離線人臉偵測與向量分群</string>
+    <string name="people_view_all">管理</string>
+    <string name="people_unnamed_fmt">人物 #%1$d</string>
+    <string name="people_merge_action">合併</string>
+    <string name="people_merge_count_title">選擇需要合併的人物 (%1$d)</string>
+    <string name="people_merged_toast">人物分群已合併</string>
+    <string name="people_rename_title">為此人物命名</string>
+    <string name="people_rename_hint">輸入姓名（如「媽媽」，支援直接搜尋）</string>
+    <string name="people_empty_title">尚無人物分組</string>
+    <string name="people_empty_desc">點選右上角掃描或下載 MobileFaceNet 模型以進行離線人臉分群。</string>
+    <string name="people_model_card_title">本機離線 AI 引擎</string>
+    <string name="people_ai_stats_fmt">已索引文字圖片：%1$d 張 · 人臉照片：%2$d 張</string>
+    <string name="people_model_setup_desc">下載 InsightFace MobileFaceNet（約 13.6 MB）或手動匯入本機 .onnx 模型，100% 本機完成人臉分群，零雲端上傳。</string>
+    <string name="people_model_download_btn">下載模型</string>
+    <string name="people_model_import_btn">匯入 .onnx</string>
+    <string name="people_model_retry_btn">重試下載</string>
+    <string name="people_model_downloading_fmt">正在下載 (%1$s)… %2$d%%</string>
+    <string name="people_model_verifying">正在驗證 SHA-256 與 ONNX 張量格式…</string>
+    <string name="people_model_ready_toast">人臉模型驗證通過並已就緒</string>
+    <string name="people_model_deleted_toast">已刪除本機人臉模型</string>
+    <string name="people_model_error_fmt">模型準備失敗：%1$s</string>
+
+    <string name="doc_cat_all">全部</string>
+    <string name="doc_cat_bill">帳單收據</string>
+    <string name="doc_cat_invoice">電子發票</string>
+    <string name="doc_cat_courier">快遞物流</string>
+    <string name="doc_cat_id">證件卡照</string>
+    <string name="doc_cat_chat">聊天截圖</string>
+    <string name="doc_cat_notes">筆記簡報</string>
+
+    <string name="viewer_ocr_section">圖中文字辨識 (OCR)</string>
+    <string name="viewer_ocr_copy">複製文字</string>
+    <string name="viewer_ocr_scanning">正在本機辨識繁簡中文與數字…</string>
+    <string name="viewer_ocr_recognize_btn">立即辨識圖中文字</string>
+    <string name="viewer_ocr_no_text">未辨識到文字（點擊重試）</string>
+
+    <string name="settings_local_ai_toggle">本機 AI 索引（中文 OCR 與人臉分群）</string>
+    <string name="settings_local_ai_charging">僅在充電時執行背景 AI 分析</string>
+    <string name="settings_people_entry_desc">管理人物分組、姓名與本機 ONNX 模型</string>
+    <string name="settings_ai_reindex">立即執行一次本機 AI 掃描</string>
+    <string name="settings_ai_reindex_desc">文字辨識與人臉向量全程本機運算、絕不上傳雲端</string>
+    <string name="settings_ai_reindex_started">已加入本機 OCR 與人臉掃描佇列</string>
+
+    <string name="theme_use_system_font">使用系統預設字型</string>
+
+    <!-- Tabs 2 & 3 Expressive M3E redesign -->
+    <string name="toolbox_quick_section_title">智慧分類與隱私入口</string>
+    <string name="toolbox_item_editor_desc">裁切構圖、調色濾鏡與局部馬賽克遮罩</string>
+    <string name="toolbox_item_video_desc">雙滑桿區間裁切、靜音與單格無損擷取</string>
+    <string name="toolbox_item_collage_desc">2–9 張彈性 M3E 網格版型與間距調整</string>
+    <string name="toolbox_item_stitch_desc">橫向／縱向長截圖無縫拼接成大圖</string>
+    <string name="toolbox_item_cleaner_desc">感知雜湊相似分群與高畫質優選清理</string>
+    <string name="toolbox_search_shortcut_title">搜尋照片、圖中文字與人物</string>
+    <string name="toolbox_search_shortcut_desc">本機秒搜中文 OCR、城市地點、人臉與日期</string>
+
+    <!-- Step 3: About, Update Log & GitHub Updater -->
+    <string name="about_title">關於</string>
+    <string name="about_entry_subtitle">作者資訊、更新日誌、GitHub 提交歷史與檢查更新</string>
+    <string name="about_version_pill">v%1$s · Build %2$d</string>
+    <string name="about_github_profile">GitHub 主頁</string>
+    <string name="about_x_profile">X (Twitter)</string>
+    <string name="about_section_delivery">交付與版本更新</string>
+    <string name="about_check_updates">檢查更新</string>
+    <string name="about_update_status_idle">點擊檢查 GitHub Releases 最新版本</string>
+    <string name="about_update_status_checking">正在檢查 GitHub Releases…</string>
+    <string name="about_update_status_latest">已是最新版本 (%1$s)</string>
+    <string name="about_update_status_available">發現新版本：%1$s</string>
+    <string name="about_update_status_downloading">正在下載更新套件… %1$d%%</string>
+    <string name="about_update_status_ready">已下載 %1$s · 點擊安裝</string>
+    <string name="about_update_status_error">檢查或下載失敗：%1$s</string>
+    <string name="about_update_log_title">更新與提交記錄</string>
+    <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
+    <string name="about_auto_update_toggle">自動檢查更新</string>
+    <string name="about_licenses_title">開源授權條款與字型致謝</string>
+    <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
+    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid、Google ML Kit、ONNX Runtime Android 與 MaterialKolor。</string>
+    <string name="about_view_license_online">檢視開源授權</string>
+
+    <string name="update_dialog_title">發現新版本</string>
+    <string name="update_dialog_version_fmt">%1$s → %2$s</string>
+    <string name="update_dialog_size_fmt">安裝包大小：%1$s</string>
+    <string name="update_dialog_no_notes">該版本暫未提供更新說明。</string>
+    <string name="update_dialog_no_apk">該 Release 暫未附帶相容目前架構的 APK 檔案，可前往 GitHub 頁面檢視。</string>
+    <string name="update_dialog_download">立即下載 APK</string>
+    <string name="update_dialog_downloading_fmt">下載中… %1$d%%</string>
+    <string name="update_dialog_install">立即安裝更新</string>
+    <string name="update_dialog_open_release">前往 Release 頁面</string>
+    <string name="update_install_perm_hint">請在系統設定中允許「晴相簿」安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
+    <string name="update_install_perm_action">前往授權安裝</string>
+    <string name="update_notification_channel">應用程式版本更新</string>
+    <string name="update_notification_title">發現新版本 Qing Gallery %1$s</string>
+    <string name="update_notification_desc">開啟「關於」頁面檢視更新內容並一鍵升級。</string>
+
+    <string name="updatelog_title">更新與提交記錄</string>
+    <string name="updatelog_hero_desc">來自 %1$s/%2$s 的即時發布與提交歷史</string>
+    <string name="updatelog_tab_milestones">版本記錄</string>
+    <string name="updatelog_tab_commits">GitHub 提交</string>
+    <string name="updatelog_refresh">重新整理</string>
+    <string name="updatelog_cached_banner">目前離線或未直連 GitHub，正在顯示本機快取記錄</string>
+    <string name="updatelog_error_banner">擷取 GitHub 介面失敗（%1$s）</string>
+    <string name="updatelog_commits_empty">尚無已快取的提交記錄，請連線後點選右上角重新整理。</string>
+    <string name="updatelog_github_releases_header">GitHub Releases</string>
+    <string name="updatelog_builtin_header">工程里程碑歷史</string>
+
+    <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz 絲滑捲動與 M3E 視覺重構</string>
+    <string name="changelog_v1_m3e_desc">自訂 MediaStoreThumbnailFetcher + Fling 85ms 節流、扁平零重組網格、三大核心導覽重構（照片／相簿／工具與合集）、SIL OFL 可變字型排版以及應用程式內 GitHub 檢查更新。</string>
+    <string name="changelog_m5_ai_title">本機中文優先 AI 與智慧歸檔</string>
+    <string name="changelog_m5_ai_desc">本機 ML Kit 中文 OCR 全文搜尋、文件智慧歸檔、5 點人臉對齊 + MobileFaceNet ONNX + Chinese Whispers 人物分群。</string>
+    <string name="changelog_m3_tools_title">地點足跡地圖與 M3E 創作工具箱</string>
+    <string name="changelog_m3_tools_desc">非同步反向地理編碼、osmdroid 足跡地圖與城市網格、含局部馬賽克的照片編輯器、Media3 影片剪輯擷取畫格、網格拼圖、長圖拼接與相似重複照片清理。</string>
+    <string name="changelog_m1_core_title">媒體核心與 AES-GCM 已鎖定資料夾</string>
+    <string name="changelog_m1_core_desc">Motion Photo 動態照片、分片放大、分享 EXIF 清除、連拍堆疊、生物辨識／PIN 應用程式鎖以及 Keystore 分塊加密已鎖定資料夾。</string>
+</resources>

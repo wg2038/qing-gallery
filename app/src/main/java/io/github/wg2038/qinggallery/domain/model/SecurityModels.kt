@@ -21,7 +21,6 @@ data class PrivacySettings(
     val biometricEnabled: Boolean = true,
     val appLockEnabled: Boolean = false,
     val appLockTimeout: AppLockTimeout = AppLockTimeout.SECONDS_20,
-    val blockScreenshots: Boolean = false,
 )
 
 /**

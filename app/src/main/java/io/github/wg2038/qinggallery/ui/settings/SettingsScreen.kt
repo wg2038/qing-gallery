@@ -1,8 +1,6 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -62,18 +61,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    val exportConfigLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) viewModel.onIntent(SettingsIntent.ExportConfigToUri(uri))
-    }
-
-    val importConfigLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) viewModel.onIntent(SettingsIntent.ImportConfigFromUri(uri))
-    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -117,6 +104,21 @@ fun SettingsScreen(
                     onAmoledChanged = { viewModel.onIntent(SettingsIntent.AmoledChanged(it)) },
                     onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
                     onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
+                )
+            }
+
+            item(key = "language_selector") {
+                val configuration = LocalConfiguration.current
+                val currentLanguage = androidx.compose.runtime.remember(configuration) {
+                    QingAppLanguage.current(context)
+                }
+                SettingsLanguageCard(
+                    selectedLanguage = currentLanguage,
+                    onLanguageSelected = { targetLang ->
+                        if (targetLang != currentLanguage) {
+                            QingAppLanguage.apply(context, targetLang)
+                        }
+                    },
                 )
             }
 
@@ -234,9 +236,6 @@ fun SettingsScreen(
                     onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
                     onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
                     onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
-                    onBlockScreenshotsToggle = {
-                        viewModel.onIntent(SettingsIntent.BlockScreenshotsChanged(it))
-                    },
                     onSetupOrChangePinClick = { viewModel.onIntent(SettingsIntent.OpenPinSetupDialog) },
                     onOpenLockedVaultClick = onOpenLockedVault,
                 )
@@ -249,13 +248,6 @@ fun SettingsScreen(
                     onAiChargingToggle = { viewModel.onIntent(SettingsIntent.AiRequireChargingChanged(it)) },
                     onOpenPeopleClick = onOpenPeopleDirectory,
                     onReindexAiClick = { viewModel.onIntent(SettingsIntent.ReindexAiClicked) },
-                )
-            }
-
-            item(key = "backup_restore_card") {
-                SettingsBackupCard(
-                    onExportConfigClick = { exportConfigLauncher.launch("qing_gallery_config.json") },
-                    onImportConfigClick = { importConfigLauncher.launch(arrayOf("application/json", "*/*")) },
                 )
             }
 

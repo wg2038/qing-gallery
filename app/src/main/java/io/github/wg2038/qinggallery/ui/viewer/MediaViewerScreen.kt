@@ -46,7 +46,6 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
-import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
@@ -293,7 +292,6 @@ fun MediaViewerScreen(
                 isMotionPhoto = state.isCurrentMotionPhoto,
                 isMotionPlaying = state.isMotionPlaying,
                 isImage = current?.mediaType == MediaType.IMAGE,
-                isCustomAlbumScope = state.isCustomAlbumScope,
                 onBackClick = onNavigateBack,
                 onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
                 onEditClick = {
@@ -306,9 +304,6 @@ fun MediaViewerScreen(
                 onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
                 onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
                 onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
-                onRemoveFromAlbumClick = {
-                    viewModel.onIntent(MediaViewerIntent.RemoveFromCurrentAlbumClicked)
-                },
             )
         }
 
@@ -329,9 +324,6 @@ fun MediaViewerScreen(
                     onFavoriteClick = {
                         viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
                     },
-                    onAddToAlbumClick = {
-                        viewModel.onIntent(MediaViewerIntent.OpenAddToAlbumSheet)
-                    },
                     onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
                     onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
                 )
@@ -347,19 +339,6 @@ fun MediaViewerScreen(
             },
             onConfirmShare = { viewModel.onIntent(MediaViewerIntent.ConfirmShareClicked) },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseShareSheet) },
-        )
-    }
-
-    if (state.showAddToAlbumSheet) {
-        AddToAlbumBottomSheet(
-            albums = state.customAlbums,
-            onSelectAlbum = { album ->
-                viewModel.onIntent(MediaViewerIntent.AddCurrentToAlbum(album.id))
-            },
-            onCreateNewAlbum = { name ->
-                viewModel.onIntent(MediaViewerIntent.CreateAlbumAndAddCurrent(name))
-            },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseAddToAlbumSheet) },
         )
     }
 

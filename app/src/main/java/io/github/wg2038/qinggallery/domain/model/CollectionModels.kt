@@ -2,14 +2,8 @@ package io.github.wg2038.qinggallery.domain.model
 
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 
-enum class AlbumSortOrder {
-    RECENT,
-    COUNT_DESC,
-    NAME_ASC,
-}
-
 /**
- * M3E expressive cover shapes supported by custom virtual albums.
+ * M3E expressive cover shapes supported by expressive polygons.
  */
 enum class AlbumCoverShape {
     ROUNDED_RECT,
@@ -49,23 +43,7 @@ data class AlbumBucket(
 )
 
 /**
- * User-created virtual album stored in Room with non-destructive cross-references
- * and customizable M3E cover shapes.
- */
-data class CustomAlbum(
-    val id: Long,
-    val name: String,
-    val itemCount: Int,
-    val coverUri: String?,
-    val customCoverMediaId: Long?,
-    val shapeStyle: AlbumCoverShape,
-    val isPinned: Boolean,
-    val sortOrder: Int,
-    val updatedAtMillis: Long,
-)
-
-/**
- * Highlight summary for the 2x2 Collections quick cards and Search categories.
+ * Highlight summary for smart collections and Search categories.
  */
 data class QuickCollectionSummary(
     val type: QuickCollectionType,
@@ -81,7 +59,6 @@ data class UserGallerySettings(
     val gridDensityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val videoDefaultMuted: Boolean = true,
     val videoAutoPlay: Boolean = true,
-    val albumSortOrder: AlbumSortOrder = AlbumSortOrder.RECENT,
     val pinnedBucketIds: Set<Long> = emptySet(),
     val hiddenBucketIds: Set<Long> = emptySet(),
     val trashRetentionDays: Int = 30,

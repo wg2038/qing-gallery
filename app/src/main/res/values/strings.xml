@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Qing Gallery</string>
+    <string name="brand_name_en" translatable="false">Qing Gallery</string>
 
     <!-- Palettes -->
     <string name="palette_qing_sky">Qing Sky</string>
@@ -9,6 +10,12 @@
     <string name="palette_sakura_cloud">Sakura Cloud</string>
     <string name="palette_iris_violet">Iris Violet</string>
     <string name="palette_monochrome_ink">Monochrome Ink</string>
+    <string name="palette_coral_sunset">Coral Sunset</string>
+    <string name="palette_teal_lagoon">Teal Lagoon</string>
+    <string name="palette_matcha_moss">Matcha Moss</string>
+    <string name="palette_glacier_cyan">Glacier Cyan</string>
+    <string name="palette_plum_dusk">Plum Dusk</string>
+    <string name="palette_warm_sand">Warm Sand</string>
 
     <!-- Navigation tabs -->
     <string name="nav_photos">Photos</string>
@@ -47,7 +54,6 @@
     <string name="timeline_empty_desc">Photos and videos on your device will appear here automatically. Pull or tap refresh to rescan.</string>
     <string name="timeline_rescan">Rescan device</string>
     <string name="timeline_syncing">Indexing device media…</string>
-    <string name="timeline_density_switch">Switch grid density</string>
     <string name="timeline_density_3">Standard • 3 cols</string>
     <string name="timeline_density_4">Compact • 4 cols</string>
     <string name="timeline_density_5">Months • 5 cols</string>
@@ -100,9 +106,6 @@
     <string name="collection_gifs">GIFs</string>
     <string name="collection_documents">Documents</string>
     <string name="collections_albums_title">Albums on device</string>
-    <string name="collections_sort_recent">Recent</string>
-    <string name="collections_sort_count">Most items</string>
-    <string name="collections_sort_name">A–Z</string>
     <string name="collections_hidden_folders">Hidden folders (%1$d)</string>
     <string name="collections_hidden_sheet_title">Hidden from timeline</string>
     <string name="collections_hidden_empty">No hidden folders. Hiding a folder only hides it inside Qing Gallery without creating .nomedia files.</string>
@@ -158,34 +161,15 @@
     <string name="theme_mode_system">System</string>
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_zh_cn" translatable="false">简体中文</string>
+    <string name="language_zh_tw" translatable="false">繁體中文</string>
+    <string name="language_en" translatable="false">English</string>
 
-    <!-- Milestone 1: Custom Albums, M3E Shapes, Photo Stacks, Motion Photo, Trash & Crash -->
     <string name="action_confirm">Confirm</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_add_to_album">Add to album</string>
-    <string name="action_album_short">Album</string>
-    <string name="action_remove_short">Remove</string>
-    <string name="custom_albums_section_title">My albums</string>
-    <string name="custom_album_new_button">New album</string>
-    <string name="custom_album_new_title">Create virtual album</string>
-    <string name="custom_album_name_hint">Album name</string>
-    <string name="custom_album_empty_hint">Create a virtual album to organize photos across folders without moving files.</string>
-    <string name="custom_album_rename">Rename</string>
-    <string name="custom_album_customize">Cover &amp; shape</string>
-    <string name="custom_album_move_up">Move earlier</string>
-    <string name="custom_album_move_down">Move later</string>
-    <string name="custom_album_delete">Delete album</string>
-    <string name="custom_album_shape_title">Cover shape</string>
-    <string name="custom_album_cover_pick">Cover photo</string>
-    <string name="custom_album_cover_auto">Auto latest</string>
-    <string name="custom_album_remove_item">Remove from album</string>
-    <string name="shape_rounded_rect">Rounded</string>
-    <string name="shape_circle">Circle</string>
-    <string name="shape_clover">Clover</string>
-    <string name="shape_diamond">Diamond</string>
-    <string name="shape_star">Starburst</string>
-    <string name="msg_added_to_album">Added %1$d item(s) to album</string>
-    <string name="msg_removed_from_album">Removed %1$d item(s) from album</string>
+    <string name="action_rename">Rename</string>
 
     <string name="trash_retention_banner">Trash auto-expires after %1$d days</string>
     <string name="trash_retention_never_banner">Auto-cleanup disabled for Trash</string>
@@ -267,7 +251,6 @@
     <string name="security_pin_confirm_title">Confirm privacy PIN</string>
     <string name="security_pin_rules_desc">Enter a 4 to 6 digit numeric PIN. Stored only as a salted PBKDF2 hash.</string>
     <string name="security_pin_confirm_desc">Re-enter your PIN to confirm.</string>
-    <string name="security_pin_field_label">4–6 digit PIN</string>
     <string name="security_pin_error_length">PIN must be 4 to 6 digits</string>
     <string name="security_pin_error_mismatch">PINs do not match</string>
     <string name="security_pin_next">Next</string>
@@ -279,7 +262,6 @@
     <string name="timeout_20s">20 seconds</string>
     <string name="timeout_1m">1 minute</string>
     <string name="timeout_5m">5 minutes</string>
-    <string name="settings_block_screenshots">Block screenshots &amp; recents preview</string>
     <string name="settings_set_pin">Set privacy PIN</string>
     <string name="settings_change_pin">Change privacy PIN</string>
     <string name="settings_pin_configured">PIN configured (salted hash)</string>
@@ -463,18 +445,9 @@
     <string name="settings_ai_reindex_desc">All OCR and face vectors stay 100% offline</string>
     <string name="settings_ai_reindex_started">Queued local OCR &amp; face scan</string>
 
-    <string name="settings_backup_title">Configuration Backup (JSON)</string>
-    <string name="settings_backup_desc">Export or restore theme, album layouts, hidden folders &amp; AI preferences. PINs, biometrics &amp; Locked Folder secrets are strictly excluded.</string>
-    <string name="settings_backup_export">Export JSON</string>
-    <string name="settings_backup_import">Import JSON</string>
-    <string name="settings_backup_exported">Exported configuration JSON</string>
-    <string name="settings_backup_imported">Restored preferences and custom albums</string>
-    <string name="settings_backup_failed">Could not read or write backup JSON</string>
-
     <string name="theme_use_system_font">Use system default font</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
-    <string name="albums_summary_badge">%1$d custom · %2$d folders</string>
     <string name="toolbox_quick_section_title">Collections &amp; Discovery</string>
     <string name="toolbox_item_editor_desc">Crop, color adjust, presets &amp; privacy mosaic</string>
     <string name="toolbox_item_video_desc">Trim clips, mute audio &amp; save frame stills</string>
@@ -488,10 +461,8 @@
     <string name="about_title">About</string>
     <string name="about_entry_subtitle">Author, changelog, GitHub commits &amp; app updates</string>
     <string name="about_version_pill">v%1$s · Build %2$d</string>
-    <string name="about_hero_subtitle">Pure Material 3 Expressive local-first gallery with 100% offline Chinese AI</string>
-    <string name="about_author_role">Developer / Maintainer</string>
     <string name="about_github_profile">GitHub</string>
-    <string name="about_repo_star">Star Repo</string>
+    <string name="about_x_profile">X (Twitter)</string>
     <string name="about_section_delivery">Delivery &amp; Updates</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_update_status_idle">Tap to check GitHub Releases</string>

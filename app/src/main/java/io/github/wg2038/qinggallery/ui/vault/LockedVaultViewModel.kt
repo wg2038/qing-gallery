@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
-import io.github.wg2038.qinggallery.data.security.AppLockManager
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
@@ -21,13 +20,11 @@ class LockedVaultViewModel(
     private val vaultRepository: LockedVaultRepository,
     private val mediaRepository: MediaRepository,
     private val securityStore: SecurityPreferencesStore,
-    private val appLockManager: AppLockManager,
 ) : MviViewModel<LockedVaultUiState, LockedVaultIntent, LockedVaultEffect>(
     initialState = LockedVaultUiState(),
 ) {
 
     init {
-        appLockManager.setVaultScreenActive(true)
         observeSecurityPrefs()
         observeVaultItems()
     }
@@ -216,7 +213,6 @@ class LockedVaultViewModel(
     }
 
     override fun onCleared() {
-        appLockManager.setVaultScreenActive(false)
         clearVolatilePreviewCache()
         super.onCleared()
     }

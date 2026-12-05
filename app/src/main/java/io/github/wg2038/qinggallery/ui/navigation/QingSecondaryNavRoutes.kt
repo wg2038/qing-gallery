@@ -68,7 +68,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 preferencesRepository = appContainer.preferencesRepository,
                 securityStore = appContainer.securityPreferencesStore,
                 dispatchers = appContainer.dispatchers,
-                customAlbumRepository = appContainer.customAlbumRepository,
             )
         }
         SettingsScreen(
@@ -113,7 +112,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 vaultRepository = appContainer.lockedVaultRepository,
                 mediaRepository = appContainer.mediaRepository,
                 securityStore = appContainer.securityPreferencesStore,
-                appLockManager = appContainer.appLockManager,
             )
         }
         LockedVaultScreen(

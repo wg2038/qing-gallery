@@ -2,7 +2,6 @@ package io.github.wg2038.qinggallery.domain.repository
 
 import androidx.paging.PagingData
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
-import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
@@ -69,7 +68,6 @@ interface PreferencesRepository {
     val gridDensityMode: Flow<GridDensityMode>
     val hiddenBucketIds: Flow<Set<Long>>
     val pinnedBucketIds: Flow<Set<Long>>
-    val albumSortOrder: Flow<AlbumSortOrder>
     val videoDefaultMuted: Flow<Boolean>
     val videoAutoPlay: Flow<Boolean>
     val trashRetentionDays: Flow<Int>
@@ -84,7 +82,6 @@ interface PreferencesRepository {
     suspend fun setGridDensityMode(mode: GridDensityMode)
     suspend fun setBucketHidden(bucketId: Long, hidden: Boolean)
     suspend fun setBucketPinned(bucketId: Long, pinned: Boolean)
-    suspend fun setAlbumSortOrder(order: AlbumSortOrder)
     suspend fun setVideoDefaultMuted(muted: Boolean)
     suspend fun setVideoAutoPlay(autoPlay: Boolean)
     suspend fun setTrashRetentionDays(days: Int)

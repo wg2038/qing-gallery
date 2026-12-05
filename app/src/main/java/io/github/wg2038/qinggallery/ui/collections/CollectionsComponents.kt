@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,11 +68,12 @@ fun AlbumBucketCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(QingShapeTokens.AlbumCard)
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { showMenu = true },
-            ),
+            )
+            .padding(bottom = 6.dp),
     ) {
         Box(
             modifier = Modifier
@@ -184,13 +186,15 @@ fun AlbumBucketCard(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
         Text(
             text = stringResource(R.string.album_items_count, album.itemCount),
             style = MaterialTheme.typography.bodySmall.tabularNumbers(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
     }
 }

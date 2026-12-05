@@ -5,7 +5,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
-import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 
 @Entity(
     tableName = "custom_albums",
@@ -56,16 +55,4 @@ data class CustomAlbumSummaryRow(
     val updatedAtMillis: Long,
     val itemCount: Int,
     val coverUri: String?,
-) {
-    fun toDomain(): CustomAlbum = CustomAlbum(
-        id = id,
-        name = name,
-        itemCount = itemCount,
-        coverUri = coverUri,
-        customCoverMediaId = customCoverMediaId,
-        shapeStyle = AlbumCoverShape.fromStorage(shapeStyle),
-        isPinned = isPinned,
-        sortOrder = sortOrder,
-        updatedAtMillis = updatedAtMillis,
-    )
-}
+)

@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
-import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
@@ -13,7 +12,7 @@ class AlbumAggregationUseCaseTest {
     private val useCase = AlbumAggregationUseCase()
 
     @Test
-    fun `aggregates 2x2 quick summaries and separates hidden and pinned buckets`() {
+    fun `aggregates quick summaries and separates hidden and pinned buckets`() {
         val items = listOf(
             media(id = 1L, bucketId = 10L, bucket = "Camera", dateMs = 1000L, fav = true),
             media(id = 2L, bucketId = 10L, bucket = "Camera", dateMs = 2000L, type = MediaType.VIDEO),
@@ -30,7 +29,6 @@ class AlbumAggregationUseCaseTest {
 
         val snapshot = useCase.aggregate(
             allItems = items,
-            sortOrder = AlbumSortOrder.RECENT,
             pinnedBucketIds = setOf(10L),
             hiddenBucketIds = setOf(30L),
         )
@@ -49,28 +47,26 @@ class AlbumAggregationUseCaseTest {
     }
 
     @Test
-    fun `sorts visible albums by item count and alphabetically while keeping pinned first`() {
+    fun `sorts visible albums by pinned first then latest update descending`() {
         val items = listOf(
             media(id = 1L, bucketId = 1L, bucket = "Zeta", dateMs = 100L),
             media(id = 2L, bucketId = 2L, bucket = "Alpha", dateMs = 200L),
             media(id = 3L, bucketId = 2L, bucket = "Alpha", dateMs = 300L),
         )
 
-        val byNamePinned = useCase.aggregate(
+        val pinnedFirst = useCase.aggregate(
             allItems = items,
-            sortOrder = AlbumSortOrder.NAME_ASC,
             pinnedBucketIds = setOf(1L),
             hiddenBucketIds = emptySet(),
         )
-        assertEquals(listOf("Zeta", "Alpha"), byNamePinned.visibleAlbums.map { it.bucketName })
+        assertEquals(listOf("Zeta", "Alpha"), pinnedFirst.visibleAlbums.map { it.bucketName })
 
-        val byCount = useCase.aggregate(
+        val recentFirst = useCase.aggregate(
             allItems = items,
-            sortOrder = AlbumSortOrder.COUNT_DESC,
             pinnedBucketIds = emptySet(),
             hiddenBucketIds = emptySet(),
         )
-        assertEquals(listOf("Alpha", "Zeta"), byCount.visibleAlbums.map { it.bucketName })
+        assertEquals(listOf("Alpha", "Zeta"), recentFirst.visibleAlbums.map { it.bucketName })
     }
 
     private fun media(

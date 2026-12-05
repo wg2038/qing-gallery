@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
-import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
@@ -14,14 +13,13 @@ data class CollectionsSnapshot(
 )
 
 /**
- * Pure aggregation engine building the Collections 2x2 shortcut cards, device album grid,
- * pinned-first sorting, and in-app hidden folder separation (without creating `.nomedia`).
+ * Pure aggregation engine building smart collection summaries, device album grid,
+ * pinned-first ordering, and in-app hidden folder separation (without creating `.nomedia`).
  */
 class AlbumAggregationUseCase {
 
     fun aggregate(
         allItems: List<MediaItem>,
-        sortOrder: AlbumSortOrder,
         pinnedBucketIds: Set<Long>,
         hiddenBucketIds: Set<Long>,
     ): CollectionsSnapshot {
@@ -72,18 +70,9 @@ class AlbumAggregationUseCase {
                 )
             }
 
-        val comparator = when (sortOrder) {
-            AlbumSortOrder.RECENT -> compareByDescending<AlbumBucket> { it.isPinned }
-                .thenByDescending { it.latestDateMillis }
-                .thenBy { it.bucketName.lowercase() }
-
-            AlbumSortOrder.COUNT_DESC -> compareByDescending<AlbumBucket> { it.isPinned }
-                .thenByDescending { it.itemCount }
-                .thenByDescending { it.latestDateMillis }
-
-            AlbumSortOrder.NAME_ASC -> compareByDescending<AlbumBucket> { it.isPinned }
-                .thenBy { it.bucketName.lowercase() }
-        }
+        val comparator = compareByDescending<AlbumBucket> { it.isPinned }
+            .thenByDescending { it.latestDateMillis }
+            .thenBy { it.bucketName.lowercase() }
 
         val sortedAlbums = albums.sortedWith(comparator)
         return CollectionsSnapshot(

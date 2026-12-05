@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,17 +29,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
@@ -98,6 +110,16 @@ fun PinKeypadPanel(
     onSubmitPin: () -> Unit,
     onBiometricClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeIcon: ImageVector = QingIcons.Lock,
+    badgeShape: Shape = QingExpressiveShapes.cloverEmblem(),
+    slotCount: Int = PinCredentialHelper.MAX_PIN_LENGTH,
+    maxPinLength: Int = PinCredentialHelper.MAX_PIN_LENGTH,
+    actionLabel: String = stringResource(R.string.security_unlock_action),
+    isActionEnabled: Boolean = PinCredentialHelper.isValidPinFormat(pin),
+    stepIndicatorText: String? = null,
+    bottomStartIcon: ImageVector? = null,
+    bottomStartDescription: String? = null,
+    onBottomStartClick: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
 
@@ -110,17 +132,25 @@ fun PinKeypadPanel(
     ) {
         Surface(
             modifier = Modifier.size(64.dp),
-            shape = QingExpressiveShapes.cloverEmblem(),
+            shape = badgeShape,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = QingIcons.Lock,
+                    imageVector = badgeIcon,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                 )
             }
+        }
+
+        if (!stepIndicatorText.isNullOrBlank()) {
+            QingExpressivePill(
+                text = stepIndicatorText,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -139,13 +169,18 @@ fun PinKeypadPanel(
             )
         }
 
-        // 6-slot PIN indicator dots
+        // Animated PIN indicator dots
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            for (idx in 0 until PinCredentialHelper.MAX_PIN_LENGTH) {
+            for (idx in 0 until slotCount) {
                 val filled = idx < pin.length
+                val dotSize by animateDpAsState(
+                    targetValue = if (filled) 16.dp else 12.dp,
+                    animationSpec = QingMotionTokens.spatialFast(),
+                    label = "pin_dot_size_$idx",
+                )
                 val dotColor by animateColorAsState(
                     targetValue = when {
                         errorMessage != null -> MaterialTheme.colorScheme.error
@@ -157,7 +192,7 @@ fun PinKeypadPanel(
                 )
                 Box(
                     modifier = Modifier
-                        .size(if (filled) 16.dp else 12.dp)
+                        .size(dotSize)
                         .clip(CircleShape)
                         .background(dotColor),
                 )
@@ -173,7 +208,7 @@ fun PinKeypadPanel(
             )
         }
 
-        // Numeric keypad
+        // M3E Numeric keypad
         val rows = listOf(
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
@@ -186,7 +221,7 @@ fun PinKeypadPanel(
                         KeypadDigitButton(
                             label = digit,
                             onClick = {
-                                if (pin.length < PinCredentialHelper.MAX_PIN_LENGTH) {
+                                if (pin.length < maxPinLength) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onPinChange(pin + digit)
                                 }
@@ -196,20 +231,31 @@ fun PinKeypadPanel(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (showBiometricButton) {
-                    KeypadIconButton(
-                        icon = QingIcons.Fingerprint,
-                        contentDescription = stringResource(R.string.security_biometric_unlock),
-                        onClick = onBiometricClick,
-                    )
-                } else {
-                    Spacer(modifier = Modifier.size(72.dp))
+                when {
+                    showBiometricButton -> {
+                        KeypadIconButton(
+                            icon = QingIcons.Fingerprint,
+                            contentDescription = stringResource(R.string.security_biometric_unlock),
+                            onClick = onBiometricClick,
+                        )
+                    }
+                    bottomStartIcon != null && onBottomStartClick != null -> {
+                        KeypadIconButton(
+                            icon = bottomStartIcon,
+                            contentDescription = bottomStartDescription.orEmpty(),
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBottomStartClick()
+                            },
+                        )
+                    }
+                    else -> Spacer(modifier = Modifier.size(72.dp))
                 }
 
                 KeypadDigitButton(
                     label = "0",
                     onClick = {
-                        if (pin.length < PinCredentialHelper.MAX_PIN_LENGTH) {
+                        if (pin.length < maxPinLength) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPinChange(pin + "0")
                         }
@@ -231,14 +277,14 @@ fun PinKeypadPanel(
 
         Button(
             onClick = onSubmitPin,
-            enabled = PinCredentialHelper.isValidPinFormat(pin),
+            enabled = isActionEnabled,
             shape = QingShapeTokens.Pill,
             modifier = Modifier
                 .width(220.dp)
                 .height(48.dp),
         ) {
             Text(
-                text = stringResource(R.string.security_unlock_action),
+                text = actionLabel,
                 style = MaterialTheme.typography.labelLarge.emphasized(),
             )
         }
@@ -250,45 +296,94 @@ private fun KeypadDigitButton(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .size(72.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    M3eKeypadKeySurface(
+        restingColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        pressedColor = MaterialTheme.colorScheme.secondaryContainer,
+        restingContentColor = MaterialTheme.colorScheme.onSurface,
+        pressedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        onClick = onClick,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.headlineSmall.emphasized().tabularNumbers(),
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.headlineSmall.emphasized().tabularNumbers(),
+        )
     }
 }
 
 @Composable
 private fun KeypadIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    M3eKeypadKeySurface(
+        restingColor = MaterialTheme.colorScheme.surfaceContainer,
+        pressedColor = MaterialTheme.colorScheme.primaryContainer,
+        restingContentColor = MaterialTheme.colorScheme.primary,
+        pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        onClick = onClick,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+@Composable
+private fun M3eKeypadKeySurface(
+    restingColor: Color,
+    pressedColor: Color,
+    restingContentColor: Color,
+    pressedContentColor: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = QingMotionTokens.spatialFast(),
+        label = "keypad_key_scale",
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 20.dp else 36.dp,
+        animationSpec = QingMotionTokens.spatialFast(),
+        label = "keypad_key_corner",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) pressedColor else restingColor,
+        animationSpec = QingMotionTokens.effectsFast(),
+        label = "keypad_key_bg",
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (pressed) pressedContentColor else restingContentColor,
+        animationSpec = QingMotionTokens.effectsFast(),
+        label = "keypad_key_fg",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
     Surface(
         modifier = Modifier
             .size(72.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.primary,
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = shape,
+        color = bgColor,
+        contentColor = fgColor,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp),
-            )
+            content()
         }
     }
 }

@@ -22,6 +22,7 @@ import io.github.wg2038.qinggallery.data.ai.LocalFaceEngine
 import io.github.wg2038.qinggallery.data.ai.LocalOcrEngine
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
+import io.github.wg2038.qinggallery.data.media.HttpUrlCoilFetcher
 import io.github.wg2038.qinggallery.data.media.MediaStoreThumbnailFetcher
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailKeyer
 import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
@@ -30,7 +31,6 @@ import io.github.wg2038.qinggallery.data.media.ScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
 import io.github.wg2038.qinggallery.data.repository.AiRepositoryImpl
-import io.github.wg2038.qinggallery.data.repository.CustomAlbumRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.MediaRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
@@ -47,7 +47,6 @@ import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.data.worker.UpdateCheckWorker
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
-import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
@@ -98,12 +97,6 @@ class QingAppContainer(
             scanner = MediaStoreScanner(appContext.contentResolver),
             contentObserver = MediaContentObserver(appContext.contentResolver),
             preferencesRepository = preferencesRepository,
-            dispatchers = dispatchers,
-        )
-    }
-    val customAlbumRepository: CustomAlbumRepository by lazy {
-        CustomAlbumRepositoryImpl(
-            customAlbumDao = database.customAlbumDao(),
             dispatchers = dispatchers,
         )
     }
@@ -245,6 +238,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .components {
+                add(HttpUrlCoilFetcher.Factory())
                 add(MediaThumbnailKeyer())
                 add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
                 add(VideoFrameDecoder.Factory())

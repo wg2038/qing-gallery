@@ -44,6 +44,36 @@ enum class QingSeedPalette(
         paletteStyle = PaletteStyle.Monochrome,
         labelRes = R.string.palette_monochrome_ink,
     ),
+    CoralSunset(
+        seedColor = Color(0xFFE05A3C),
+        paletteStyle = PaletteStyle.Expressive,
+        labelRes = R.string.palette_coral_sunset,
+    ),
+    TealLagoon(
+        seedColor = Color(0xFF00838F),
+        paletteStyle = PaletteStyle.Vibrant,
+        labelRes = R.string.palette_teal_lagoon,
+    ),
+    MatchaMoss(
+        seedColor = Color(0xFF5D8A3C),
+        paletteStyle = PaletteStyle.TonalSpot,
+        labelRes = R.string.palette_matcha_moss,
+    ),
+    GlacierCyan(
+        seedColor = Color(0xFF0284C7),
+        paletteStyle = PaletteStyle.FruitSalad,
+        labelRes = R.string.palette_glacier_cyan,
+    ),
+    PlumDusk(
+        seedColor = Color(0xFF8E44AD),
+        paletteStyle = PaletteStyle.Vibrant,
+        labelRes = R.string.palette_plum_dusk,
+    ),
+    WarmSand(
+        seedColor = Color(0xFF8D6E63),
+        paletteStyle = PaletteStyle.Fidelity,
+        labelRes = R.string.palette_warm_sand,
+    ),
 }
 
 /**

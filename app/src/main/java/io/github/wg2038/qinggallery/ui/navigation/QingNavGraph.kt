@@ -94,7 +94,6 @@ fun QingNavGraph(
                     PhotosViewModel(
                         appContext = context.applicationContext,
                         mediaRepository = appContainer.mediaRepository,
-                        customAlbumRepository = appContainer.customAlbumRepository,
                         preferencesRepository = appContainer.preferencesRepository,
                         vaultMoveCoordinator = vaultMoveCoordinator,
                         dispatchers = appContainer.dispatchers,
@@ -103,7 +102,6 @@ fun QingNavGraph(
                 val collectionsViewModel = remember {
                     CollectionsViewModel(
                         mediaRepository = appContainer.mediaRepository,
-                        customAlbumRepository = appContainer.customAlbumRepository,
                         preferencesRepository = appContainer.preferencesRepository,
                         dispatchers = appContainer.dispatchers,
                     )
@@ -130,15 +128,6 @@ fun QingNavGraph(
                                 target = CollectionTarget.BUCKET,
                                 bucketId = bucket.bucketId,
                                 title = bucket.bucketName,
-                            ),
-                        )
-                    },
-                    onOpenCustomAlbum = { album ->
-                        navController.navigate(
-                            QingRoute.collectionDetail(
-                                target = CollectionTarget.CUSTOM_ALBUM,
-                                bucketId = album.id,
-                                title = album.name,
                             ),
                         )
                     },
@@ -178,7 +167,6 @@ fun QingNavGraph(
                 val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
                 val viewerScope = when (target) {
                     CollectionTarget.BUCKET -> "bucket_$bucketId"
-                    CollectionTarget.CUSTOM_ALBUM -> "custom_$bucketId"
                     else -> target.name
                 }
                 val detailViewModel = remember(target, bucketId) {
@@ -188,7 +176,6 @@ fun QingNavGraph(
                         initialTitle = title,
                         appContext = context.applicationContext,
                         mediaRepository = appContainer.mediaRepository,
-                        customAlbumRepository = appContainer.customAlbumRepository,
                         preferencesRepository = appContainer.preferencesRepository,
                         vaultMoveCoordinator = vaultMoveCoordinator,
                         dispatchers = appContainer.dispatchers,
@@ -238,7 +225,6 @@ fun QingNavGraph(
                         sourceScope = scope,
                         appContext = context.applicationContext,
                         mediaRepository = appContainer.mediaRepository,
-                        customAlbumRepository = appContainer.customAlbumRepository,
                         preferencesRepository = appContainer.preferencesRepository,
                         exifResolver = appContainer.exifResolver,
                         motionPhotoExtractor = appContainer.motionPhotoExtractor,

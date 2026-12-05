@@ -10,7 +10,6 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
@@ -32,7 +31,6 @@ import java.time.ZoneId
 class PhotosViewModel(
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
-    private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
@@ -46,16 +44,7 @@ class PhotosViewModel(
 
     init {
         observeTimelineAndPreferences()
-        observeCustomAlbums()
         onIntent(PhotosIntent.SyncRequested)
-    }
-
-    private fun observeCustomAlbums() {
-        viewModelScope.launch {
-            customAlbumRepository.observeCustomAlbums().collect { albums ->
-                setState { copy(customAlbums = albums) }
-            }
-        }
     }
 
     private fun observeTimelineAndPreferences() {
@@ -124,15 +113,6 @@ class PhotosViewModel(
 
             is PhotosIntent.DensityModeChanged -> {
                 updateDensityMode(intent.mode)
-            }
-
-            PhotosIntent.CycleDensityClicked -> {
-                val next = when (currentState.densityMode) {
-                    GridDensityMode.STANDARD_3 -> GridDensityMode.COMPACT_4
-                    GridDensityMode.COMPACT_4 -> GridDensityMode.MONTHLY_5
-                    GridDensityMode.MONTHLY_5 -> GridDensityMode.STANDARD_3
-                }
-                updateDensityMode(next)
             }
 
             is PhotosIntent.MediaTapped -> {
@@ -226,31 +206,6 @@ class PhotosViewModel(
                         targetIds = ids,
                     ),
                 )
-            }
-
-            PhotosIntent.OpenAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = true) }
-            PhotosIntent.CloseAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = false) }
-
-            is PhotosIntent.AddSelectedToAlbum -> {
-                val ids = currentState.selectedIds.toList()
-                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
-                if (ids.isNotEmpty()) {
-                    viewModelScope.launch {
-                        customAlbumRepository.addMediaToAlbum(intent.albumId, ids)
-                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
-                    }
-                }
-            }
-
-            is PhotosIntent.CreateAlbumAndAddSelected -> {
-                val ids = currentState.selectedIds.toList()
-                setState { copy(showAddToAlbumSheet = false, selectedIds = emptySet()) }
-                if (ids.isNotEmpty()) {
-                    viewModelScope.launch {
-                        customAlbumRepository.createAlbum(name = intent.name, initialMediaIds = ids)
-                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_added_to_album, ids.size))
-                    }
-                }
             }
 
             PhotosIntent.ClosePhotoStack -> setState { copy(activePhotoStack = null) }

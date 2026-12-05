@@ -34,7 +34,6 @@ class SecurityPreferencesStore(
             biometricEnabled = prefs[KEY_BIOMETRIC_ENABLED] ?: true,
             appLockEnabled = (prefs[KEY_APP_LOCK_ENABLED] ?: false) && hasPin,
             appLockTimeout = AppLockTimeout.fromStorage(prefs[KEY_APP_LOCK_TIMEOUT]),
-            blockScreenshots = prefs[KEY_BLOCK_SCREENSHOTS] ?: false,
         )
     }
 
@@ -67,16 +66,11 @@ class SecurityPreferencesStore(
         dataStore.edit { prefs -> prefs[KEY_APP_LOCK_TIMEOUT] = timeout.name }
     }
 
-    suspend fun setBlockScreenshots(block: Boolean) {
-        dataStore.edit { prefs -> prefs[KEY_BLOCK_SCREENSHOTS] = block }
-    }
-
     private companion object {
         val KEY_PIN_SALT = stringPreferencesKey("pin_salt")
         val KEY_PIN_HASH = stringPreferencesKey("pin_hash")
         val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_APP_LOCK_TIMEOUT = stringPreferencesKey("app_lock_timeout")
-        val KEY_BLOCK_SCREENSHOTS = booleanPreferencesKey("block_screenshots")
     }
 }

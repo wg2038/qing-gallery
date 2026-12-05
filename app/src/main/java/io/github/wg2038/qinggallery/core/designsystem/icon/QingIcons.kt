@@ -240,4 +240,10 @@ object QingIcons {
 
     @Composable
     fun brandMarkPainter(): Painter = painterResource(id = R.drawable.ic_qing_mark)
+
+    @Composable
+    fun githubPainter(): Painter = painterResource(id = R.drawable.ic_github)
+
+    @Composable
+    fun xSocialPainter(): Painter = painterResource(id = R.drawable.ic_x_social)
 }

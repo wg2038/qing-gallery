@@ -1,12 +1,10 @@
 package io.github.wg2038.qinggallery
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -51,16 +49,6 @@ class MainActivity : FragmentActivity() {
             val privacySettings by appContainer.securityPreferencesStore.privacySettings
                 .collectAsStateWithLifecycle(initialValue = PrivacySettings())
             val isAppLocked by appContainer.appLockManager.isAppLocked.collectAsStateWithLifecycle()
-            val isVaultActive by appContainer.appLockManager.isVaultScreenActive.collectAsStateWithLifecycle()
-
-            val shouldSecureScreen = privacySettings.blockScreenshots || isAppLocked || isVaultActive
-            LaunchedEffect(shouldSecureScreen) {
-                if (shouldSecureScreen) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-            }
 
             QingGalleryTheme(config = themeConfig) {
                 Box(modifier = Modifier.fillMaxSize()) {

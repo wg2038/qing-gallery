@@ -46,7 +46,6 @@ fun ViewerTopOverlayBar(
     isMotionPhoto: Boolean,
     isMotionPlaying: Boolean,
     isImage: Boolean,
-    isCustomAlbumScope: Boolean,
     onBackClick: () -> Unit,
     onToggleMotionPlay: () -> Unit,
     onEditClick: () -> Unit,
@@ -57,7 +56,6 @@ fun ViewerTopOverlayBar(
     onExportMotionVideoClick: () -> Unit,
     onExtractStillFrameClick: () -> Unit,
     onMoveToVaultClick: () -> Unit,
-    onRemoveFromAlbumClick: () -> Unit,
 ) {
     var showOverflow by remember { mutableStateOf(false) }
 
@@ -207,16 +205,6 @@ fun ViewerTopOverlayBar(
                         onMoveToVaultClick()
                     },
                 )
-                if (isCustomAlbumScope) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.custom_album_remove_item)) },
-                        leadingIcon = { Icon(QingIcons.RemoveFromAlbum, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onRemoveFromAlbumClick()
-                        },
-                    )
-                }
             }
         }
     }
@@ -227,7 +215,6 @@ fun ViewerBottomActionCapsule(
     isFavorite: Boolean,
     onShareClick: () -> Unit,
     onFavoriteClick: () -> Unit,
-    onAddToAlbumClick: () -> Unit,
     onInfoClick: () -> Unit,
     onTrashClick: () -> Unit,
 ) {
@@ -253,11 +240,6 @@ fun ViewerBottomActionCapsule(
                 ),
                 tint = if (isFavorite) Color(0xFFFF6B81) else Color.White,
                 onClick = onFavoriteClick,
-            )
-            ViewerCapsuleButton(
-                icon = QingIcons.AddToAlbum,
-                label = stringResource(R.string.action_album_short),
-                onClick = onAddToAlbumClick,
             )
             ViewerCapsuleButton(
                 icon = QingIcons.Info,

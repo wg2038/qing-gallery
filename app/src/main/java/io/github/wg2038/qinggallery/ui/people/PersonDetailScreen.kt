@@ -73,7 +73,7 @@ fun PersonDetailScreen(
                 },
                 actions = {
                     IconButton(onClick = { showRenameDialog = true }) {
-                        Icon(QingIcons.Edit, contentDescription = stringResource(R.string.custom_album_rename))
+                        Icon(QingIcons.Edit, contentDescription = stringResource(R.string.action_rename))
                     }
                     IconButton(
                         onClick = {

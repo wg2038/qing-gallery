@@ -9,6 +9,12 @@
     <string name="palette_sakura_cloud">暮霞樱粉</string>
     <string name="palette_iris_violet">星夜鸢尾</string>
     <string name="palette_monochrome_ink">水墨素影</string>
+    <string name="palette_coral_sunset">珊瑚落日</string>
+    <string name="palette_teal_lagoon">青碧泻湖</string>
+    <string name="palette_matcha_moss">抹茶青苔</string>
+    <string name="palette_glacier_cyan">冰川晴青</string>
+    <string name="palette_plum_dusk">暮梅紫韵</string>
+    <string name="palette_warm_sand">暖沙米棕</string>
 
     <!-- Navigation tabs -->
     <string name="nav_photos">照片</string>
@@ -16,7 +22,7 @@
     <string name="nav_tools">工具</string>
     <string name="hero_title_photos">照片</string>
     <string name="hero_title_albums">相册</string>
-    <string name="hero_title_toolbox">工具与收藏</string>
+    <string name="hero_title_toolbox">工具箱</string>
     <string name="action_search">搜索图库</string>
     <string name="nav_collections">合集</string>
     <string name="nav_search">搜索</string>
@@ -47,7 +53,6 @@
     <string name="timeline_empty_desc">本机媒体库中的照片和视频会自动在此呈现，也可以手动刷新扫描。</string>
     <string name="timeline_rescan">重新扫描</string>
     <string name="timeline_syncing">正在索引本机媒体…</string>
-    <string name="timeline_density_switch">切换网格密度</string>
     <string name="timeline_density_3">标准 · 3 列</string>
     <string name="timeline_density_4">紧凑 · 4 列</string>
     <string name="timeline_density_5">月度 · 5 列</string>
@@ -100,9 +105,6 @@
     <string name="collection_gifs">动图</string>
     <string name="collection_documents">文档</string>
     <string name="collections_albums_title">设备上的相册</string>
-    <string name="collections_sort_recent">最近更新</string>
-    <string name="collections_sort_count">数量最多</string>
-    <string name="collections_sort_name">名称排序</string>
     <string name="collections_hidden_folders">已隐藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已从时间轴隐藏的文件夹</string>
     <string name="collections_hidden_empty">暂无隐藏文件夹。隐藏仅在晴相册内生效，不会创建 .nomedia 影响其他应用。</string>
@@ -158,34 +160,12 @@
     <string name="theme_mode_system">跟随系统</string>
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
+    <string name="settings_language">应用语言</string>
+    <string name="language_system">跟随系统</string>
 
-    <!-- Milestone 1: 自定义相册、异形封面、连拍折叠、动态照片、回收站与崩溃恢复 -->
     <string name="action_confirm">确定</string>
     <string name="action_cancel">取消</string>
-    <string name="action_add_to_album">添加到相册</string>
-    <string name="action_album_short">相册</string>
-    <string name="action_remove_short">移出</string>
-    <string name="custom_albums_section_title">我的相册</string>
-    <string name="custom_album_new_button">新建相册</string>
-    <string name="custom_album_new_title">新建虚拟相册</string>
-    <string name="custom_album_name_hint">相册名称</string>
-    <string name="custom_album_empty_hint">创建虚拟相册以跨文件夹整理照片，不移动任何物理文件。</string>
-    <string name="custom_album_rename">重命名</string>
-    <string name="custom_album_customize">封面与异形裁剪</string>
-    <string name="custom_album_move_up">向前移动</string>
-    <string name="custom_album_move_down">向后移动</string>
-    <string name="custom_album_delete">删除相册</string>
-    <string name="custom_album_shape_title">封面形状</string>
-    <string name="custom_album_cover_pick">自定义封面照片</string>
-    <string name="custom_album_cover_auto">自动最新</string>
-    <string name="custom_album_remove_item">从当前相册移除</string>
-    <string name="shape_rounded_rect">圆角矩形</string>
-    <string name="shape_circle">圆形</string>
-    <string name="shape_clover">四叶草</string>
-    <string name="shape_diamond">菱形</string>
-    <string name="shape_star">星形</string>
-    <string name="msg_added_to_album">已添加 %1$d 项到相册</string>
-    <string name="msg_removed_from_album">已从相册移出 %1$d 项</string>
+    <string name="action_rename">重命名</string>
 
     <string name="trash_retention_banner">回收站项目将在 %1$d 天后到期清理</string>
     <string name="trash_retention_never_banner">已关闭回收站自动过期清理</string>
@@ -267,7 +247,6 @@
     <string name="security_pin_confirm_title">再次确认密码</string>
     <string name="security_pin_rules_desc">请输入 4 至 6 位数字密码，仅以加盐 PBKDF2 哈希保存。</string>
     <string name="security_pin_confirm_desc">请再次输入刚才的密码以确认。</string>
-    <string name="security_pin_field_label">4~6 位数字密码</string>
     <string name="security_pin_error_length">密码长度需为 4 至 6 位数字</string>
     <string name="security_pin_error_mismatch">两次输入的密码不一致</string>
     <string name="security_pin_next">下一步</string>
@@ -279,7 +258,6 @@
     <string name="timeout_20s">20 秒</string>
     <string name="timeout_1m">1 分钟</string>
     <string name="timeout_5m">5 分钟</string>
-    <string name="settings_block_screenshots">禁止截屏与最近任务预览</string>
     <string name="settings_set_pin">设置隐私密码</string>
     <string name="settings_change_pin">修改隐私密码</string>
     <string name="settings_pin_configured">已设置（加盐哈希保护）</string>
@@ -459,19 +437,10 @@
     <string name="settings_ai_reindex_desc">文字识别与人脸向量全程本地运算、绝不上传云端</string>
     <string name="settings_ai_reindex_started">已加入本地 OCR 与人脸扫描队列</string>
 
-    <string name="settings_backup_title">配置备份与恢复 (JSON)</string>
-    <string name="settings_backup_desc">导出或导入主题、网格布局、隐藏目录与本地 AI 设置，严格剔除密码、生物识别与锁定文件夹密钥。</string>
-    <string name="settings_backup_export">导出 JSON</string>
-    <string name="settings_backup_import">导入 JSON</string>
-    <string name="settings_backup_exported">配置已导出为 JSON</string>
-    <string name="settings_backup_imported">已恢复主题偏好与自定义相册</string>
-    <string name="settings_backup_failed">配置文件读写或解析失败</string>
-
     <string name="theme_use_system_font">使用系统默认字体</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
-    <string name="albums_summary_badge">%1$d 个自定义相册 · %2$d 个本地目录</string>
-    <string name="toolbox_quick_section_title">快捷收藏与智能入口</string>
+    <string name="toolbox_quick_section_title">智能分类与隐私入口</string>
     <string name="toolbox_item_editor_desc">裁剪构图、调色滤镜与局部马赛克脱敏</string>
     <string name="toolbox_item_video_desc">双滑块区间裁剪、静音与单帧无损提取</string>
     <string name="toolbox_item_collage_desc">2~9 张灵活 M3E 网格模板与间距调节</string>
@@ -484,10 +453,8 @@
     <string name="about_title">关于</string>
     <string name="about_entry_subtitle">作者信息、更新日志、GitHub 提交历史与检查更新</string>
     <string name="about_version_pill">v%1$s · Build %2$d</string>
-    <string name="about_hero_subtitle">纯血 Material 3 Expressive · 100% 本地中文 AI 旗舰图库</string>
-    <string name="about_author_role">开发者 / 维护者</string>
     <string name="about_github_profile">GitHub 主页</string>
-    <string name="about_repo_star">项目仓库 Star</string>
+    <string name="about_x_profile">X (Twitter)</string>
     <string name="about_section_delivery">交付与版本更新</string>
     <string name="about_check_updates">检查更新</string>
     <string name="about_update_status_idle">点击检查 GitHub Releases 最新版本</string>
@@ -502,7 +469,7 @@
     <string name="about_auto_update_toggle">自动检查更新</string>
     <string name="about_licenses_title">开源许可证与字体致谢</string>
     <string name="about_licenses_desc">MIT 开源协议与 Google Fonts SIL OFL 1.1 字体声明</string>
-    <string name="about_licenses_body">晴相册 (Qing Gallery) 基于 MIT License 开源。\n\n内置可变字体（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心开源组件致谢：\nJetpack Compose 与 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid、Google ML Kit、ONNX Runtime Android 与 MaterialKolor。</string>
+    <string name="about_licenses_body">Qing Gallery 基于 MIT License 开源。\n\n内置可变字体（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心开源组件致谢：\nJetpack Compose 与 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid、Google ML Kit、ONNX Runtime Android 与 MaterialKolor。</string>
     <string name="about_view_license_online">查看开源协议</string>
 
     <string name="update_dialog_title">发现新版本</string>

@@ -12,7 +12,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
-import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
@@ -42,10 +41,6 @@ class PreferencesRepositoryImpl(
             GridDensityMode.entries.firstOrNull { it.name == name }
         } ?: GridDensityMode.STANDARD_3
 
-        val sortOrder = prefs[KEY_ALBUM_SORT]?.let { name ->
-            AlbumSortOrder.entries.firstOrNull { it.name == name }
-        } ?: AlbumSortOrder.RECENT
-
         UserGallerySettings(
             themeConfig = QingThemeConfig(
                 useDynamicColor = prefs[KEY_USE_DYNAMIC_COLOR] ?: true,
@@ -57,7 +52,6 @@ class PreferencesRepositoryImpl(
             gridDensityMode = gridDensity,
             videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
             videoAutoPlay = prefs[KEY_VIDEO_AUTO_PLAY] ?: true,
-            albumSortOrder = sortOrder,
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
@@ -75,7 +69,6 @@ class PreferencesRepositoryImpl(
     override val gridDensityMode: Flow<GridDensityMode> = settings.map { it.gridDensityMode }
     override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }
     override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }
-    override val albumSortOrder: Flow<AlbumSortOrder> = settings.map { it.albumSortOrder }
     override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }
     override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }
     override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }
@@ -108,12 +101,6 @@ class PreferencesRepositoryImpl(
 
     override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {
         updateIdSet(KEY_PINNED_BUCKETS, bucketId, pinned)
-    }
-
-    override suspend fun setAlbumSortOrder(order: AlbumSortOrder) {
-        dataStore.edit { prefs ->
-            prefs[KEY_ALBUM_SORT] = order.name
-        }
     }
 
     override suspend fun setVideoDefaultMuted(muted: Boolean) {
@@ -195,7 +182,6 @@ class PreferencesRepositoryImpl(
         val KEY_AMOLED_PURE_BLACK = booleanPreferencesKey("theme_amoled_pure_black")
         val KEY_USE_SYSTEM_FONT = booleanPreferencesKey("theme_use_system_font")
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
-        val KEY_ALBUM_SORT = stringPreferencesKey("album_sort_order")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
         val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")

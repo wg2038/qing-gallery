@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates global App Lock state, background timeout tracking, and FLAG_SECURE enforcement.
+ * Coordinates global App Lock state and background timeout tracking.
  */
 class AppLockManager(
     private val securityStore: SecurityPreferencesStore,
@@ -19,9 +19,6 @@ class AppLockManager(
 ) {
     private val _isAppLocked = MutableStateFlow(false)
     val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
-
-    private val _isVaultScreenActive = MutableStateFlow(false)
-    val isVaultScreenActive: StateFlow<Boolean> = _isVaultScreenActive.asStateFlow()
 
     private var latestSettings = PrivacySettings()
     private var backgroundedAtElapsedMs: Long? = null
@@ -76,10 +73,6 @@ class AppLockManager(
 
     fun unlockAppViaBiometric() {
         _isAppLocked.value = false
-    }
-
-    fun setVaultScreenActive(active: Boolean) {
-        _isVaultScreenActive.value = active
     }
 
     suspend fun currentSettingsSnapshot(): PrivacySettings = securityStore.privacySettings.first()

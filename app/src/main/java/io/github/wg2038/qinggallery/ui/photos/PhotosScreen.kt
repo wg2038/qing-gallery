@@ -12,7 +12,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,7 +52,6 @@ import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
-import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.PhotoStackSheet
@@ -204,10 +206,12 @@ fun PhotosScreen(
             }
 
             else -> {
+                val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(state.densityMode.columns),
                     state = gridState,
-                    contentPadding = PaddingValues(bottom = 112.dp),
+                    contentPadding = PaddingValues(bottom = gridBottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier
@@ -353,19 +357,6 @@ fun PhotosScreen(
                 viewModel.onIntent(PhotosIntent.TrashStackItems(trashItems))
             },
             onDismiss = { viewModel.onIntent(PhotosIntent.ClosePhotoStack) },
-        )
-    }
-
-    if (state.showAddToAlbumSheet) {
-        AddToAlbumBottomSheet(
-            albums = state.customAlbums,
-            onSelectAlbum = { album ->
-                viewModel.onIntent(PhotosIntent.AddSelectedToAlbum(album.id))
-            },
-            onCreateNewAlbum = { name ->
-                viewModel.onIntent(PhotosIntent.CreateAlbumAndAddSelected(name))
-            },
-            onDismiss = { viewModel.onIntent(PhotosIntent.CloseAddToAlbumSheet) },
         )
     }
 

@@ -17,8 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -45,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -219,20 +225,6 @@ fun AlbumDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (state.isCustomAlbum) {
-                        IconButton(onClick = { viewModel.onIntent(AlbumDetailIntent.OpenCustomizeSheet) }) {
-                            Icon(
-                                imageVector = QingIcons.Shape,
-                                contentDescription = stringResource(R.string.custom_album_customize),
-                            )
-                        }
-                        IconButton(onClick = { viewModel.onIntent(AlbumDetailIntent.OpenRenameDialog) }) {
-                            Icon(
-                                imageVector = QingIcons.Edit,
-                                contentDescription = stringResource(R.string.custom_album_rename),
-                            )
-                        }
-                    }
                     if (state.isTrash && state.items.isNotEmpty()) {
                         TextButton(onClick = { viewModel.onIntent(AlbumDetailIntent.EmptyTrashClicked) }) {
                             Text(
@@ -271,12 +263,6 @@ fun AlbumDetailScreen(
                             areAllSelectedFavorite = allFav,
                             onShareClick = { viewModel.onIntent(AlbumDetailIntent.ShareSelectedClicked) },
                             onFavoriteClick = { viewModel.onIntent(AlbumDetailIntent.FavoriteSelectedClicked) },
-                            onAddToAlbumClick = { viewModel.onIntent(AlbumDetailIntent.OpenAddToAlbumSheet) },
-                            onRemoveFromAlbumClick = if (state.isCustomAlbum) {
-                                { viewModel.onIntent(AlbumDetailIntent.RemoveSelectedFromAlbumClicked) }
-                            } else {
-                                null
-                            },
                             onMoveToVaultClick = {
                                 viewModel.onIntent(AlbumDetailIntent.MoveSelectedToVaultClicked)
                             },
@@ -287,6 +273,7 @@ fun AlbumDetailScreen(
             }
         },
     ) { innerPadding ->
+        val layoutDirection = LocalLayoutDirection.current
         if (displayedItems.isEmpty() && !isDocumentsCollection) {
             Box(
                 modifier = Modifier
@@ -303,14 +290,20 @@ fun AlbumDetailScreen(
                 )
             }
         } else {
+            val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(bottom = 112.dp),
+                contentPadding = PaddingValues(bottom = gridBottomPadding),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                    ),
             ) {
                 if (isDocumentsCollection) {
                     item(key = "doc_category_strip", span = { GridItemSpan(3) }) {
@@ -357,44 +350,6 @@ fun AlbumDetailScreen(
                 }
             }
         }
-    }
-
-    if (state.showAddToAlbumSheet) {
-        AddToAlbumBottomSheet(
-            albums = state.customAlbums,
-            onSelectAlbum = { album ->
-                viewModel.onIntent(AlbumDetailIntent.AddSelectedToAlbum(album.id))
-            },
-            onCreateNewAlbum = { name ->
-                viewModel.onIntent(AlbumDetailIntent.CreateAlbumAndAddSelected(name))
-            },
-            onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseAddToAlbumSheet) },
-        )
-    }
-
-    if (state.showCustomizeSheet) {
-        state.customAlbum?.let { album ->
-            AlbumAppearanceSheet(
-                album = album,
-                candidateMedia = state.items,
-                onShapeSelected = { shape ->
-                    viewModel.onIntent(AlbumDetailIntent.UpdateCustomAlbumShape(shape))
-                },
-                onCoverSelected = { mediaId ->
-                    viewModel.onIntent(AlbumDetailIntent.UpdateCustomAlbumCover(mediaId))
-                },
-                onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseCustomizeSheet) },
-            )
-        }
-    }
-
-    if (state.showRenameDialog) {
-        CreateOrRenameAlbumDialog(
-            initialName = state.title,
-            isRename = true,
-            onConfirm = { newName -> viewModel.onIntent(AlbumDetailIntent.RenameCustomAlbum(newName)) },
-            onDismiss = { viewModel.onIntent(AlbumDetailIntent.CloseRenameDialog) },
-        )
     }
 
     if (state.showPinSetupForVault) {

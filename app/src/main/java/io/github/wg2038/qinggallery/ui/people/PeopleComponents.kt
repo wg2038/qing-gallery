@@ -310,7 +310,7 @@ internal fun PersonClusterCard(
                 IconButton(onClick = onRenameClick, modifier = Modifier.size(22.dp)) {
                     Icon(
                         imageVector = QingIcons.Edit,
-                        contentDescription = stringResource(R.string.custom_album_rename),
+                        contentDescription = stringResource(R.string.action_rename),
                         modifier = Modifier.size(13.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

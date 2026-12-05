@@ -23,10 +23,10 @@ class QingPaletteTest {
     }
 
     @Test
-    fun `curated seed palettes expose six distinct seed colors`() {
-        assertEquals(6, QingSeedPalette.entries.size)
+    fun `curated seed palettes expose twelve distinct seed colors`() {
+        assertEquals(12, QingSeedPalette.entries.size)
         val distinctColors = QingSeedPalette.entries.map { it.seedColor }.toSet()
-        assertEquals(6, distinctColors.size)
+        assertEquals(12, distinctColors.size)
     }
 
     @Test

@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.ui.settings
 
-import android.net.Uri
 import androidx.annotation.StringRes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
@@ -39,7 +38,6 @@ sealed interface SettingsIntent : UiIntent {
     data class AppLockChanged(val enabled: Boolean) : SettingsIntent
     data class BiometricChanged(val enabled: Boolean) : SettingsIntent
     data class AppLockTimeoutSelected(val timeout: AppLockTimeout) : SettingsIntent
-    data class BlockScreenshotsChanged(val block: Boolean) : SettingsIntent
     data class LocalAiEnabledChanged(val enabled: Boolean) : SettingsIntent
     data class AiRequireChargingChanged(val requireCharging: Boolean) : SettingsIntent
     data object ReindexAiClicked : SettingsIntent
@@ -51,8 +49,6 @@ sealed interface SettingsIntent : UiIntent {
     data object CloseHiddenSheet : SettingsIntent
     data object RescanMediaClicked : SettingsIntent
     data object ClearCacheClicked : SettingsIntent
-    data class ExportConfigToUri(val uri: Uri) : SettingsIntent
-    data class ImportConfigFromUri(val uri: Uri) : SettingsIntent
 }
 
 sealed interface SettingsEffect : UiEffect {

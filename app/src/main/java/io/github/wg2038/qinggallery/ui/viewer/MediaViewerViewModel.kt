@@ -12,7 +12,6 @@ import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
@@ -31,7 +30,6 @@ class MediaViewerViewModel(
     private val sourceScope: String = "timeline",
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
-    private val customAlbumRepository: CustomAlbumRepository,
     private val preferencesRepository: PreferencesRepository,
     private val exifResolver: LocalExifResolver,
     private val motionPhotoExtractor: MotionPhotoExtractor,
@@ -40,28 +38,16 @@ class MediaViewerViewModel(
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(
         initialMediaId = initialMediaId,
-        isCustomAlbumScope = sourceScope.startsWith("custom_"),
     ),
 ) {
 
     private var exifJob: Job? = null
     private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
-    private val customAlbumId: Long? = sourceScope.removePrefix("custom_").toLongOrNull()
-        ?.takeIf { sourceScope.startsWith("custom_") }
 
     init {
         loadPreferences()
         observeLibrary()
-        observeCustomAlbums()
-    }
-
-    private fun observeCustomAlbums() {
-        viewModelScope.launch {
-            customAlbumRepository.observeCustomAlbums().collect { albums ->
-                setState { copy(customAlbums = albums) }
-            }
-        }
     }
 
     private fun loadPreferences() {
@@ -76,7 +62,6 @@ class MediaViewerViewModel(
     private fun observeLibrary() {
         viewModelScope.launch {
             val flow = when {
-                customAlbumId != null -> customAlbumRepository.observeAlbumMedia(customAlbumId)
                 sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
                 else -> mediaRepository.observeAllIndexedMedia().map { all -> filterByScope(all, sourceScope) }
             }
@@ -243,39 +228,6 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.ExportMotionVideoClicked -> exportMotionAsset(extractStillOnly = false)
             MediaViewerIntent.ExtractStillFrameClicked -> exportMotionAsset(extractStillOnly = true)
-
-            MediaViewerIntent.OpenAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = true) }
-            MediaViewerIntent.CloseAddToAlbumSheet -> setState { copy(showAddToAlbumSheet = false) }
-
-            is MediaViewerIntent.AddCurrentToAlbum -> {
-                val item = currentState.currentMedia ?: return
-                setState { copy(showAddToAlbumSheet = false) }
-                viewModelScope.launch {
-                    customAlbumRepository.addMediaToAlbum(intent.albumId, listOf(item.id))
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_added_to_album, 1))
-                }
-            }
-
-            is MediaViewerIntent.CreateAlbumAndAddCurrent -> {
-                val item = currentState.currentMedia ?: return
-                setState { copy(showAddToAlbumSheet = false) }
-                viewModelScope.launch {
-                    customAlbumRepository.createAlbum(
-                        name = intent.name,
-                        initialMediaIds = listOf(item.id),
-                    )
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_added_to_album, 1))
-                }
-            }
-
-            MediaViewerIntent.RemoveFromCurrentAlbumClicked -> {
-                val albumId = customAlbumId ?: return
-                val item = currentState.currentMedia ?: return
-                viewModelScope.launch {
-                    customAlbumRepository.removeMediaFromAlbum(albumId, listOf(item.id))
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_removed_from_album, 1))
-                }
-            }
 
             MediaViewerIntent.MoveCurrentToVaultClicked -> startMoveCurrentToVault()
             is MediaViewerIntent.PinConfiguredForVault -> {

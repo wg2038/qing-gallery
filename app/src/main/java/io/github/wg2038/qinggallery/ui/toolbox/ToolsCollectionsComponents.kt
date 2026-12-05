@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.ui.toolbox
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,9 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,21 +29,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
-
-internal data class BentoTileSpec(
-    val title: String,
-    val count: Int? = null,
-    val subtitle: String? = null,
-    val icon: ImageVector,
-    val badgeShape: Shape,
-    val badgeContainerColor: Color,
-    val badgeContentColor: Color,
-    val cardContainerColor: Color,
-    val cardContentColor: Color,
-    val onClick: () -> Unit,
-)
+import io.github.wg2038.qinggallery.ui.components.BentoTileSpec
 
 @Composable
 internal fun SearchLauncherHeroBanner(
@@ -99,137 +81,6 @@ internal fun SearchLauncherHeroBanner(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-internal fun BentoHeroTileCard(
-    spec: BentoTileSpec,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .clip(QingShapeTokens.AlbumCard)
-            .qingSpringPress(onClick = spec.onClick),
-        shape = QingShapeTokens.AlbumCard,
-        color = spec.cardContainerColor,
-        contentColor = spec.cardContentColor,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = spec.badgeShape,
-                    color = spec.badgeContainerColor,
-                    contentColor = spec.badgeContentColor,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = spec.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                if (spec.count != null) {
-                    Surface(
-                        shape = QingShapeTokens.Pill,
-                        color = spec.cardContentColor.copy(alpha = 0.12f),
-                        contentColor = spec.cardContentColor,
-                    ) {
-                        Text(
-                            text = spec.count.toString(),
-                            style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = spec.title,
-                    style = MaterialTheme.typography.titleMedium.emphasized(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!spec.subtitle.isNullOrBlank()) {
-                    Text(
-                        text = spec.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = spec.cardContentColor.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BentoCompactTileCard(
-    spec: BentoTileSpec,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .clip(QingShapeTokens.AlbumCard)
-            .qingSpringPress(onClick = spec.onClick),
-        shape = QingShapeTokens.AlbumCard,
-        color = spec.cardContainerColor,
-        contentColor = spec.cardContentColor,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = spec.badgeShape,
-                color = spec.badgeContainerColor,
-                contentColor = spec.badgeContentColor,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = spec.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = spec.title,
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (spec.count != null) {
-                    Text(
-                        text = spec.count.toString(),
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                        color = spec.cardContentColor.copy(alpha = 0.78f),
-                    )
-                } else if (!spec.subtitle.isNullOrBlank()) {
-                    Text(
-                        text = spec.subtitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = spec.cardContentColor.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }
@@ -307,8 +158,3 @@ internal fun SegmentedToolboxGroupCard(
         }
     }
 }
-
-internal fun quickCountOf(
-    cards: List<io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary>,
-    type: QuickCollectionType,
-): Int = cards.firstOrNull { it.type == type }?.count ?: 0

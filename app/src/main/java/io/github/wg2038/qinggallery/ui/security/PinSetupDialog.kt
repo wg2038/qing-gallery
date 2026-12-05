@@ -1,32 +1,47 @@
 package io.github.wg2038.qinggallery.ui.security
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 
 /**
- * Dialog guiding the user through configuring or updating a 4-to-6-digit privacy PIN.
+ * Full-screen M3E numeric keypad flow guiding the user through creating or updating
+ * a 4-to-6-digit privacy PIN without harsh text input fields.
  */
 @Composable
 fun PinSetupDialog(
@@ -39,95 +54,139 @@ fun PinSetupDialog(
     var stepConfirm by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(
-                    when {
-                        stepConfirm -> R.string.security_pin_confirm_title
-                        isChangingExisting -> R.string.security_pin_change_title
-                        else -> R.string.security_pin_create_title
-                    },
-                ),
-                style = MaterialTheme.typography.headlineSmall.emphasized(),
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(
-                        if (stepConfirm) R.string.security_pin_confirm_desc else R.string.security_pin_rules_desc,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = if (stepConfirm) confirmPin else firstPin,
-                    onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() }
-                            .take(PinCredentialHelper.MAX_PIN_LENGTH)
-                        errorRes = null
-                        if (stepConfirm) confirmPin = filtered else firstPin = filtered
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    label = { Text(stringResource(R.string.security_pin_field_label)) },
-                    isError = errorRes != null,
-                    supportingText = errorRes?.let { res ->
-                        { Text(stringResource(res), color = MaterialTheme.colorScheme.error) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            val activePin = if (stepConfirm) confirmPin else firstPin
-            Button(
-                onClick = {
-                    if (!PinCredentialHelper.isValidPinFormat(activePin)) {
-                        errorRes = R.string.security_pin_error_length
-                        return@Button
-                    }
-                    if (!stepConfirm) {
-                        stepConfirm = true
-                        confirmPin = ""
-                    } else if (confirmPin != firstPin) {
-                        errorRes = R.string.security_pin_error_mismatch
-                        confirmPin = ""
-                    } else {
-                        onPinConfirmed(firstPin)
-                    }
-                },
-                enabled = activePin.length >= PinCredentialHelper.MIN_PIN_LENGTH,
-                shape = QingShapeTokens.Pill,
+    val handleBack: () -> Unit = {
+        if (stepConfirm) {
+            stepConfirm = false
+            confirmPin = ""
+            errorRes = null
+        } else {
+            onDismiss()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = handleBack,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        BackHandler(enabled = true, onBack = handleBack)
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
             ) {
-                Text(
-                    stringResource(
-                        if (stepConfirm) R.string.action_confirm else R.string.security_pin_next,
-                    ),
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    if (stepConfirm) {
-                        stepConfirm = false
-                        confirmPin = ""
-                        errorRes = null
-                    } else {
-                        onDismiss()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = handleBack) {
+                        Icon(
+                            imageVector = if (stepConfirm) QingIcons.Back else QingIcons.Close,
+                            contentDescription = stringResource(
+                                if (stepConfirm) R.string.viewer_back else R.string.action_cancel,
+                            ),
+                        )
                     }
-                },
-            ) {
-                Text(
-                    stringResource(
-                        if (stepConfirm) R.string.viewer_back else R.string.action_cancel,
-                    ),
-                )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = stepConfirm,
+                        transitionSpec = {
+                            if (targetState) {
+                                (slideInHorizontally(QingMotionTokens.spatialNoBouncy()) { it / 4 } +
+                                    fadeIn(QingMotionTokens.effectsFast())) togetherWith
+                                    (slideOutHorizontally(QingMotionTokens.spatialNoBouncy()) { -it / 4 } +
+                                        fadeOut(QingMotionTokens.effectsFast()))
+                            } else {
+                                (slideInHorizontally(QingMotionTokens.spatialNoBouncy()) { -it / 4 } +
+                                    fadeIn(QingMotionTokens.effectsFast())) togetherWith
+                                    (slideOutHorizontally(QingMotionTokens.spatialNoBouncy()) { it / 4 } +
+                                        fadeOut(QingMotionTokens.effectsFast()))
+                            }
+                        },
+                        label = "pin_setup_step",
+                    ) { confirming ->
+                        val activePin = if (confirming) confirmPin else firstPin
+                        PinKeypadPanel(
+                            title = stringResource(
+                                when {
+                                    confirming -> R.string.security_pin_confirm_title
+                                    isChangingExisting -> R.string.security_pin_change_title
+                                    else -> R.string.security_pin_create_title
+                                },
+                            ),
+                            subtitle = stringResource(
+                                if (confirming) R.string.security_pin_confirm_desc else R.string.security_pin_rules_desc,
+                            ),
+                            pin = activePin,
+                            errorMessage = errorRes?.let { stringResource(it) },
+                            showBiometricButton = false,
+                            badgeIcon = if (confirming) QingIcons.Verified else QingIcons.Key,
+                            badgeShape = if (confirming) {
+                                QingExpressiveShapes.cloverEmblem()
+                            } else {
+                                QingExpressiveShapes.sunnyBadge()
+                            },
+                            slotCount = if (confirming) firstPin.length else PinCredentialHelper.MAX_PIN_LENGTH,
+                            maxPinLength = if (confirming) firstPin.length else PinCredentialHelper.MAX_PIN_LENGTH,
+                            actionLabel = stringResource(
+                                if (confirming) R.string.action_confirm else R.string.security_pin_next,
+                            ),
+                            isActionEnabled = if (confirming) {
+                                confirmPin.length == firstPin.length
+                            } else {
+                                PinCredentialHelper.isValidPinFormat(firstPin)
+                            },
+                            stepIndicatorText = if (confirming) "2 / 2" else "1 / 2",
+                            bottomStartIcon = if (activePin.isNotEmpty()) QingIcons.Close else null,
+                            bottomStartDescription = stringResource(R.string.action_clear),
+                            onBottomStartClick = {
+                                errorRes = null
+                                if (confirming) confirmPin = "" else firstPin = ""
+                            },
+                            onPinChange = { next ->
+                                errorRes = null
+                                if (confirming) confirmPin = next else firstPin = next
+                            },
+                            onSubmitPin = {
+                                if (!confirming) {
+                                    if (!PinCredentialHelper.isValidPinFormat(firstPin)) {
+                                        errorRes = R.string.security_pin_error_length
+                                    } else {
+                                        stepConfirm = true
+                                        confirmPin = ""
+                                        errorRes = null
+                                    }
+                                } else if (confirmPin != firstPin) {
+                                    errorRes = R.string.security_pin_error_mismatch
+                                    confirmPin = ""
+                                } else {
+                                    onPinConfirmed(firstPin)
+                                }
+                            },
+                            onBiometricClick = {},
+                        )
+                    }
+                }
             }
-        },
-    )
+        }
+    }
 }

@@ -81,7 +81,7 @@ internal fun UpdateLogGradientHeaderCard() {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = stringResource(R.string.brand_name_en),
                     style = MaterialTheme.typography.titleMedium.emphasized(),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )

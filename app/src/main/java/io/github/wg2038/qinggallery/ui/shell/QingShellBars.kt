@@ -1,14 +1,20 @@
 package io.github.wg2038.qinggallery.ui.shell
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,13 +22,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
@@ -31,15 +37,10 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
-import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 
 @Composable
 fun QingMainTopBar(
     activeTab: QingMainTab,
-    densityMode: GridDensityMode,
-    onCycleDensityClick: () -> Unit,
-    onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     Row(
@@ -58,45 +59,6 @@ fun QingMainTopBar(
             modifier = Modifier.weight(1f),
         )
 
-        if (activeTab == QingMainTab.PHOTOS) {
-            val densitySwitchDesc = stringResource(R.string.timeline_density_switch)
-            Surface(
-                shape = QingShapeTokens.Pill,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(QingShapeTokens.Pill)
-                    .semantics { contentDescription = densitySwitchDesc }
-                    .qingSpringPress(role = Role.Button, onClick = onCycleDensityClick),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = QingIcons.GridView,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "${densityMode.columns}×",
-                        style = QingTextStyles.navCapsuleLabel().tabularNumbers(),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-
-        FilledTonalIconButton(onClick = onSearchClick) {
-            Icon(
-                imageVector = QingIcons.Search,
-                contentDescription = stringResource(R.string.action_search),
-            )
-        }
-        Spacer(modifier = Modifier.width(6.dp))
         FilledTonalIconButton(onClick = onSettingsClick) {
             Icon(
                 imageVector = QingIcons.Settings,
@@ -113,15 +75,15 @@ fun QingFloatingNavBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 54.dp),
         shape = QingShapeTokens.FloatingNavBar,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
         shadowElevation = 4.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             QingMainTab.entries.forEach { tab ->
@@ -158,24 +120,78 @@ fun QingFloatingNavBar(
                         ),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = stringResource(tab.labelRes),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                         Text(
                             text = stringResource(tab.labelRes),
                             style = QingTextStyles.navCapsuleLabel(),
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Detached M3E expressive floating Search action button sitting alongside [QingFloatingNavBar],
+ * featuring spring press feedback and organic corner-radius morphing.
+ */
+@Composable
+fun QingFloatingSearchButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = QingMotionTokens.spatialFast(),
+        label = "search_fab_scale",
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 27.dp,
+        animationSpec = QingMotionTokens.spatialFast(),
+        label = "search_fab_corner",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Surface(
+        modifier = modifier
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = QingIcons.Search,
+                contentDescription = stringResource(R.string.action_search),
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

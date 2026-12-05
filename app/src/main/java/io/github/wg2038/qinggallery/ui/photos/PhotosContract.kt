@@ -7,18 +7,21 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
-import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineFeed
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
+import java.util.Locale
 
-internal fun buildPhotosDateFormatter(context: Context): DefaultTimelineDateFormatter =
-    DefaultTimelineDateFormatter(
+internal fun buildPhotosDateFormatter(context: Context): DefaultTimelineDateFormatter {
+    val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+    return DefaultTimelineDateFormatter(
         todayLabel = context.getString(R.string.timeline_today),
         yesterdayLabel = context.getString(R.string.timeline_yesterday),
+        locale = activeLocale,
     )
+}
 
 enum class MediaActionType {
     FAVORITE,
@@ -42,8 +45,6 @@ data class PhotosUiState(
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
     val activePhotoStack: ActivePhotoStack? = null,
-    val customAlbums: List<CustomAlbum> = emptyList(),
-    val showAddToAlbumSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
@@ -59,7 +60,6 @@ data class PhotosUiState(
 sealed interface PhotosIntent : UiIntent {
     data object SyncRequested : PhotosIntent
     data class DensityModeChanged(val mode: GridDensityMode) : PhotosIntent
-    data object CycleDensityClicked : PhotosIntent
     data class MediaTapped(val media: MediaItem, val stackItems: List<MediaItem> = emptyList()) : PhotosIntent
     data class ToggleSelection(val mediaId: Long) : PhotosIntent
     data class ToggleGroupSelection(val groupIds: List<Long>) : PhotosIntent
@@ -79,10 +79,6 @@ sealed interface PhotosIntent : UiIntent {
         val pending: PendingVaultMove,
         val approved: Boolean,
     ) : PhotosIntent
-    data object OpenAddToAlbumSheet : PhotosIntent
-    data object CloseAddToAlbumSheet : PhotosIntent
-    data class AddSelectedToAlbum(val albumId: Long) : PhotosIntent
-    data class CreateAlbumAndAddSelected(val name: String) : PhotosIntent
     data object ClosePhotoStack : PhotosIntent
     data class OpenStackItemInViewer(val media: MediaItem) : PhotosIntent
     data class TrashStackItems(val items: List<MediaItem>) : PhotosIntent

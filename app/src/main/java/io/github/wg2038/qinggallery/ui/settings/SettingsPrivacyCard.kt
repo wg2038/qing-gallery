@@ -28,7 +28,6 @@ fun PrivacySecuritySettingsCard(
     onAppLockToggle: (Boolean) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onTimeoutSelected: (AppLockTimeout) -> Unit,
-    onBlockScreenshotsToggle: (Boolean) -> Unit,
     onSetupOrChangePinClick: () -> Unit,
     onOpenLockedVaultClick: () -> Unit,
 ) {
@@ -85,13 +84,6 @@ fun PrivacySecuritySettingsCard(
                     }
                 }
             }
-
-            SettingsSwitchRow(
-                icon = QingIcons.Shield,
-                title = stringResource(R.string.settings_block_screenshots),
-                checked = privacy.blockScreenshots,
-                onCheckedChange = onBlockScreenshotsToggle,
-            )
 
             SettingsActionRow(
                 icon = QingIcons.Key,

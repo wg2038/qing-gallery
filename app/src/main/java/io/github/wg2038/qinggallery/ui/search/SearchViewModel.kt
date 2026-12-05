@@ -3,7 +3,6 @@ package io.github.wg2038.qinggallery.ui.search
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
-import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.PersonCluster
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
@@ -74,10 +73,11 @@ class SearchViewModel(
                     val dateChips = buildQuickDateChips(active)
                     val albums = aggregationUseCase.aggregate(
                         allItems = active,
-                        sortOrder = AlbumSortOrder.COUNT_DESC,
                         pinnedBucketIds = emptySet(),
                         hiddenBucketIds = emptySet(),
-                    ).visibleAlbums.take(10)
+                    ).visibleAlbums
+                        .sortedByDescending { it.itemCount }
+                        .take(10)
 
                     val peopleNames = people.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }
                     setState {

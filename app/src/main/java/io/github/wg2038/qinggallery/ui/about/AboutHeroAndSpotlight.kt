@@ -11,18 +11,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -142,7 +139,7 @@ internal fun AboutFluidHeroCard() {
                     }
 
                     Text(
-                        text = stringResource(R.string.app_name),
+                        text = stringResource(R.string.brand_name_en),
                         style = QingTextStyles.mainScreenTitle(),
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -163,13 +160,6 @@ internal fun AboutFluidHeroCard() {
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         )
                     }
-
-                    Text(
-                        text = stringResource(R.string.about_hero_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
                 }
             }
         }
@@ -179,7 +169,7 @@ internal fun AboutFluidHeroCard() {
 @Composable
 internal fun AboutAuthorSpotlightCard(
     onOpenProfile: () -> Unit,
-    onOpenRepo: () -> Unit,
+    onOpenX: () -> Unit = {},
 ) {
     val context = LocalContext.current
     Surface(
@@ -187,112 +177,76 @@ internal fun AboutAuthorSpotlightCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = QingIcons.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-                    AsyncImage(
-                        model = remember {
-                            ImageRequest.Builder(context)
-                                .data(QingRepoConfig.AUTHOR_AVATAR_URL)
-                                .crossfade(true)
-                                .build()
-                        },
-                        contentDescription = QingRepoConfig.AUTHOR_NAME,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = QingRepoConfig.AUTHOR_NAME,
-                        style = MaterialTheme.typography.titleLarge.emphasized(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Surface(
-                        shape = QingShapeTokens.Pill,
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.about_author_role),
-                            style = MaterialTheme.typography.labelSmall.emphasized(),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = QingIcons.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
+                AsyncImage(
+                    model = remember {
+                        ImageRequest.Builder(context)
+                            .data(QingRepoConfig.AUTHOR_AVATAR_URL)
+                            .crossfade(true)
+                            .build()
+                    },
+                    contentDescription = QingRepoConfig.AUTHOR_NAME,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
+            Spacer(modifier = Modifier.width(14.dp))
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilledTonalButton(
+                Text(
+                    text = QingRepoConfig.AUTHOR_NAME,
+                    style = MaterialTheme.typography.titleLarge.emphasized(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FilledTonalIconButton(
                     onClick = onOpenProfile,
-                    shape = QingShapeTokens.Pill,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = QingIcons.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.about_github_profile),
-                        style = MaterialTheme.typography.labelLarge.emphasized(),
+                        painter = QingIcons.githubPainter(),
+                        contentDescription = stringResource(R.string.about_github_profile),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-
-                Button(
-                    onClick = onOpenRepo,
-                    shape = QingShapeTokens.Pill,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f),
+                FilledTonalIconButton(
+                    onClick = onOpenX,
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = QingIcons.Star,
-                        contentDescription = null,
+                        painter = QingIcons.xSocialPainter(),
+                        contentDescription = stringResource(R.string.about_x_profile),
                         modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.about_repo_star),
-                        style = MaterialTheme.typography.labelLarge.emphasized(),
                     )
                 }
             }

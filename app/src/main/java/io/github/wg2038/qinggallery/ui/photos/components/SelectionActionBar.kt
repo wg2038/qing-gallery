@@ -107,8 +107,6 @@ fun SelectionFloatingActionBar(
     onFavoriteClick: () -> Unit,
     onTrashClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onAddToAlbumClick: (() -> Unit)? = null,
-    onRemoveFromAlbumClick: (() -> Unit)? = null,
     onMoveToVaultClick: (() -> Unit)? = null,
 ) {
     Surface(
@@ -134,20 +132,6 @@ fun SelectionFloatingActionBar(
                 ),
                 onClick = onFavoriteClick,
             )
-            if (onAddToAlbumClick != null) {
-                SelectionActionPill(
-                    icon = QingIcons.AddToAlbum,
-                    label = stringResource(R.string.action_album_short),
-                    onClick = onAddToAlbumClick,
-                )
-            }
-            if (onRemoveFromAlbumClick != null) {
-                SelectionActionPill(
-                    icon = QingIcons.RemoveFromAlbum,
-                    label = stringResource(R.string.action_remove_short),
-                    onClick = onRemoveFromAlbumClick,
-                )
-            }
             if (onMoveToVaultClick != null) {
                 SelectionActionPill(
                     icon = QingIcons.Lock,

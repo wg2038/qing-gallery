@@ -279,7 +279,7 @@ fun AboutQingCard(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = stringResource(R.string.brand_name_en),
                     style = MaterialTheme.typography.titleMedium.emphasized(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )

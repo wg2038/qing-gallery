@@ -11,12 +11,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -41,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -55,7 +61,6 @@ import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
-import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.albums.AlbumsTabScreen
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
@@ -71,7 +76,7 @@ import kotlinx.coroutines.launch
 /**
  * Primary 3-tab M3E navigation architecture:
  * - Tab 1: Photos (pure timeline grid)
- * - Tab 2: Albums (custom virtual albums & device folders)
+ * - Tab 2: Albums (quick collections & device folders)
  * - Tab 3: Tools & Collections (Bento quick shortcuts, privacy/AI entries & creative toolbox)
  */
 enum class QingMainTab(
@@ -91,7 +96,6 @@ fun QingMainShell(
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
-    onOpenCustomAlbum: (CustomAlbum) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
     onOpenPeopleDirectory: () -> Unit,
@@ -121,21 +125,23 @@ fun QingMainShell(
 
     val photosGridState = rememberLazyGridState()
     val albumsGridState = rememberLazyGridState()
+    val toolsListState = rememberLazyListState()
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val throttleController = LocalScrollThrottleController.current
     var isNavBarScrollVisible by remember { mutableStateOf(true) }
-    val scrollThresholdPx = with(density) { 28.dp.toPx() }
+    val scrollThresholdPx = with(density) { 16.dp.toPx() }
 
     LaunchedEffect(selectedTab, selectionCount) {
         isNavBarScrollVisible = true
     }
 
-    LaunchedEffect(photosGridState, albumsGridState, selectedTab) {
+    LaunchedEffect(photosGridState, albumsGridState, toolsListState, selectedTab) {
         snapshotFlow {
             when (selectedTab) {
                 QingMainTab.PHOTOS -> !photosGridState.canScrollBackward
                 QingMainTab.ALBUMS -> !albumsGridState.canScrollBackward
-                QingMainTab.TOOLS -> true
+                QingMainTab.TOOLS -> !toolsListState.canScrollBackward
             }
         }
             .distinctUntilChanged()
@@ -235,34 +241,29 @@ fun QingMainShell(
                 } else {
                     QingMainTopBar(
                         activeTab = selectedTab,
-                        densityMode = photosState.densityMode,
-                        onCycleDensityClick = {
-                            photosViewModel.onIntent(PhotosIntent.CycleDensityClicked)
-                        },
-                        onSearchClick = onOpenSearch,
                         onSettingsClick = onOpenSettings,
                     )
                 }
             }
         },
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center,
+            AnimatedVisibility(
+                visible = inSelectionMode || isNavBarScrollVisible,
+                enter = fadeIn(QingMotionTokens.effectsFast()) + slideInVertically(
+                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                    initialOffsetY = { it / 2 },
+                ),
+                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    targetOffsetY = { it },
+                ),
             ) {
-                AnimatedVisibility(
-                    visible = inSelectionMode || isNavBarScrollVisible,
-                    enter = fadeIn(QingMotionTokens.effectsFast()) + slideInVertically(
-                        animationSpec = QingMotionTokens.OffsetExpressiveSpring,
-                        initialOffsetY = { it / 2 },
-                    ),
-                    exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
-                        animationSpec = QingMotionTokens.spatialNoBouncy(),
-                        targetOffsetY = { it },
-                    ),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     AnimatedContent(
                         targetState = inSelectionMode,
@@ -281,9 +282,6 @@ fun QingMainShell(
                                 onFavoriteClick = {
                                     photosViewModel.onIntent(PhotosIntent.FavoriteSelectedClicked)
                                 },
-                                onAddToAlbumClick = {
-                                    photosViewModel.onIntent(PhotosIntent.OpenAddToAlbumSheet)
-                                },
                                 onMoveToVaultClick = {
                                     photosViewModel.onIntent(PhotosIntent.MoveSelectedToVaultClicked)
                                 },
@@ -292,10 +290,17 @@ fun QingMainShell(
                                 },
                             )
                         } else {
-                            QingFloatingNavBar(
-                                selectedTab = selectedTab,
-                                onTabSelected = { selectedTab = it },
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                QingFloatingNavBar(
+                                    selectedTab = selectedTab,
+                                    onTabSelected = { selectedTab = it },
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                QingFloatingSearchButton(onClick = onOpenSearch)
+                            }
                         }
                     }
                 }
@@ -305,7 +310,11 @@ fun QingMainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    top = innerPadding.calculateTopPadding(),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                )
                 .nestedScroll(nestedScrollConnection),
         ) {
             AnimatedContent(
@@ -344,8 +353,8 @@ fun QingMainShell(
                     QingMainTab.ALBUMS -> {
                         AlbumsTabScreen(
                             viewModel = collectionsViewModel,
+                            onOpenQuickCollection = onOpenQuickCollection,
                             onOpenAlbumBucket = onOpenAlbumBucket,
-                            onOpenCustomAlbum = onOpenCustomAlbum,
                             gridState = albumsGridState,
                         )
                     }
@@ -363,6 +372,7 @@ fun QingMainShell(
                             onOpenLongStitch = { onOpenLongStitch(emptyList()) },
                             onOpenCleaner = onOpenCleaner,
                             onOpenSearch = onOpenSearch,
+                            listState = toolsListState,
                         )
                     }
                 }

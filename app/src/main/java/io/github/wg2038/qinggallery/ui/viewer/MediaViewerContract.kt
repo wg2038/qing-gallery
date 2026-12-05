@@ -7,7 +7,6 @@ import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
-import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
@@ -40,10 +39,7 @@ data class MediaViewerUiState(
     val isMotionLoop: Boolean = false,
     val stripExifOnShare: Boolean = false,
     val showShareSheet: Boolean = false,
-    val customAlbums: List<CustomAlbum> = emptyList(),
-    val showAddToAlbumSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
-    val isCustomAlbumScope: Boolean = false,
 ) : UiState {
     val currentMedia: MediaItem?
         get() = items.getOrNull(currentIndex)
@@ -75,11 +71,6 @@ sealed interface MediaViewerIntent : UiIntent {
     data object StopMotionPlayback : MediaViewerIntent
     data object ExportMotionVideoClicked : MediaViewerIntent
     data object ExtractStillFrameClicked : MediaViewerIntent
-    data object OpenAddToAlbumSheet : MediaViewerIntent
-    data object CloseAddToAlbumSheet : MediaViewerIntent
-    data class AddCurrentToAlbum(val albumId: Long) : MediaViewerIntent
-    data class CreateAlbumAndAddCurrent(val name: String) : MediaViewerIntent
-    data object RemoveFromCurrentAlbumClicked : MediaViewerIntent
     data object MoveCurrentToVaultClicked : MediaViewerIntent
     data class PinConfiguredForVault(val pin: String) : MediaViewerIntent
     data object DismissVaultPinSetup : MediaViewerIntent

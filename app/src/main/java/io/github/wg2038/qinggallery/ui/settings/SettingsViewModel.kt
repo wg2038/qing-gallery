@@ -1,20 +1,16 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
-import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
-import io.github.wg2038.qinggallery.domain.usecase.GalleryConfigBackupCodec
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,7 +22,6 @@ class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val securityStore: SecurityPreferencesStore,
     private val dispatchers: DispatcherProvider,
-    private val customAlbumRepository: CustomAlbumRepository? = null,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(
     initialState = SettingsUiState(),
@@ -55,7 +50,6 @@ class SettingsViewModel(
             ) { settings, allItems, scanState ->
                 val hiddenAlbums = aggregationUseCase.aggregate(
                     allItems = allItems,
-                    sortOrder = settings.albumSortOrder,
                     pinnedBucketIds = settings.pinnedBucketIds,
                     hiddenBucketIds = settings.hiddenBucketIds,
                 ).hiddenAlbums
@@ -139,10 +133,6 @@ class SettingsViewModel(
                 viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
             }
 
-            is SettingsIntent.BlockScreenshotsChanged -> {
-                viewModelScope.launch { securityStore.setBlockScreenshots(intent.block) }
-            }
-
             is SettingsIntent.LocalAiEnabledChanged -> {
                 viewModelScope.launch {
                     preferencesRepository.setLocalAiIndexingEnabled(intent.enabled)
@@ -210,74 +200,6 @@ class SettingsViewModel(
                     sendEffect(SettingsEffect.ShowMessage(R.string.settings_cache_cleared))
                 }
             }
-
-            is SettingsIntent.ExportConfigToUri -> exportConfig(intent.uri)
-            is SettingsIntent.ImportConfigFromUri -> importConfig(intent.uri)
-        }
-    }
-
-    private fun exportConfig(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(dispatchers.io) {
-                runCatching {
-                    val settings = preferencesRepository.settings.first()
-                    val albums = customAlbumRepository?.observeCustomAlbums()?.first().orEmpty()
-                    val json = GalleryConfigBackupCodec.encode(settings, albums)
-                    appContext.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("Cannot write URI")
-                }.isSuccess
-            }
-            sendEffect(
-                SettingsEffect.ShowMessage(
-                    if (ok) R.string.settings_backup_exported else R.string.settings_backup_failed,
-                ),
-            )
-        }
-    }
-
-    private fun importConfig(uri: Uri) {
-        viewModelScope.launch {
-            val payload = withContext(dispatchers.io) {
-                runCatching {
-                    val raw = appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        input.readBytes().toString(Charsets.UTF_8)
-                    } ?: error("Cannot read URI")
-                    GalleryConfigBackupCodec.decode(raw)
-                }.getOrNull()
-            }
-            if (payload == null) {
-                sendEffect(SettingsEffect.ShowMessage(R.string.settings_backup_failed))
-                return@launch
-            }
-            val s = payload.settings
-            preferencesRepository.setThemeConfig(s.themeConfig)
-            preferencesRepository.setGridDensityMode(s.gridDensityMode)
-            preferencesRepository.setAlbumSortOrder(s.albumSortOrder)
-            preferencesRepository.setVideoDefaultMuted(s.videoDefaultMuted)
-            preferencesRepository.setVideoAutoPlay(s.videoAutoPlay)
-            preferencesRepository.setTrashRetentionDays(s.trashRetentionDays)
-            preferencesRepository.setStripExifOnShare(s.stripExifOnShare)
-            preferencesRepository.setStackSimilarPhotos(s.stackSimilarPhotos)
-            preferencesRepository.setOnlineMapTilesEnabled(s.onlineMapTilesEnabled)
-            preferencesRepository.setLocalAiIndexingEnabled(s.localAiIndexingEnabled)
-            preferencesRepository.setAiRequireCharging(s.aiRequireCharging)
-            preferencesRepository.setAutoCheckUpdates(s.autoCheckUpdates)
-            s.pinnedBucketIds.forEach { preferencesRepository.setBucketPinned(it, true) }
-            s.hiddenBucketIds.forEach { preferencesRepository.setBucketHidden(it, true) }
-
-            val albumRepo = customAlbumRepository
-            if (albumRepo != null && payload.customAlbums.isNotEmpty()) {
-                val existingNames = albumRepo.observeCustomAlbums().first()
-                    .map { it.name.lowercase() }.toSet()
-                payload.customAlbums.forEach { spec ->
-                    if (spec.name.lowercase() !in existingNames) {
-                        val id = albumRepo.createAlbum(spec.name, spec.shapeStyle)
-                        if (spec.isPinned) albumRepo.setAlbumPinned(id, true)
-                    }
-                }
-            }
-            sendEffect(SettingsEffect.ShowMessage(R.string.settings_backup_imported))
         }
     }
 
