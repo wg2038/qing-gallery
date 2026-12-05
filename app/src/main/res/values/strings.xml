@@ -54,9 +54,9 @@
     <string name="timeline_empty_desc">Photos and videos on your device will appear here automatically. Pull or tap refresh to rescan.</string>
     <string name="timeline_rescan">Rescan device</string>
     <string name="timeline_syncing">Indexing device media…</string>
-    <string name="timeline_density_3">Standard • 3 cols</string>
-    <string name="timeline_density_4">Compact • 4 cols</string>
-    <string name="timeline_density_5">Months • 5 cols</string>
+    <string name="timeline_density_3">Standard</string>
+    <string name="timeline_density_4">Compact</string>
+    <string name="timeline_density_5">Months</string>
 
     <!-- Memories -->
     <string name="memories_section_title">Memories</string>
@@ -141,12 +141,14 @@
     <string name="settings_section_playback">Video Playback</string>
     <string name="settings_video_muted">Mute videos by default</string>
     <string name="settings_video_autoplay">Auto-play videos in viewer</string>
-    <string name="settings_section_library">Library &amp; Privacy</string>
+    <string name="settings_section_library">Library &amp; Local AI</string>
+    <string name="settings_section_privacy">Privacy &amp; Security</string>
     <string name="settings_manage_hidden">Hidden folders</string>
     <string name="settings_manage_hidden_desc">%1$d folder(s) hidden in-app (no .nomedia)</string>
     <string name="settings_rescan_media">Rescan local media</string>
-    <string name="settings_rescan_desc">Sync incremental changes from MediaStore</string>
-    <string name="settings_section_storage">Cache &amp; Storage</string>
+    <string name="settings_rescan_desc">Sync MediaStore changes</string>
+    <string name="settings_rescan_action">Rescan</string>
+    <string name="settings_section_storage">Storage &amp; Trash</string>
     <string name="settings_image_cache">Thumbnail &amp; image cache</string>
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_cache_cleared">Cache cleared</string>
@@ -161,8 +163,9 @@
     <string name="theme_mode_system">System</string>
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
+    <string name="settings_theme_mode">Theme mode</string>
+    <string name="settings_palette_theme">Color palette</string>
     <string name="settings_language">Language</string>
-    <string name="language_system">Follow system</string>
     <string name="language_zh_cn" translatable="false">简体中文</string>
     <string name="language_zh_tw" translatable="false">繁體中文</string>
     <string name="language_en" translatable="false">English</string>
@@ -175,11 +178,9 @@
     <string name="trash_retention_never_banner">Auto-cleanup disabled for Trash</string>
     <string name="trash_expired_pending_desc">%1$d expired item(s) ready for permanent removal</string>
     <string name="trash_clean_expired_cta">Clean now</string>
-    <string name="trash_retention_7d">7 days</string>
     <string name="trash_retention_15d">15 days</string>
     <string name="trash_retention_30d">30 days</string>
     <string name="trash_retention_60d">60 days</string>
-    <string name="trash_retention_never">Never</string>
     <string name="settings_trash_retention">Trash auto-empty retention</string>
     <string name="settings_stack_similar">Smart stack burst photos</string>
     <string name="settings_strip_exif_share">Strip location &amp; camera EXIF on share</string>
@@ -258,10 +259,10 @@
     <string name="settings_app_lock">App lock</string>
     <string name="settings_biometric_unlock">Biometric unlock</string>
     <string name="settings_app_lock_timeout">Auto-lock after leaving app</string>
-    <string name="timeout_immediate">Immediately</string>
-    <string name="timeout_20s">20 seconds</string>
-    <string name="timeout_1m">1 minute</string>
-    <string name="timeout_5m">5 minutes</string>
+    <string name="timeout_immediate">Now</string>
+    <string name="timeout_20s">20s</string>
+    <string name="timeout_1m">1 min</string>
+    <string name="timeout_5m">5 min</string>
     <string name="settings_set_pin">Set privacy PIN</string>
     <string name="settings_change_pin">Change privacy PIN</string>
     <string name="settings_pin_configured">PIN configured (salted hash)</string>
@@ -438,11 +439,13 @@
     <string name="viewer_ocr_recognize_btn">Recognize text in image</string>
     <string name="viewer_ocr_no_text">No text detected (tap to re-scan)</string>
 
-    <string name="settings_local_ai_toggle">On-device AI indexing (Chinese OCR &amp; Faces)</string>
+    <string name="settings_local_ai_toggle">On-device AI indexing</string>
+    <string name="settings_local_ai_subtitle">Chinese OCR &amp; face clustering</string>
     <string name="settings_local_ai_charging">Run background AI only while charging</string>
     <string name="settings_people_entry_desc">Manage face clusters, names, and local ONNX model</string>
-    <string name="settings_ai_reindex">Run AI scan now</string>
-    <string name="settings_ai_reindex_desc">All OCR and face vectors stay 100% offline</string>
+    <string name="settings_ai_reindex">On-device AI scan</string>
+    <string name="settings_ai_reindex_desc">Offline OCR &amp; face scan on device</string>
+    <string name="settings_ai_scan_action">Scan now</string>
     <string name="settings_ai_reindex_started">Queued local OCR &amp; face scan</string>
 
     <string name="theme_use_system_font">Use system default font</string>
@@ -463,7 +466,8 @@
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>
-    <string name="about_section_delivery">Delivery &amp; Updates</string>
+    <string name="about_developer_label">Developer</string>
+    <string name="about_section_delivery">Releases &amp; Open Source</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_update_status_idle">Tap to check GitHub Releases</string>
     <string name="about_update_status_checking">Checking GitHub Releases…</string>
@@ -474,7 +478,6 @@
     <string name="about_update_status_error">Update check failed: %1$s</string>
     <string name="about_update_log_title">Changelog &amp; Commits</string>
     <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
-    <string name="about_auto_update_toggle">Auto-check for updates</string>
     <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
     <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
     <string name="about_licenses_body">Qing Gallery is licensed under the MIT License.\n\nBundled Variable Fonts (SIL Open Font License 1.1):\n• Google Sans Flex (wght, wdth, opsz, ROND, slnt)\n• Outfit (wght)\n• Plus Jakarta Sans (wght)\n\nKey Open-Source Dependencies:\nJetpack Compose &amp; Material 3, Room, WorkManager, Coil 3, AndroidX Media3, osmdroid, Google ML Kit, ONNX Runtime Android, and MaterialKolor.</string>
@@ -491,9 +494,6 @@
     <string name="update_dialog_open_release">Open Release Page</string>
     <string name="update_install_perm_hint">Please grant permission to install apps from Qing Gallery in system settings, then tap Install again.</string>
     <string name="update_install_perm_action">Allow install</string>
-    <string name="update_notification_channel">App updates</string>
-    <string name="update_notification_title">Qing Gallery %1$s available</string>
-    <string name="update_notification_desc">Open About in Qing Gallery to view release notes and update.</string>
 
     <string name="updatelog_title">Changelog &amp; Commits</string>
     <string name="updatelog_hero_desc">Live project history from %1$s/%2$s</string>

@@ -2,29 +2,20 @@ package io.github.wg2038.qinggallery.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -32,11 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
@@ -44,9 +31,10 @@ import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
 /**
- * Clean M3E Settings & About screen organizing dynamic theme, typography, grid density,
- * video playback defaults, privacy & app lock, hidden folders, cache cleanup, and brand card.
+ * Pure Material 3 Expressive Settings screen featuring collapsible LargeTopAppBar,
+ * segmented `surfaceContainer` card groups, morphing connected button groups, and circular swatches.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -58,6 +46,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -75,16 +64,25 @@ fun SettingsScreen(
         }
     }
 
+    val currentLanguage = remember(configuration) { QingAppLanguage.current(context) }
+    val canBiometric = remember(context) { BiometricAuthHelper.canUseBiometric(context) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            SettingsTopBar(onNavigateBack = onNavigateBack)
+            SettingsTopBar(
+                onNavigateBack = onNavigateBack,
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = edgeToEdgeListPadding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = edgeToEdgeListPadding(innerPadding, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
@@ -93,24 +91,15 @@ fun SettingsScreen(
                 SettingsSectionHeader(stringResource(R.string.settings_section_appearance))
             }
 
-            item(key = "theme_controls") {
-                SettingsAppearanceCard(
+            item(key = "group_appearance") {
+                SettingsAppearanceGroup(
                     theme = state.settings.themeConfig,
+                    selectedLanguage = currentLanguage,
                     onDynamicColorChanged = { viewModel.onIntent(SettingsIntent.DynamicColorChanged(it)) },
                     onThemeModeChanged = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(it)) },
+                    onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
                     onAmoledChanged = { viewModel.onIntent(SettingsIntent.AmoledChanged(it)) },
                     onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
-                    onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
-                )
-            }
-
-            item(key = "language_selector") {
-                val configuration = LocalConfiguration.current
-                val currentLanguage = androidx.compose.runtime.remember(configuration) {
-                    QingAppLanguage.current(context)
-                }
-                SettingsLanguageCard(
-                    selectedLanguage = currentLanguage,
                     onLanguageSelected = { targetLang ->
                         if (targetLang != currentLanguage) {
                             QingAppLanguage.apply(context, targetLang)
@@ -123,111 +112,78 @@ fun SettingsScreen(
                 SettingsSectionHeader(stringResource(R.string.settings_section_browsing))
             }
 
-            item(key = "grid_density") {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_default_density),
-                            style = MaterialTheme.typography.titleSmall.emphasized(),
-                            color = MaterialTheme.colorScheme.onSurface,
+            item(key = "group_browsing") {
+                val densityLabels = mapOf(
+                    GridDensityMode.STANDARD_3 to R.string.timeline_density_3,
+                    GridDensityMode.COMPACT_4 to R.string.timeline_density_4,
+                    GridDensityMode.MONTHLY_5 to R.string.timeline_density_5,
+                )
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        SettingsChoiceCard(
+                            shape = shape,
+                            icon = QingIcons.GridView,
+                            title = stringResource(R.string.settings_default_density),
+                            options = GridDensityMode.entries,
+                            selectedOption = state.settings.gridDensityMode,
+                            onOptionSelected = { viewModel.onIntent(SettingsIntent.GridDensitySelected(it)) },
+                            labelOf = { density -> stringResource(densityLabels.getValue(density)) },
                         )
-                        val densityOptions = listOf(
-                            GridDensityMode.STANDARD_3 to R.string.timeline_density_3,
-                            GridDensityMode.COMPACT_4 to R.string.timeline_density_4,
-                            GridDensityMode.MONTHLY_5 to R.string.timeline_density_5,
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            densityOptions.forEachIndexed { idx, (density, labelRes) ->
-                                SegmentedButton(
-                                    selected = state.settings.gridDensityMode == density,
-                                    onClick = { viewModel.onIntent(SettingsIntent.GridDensitySelected(density)) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, densityOptions.size),
-                                ) {
-                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-
-                        SettingsSwitchRow(
+                    }
+                    item { shape ->
+                        SettingsSwitchCard(
+                            shape = shape,
                             icon = QingIcons.Stack,
                             title = stringResource(R.string.settings_stack_similar),
                             checked = state.settings.stackSimilarPhotos,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.StackSimilarChanged(it))
-                            },
+                            onCheckedChange = { viewModel.onIntent(SettingsIntent.StackSimilarChanged(it)) },
                         )
-
-                        SettingsSwitchRow(
+                    }
+                    item { shape ->
+                        SettingsSwitchCard(
+                            shape = shape,
                             icon = QingIcons.Shield,
                             title = stringResource(R.string.settings_strip_exif_share),
                             checked = state.settings.stripExifOnShare,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it))
-                            },
+                            onCheckedChange = { viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it)) },
                         )
                     }
                 }
-            }
-
-            item(key = "trash_retention") {
-                TrashRetentionCard(
-                    selectedDays = state.settings.trashRetentionDays,
-                    onSelectDays = { days ->
-                        viewModel.onIntent(SettingsIntent.TrashRetentionSelected(days))
-                    },
-                )
             }
 
             item(key = "section_playback") {
                 SettingsSectionHeader(stringResource(R.string.settings_section_playback))
             }
 
-            item(key = "video_prefs") {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        SettingsSwitchRow(
+            item(key = "group_playback") {
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        SettingsSwitchCard(
+                            shape = shape,
                             icon = QingIcons.VolumeOff,
                             title = stringResource(R.string.settings_video_muted),
                             checked = state.settings.videoDefaultMuted,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.VideoMutedChanged(it))
-                            },
+                            onCheckedChange = { viewModel.onIntent(SettingsIntent.VideoMutedChanged(it)) },
                         )
-                        SettingsSwitchRow(
+                    }
+                    item { shape ->
+                        SettingsSwitchCard(
+                            shape = shape,
                             icon = QingIcons.Play,
                             title = stringResource(R.string.settings_video_autoplay),
                             checked = state.settings.videoAutoPlay,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.VideoAutoPlayChanged(it))
-                            },
+                            onCheckedChange = { viewModel.onIntent(SettingsIntent.VideoAutoPlayChanged(it)) },
                         )
                     }
                 }
             }
 
-            item(key = "section_library") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_library))
+            item(key = "section_privacy") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_privacy))
             }
 
-            item(key = "privacy_security_card") {
-                val canBiometric = androidx.compose.runtime.remember(context) {
-                    BiometricAuthHelper.canUseBiometric(context)
-                }
-                PrivacySecuritySettingsCard(
+            item(key = "group_privacy") {
+                SettingsPrivacyGroup(
                     privacy = state.privacySettings,
                     canUseBiometric = canBiometric,
                     onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
@@ -238,96 +194,73 @@ fun SettingsScreen(
                 )
             }
 
-            item(key = "local_ai_card") {
-                SettingsLocalAiCard(
+            item(key = "section_library") {
+                SettingsSectionHeader(stringResource(R.string.settings_section_library))
+            }
+
+            item(key = "group_library") {
+                SettingsLibraryAndAiGroup(
                     settings = state.settings,
+                    hiddenFolderCount = state.hiddenAlbums.size,
+                    isRescanning = state.isRescanning,
                     onAiEnabledToggle = { viewModel.onIntent(SettingsIntent.LocalAiEnabledChanged(it)) },
                     onAiChargingToggle = { viewModel.onIntent(SettingsIntent.AiRequireChargingChanged(it)) },
                     onOpenPeopleClick = onOpenPeopleDirectory,
                     onReindexAiClick = { viewModel.onIntent(SettingsIntent.ReindexAiClicked) },
+                    onOpenHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
+                    onRescanMediaClick = { viewModel.onIntent(SettingsIntent.RescanMediaClicked) },
                 )
-            }
-
-            item(key = "library_actions") {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        SettingsActionRow(
-                            icon = QingIcons.VisibilityOff,
-                            title = stringResource(R.string.settings_manage_hidden),
-                            subtitle = stringResource(
-                                R.string.settings_manage_hidden_desc,
-                                state.hiddenAlbums.size,
-                            ),
-                            onClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
-                        )
-                        SettingsActionRow(
-                            icon = QingIcons.Refresh,
-                            title = stringResource(R.string.settings_rescan_media),
-                            subtitle = stringResource(R.string.settings_rescan_desc),
-                            trailing = {
-                                if (state.isRescanning) {
-                                    QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp))
-                                }
-                            },
-                            onClick = { viewModel.onIntent(SettingsIntent.RescanMediaClicked) },
-                        )
-                    }
-                }
             }
 
             item(key = "section_storage") {
                 SettingsSectionHeader(stringResource(R.string.settings_section_storage))
             }
 
-            item(key = "cache_card") {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = QingIcons.Storage,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+            item(key = "group_storage") {
+                val retentionLabels = mapOf(
+                    15 to R.string.trash_retention_15d,
+                    30 to R.string.trash_retention_30d,
+                    60 to R.string.trash_retention_60d,
+                )
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        SettingsChoiceCard(
+                            shape = shape,
+                            icon = QingIcons.Restore,
+                            title = stringResource(R.string.settings_trash_retention),
+                            options = listOf(15, 30, 60),
+                            selectedOption = normalizeTrashRetentionOption(state.settings.trashRetentionDays),
+                            onOptionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
+                            labelOf = { days -> stringResource(retentionLabels.getValue(days)) },
                         )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_image_cache),
-                                style = MaterialTheme.typography.titleSmall.emphasized(),
-                            )
-                            Text(
-                                text = ExifFormatter.formatFileSize(state.cacheSizeBytes),
-                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = { viewModel.onIntent(SettingsIntent.ClearCacheClicked) },
-                        ) {
-                            Icon(
-                                imageVector = QingIcons.CleanCache,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_clear_cache))
-                        }
+                    }
+                    item { shape ->
+                        SettingsButtonActionCard(
+                            shape = shape,
+                            icon = QingIcons.Storage,
+                            title = stringResource(R.string.settings_image_cache),
+                            subtitle = ExifFormatter.formatFileSize(state.cacheSizeBytes),
+                            buttonText = stringResource(R.string.settings_clear_cache),
+                            buttonIcon = QingIcons.CleanCache,
+                            onButtonClick = { viewModel.onIntent(SettingsIntent.ClearCacheClicked) },
+                        )
                     }
                 }
             }
 
-            item(key = "about_card") {
-                AboutQingCard(onClick = onOpenAbout)
+            item(key = "section_about") {
+                SettingsSectionHeader(stringResource(R.string.about_title))
+            }
+
+            item(key = "group_about") {
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        AboutQingCard(
+                            shape = shape,
+                            onClick = onOpenAbout,
+                        )
+                    }
+                }
             }
         }
     }

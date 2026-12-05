@@ -82,8 +82,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     composable(QingRoute.ABOUT) {
         val aboutViewModel = remember {
             AboutViewModel(
-                appContext = appContext,
-                preferencesRepository = appContainer.preferencesRepository,
                 updateChecker = appContainer.updateChecker,
                 updateManager = appContainer.updateManager,
             )

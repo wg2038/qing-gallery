@@ -1,13 +1,8 @@
 package io.github.wg2038.qinggallery.ui.about
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,25 +25,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
-import io.github.wg2038.qinggallery.ui.settings.SettingsActionRow
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
-import io.github.wg2038.qinggallery.ui.settings.SettingsSwitchRow
+import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
 import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
 import kotlin.math.roundToInt
 
 /**
- * Pure M3E secondary About screen combining dual-layer fluid hero showcase, GitHub author
- * spotlight (`wg2038`), segmented release/update delivery card, and Open-Source License viewer.
+ * Pure M3E secondary About screen combining unframed fluid hero showcase, space-between developer
+ * card (`wg2038`), and segmented version/open-source cards matching Settings styling.
  */
 @Composable
 fun AboutScreen(
@@ -61,12 +51,6 @@ fun AboutScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    val notifPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { _ ->
-        viewModel.onIntent(AboutIntent.AutoCheckUpdatesChanged(true))
-    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -105,111 +89,63 @@ fun AboutScreen(
     ) { innerPadding ->
         LazyColumn(
             contentPadding = edgeToEdgeListPadding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
-            item(key = "about_fluid_hero") {
-                AboutFluidHeroCard()
+            item(key = "about_hero") {
+                AboutHeroSection()
             }
 
             item(key = "about_author_spotlight") {
-                AboutAuthorSpotlightCard(
-                    onOpenProfile = { openUrlExternal(context, QingRepoConfig.AUTHOR_PROFILE_URL) },
-                )
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        AboutAuthorSpotlightCard(
+                            shape = shape,
+                            onOpenProfile = { openUrlExternal(context, QingRepoConfig.AUTHOR_PROFILE_URL) },
+                        )
+                    }
+                }
             }
 
             item(key = "section_delivery") {
                 SettingsSectionHeader(stringResource(R.string.about_section_delivery))
             }
 
-            item(key = "delivery_connected_card") {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsActionRow(
-                            icon = QingIcons.SystemUpdate,
+            item(key = "group_releases_open_source") {
+                val isUpdating = state.installState is UpdateInstallState.Checking ||
+                    state.installState is UpdateInstallState.Downloading
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        AboutSegmentedActionRow(
+                            shape = shape,
+                            icon = QingIcons.Update,
                             title = stringResource(R.string.about_check_updates),
                             subtitle = resolveUpdateStatusText(state.installState),
-                            trailing = {
-                                if (state.installState is UpdateInstallState.Checking ||
-                                    state.installState is UpdateInstallState.Downloading
-                                ) {
-                                    QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp))
-                                } else {
-                                    Icon(
-                                        imageVector = QingIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            trailing = if (isUpdating) {
+                                { QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp)) }
+                            } else {
+                                null
                             },
                             onClick = { viewModel.onIntent(AboutIntent.CheckUpdateClicked) },
                         )
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-
-                        SettingsActionRow(
-                            icon = QingIcons.NewReleases,
+                    }
+                    item { shape ->
+                        AboutSegmentedActionRow(
+                            shape = shape,
+                            icon = QingIcons.Commit,
                             title = stringResource(R.string.about_update_log_title),
                             subtitle = stringResource(R.string.about_update_log_desc),
-                            trailing = {
-                                Icon(
-                                    imageVector = QingIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
                             onClick = onOpenUpdateLog,
                         )
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            SettingsSwitchRow(
-                                icon = QingIcons.Update,
-                                title = stringResource(R.string.about_auto_update_toggle),
-                                checked = state.autoCheckUpdates,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        viewModel.onIntent(AboutIntent.AutoCheckUpdatesChanged(enabled))
-                                    }
-                                },
-                            )
-                        }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-
-                        SettingsActionRow(
+                    }
+                    item { shape ->
+                        AboutSegmentedActionRow(
+                            shape = shape,
                             icon = QingIcons.Code,
                             title = stringResource(R.string.about_licenses_title),
                             subtitle = stringResource(R.string.about_licenses_desc),
-                            trailing = {
-                                Icon(
-                                    imageVector = QingIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
                             onClick = { viewModel.onIntent(AboutIntent.OpenLicensesDialog) },
                         )
                     }

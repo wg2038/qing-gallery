@@ -8,7 +8,6 @@ import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 
 data class AboutUiState(
     val installState: UpdateInstallState = UpdateInstallState.Idle,
-    val autoCheckUpdates: Boolean = true,
     val showUpdateDialog: Boolean = false,
     val showLicensesDialog: Boolean = false,
     val needsInstallPermissionGuidance: Boolean = false,
@@ -20,7 +19,6 @@ sealed interface AboutIntent : UiIntent {
     data object InstallReadyApkClicked : AboutIntent
     data object DismissUpdateDialog : AboutIntent
     data object OpenUpdateDialog : AboutIntent
-    data class AutoCheckUpdatesChanged(val enabled: Boolean) : AboutIntent
     data object OpenLicensesDialog : AboutIntent
     data object CloseLicensesDialog : AboutIntent
     data object RequestInstallPermissionSettings : AboutIntent

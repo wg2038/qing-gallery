@@ -53,9 +53,9 @@
     <string name="timeline_empty_desc">本機媒體庫中的照片與影片會自動在此呈現，亦可手動重新整理掃描。</string>
     <string name="timeline_rescan">重新掃描</string>
     <string name="timeline_syncing">正在索引本機媒體…</string>
-    <string name="timeline_density_3">標準 · 3 欄</string>
-    <string name="timeline_density_4">緊湊 · 4 欄</string>
-    <string name="timeline_density_5">月度 · 5 欄</string>
+    <string name="timeline_density_3">標準</string>
+    <string name="timeline_density_4">緊湊</string>
+    <string name="timeline_density_5">月度</string>
 
     <!-- Memories -->
     <string name="memories_section_title">回憶</string>
@@ -140,12 +140,14 @@
     <string name="settings_section_playback">影片播放設定</string>
     <string name="settings_video_muted">預設靜音播放影片</string>
     <string name="settings_video_autoplay">滑動至影片時自動播放</string>
-    <string name="settings_section_library">媒體庫與隱私管理</string>
+    <string name="settings_section_library">媒體庫與本機 AI</string>
+    <string name="settings_section_privacy">隱私與安全</string>
     <string name="settings_manage_hidden">隱藏資料夾管理</string>
     <string name="settings_manage_hidden_desc">已隱藏 %1$d 個資料夾（不產生 .nomedia）</string>
     <string name="settings_rescan_media">重新掃描本機媒體</string>
-    <string name="settings_rescan_desc">立即增量同步 MediaStore 變更</string>
-    <string name="settings_section_storage">儲存與快取</string>
+    <string name="settings_rescan_desc">增量同步 MediaStore 媒體庫</string>
+    <string name="settings_rescan_action">重新掃描</string>
+    <string name="settings_section_storage">儲存與垃圾桶</string>
     <string name="settings_image_cache">縮圖與解碼快取</string>
     <string name="settings_clear_cache">清除快取</string>
     <string name="settings_cache_cleared">快取已清除</string>
@@ -160,8 +162,9 @@
     <string name="theme_mode_system">跟隨系統</string>
     <string name="theme_mode_light">淺色</string>
     <string name="theme_mode_dark">深色</string>
+    <string name="settings_theme_mode">主題模式</string>
+    <string name="settings_palette_theme">配色主題</string>
     <string name="settings_language">應用程式語言</string>
-    <string name="language_system">跟隨系統</string>
 
     <string name="action_confirm">確定</string>
     <string name="action_cancel">取消</string>
@@ -171,11 +174,9 @@
     <string name="trash_retention_never_banner">已關閉垃圾桶自動過期清理</string>
     <string name="trash_expired_pending_desc">有 %1$d 項已到期，可立即永久清理</string>
     <string name="trash_clean_expired_cta">立即清理</string>
-    <string name="trash_retention_7d">7 天</string>
     <string name="trash_retention_15d">15 天</string>
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
-    <string name="trash_retention_never">永不自動清空</string>
     <string name="settings_trash_retention">垃圾桶自動清空週期</string>
     <string name="settings_stack_similar">智慧摺疊相似連拍照片</string>
     <string name="settings_strip_exif_share">分享前預設清除位置與相機中繼資料</string>
@@ -430,11 +431,13 @@
     <string name="viewer_ocr_recognize_btn">立即辨識圖中文字</string>
     <string name="viewer_ocr_no_text">未辨識到文字（點擊重試）</string>
 
-    <string name="settings_local_ai_toggle">本機 AI 索引（中文 OCR 與人臉分群）</string>
+    <string name="settings_local_ai_toggle">本機 AI 索引</string>
+    <string name="settings_local_ai_subtitle">中文 OCR 與人臉分群</string>
     <string name="settings_local_ai_charging">僅在充電時執行背景 AI 分析</string>
     <string name="settings_people_entry_desc">管理人物分組、姓名與本機 ONNX 模型</string>
-    <string name="settings_ai_reindex">立即執行一次本機 AI 掃描</string>
-    <string name="settings_ai_reindex_desc">文字辨識與人臉向量全程本機運算、絕不上傳雲端</string>
+    <string name="settings_ai_reindex">執行本機 AI 掃描</string>
+    <string name="settings_ai_reindex_desc">本機離線運算，絕不上傳雲端</string>
+    <string name="settings_ai_scan_action">立即掃描</string>
     <string name="settings_ai_reindex_started">已加入本機 OCR 與人臉掃描佇列</string>
 
     <string name="theme_use_system_font">使用系統預設字型</string>
@@ -455,7 +458,8 @@
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub 主頁</string>
     <string name="about_x_profile">X (Twitter)</string>
-    <string name="about_section_delivery">交付與版本更新</string>
+    <string name="about_developer_label">開發者</string>
+    <string name="about_section_delivery">版本與開源</string>
     <string name="about_check_updates">檢查更新</string>
     <string name="about_update_status_idle">點擊檢查 GitHub Releases 最新版本</string>
     <string name="about_update_status_checking">正在檢查 GitHub Releases…</string>
@@ -466,7 +470,6 @@
     <string name="about_update_status_error">檢查或下載失敗：%1$s</string>
     <string name="about_update_log_title">更新與提交記錄</string>
     <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
-    <string name="about_auto_update_toggle">自動檢查更新</string>
     <string name="about_licenses_title">開源授權條款與字型致謝</string>
     <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
     <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid、Google ML Kit、ONNX Runtime Android 與 MaterialKolor。</string>
@@ -483,9 +486,6 @@
     <string name="update_dialog_open_release">前往 Release 頁面</string>
     <string name="update_install_perm_hint">請在系統設定中允許「晴相簿」安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
     <string name="update_install_perm_action">前往授權安裝</string>
-    <string name="update_notification_channel">應用程式版本更新</string>
-    <string name="update_notification_title">發現新版本 Qing Gallery %1$s</string>
-    <string name="update_notification_desc">開啟「關於」頁面檢視更新內容並一鍵升級。</string>
 
     <string name="updatelog_title">更新與提交記錄</string>
     <string name="updatelog_hero_desc">來自 %1$s/%2$s 的即時發布與提交歷史</string>

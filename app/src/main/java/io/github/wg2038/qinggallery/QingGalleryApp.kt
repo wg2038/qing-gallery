@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -45,7 +46,6 @@ import io.github.wg2038.qinggallery.data.worker.AiIndexingWorker
 import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
-import io.github.wg2038.qinggallery.data.worker.UpdateCheckWorker
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -55,7 +55,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -142,13 +141,6 @@ class QingAppContainer(
             preferencesRepository.setThemeConfig(config)
         }
     }
-
-    fun syncInitialUpdateSchedule() {
-        appScope.launch(dispatchers.io) {
-            val enabled = runCatching { preferencesRepository.autoCheckUpdates.first() }.getOrDefault(true)
-            UpdateCheckWorker.syncSchedule(appContext, enabled)
-        }
-    }
 }
 
 class QingGalleryApp : Application(), SingletonImageLoader.Factory {
@@ -165,7 +157,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         MediaHashWorker.enqueueIncremental(this)
         ReverseGeocodeWorker.enqueueIncremental(this)
         AiIndexingWorker.enqueueIncremental(this)
-        container.syncInitialUpdateSchedule()
+        WorkManager.getInstance(this).cancelUniqueWork("qing_periodic_update_check")
     }
 
     private fun isCrashProcess(): Boolean {

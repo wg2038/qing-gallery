@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Commit
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
@@ -233,6 +234,7 @@ object QingIcons {
     val ChevronRight: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     val OpenInNew: ImageVector get() = Icons.AutoMirrored.Rounded.OpenInNew
     val Code: ImageVector get() = Icons.Rounded.Code
+    val Commit: ImageVector get() = Icons.Rounded.Commit
     val Star: ImageVector get() = Icons.Rounded.Star
     val Update: ImageVector get() = Icons.Rounded.Update
     val SystemUpdate: ImageVector get() = Icons.Rounded.SystemUpdate

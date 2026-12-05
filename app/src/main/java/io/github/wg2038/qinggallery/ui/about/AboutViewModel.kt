@@ -1,20 +1,15 @@
 package io.github.wg2038.qinggallery.ui.about
 
-import android.content.Context
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
-import io.github.wg2038.qinggallery.data.worker.UpdateCheckWorker
-import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class AboutViewModel(
-    private val appContext: Context,
-    private val preferencesRepository: PreferencesRepository,
     private val updateChecker: UpdateChecker,
     private val updateManager: UpdateManager,
 ) : MviViewModel<AboutUiState, AboutIntent, AboutEffect>(
@@ -22,14 +17,6 @@ class AboutViewModel(
 ) {
 
     private var downloadJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            preferencesRepository.autoCheckUpdates.collect { enabled ->
-                setState { copy(autoCheckUpdates = enabled) }
-            }
-        }
-    }
 
     override fun onIntent(intent: AboutIntent) {
         when (intent) {
@@ -40,12 +27,6 @@ class AboutViewModel(
                 copy(showUpdateDialog = false, needsInstallPermissionGuidance = false)
             }
             AboutIntent.OpenUpdateDialog -> setState { copy(showUpdateDialog = true) }
-            is AboutIntent.AutoCheckUpdatesChanged -> {
-                viewModelScope.launch {
-                    preferencesRepository.setAutoCheckUpdates(intent.enabled)
-                    UpdateCheckWorker.syncSchedule(appContext, intent.enabled)
-                }
-            }
             AboutIntent.OpenLicensesDialog -> setState { copy(showLicensesDialog = true) }
             AboutIntent.CloseLicensesDialog -> setState { copy(showLicensesDialog = false) }
             AboutIntent.RequestInstallPermissionSettings -> {

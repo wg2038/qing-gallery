@@ -66,19 +66,52 @@ class QingRouteAndNavTabTest {
         assertEquals("Qing Gallery", zhCnContext.getString(R.string.brand_name_en))
         assertEquals("Qing Gallery", zhTwContext.getString(R.string.brand_name_en))
 
+        assertEquals("Developer", enContext.getString(R.string.about_developer_label))
+        assertEquals("开发者", zhCnContext.getString(R.string.about_developer_label))
+        assertEquals("開發者", zhTwContext.getString(R.string.about_developer_label))
+        assertEquals("Releases & Open Source", enContext.getString(R.string.about_section_delivery))
+        assertEquals("版本与开源", zhCnContext.getString(R.string.about_section_delivery))
+        assertEquals("版本與開源", zhTwContext.getString(R.string.about_section_delivery))
+
+        assertEquals("On-device AI indexing", enContext.getString(R.string.settings_local_ai_toggle))
+        assertEquals("本地 AI 索引", zhCnContext.getString(R.string.settings_local_ai_toggle))
+        assertEquals("本機 AI 索引", zhTwContext.getString(R.string.settings_local_ai_toggle))
+        assertEquals("Chinese OCR & face clustering", enContext.getString(R.string.settings_local_ai_subtitle))
+        assertEquals("中文 OCR 与人脸聚类", zhCnContext.getString(R.string.settings_local_ai_subtitle))
+        assertEquals("中文 OCR 與人臉分群", zhTwContext.getString(R.string.settings_local_ai_subtitle))
+        assertEquals("Scan now", enContext.getString(R.string.settings_ai_scan_action))
+        assertEquals("立即扫描", zhCnContext.getString(R.string.settings_ai_scan_action))
+        assertEquals("立即掃描", zhTwContext.getString(R.string.settings_ai_scan_action))
+        assertEquals("Rescan", enContext.getString(R.string.settings_rescan_action))
+        assertEquals("重新扫描", zhCnContext.getString(R.string.settings_rescan_action))
+        assertEquals("重新掃描", zhTwContext.getString(R.string.settings_rescan_action))
+
         assertNotNull(ContextCompat.getDrawable(baseContext, R.drawable.ic_github))
         assertNotNull(ContextCompat.getDrawable(baseContext, R.drawable.ic_x_social))
     }
 
     @Test
-    fun `language tag parser maps system, simplified, traditional, and english`() {
-        assertEquals(QingAppLanguage.SYSTEM, QingAppLanguage.fromLanguageTag(null))
-        assertEquals(QingAppLanguage.SYSTEM, QingAppLanguage.fromLanguageTag(""))
+    fun `language tag parser and system locale matcher resolve simplified, traditional, and english fallback`() {
+        assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.fromLanguageTag(null))
+        assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.fromLanguageTag(""))
+        assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.fromLanguageTag("ja-JP"))
         assertEquals(QingAppLanguage.SIMPLIFIED_CHINESE, QingAppLanguage.fromLanguageTag("zh-CN"))
+        assertEquals(QingAppLanguage.SIMPLIFIED_CHINESE, QingAppLanguage.fromLanguageTag("zh-Hans-CN"))
+        assertEquals(QingAppLanguage.SIMPLIFIED_CHINESE, QingAppLanguage.fromLanguageTag("zh"))
         assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.fromLanguageTag("zh-Hant-TW"))
-        assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.fromLanguageTag("zh-TW"))
+        assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.fromLanguageTag("zh_TW"))
         assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.fromLanguageTag("zh-HK"))
+        assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.fromLanguageTag("zh-MO"))
         assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.fromLanguageTag("en-US"))
+
+        val baseContext = ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun contextForLocale(locale: Locale) = baseContext.createConfigurationContext(
+            Configuration(baseContext.resources.configuration).apply { setLocale(locale) },
+        )
+
+        assertEquals(QingAppLanguage.SIMPLIFIED_CHINESE, QingAppLanguage.current(contextForLocale(Locale.SIMPLIFIED_CHINESE)))
+        assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.current(contextForLocale(Locale.forLanguageTag("zh-Hant-TW"))))
+        assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.current(contextForLocale(Locale.JAPANESE)))
     }
 
     @Test
