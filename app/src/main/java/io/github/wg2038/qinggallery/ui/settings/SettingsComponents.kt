@@ -6,8 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
@@ -302,3 +308,35 @@ fun AboutQingCard(
         }
     }
 }
+
+/**
+ * Computes list [PaddingValues] that absorb horizontal and bottom [Scaffold] insets inside
+ * scrollable content so items draw edge-to-edge behind translucent navigation bars instead of
+ * clipping the list viewport above them.
+ */
+internal fun computeEdgeToEdgeListPadding(
+    scaffoldPadding: PaddingValues,
+    layoutDirection: LayoutDirection,
+    horizontal: Dp = 16.dp,
+    top: Dp = 8.dp,
+    bottomExtra: Dp = 24.dp,
+): PaddingValues = PaddingValues(
+    start = horizontal + scaffoldPadding.calculateStartPadding(layoutDirection),
+    top = top,
+    end = horizontal + scaffoldPadding.calculateEndPadding(layoutDirection),
+    bottom = scaffoldPadding.calculateBottomPadding() + bottomExtra,
+)
+
+@Composable
+fun edgeToEdgeListPadding(
+    scaffoldPadding: PaddingValues,
+    horizontal: Dp = 16.dp,
+    top: Dp = 8.dp,
+    bottomExtra: Dp = 24.dp,
+): PaddingValues = computeEdgeToEdgeListPadding(
+    scaffoldPadding = scaffoldPadding,
+    layoutDirection = LocalLayoutDirection.current,
+    horizontal = horizontal,
+    top = top,
+    bottomExtra = bottomExtra,
+)

@@ -8,12 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,6 +45,7 @@ import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsActionRow
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
 import io.github.wg2038.qinggallery.ui.settings.SettingsSwitchRow
+import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
 import kotlin.math.roundToInt
 
 /**
@@ -105,12 +104,11 @@ fun AboutScreen(
         },
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            contentPadding = edgeToEdgeListPadding(innerPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding(),
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
             item(key = "about_fluid_hero") {
                 AboutFluidHeroCard()
