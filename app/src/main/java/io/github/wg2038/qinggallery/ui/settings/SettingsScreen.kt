@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,12 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -41,9 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
@@ -53,16 +47,16 @@ import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
 /**
- * Clean M3E Settings & About screen organizing dynamic theme, grid density,
+ * Clean M3E Settings & About screen organizing dynamic theme, typography, grid density,
  * video playback defaults, privacy & app lock, hidden folders, cache cleanup, and brand card.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPeopleDirectory: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -116,66 +110,14 @@ fun SettingsScreen(
             }
 
             item(key = "theme_controls") {
-                val theme = state.settings.themeConfig
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        SettingsSwitchRow(
-                            icon = QingIcons.Sparkle,
-                            title = stringResource(R.string.theme_dynamic_color),
-                            checked = theme.useDynamicColor,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.DynamicColorChanged(it))
-                            },
-                        )
-
-                        val modeOptions = listOf(
-                            QingThemeMode.SYSTEM to R.string.theme_mode_system,
-                            QingThemeMode.LIGHT to R.string.theme_mode_light,
-                            QingThemeMode.DARK to R.string.theme_mode_dark,
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            modeOptions.forEachIndexed { idx, (mode, labelRes) ->
-                                SegmentedButton(
-                                    selected = theme.themeMode == mode,
-                                    onClick = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(mode)) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, modeOptions.size),
-                                ) {
-                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-
-                        SettingsSwitchRow(
-                            icon = QingIcons.Amoled,
-                            title = stringResource(R.string.theme_amoled_black),
-                            checked = theme.amoledPureBlack,
-                            onCheckedChange = {
-                                viewModel.onIntent(SettingsIntent.AmoledChanged(it))
-                            },
-                        )
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            QingSeedPalette.entries.forEach { palette ->
-                                val selected = !theme.useDynamicColor && theme.palette == palette
-                                SettingsPaletteChip(
-                                    palette = palette,
-                                    selected = selected,
-                                    onClick = { viewModel.onIntent(SettingsIntent.PaletteSelected(palette)) },
-                                )
-                            }
-                        }
-                    }
-                }
+                SettingsAppearanceCard(
+                    theme = state.settings.themeConfig,
+                    onDynamicColorChanged = { viewModel.onIntent(SettingsIntent.DynamicColorChanged(it)) },
+                    onThemeModeChanged = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(it)) },
+                    onAmoledChanged = { viewModel.onIntent(SettingsIntent.AmoledChanged(it)) },
+                    onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
+                    onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
+                )
             }
 
             item(key = "section_browsing") {
@@ -396,7 +338,7 @@ fun SettingsScreen(
             }
 
             item(key = "about_card") {
-                AboutQingCard()
+                AboutQingCard(onClick = onOpenAbout)
             }
         }
     }

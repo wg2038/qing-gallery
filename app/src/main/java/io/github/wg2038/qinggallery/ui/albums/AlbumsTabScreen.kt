@@ -1,64 +1,51 @@
-package io.github.wg2038.qinggallery.ui.collections
+package io.github.wg2038.qinggallery.ui.albums
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
+import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.CustomAlbum
-import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.ui.collections.AlbumAppearanceSheet
+import io.github.wg2038.qinggallery.ui.collections.AlbumBucketCard
+import io.github.wg2038.qinggallery.ui.collections.CollectionsIntent
+import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
+import io.github.wg2038.qinggallery.ui.collections.CreateOrRenameAlbumDialog
+import io.github.wg2038.qinggallery.ui.collections.CustomAlbumCard
+import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 
 /**
- * Google Photos-inspired Collections tab featuring 2x2 expressive shortcut cards,
- * user-created virtual albums with M3E cover shapes, and a sortable 2-column device folder grid.
+ * Primary Albums tab (Tab 2) dedicated purely to custom virtual albums with M3E polygon covers
+ * and sortable device folders with pin/hide controls.
  */
 @Composable
-fun CollectionsScreen(
+fun AlbumsTabScreen(
     viewModel: CollectionsViewModel,
-    onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenCustomAlbum: (CustomAlbum) -> Unit,
-    onOpenLockedVault: () -> Unit,
-    onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
-    onOpenImageEditor: () -> Unit,
-    onOpenVideoEditor: () -> Unit,
-    onOpenCollage: () -> Unit,
-    onOpenLongStitch: () -> Unit,
-    onOpenCleaner: () -> Unit,
     modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val throttleController = LocalScrollThrottleController.current
+
+    BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(2),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -66,55 +53,15 @@ fun CollectionsScreen(
         modifier = modifier.fillMaxSize(),
     ) {
         item(
-            key = "quick_shortcuts_2x2",
+            key = "albums_overview_card",
             span = { GridItemSpan(2) },
         ) {
-            QuickShortcutGrid(
-                cards = state.quickCards,
-                onCardClick = onOpenQuickCollection,
-            )
-        }
-
-        item(
-            key = "locked_vault_entry",
-            span = { GridItemSpan(2) },
-        ) {
-            ProtectedVaultEntryCard(onClick = onOpenLockedVault)
-        }
-
-        item(
-            key = "places_map_entry",
-            span = { GridItemSpan(2) },
-        ) {
-            PlacesEntryCard(onClick = onOpenPlacesMap)
-        }
-
-        item(
-            key = "people_faces_entry",
-            span = { GridItemSpan(2) },
-        ) {
-            PeopleEntryCard(onClick = onOpenPeopleDirectory)
-        }
-
-        item(
-            key = "creative_toolbox_strip",
-            span = { GridItemSpan(2) },
-        ) {
-            CreativeToolboxStrip(
-                onOpenImageEditor = onOpenImageEditor,
-                onOpenVideoEditor = onOpenVideoEditor,
-                onOpenCollage = onOpenCollage,
-                onOpenLongStitch = onOpenLongStitch,
-                onOpenCleaner = onOpenCleaner,
-            )
-        }
-
-        item(
-            key = "custom_albums_header",
-            span = { GridItemSpan(2) },
-        ) {
-            CustomAlbumsHeader(
-                onNewAlbumClick = { viewModel.onIntent(CollectionsIntent.OpenCreateAlbumDialog) },
+            AlbumsOverviewHeaderCard(
+                customCount = state.customAlbums.size,
+                folderCount = state.visibleAlbums.size,
+                hiddenCount = state.hiddenAlbums.size,
+                onCreateAlbumClick = { viewModel.onIntent(CollectionsIntent.OpenCreateAlbumDialog) },
+                onOpenHiddenClick = { viewModel.onIntent(CollectionsIntent.OpenHiddenSheet) },
             )
         }
 
@@ -123,32 +70,9 @@ fun CollectionsScreen(
                 key = "custom_albums_empty",
                 span = { GridItemSpan(2) },
             ) {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(QingShapeTokens.AlbumCard)
-                        .clickable { viewModel.onIntent(CollectionsIntent.OpenCreateAlbumDialog) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = QingIcons.NewAlbum,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.custom_album_empty_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                AlbumsEmptyVirtualPrompt(
+                    onCreateClick = { viewModel.onIntent(CollectionsIntent.OpenCreateAlbumDialog) },
+                )
             }
         } else {
             itemsIndexed(
@@ -173,16 +97,14 @@ fun CollectionsScreen(
         }
 
         item(
-            key = "albums_section_header",
+            key = "device_folders_header",
             span = { GridItemSpan(2) },
         ) {
-            AlbumsSectionHeader(
+            DeviceFoldersSectionHeader(
                 sortOrder = state.sortOrder,
-                hiddenCount = state.hiddenAlbums.size,
                 onSortOrderSelected = { order ->
                     viewModel.onIntent(CollectionsIntent.SortOrderChanged(order))
                 },
-                onHiddenClick = { viewModel.onIntent(CollectionsIntent.OpenHiddenSheet) },
             )
         }
 

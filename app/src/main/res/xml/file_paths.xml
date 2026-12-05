@@ -4,4 +4,5 @@
     <cache-path name="motion_preview" path="motion_preview/" />
     <cache-path name="clipboard_media" path="clipboard_media/" />
     <cache-path name="export_temp" path="export_temp/" />
+    <cache-path name="apk_updates" path="updates/" />
 </paths>

@@ -8,6 +8,8 @@ import io.github.wg2038.qinggallery.domain.model.AlbumSortOrder
 import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import io.github.wg2038.qinggallery.domain.util.SimpleJsonParser
+import io.github.wg2038.qinggallery.domain.util.SimpleJsonParser.quoteJson
 
 data class BackupAlbumSpec(
     val name: String,
@@ -48,6 +50,7 @@ object GalleryConfigBackupCodec {
         sb.append("    \"palette\": ").append(quoteJson(settings.themeConfig.palette.name)).append(",\n")
         sb.append("    \"themeMode\": ").append(quoteJson(settings.themeConfig.themeMode.name)).append(",\n")
         sb.append("    \"amoledPureBlack\": ").append(settings.themeConfig.amoledPureBlack).append(",\n")
+        sb.append("    \"useSystemFont\": ").append(settings.themeConfig.useSystemFont).append(",\n")
         sb.append("    \"gridDensityMode\": ").append(quoteJson(settings.gridDensityMode.name)).append(",\n")
         sb.append("    \"albumSortOrder\": ").append(quoteJson(settings.albumSortOrder.name)).append(",\n")
         sb.append("    \"videoDefaultMuted\": ").append(settings.videoDefaultMuted).append(",\n")
@@ -58,6 +61,7 @@ object GalleryConfigBackupCodec {
         sb.append("    \"onlineMapTilesEnabled\": ").append(settings.onlineMapTilesEnabled).append(",\n")
         sb.append("    \"localAiIndexingEnabled\": ").append(settings.localAiIndexingEnabled).append(",\n")
         sb.append("    \"aiRequireCharging\": ").append(settings.aiRequireCharging).append(",\n")
+        sb.append("    \"autoCheckUpdates\": ").append(settings.autoCheckUpdates).append(",\n")
         sb.append("    \"pinnedBucketIds\": [").append(settings.pinnedBucketIds.sorted().joinToString(", ")).append("],\n")
         sb.append("    \"hiddenBucketIds\": [").append(settings.hiddenBucketIds.sorted().joinToString(", ")).append("]\n")
         sb.append("  },\n")
@@ -78,8 +82,7 @@ object GalleryConfigBackupCodec {
 
     @Suppress("UNCHECKED_CAST")
     fun decode(rawJson: String): GalleryConfigBackupPayload {
-        val root = PureJsonReader(rawJson).parseValue() as? Map<String, Any?>
-            ?: error("Backup JSON root must be an object")
+        val root = SimpleJsonParser.parseObject(rawJson)
 
         val schemaVersion = (root["schemaVersion"] as? Number)?.toInt() ?: 1
         require(schemaVersion in 1..GalleryConfigBackupPayload.CURRENT_SCHEMA_VERSION) {
@@ -120,6 +123,7 @@ object GalleryConfigBackupCodec {
                 palette = palette,
                 themeMode = themeMode,
                 amoledPureBlack = settingsObj["amoledPureBlack"] as? Boolean ?: false,
+                useSystemFont = settingsObj["useSystemFont"] as? Boolean ?: false,
             ),
             gridDensityMode = gridDensity,
             videoDefaultMuted = settingsObj["videoDefaultMuted"] as? Boolean ?: true,
@@ -133,6 +137,7 @@ object GalleryConfigBackupCodec {
             onlineMapTilesEnabled = settingsObj["onlineMapTilesEnabled"] as? Boolean ?: true,
             localAiIndexingEnabled = settingsObj["localAiIndexingEnabled"] as? Boolean ?: true,
             aiRequireCharging = settingsObj["aiRequireCharging"] as? Boolean ?: false,
+            autoCheckUpdates = settingsObj["autoCheckUpdates"] as? Boolean ?: true,
         )
 
         val albumsRaw = root["customAlbums"] as? List<*> ?: emptyList<Any?>()
@@ -153,148 +158,5 @@ object GalleryConfigBackupCodec {
             settings = settings,
             customAlbums = albums,
         )
-    }
-
-    private fun quoteJson(value: String): String = buildString(value.length + 2) {
-        append('"')
-        for (ch in value) {
-            when (ch) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (ch.code < 0x20) {
-                    append("\\u").append(ch.code.toString(16).padStart(4, '0'))
-                } else {
-                    append(ch)
-                }
-            }
-        }
-        append('"')
-    }
-}
-
-private class PureJsonReader(private val input: String) {
-    private var pos = 0
-
-    fun parseValue(): Any? {
-        skipWhitespace()
-        require(pos < input.length) { "Unexpected end of JSON" }
-        return when (val ch = input[pos]) {
-            '{' -> parseObject()
-            '[' -> parseArray()
-            '"' -> parseString()
-            't' -> expectLiteral("true", true)
-            'f' -> expectLiteral("false", false)
-            'n' -> expectLiteral("null", null)
-            '-', in '0'..'9' -> parseNumber()
-            else -> error("Unexpected JSON char '$ch' at $pos")
-        }
-    }
-
-    private fun parseObject(): Map<String, Any?> {
-        pos++ // '{'
-        val map = LinkedHashMap<String, Any?>()
-        skipWhitespace()
-        if (peek() == '}') {
-            pos++
-            return map
-        }
-        while (true) {
-            skipWhitespace()
-            require(peek() == '"') { "Expected JSON key at $pos" }
-            val key = parseString()
-            skipWhitespace()
-            require(peek() == ':') { "Expected ':' at $pos" }
-            pos++
-            map[key] = parseValue()
-            skipWhitespace()
-            when (peek()) {
-                ',' -> pos++
-                '}' -> {
-                    pos++
-                    return map
-                }
-                else -> error("Expected ',' or '}' at $pos")
-            }
-        }
-    }
-
-    private fun parseArray(): List<Any?> {
-        pos++ // '['
-        val list = ArrayList<Any?>()
-        skipWhitespace()
-        if (peek() == ']') {
-            pos++
-            return list
-        }
-        while (true) {
-            list.add(parseValue())
-            skipWhitespace()
-            when (peek()) {
-                ',' -> pos++
-                ']' -> {
-                    pos++
-                    return list
-                }
-                else -> error("Expected ',' or ']' at $pos")
-            }
-        }
-    }
-
-    private fun parseString(): String {
-        pos++ // '"'
-        val sb = StringBuilder()
-        while (pos < input.length) {
-            val ch = input[pos++]
-            when (ch) {
-                '"' -> return sb.toString()
-                '\\' -> {
-                    require(pos < input.length) { "Unterminated escape" }
-                    when (val esc = input[pos++]) {
-                        '"', '\\', '/' -> sb.append(esc)
-                        'b' -> sb.append('\b')
-                        'f' -> sb.append('\u000C')
-                        'n' -> sb.append('\n')
-                        'r' -> sb.append('\r')
-                        't' -> sb.append('\t')
-                        'u' -> {
-                            require(pos + 4 <= input.length) { "Invalid unicode escape" }
-                            val code = input.substring(pos, pos + 4).toInt(16)
-                            sb.append(code.toChar())
-                            pos += 4
-                        }
-                        else -> error("Invalid escape '\\$esc'")
-                    }
-                }
-                else -> sb.append(ch)
-            }
-        }
-        error("Unterminated JSON string")
-    }
-
-    private fun parseNumber(): Number {
-        val start = pos
-        while (pos < input.length && input[pos] in "-+0123456789.eE") {
-            pos++
-        }
-        val token = input.substring(start, pos)
-        return token.toLongOrNull() ?: token.toDouble()
-    }
-
-    private fun <T> expectLiteral(lit: String, value: T): T {
-        require(input.startsWith(lit, startIndex = pos)) { "Expected $lit at $pos" }
-        pos += lit.length
-        return value
-    }
-
-    private fun peek(): Char {
-        require(pos < input.length) { "Unexpected EOF" }
-        return input[pos]
-    }
-
-    private fun skipWhitespace() {
-        while (pos < input.length && input[pos].isWhitespace()) pos++
     }
 }

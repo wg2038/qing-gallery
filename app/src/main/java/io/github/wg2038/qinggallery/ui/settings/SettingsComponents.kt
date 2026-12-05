@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
@@ -242,13 +243,17 @@ fun TrashRetentionCard(
 }
 
 @Composable
-fun AboutQingCard() {
+fun AboutQingCard(
+    onClick: () -> Unit = {},
+) {
     Surface(
         shape = QingShapeTokens.HeroMemoryCard,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 8.dp)
+            .clip(QingShapeTokens.HeroMemoryCard)
+            .qingSpringPress(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(20.dp),
@@ -269,7 +274,10 @@ fun AboutQingCard() {
                 }
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleMedium.emphasized(),
@@ -281,11 +289,16 @@ fun AboutQingCard() {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = stringResource(R.string.settings_about_tagline),
+                    text = stringResource(R.string.about_entry_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Icon(
+                imageVector = QingIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

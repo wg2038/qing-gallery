@@ -22,8 +22,11 @@ import io.github.wg2038.qinggallery.data.ai.LocalFaceEngine
 import io.github.wg2038.qinggallery.data.ai.LocalOcrEngine
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
+import io.github.wg2038.qinggallery.data.media.MediaStoreThumbnailFetcher
+import io.github.wg2038.qinggallery.data.media.MediaThumbnailKeyer
 import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
 import io.github.wg2038.qinggallery.data.media.RawImageDecoder
+import io.github.wg2038.qinggallery.data.media.ScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
 import io.github.wg2038.qinggallery.data.repository.AiRepositoryImpl
@@ -33,6 +36,8 @@ import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
 import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import io.github.wg2038.qinggallery.data.update.UpdateChecker
+import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
@@ -40,6 +45,7 @@ import io.github.wg2038.qinggallery.data.worker.AiIndexingWorker
 import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
+import io.github.wg2038.qinggallery.data.worker.UpdateCheckWorker
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
@@ -50,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -72,6 +79,15 @@ class QingAppContainer(
     val exifResolver: LocalExifResolver by lazy { LocalExifResolver(appContext, dispatchers) }
     val motionPhotoExtractor: MotionPhotoExtractor by lazy {
         MotionPhotoExtractor(appContext, dispatchers)
+    }
+    val scrollThrottleController: ScrollThrottleController by lazy {
+        ScrollThrottleController()
+    }
+    val updateChecker: UpdateChecker by lazy {
+        UpdateChecker(appContext, dispatchers)
+    }
+    val updateManager: UpdateManager by lazy {
+        UpdateManager(appContext, dispatchers)
     }
     val preferencesRepository: PreferencesRepository by lazy {
         PreferencesRepositoryImpl(appContext)
@@ -133,6 +149,13 @@ class QingAppContainer(
             preferencesRepository.setThemeConfig(config)
         }
     }
+
+    fun syncInitialUpdateSchedule() {
+        appScope.launch(dispatchers.io) {
+            val enabled = runCatching { preferencesRepository.autoCheckUpdates.first() }.getOrDefault(true)
+            UpdateCheckWorker.syncSchedule(appContext, enabled)
+        }
+    }
 }
 
 class QingGalleryApp : Application(), SingletonImageLoader.Factory {
@@ -149,6 +172,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         MediaHashWorker.enqueueIncremental(this)
         ReverseGeocodeWorker.enqueueIncremental(this)
         AiIndexingWorker.enqueueIncremental(this)
+        container.syncInitialUpdateSchedule()
     }
 
     private fun isCrashProcess(): Boolean {
@@ -221,6 +245,8 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .components {
+                add(MediaThumbnailKeyer())
+                add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
                 add(VideoFrameDecoder.Factory())
                 add(AnimatedImageDecoder.Factory())
                 add(SvgDecoder.Factory())
@@ -228,6 +254,6 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                 add(VaultThumbnailKeyer())
                 add(VaultThumbnailFetcher.Factory(container.lockedVaultRepository))
             }
-            .crossfade(180)
+            .crossfade(false)
             .build()
 }

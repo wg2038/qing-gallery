@@ -1,20 +1,15 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 
 object QingRoute {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
+    const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val ABOUT = "about"
+    const val UPDATE_LOG = "update_log"
     const val LOCKED_VAULT = "locked_vault"
     const val PLACES_MAP = "places_map"
 
@@ -32,29 +27,4 @@ object QingRoute {
 
     fun collectionDetail(target: CollectionTarget, bucketId: Long, title: String): String =
         "collection/${target.name}/$bucketId?title=${Uri.encode(title)}"
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-val LocalSharedTransitionScope =
-    staticCompositionLocalOf<SharedTransitionScope?> { null }
-
-val LocalAnimatedVisibilityScope =
-    staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.qingSharedMedia(
-    mediaId: Long,
-    enabled: Boolean = true,
-): Modifier {
-    val sharedScope = LocalSharedTransitionScope.current
-    val animatedScope = LocalAnimatedVisibilityScope.current
-    if (!enabled || sharedScope == null || animatedScope == null) return this
-    return with(sharedScope) {
-        this@qingSharedMedia.sharedElement(
-            sharedContentState = rememberSharedContentState(key = "media_$mediaId"),
-            animatedVisibilityScope = animatedScope,
-            boundsTransform = { _, _ -> QingMotionTokens.SharedBoundsSpring },
-        )
-    }
 }

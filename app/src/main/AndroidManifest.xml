@@ -7,9 +7,11 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Android 14+ (API 34+) partial selected photo access -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <!-- Optional map tiles & Android Geocoder lookup (no photo uploads) -->
+    <!-- Optional map tiles, Android Geocoder lookup & in-app GitHub release checks (no photo uploads) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".QingGalleryApp"

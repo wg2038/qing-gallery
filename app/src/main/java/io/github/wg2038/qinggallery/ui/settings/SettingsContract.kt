@@ -29,6 +29,7 @@ sealed interface SettingsIntent : UiIntent {
     data class ThemeModeChanged(val mode: QingThemeMode) : SettingsIntent
     data class PaletteSelected(val palette: QingSeedPalette) : SettingsIntent
     data class AmoledChanged(val enabled: Boolean) : SettingsIntent
+    data class UseSystemFontChanged(val enabled: Boolean) : SettingsIntent
     data class GridDensitySelected(val density: GridDensityMode) : SettingsIntent
     data class StackSimilarChanged(val enabled: Boolean) : SettingsIntent
     data class StripExifOnShareChanged(val enabled: Boolean) : SettingsIntent

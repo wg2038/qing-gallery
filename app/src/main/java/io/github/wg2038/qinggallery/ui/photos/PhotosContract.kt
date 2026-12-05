@@ -10,9 +10,7 @@ import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.model.MemoryCluster
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
-import io.github.wg2038.qinggallery.domain.usecase.MemoryStrings
 import io.github.wg2038.qinggallery.domain.usecase.TimelineFeed
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 
@@ -21,17 +19,6 @@ internal fun buildPhotosDateFormatter(context: Context): DefaultTimelineDateForm
         todayLabel = context.getString(R.string.timeline_today),
         yesterdayLabel = context.getString(R.string.timeline_yesterday),
     )
-
-internal fun buildPhotosMemoryStrings(context: Context): MemoryStrings = MemoryStrings(
-    onThisDayTitle = context.getString(R.string.memory_on_this_day),
-    yearsAgoSubtitle = { years -> context.getString(R.string.memory_years_ago, years) },
-    lastWeekendTitle = context.getString(R.string.memory_last_weekend),
-    lastWeekendSubtitle = { count -> context.getString(R.string.memory_moments_count, count) },
-    recentHighlightsTitle = context.getString(R.string.memory_recent_highlights),
-    recentHighlightsSubtitle = { count -> context.getString(R.string.memory_moments_count, count) },
-    flashbackTitle = context.getString(R.string.memory_flashback),
-    flashbackSubtitle = { year, month -> "$year-${month.toString().padStart(2, '0')}" },
-)
 
 enum class MediaActionType {
     FAVORITE,
@@ -45,17 +32,15 @@ data class ActivePhotoStack(
 )
 
 /**
- * Immutable UI state for the Photos timeline screen.
+ * Immutable UI state for the distraction-free Photos timeline screen.
  */
 data class PhotosUiState(
     val isInitialLoading: Boolean = true,
     val isSyncing: Boolean = false,
     val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val stackSimilarPhotos: Boolean = true,
-    val memories: List<MemoryCluster> = emptyList(),
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
-    val activeMemoryStory: MemoryCluster? = null,
     val activePhotoStack: ActivePhotoStack? = null,
     val customAlbums: List<CustomAlbum> = emptyList(),
     val showAddToAlbumSheet: Boolean = false,
@@ -106,8 +91,6 @@ sealed interface PhotosIntent : UiIntent {
         val targetIds: List<Long>,
         val approved: Boolean,
     ) : PhotosIntent
-    data class MemoryCardClicked(val cluster: MemoryCluster) : PhotosIntent
-    data object CloseMemoryStory : PhotosIntent
 }
 
 /**

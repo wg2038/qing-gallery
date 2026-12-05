@@ -91,28 +91,6 @@ data class MediaItem(
 }
 
 /**
- * Local memory collection category computed strictly on-device.
- */
-enum class MemoryCategory {
-    ON_THIS_DAY,
-    LAST_WEEKEND,
-    RECENT_HIGHLIGHTS,
-    FLASHBACK,
-}
-
-/**
- * Curated on-device memory story cluster rendered in the Memories hero carousel.
- */
-data class MemoryCluster(
-    val id: String,
-    val category: MemoryCategory,
-    val title: String,
-    val subtitle: String,
-    val coverUri: String,
-    val items: List<MediaItem>,
-)
-
-/**
  * Current synchronization state of the MediaStore -> Room incremental indexer.
  */
 data class MediaScanState(

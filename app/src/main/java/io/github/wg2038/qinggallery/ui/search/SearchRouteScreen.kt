@@ -1,0 +1,87 @@
+package io.github.wg2038.qinggallery.ui.search
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+
+/**
+ * Dedicated standalone Search route accessible from the Top Bar of every primary tab,
+ * supporting filenames, Chinese OCR text, People, Places, EXIF parameters, and natural dates.
+ */
+@Composable
+fun SearchRouteScreen(
+    viewModel: SearchViewModel,
+    onNavigateBack: () -> Unit,
+    onOpenMediaViewer: (Long) -> Unit,
+    onOpenCategory: (QuickCollectionType) -> Unit,
+    onOpenPlacesMap: () -> Unit,
+    onOpenPeopleDirectory: () -> Unit,
+    onOpenPersonDetail: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = QingIcons.Back,
+                        contentDescription = stringResource(R.string.viewer_back),
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.nav_search),
+                    style = QingTextStyles.mainScreenTitle(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SearchScreen(
+                    viewModel = viewModel,
+                    onOpenMediaViewer = onOpenMediaViewer,
+                    onOpenCategory = onOpenCategory,
+                    onOpenPlacesMap = onOpenPlacesMap,
+                    onOpenPeopleDirectory = onOpenPeopleDirectory,
+                    onOpenPersonDetail = onOpenPersonDetail,
+                )
+            }
+        }
+    }
+}

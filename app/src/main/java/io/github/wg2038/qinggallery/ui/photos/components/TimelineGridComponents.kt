@@ -1,8 +1,6 @@
 package io.github.wg2038.qinggallery.ui.photos.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,19 +33,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
 import java.util.Locale
+
+private val BadgeScrimColor = Color(0x8A000000)
 
 @Composable
 fun TimelineDateHeaderRow(
@@ -65,7 +66,7 @@ fun TimelineDateHeaderRow(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.emphasized(),
+            style = QingTextStyles.timelineDateHeader(),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
@@ -99,16 +100,38 @@ fun MediaGridTile(
     stackCount: Int = 1,
 ) {
     val context = LocalContext.current
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) 16.dp else 3.dp,
-        animationSpec = QingMotionTokens.spatialFast(),
-        label = "tile_corner",
-    )
-    val contentScaleFactor by animateFloatAsState(
-        targetValue = if (isSelected) 0.86f else 1f,
-        animationSpec = QingMotionTokens.spatialFast(),
-        label = "tile_scale",
-    )
+    val targetPx = if (compactMode) 240 else 360
+    val imageRequest = remember(media.id, media.dateModifiedSeconds, targetPx) {
+        val cacheKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$targetPx"
+        ImageRequest.Builder(context)
+            .data(
+                MediaThumbnailModel(
+                    mediaId = media.id,
+                    contentUri = media.contentUri,
+                    mediaType = media.mediaType,
+                    dateModifiedSeconds = media.dateModifiedSeconds,
+                    targetPx = targetPx,
+                ),
+            )
+            .size(targetPx, targetPx)
+            .precision(Precision.INEXACT)
+            .memoryCacheKey(cacheKey)
+            .diskCacheKey(cacheKey)
+            .crossfade(false)
+            .build()
+    }
+
+    val tileTransformModifier = if (isSelectionMode && isSelected) {
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 0.88f
+                scaleY = 0.88f
+            }
+            .clip(QingShapeTokens.GridTileSelected)
+    } else {
+        Modifier.fillMaxSize()
+    }
 
     Box(
         modifier = modifier
@@ -117,38 +140,26 @@ fun MediaGridTile(
             .clickable(onClick = onClick),
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(media.contentUri)
-                .size(if (compactMode) 240 else 360)
-                .build(),
+            model = imageRequest,
             contentDescription = media.displayName,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .qingSharedMedia(mediaId = media.id)
-                .graphicsLayer {
-                    scaleX = contentScaleFactor
-                    scaleY = contentScaleFactor
-                }
-                .clip(RoundedCornerShape(cornerRadius)),
+            modifier = tileTransformModifier,
         )
 
-        if (media.mediaType == MediaType.VIDEO && !compactMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp),
-                shape = QingShapeTokens.Pill,
-                color = Color.Black.copy(alpha = 0.52f),
-                contentColor = Color.White,
-            ) {
+        if (!compactMode) {
+            if (media.mediaType == MediaType.VIDEO) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .background(BadgeScrimColor, QingShapeTokens.Pill)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = QingIcons.Play,
                         contentDescription = null,
+                        tint = Color.White,
                         modifier = Modifier.size(12.dp),
                     )
                     if (media.durationMillis > 0L) {
@@ -156,93 +167,85 @@ fun MediaGridTile(
                         Text(
                             text = formatVideoDuration(media.durationMillis),
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                            color = Color.White,
                         )
                     }
                 }
-            }
-        } else if (stackCount > 1 && !compactMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp),
-                shape = QingShapeTokens.Pill,
-                color = Color.Black.copy(alpha = 0.56f),
-                contentColor = Color.White,
-            ) {
+            } else if (stackCount > 1) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .background(BadgeScrimColor, QingShapeTokens.Pill)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = QingIcons.Stack,
                         contentDescription = null,
+                        tint = Color.White,
                         modifier = Modifier.size(12.dp),
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = stackCount.toString(),
                         style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        color = Color.White,
                     )
                 }
             }
-        }
 
-        if (media.isRaw && !compactMode) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp),
-                shape = QingShapeTokens.Pill,
-                color = Color.Black.copy(alpha = 0.56f),
-                contentColor = Color.White,
-            ) {
+            if (media.isRaw) {
                 Text(
                     text = "RAW",
                     style = MaterialTheme.typography.labelSmall.emphasized(),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .background(BadgeScrimColor, QingShapeTokens.Pill)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
-        }
 
-        if (media.isFavorite && !isSelectionMode && !compactMode) {
-            Icon(
-                imageVector = QingIcons.Favorite,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(6.dp)
-                    .size(15.dp),
-            )
+            if (media.isFavorite && !isSelectionMode) {
+                Icon(
+                    imageVector = QingIcons.Favorite,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .size(15.dp),
+                )
+            }
         }
 
         if (isSelectionMode) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(6.dp),
+                    .padding(6.dp)
+                    .background(
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.Black.copy(alpha = 0.35f)
+                        },
+                        shape = QingShapeTokens.Pill,
+                    )
+                    .padding(2.dp),
             ) {
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.Black.copy(alpha = 0.35f)
-                    },
-                    contentColor = if (isSelected) {
+                Icon(
+                    imageVector = if (isSelected) QingIcons.CheckCircle else QingIcons.UncheckedCircle,
+                    contentDescription = null,
+                    tint = if (isSelected) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {
                         Color.White
                     },
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) QingIcons.CheckCircle else QingIcons.UncheckedCircle,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .size(18.dp),
-                    )
-                }
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

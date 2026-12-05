@@ -52,6 +52,7 @@ class PreferencesRepositoryImpl(
                 palette = palette,
                 themeMode = themeMode,
                 amoledPureBlack = prefs[KEY_AMOLED_PURE_BLACK] ?: false,
+                useSystemFont = prefs[KEY_USE_SYSTEM_FONT] ?: false,
             ),
             gridDensityMode = gridDensity,
             videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
@@ -66,6 +67,7 @@ class PreferencesRepositoryImpl(
             onlineMapTilesEnabled = prefs[KEY_ONLINE_MAP_TILES] ?: true,
             localAiIndexingEnabled = prefs[KEY_LOCAL_AI_ENABLED] ?: true,
             aiRequireCharging = prefs[KEY_AI_REQUIRE_CHARGING] ?: false,
+            autoCheckUpdates = prefs[KEY_AUTO_CHECK_UPDATES] ?: true,
         )
     }
 
@@ -82,6 +84,7 @@ class PreferencesRepositoryImpl(
     override val onlineMapTilesEnabled: Flow<Boolean> = settings.map { it.onlineMapTilesEnabled }
     override val localAiIndexingEnabled: Flow<Boolean> = settings.map { it.localAiIndexingEnabled }
     override val aiRequireCharging: Flow<Boolean> = settings.map { it.aiRequireCharging }
+    override val autoCheckUpdates: Flow<Boolean> = settings.map { it.autoCheckUpdates }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -89,6 +92,7 @@ class PreferencesRepositoryImpl(
             prefs[KEY_PALETTE] = config.palette.name
             prefs[KEY_THEME_MODE] = config.themeMode.name
             prefs[KEY_AMOLED_PURE_BLACK] = config.amoledPureBlack
+            prefs[KEY_USE_SYSTEM_FONT] = config.useSystemFont
         }
     }
 
@@ -166,6 +170,12 @@ class PreferencesRepositoryImpl(
         }
     }
 
+    override suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_CHECK_UPDATES] = enabled
+        }
+    }
+
     private suspend fun updateIdSet(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
@@ -183,6 +193,7 @@ class PreferencesRepositoryImpl(
         val KEY_PALETTE = stringPreferencesKey("theme_palette")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_AMOLED_PURE_BLACK = booleanPreferencesKey("theme_amoled_pure_black")
+        val KEY_USE_SYSTEM_FONT = booleanPreferencesKey("theme_use_system_font")
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
         val KEY_ALBUM_SORT = stringPreferencesKey("album_sort_order")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
@@ -196,5 +207,6 @@ class PreferencesRepositoryImpl(
         val KEY_ONLINE_MAP_TILES = booleanPreferencesKey("online_map_tiles_enabled")
         val KEY_LOCAL_AI_ENABLED = booleanPreferencesKey("local_ai_indexing_enabled")
         val KEY_AI_REQUIRE_CHARGING = booleanPreferencesKey("ai_require_charging")
+        val KEY_AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     }
 }

@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.print)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.osmdroid.android)
     implementation(libs.mlkit.text.recognition.chinese)
     implementation(libs.mlkit.face.detection)

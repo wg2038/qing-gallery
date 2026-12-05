@@ -24,7 +24,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -47,41 +53,41 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
+import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.CustomAlbum
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
-import io.github.wg2038.qinggallery.ui.collections.CollectionsScreen
+import io.github.wg2038.qinggallery.ui.albums.AlbumsTabScreen
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosScreen
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
-import io.github.wg2038.qinggallery.ui.search.SearchScreen
-import io.github.wg2038.qinggallery.ui.search.SearchViewModel
+import io.github.wg2038.qinggallery.ui.toolbox.ToolsCollectionsScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * Primary 3-tab information architecture modeled after modern Google Photos with pure M3E surfaces.
+ * Primary 3-tab M3E navigation architecture:
+ * - Tab 1: Photos (pure timeline grid)
+ * - Tab 2: Albums (custom virtual albums & device folders)
+ * - Tab 3: Tools & Collections (Bento quick shortcuts, privacy/AI entries & creative toolbox)
  */
 enum class QingMainTab(
     @param:StringRes val labelRes: Int,
+    @param:StringRes val heroTitleRes: Int,
     val icon: ImageVector,
 ) {
-    PHOTOS(R.string.nav_photos, QingIcons.Photos),
-    COLLECTIONS(R.string.nav_collections, QingIcons.Collections),
-    SEARCH(R.string.nav_search, QingIcons.Search),
+    PHOTOS(R.string.nav_photos, R.string.hero_title_photos, QingIcons.Photos),
+    ALBUMS(R.string.nav_albums, R.string.hero_title_albums, QingIcons.Album),
+    TOOLS(R.string.nav_tools, R.string.hero_title_toolbox, QingIcons.Toolbox),
 }
 
-/**
- * Main navigation shell hosting the scroll-aware floating M3E capsule bottom bar,
- * contextual multi-selection bars, Photos timeline, Collections, and offline Search.
- */
 @Composable
 fun QingMainShell(
     photosViewModel: PhotosViewModel,
     collectionsViewModel: CollectionsViewModel,
-    searchViewModel: SearchViewModel,
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
@@ -89,12 +95,12 @@ fun QingMainShell(
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
     onOpenPeopleDirectory: () -> Unit,
-    onOpenPersonDetail: (Long) -> Unit,
     onOpenImageEditor: (Long) -> Unit,
     onOpenVideoEditor: (Long) -> Unit,
     onOpenCollage: (List<Long>) -> Unit,
     onOpenLongStitch: (List<Long>) -> Unit,
     onOpenCleaner: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,31 +120,60 @@ fun QingMainShell(
     }
 
     val photosGridState = rememberLazyGridState()
-    var lastFirstVisibleIndex by remember { mutableIntStateOf(0) }
-    var lastFirstVisibleOffset by remember { mutableIntStateOf(0) }
+    val albumsGridState = rememberLazyGridState()
+    val density = LocalDensity.current
+    val throttleController = LocalScrollThrottleController.current
     var isNavBarScrollVisible by remember { mutableStateOf(true) }
+    val scrollThresholdPx = with(density) { 28.dp.toPx() }
 
-    val scrollPosition by remember(photosGridState) {
-        derivedStateOf {
-            photosGridState.firstVisibleItemIndex to photosGridState.firstVisibleItemScrollOffset
-        }
+    LaunchedEffect(selectedTab, selectionCount) {
+        isNavBarScrollVisible = true
     }
 
-    LaunchedEffect(scrollPosition, selectedTab, selectionCount) {
-        if (selectedTab != QingMainTab.PHOTOS || selectionCount > 0) {
-            isNavBarScrollVisible = true
-            return@LaunchedEffect
+    LaunchedEffect(photosGridState, albumsGridState, selectedTab) {
+        snapshotFlow {
+            when (selectedTab) {
+                QingMainTab.PHOTOS -> !photosGridState.canScrollBackward
+                QingMainTab.ALBUMS -> !albumsGridState.canScrollBackward
+                QingMainTab.TOOLS -> true
+            }
         }
-        val (idx, offset) = scrollPosition
-        if (idx == 0 && offset < 40) {
-            isNavBarScrollVisible = true
-        } else if (idx > lastFirstVisibleIndex || (idx == lastFirstVisibleIndex && offset > lastFirstVisibleOffset + 24)) {
-            isNavBarScrollVisible = false
-        } else if (idx < lastFirstVisibleIndex || offset < lastFirstVisibleOffset - 24) {
-            isNavBarScrollVisible = true
+            .distinctUntilChanged()
+            .collect { atTop ->
+                if (atTop) isNavBarScrollVisible = true
+            }
+    }
+
+    val nestedScrollConnection = remember(throttleController, scrollThresholdPx) {
+        object : NestedScrollConnection {
+            private var accumulatedDelta = 0f
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (selectionCount > 0) {
+                    accumulatedDelta = 0f
+                    return Offset.Zero
+                }
+                val dy = available.y
+                if (dy == 0f) return Offset.Zero
+                if ((accumulatedDelta > 0f && dy < 0f) || (accumulatedDelta < 0f && dy > 0f)) {
+                    accumulatedDelta = 0f
+                }
+                accumulatedDelta += dy
+                if (accumulatedDelta <= -scrollThresholdPx && isNavBarScrollVisible) {
+                    isNavBarScrollVisible = false
+                    accumulatedDelta = 0f
+                } else if (accumulatedDelta >= scrollThresholdPx && !isNavBarScrollVisible) {
+                    isNavBarScrollVisible = true
+                    accumulatedDelta = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                throttleController?.onPreFling(available.y)
+                return Velocity.Zero
+            }
         }
-        lastFirstVisibleIndex = idx
-        lastFirstVisibleOffset = offset
     }
 
     val partialPickerLauncher = rememberLauncherForActivityResult(
@@ -199,11 +234,12 @@ fun QingMainShell(
                     )
                 } else {
                     QingMainTopBar(
-                        showDensityButton = selectedTab == QingMainTab.PHOTOS,
+                        activeTab = selectedTab,
                         densityMode = photosState.densityMode,
                         onCycleDensityClick = {
                             photosViewModel.onIntent(PhotosIntent.CycleDensityClicked)
                         },
+                        onSearchClick = onOpenSearch,
                         onSettingsClick = onOpenSettings,
                     )
                 }
@@ -269,7 +305,8 @@ fun QingMainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .nestedScroll(nestedScrollConnection),
         ) {
             AnimatedContent(
                 targetState = selectedTab,
@@ -304,12 +341,19 @@ fun QingMainShell(
                         )
                     }
 
-                    QingMainTab.COLLECTIONS -> {
-                        CollectionsScreen(
+                    QingMainTab.ALBUMS -> {
+                        AlbumsTabScreen(
                             viewModel = collectionsViewModel,
-                            onOpenQuickCollection = onOpenQuickCollection,
                             onOpenAlbumBucket = onOpenAlbumBucket,
                             onOpenCustomAlbum = onOpenCustomAlbum,
+                            gridState = albumsGridState,
+                        )
+                    }
+
+                    QingMainTab.TOOLS -> {
+                        ToolsCollectionsScreen(
+                            viewModel = collectionsViewModel,
+                            onOpenQuickCollection = onOpenQuickCollection,
                             onOpenLockedVault = onOpenLockedVault,
                             onOpenPlacesMap = onOpenPlacesMap,
                             onOpenPeopleDirectory = onOpenPeopleDirectory,
@@ -318,19 +362,7 @@ fun QingMainShell(
                             onOpenCollage = { onOpenCollage(emptyList()) },
                             onOpenLongStitch = { onOpenLongStitch(emptyList()) },
                             onOpenCleaner = onOpenCleaner,
-                        )
-                    }
-
-                    QingMainTab.SEARCH -> {
-                        SearchScreen(
-                            viewModel = searchViewModel,
-                            onOpenMediaViewer = { mediaId ->
-                                onOpenMediaViewer(mediaId, "all")
-                            },
-                            onOpenCategory = onOpenQuickCollection,
-                            onOpenPlacesMap = onOpenPlacesMap,
-                            onOpenPeopleDirectory = onOpenPeopleDirectory,
-                            onOpenPersonDetail = onOpenPersonDetail,
+                            onOpenSearch = onOpenSearch,
                         )
                     }
                 }

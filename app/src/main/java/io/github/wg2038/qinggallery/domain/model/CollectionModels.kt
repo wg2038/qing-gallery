@@ -91,4 +91,5 @@ data class UserGallerySettings(
     val onlineMapTilesEnabled: Boolean = true,
     val localAiIndexingEnabled: Boolean = true,
     val aiRequireCharging: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
 )

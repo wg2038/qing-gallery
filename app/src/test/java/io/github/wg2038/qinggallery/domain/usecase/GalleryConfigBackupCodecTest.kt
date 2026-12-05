@@ -23,6 +23,7 @@ class GalleryConfigBackupCodecTest {
                 palette = QingSeedPalette.JadeMist,
                 themeMode = QingThemeMode.DARK,
                 amoledPureBlack = true,
+                useSystemFont = true,
             ),
             gridDensityMode = GridDensityMode.COMPACT_4,
             videoDefaultMuted = false,
@@ -36,6 +37,7 @@ class GalleryConfigBackupCodecTest {
             onlineMapTilesEnabled = false,
             localAiIndexingEnabled = true,
             aiRequireCharging = true,
+            autoCheckUpdates = false,
         )
         val albums = listOf(
             CustomAlbum(

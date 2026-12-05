@@ -14,8 +14,6 @@ import io.github.wg2038.qinggallery.domain.repository.CustomAlbumRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
-import io.github.wg2038.qinggallery.domain.usecase.MemoriesClusterUseCase
-import io.github.wg2038.qinggallery.domain.usecase.MemoryStrings
 import io.github.wg2038.qinggallery.domain.usecase.PhotoStackUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
@@ -39,7 +37,6 @@ class PhotosViewModel(
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
-    private val memoriesUseCase: MemoriesClusterUseCase = MemoriesClusterUseCase(),
     private val photoStackUseCase: PhotoStackUseCase = PhotoStackUseCase(),
 ) : MviViewModel<PhotosUiState, PhotosIntent, PhotosEffect>(
     initialState = PhotosUiState(),
@@ -63,7 +60,6 @@ class PhotosViewModel(
 
     private fun observeTimelineAndPreferences() {
         val dateFormatter = buildPhotosDateFormatter(appContext)
-        val memoryStrings = buildPhotosMemoryStrings(appContext)
 
         viewModelScope.launch {
             combine(
@@ -84,16 +80,9 @@ class PhotosViewModel(
                     collapseStacks = stackEnabled,
                     photoStackUseCase = photoStackUseCase,
                 )
-                val memories = memoriesUseCase.computeMemories(
-                    items = items,
-                    today = today,
-                    zoneId = zoneId,
-                    strings = memoryStrings,
-                )
                 val validIds = items.asSequence().map { it.id }.toHashSet()
                 TimelineSnapshotBundle(
                     feed = feed,
-                    memories = memories,
                     density = density,
                     stackEnabled = stackEnabled,
                     isScanning = scanState.isScanning,
@@ -108,7 +97,6 @@ class PhotosViewModel(
                             isSyncing = bundle.isScanning,
                             densityMode = bundle.density,
                             stackSimilarPhotos = bundle.stackEnabled,
-                            memories = bundle.memories,
                             timelineFeed = bundle.feed,
                             selectedIds = selectedIds.intersect(bundle.validIds),
                         )
@@ -119,7 +107,6 @@ class PhotosViewModel(
 
     private data class TimelineSnapshotBundle(
         val feed: io.github.wg2038.qinggallery.domain.usecase.TimelineFeed,
-        val memories: List<io.github.wg2038.qinggallery.domain.model.MemoryCluster>,
         val density: GridDensityMode,
         val stackEnabled: Boolean,
         val isScanning: Boolean,
@@ -319,14 +306,6 @@ class PhotosViewModel(
 
             is PhotosIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
-            }
-
-            is PhotosIntent.MemoryCardClicked -> {
-                setState { copy(activeMemoryStory = intent.cluster) }
-            }
-
-            PhotosIntent.CloseMemoryStory -> {
-                setState { copy(activeMemoryStory = null) }
             }
         }
     }

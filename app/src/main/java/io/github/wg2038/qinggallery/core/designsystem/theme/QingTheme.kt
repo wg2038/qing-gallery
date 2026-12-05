@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -17,6 +18,7 @@ import androidx.core.view.WindowCompat
 import com.materialkolor.rememberDynamicColorScheme
 
 val LocalQingThemeConfig = staticCompositionLocalOf { QingThemeConfig() }
+val LocalQingIsDarkTheme = staticCompositionLocalOf { false }
 
 /**
  * Convenience accessor for Qing Gallery's expressive design tokens.
@@ -68,14 +70,19 @@ fun QingGalleryTheme(
         }
     }
 
+    val typography = remember(config.useSystemFont, isDark) {
+        buildQingTypography(useSystemFont = config.useSystemFont, isDark = isDark)
+    }
+
     CompositionLocalProvider(
         LocalQingThemeConfig provides config,
+        LocalQingIsDarkTheme provides isDark,
         LocalQingMotionScheme provides QingExpressiveMotionScheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = QingShapes,
-            typography = QingTypography,
+            typography = typography,
             content = content,
         )
     }

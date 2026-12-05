@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
@@ -89,10 +91,14 @@ fun CustomAlbumCard(
             ) {
                 if (!album.coverUri.isNullOrBlank()) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(album.coverUri)
-                            .size(480)
-                            .build(),
+                        model = remember(album.id, album.coverUri) {
+                            ImageRequest.Builder(context)
+                                .data(album.coverUri)
+                                .size(480)
+                                .precision(Precision.INEXACT)
+                                .crossfade(false)
+                                .build()
+                        },
                         contentDescription = album.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

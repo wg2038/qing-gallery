@@ -63,6 +63,7 @@ data class QingThemeConfig(
     val palette: QingSeedPalette = QingSeedPalette.QingSky,
     val themeMode: QingThemeMode = QingThemeMode.SYSTEM,
     val amoledPureBlack: Boolean = false,
+    val useSystemFont: Boolean = false,
 )
 
 /**

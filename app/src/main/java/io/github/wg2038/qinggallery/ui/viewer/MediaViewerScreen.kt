@@ -47,7 +47,6 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
-import io.github.wg2038.qinggallery.ui.navigation.qingSharedMedia
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
@@ -260,10 +259,6 @@ fun MediaViewerScreen(
                     },
                     onDismiss = onNavigateBack,
                     onOpenExifSheet = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
-                    sharedElementModifier = Modifier.qingSharedMedia(
-                        mediaId = item.id,
-                        enabled = isCurrent,
-                    ),
                     isMotionPhoto = isCurrent && state.isCurrentMotionPhoto,
                     motionPreviewFile = if (isCurrent) state.motionPreviewFile else null,
                     isMotionPlaying = isCurrent && state.isMotionPlaying,

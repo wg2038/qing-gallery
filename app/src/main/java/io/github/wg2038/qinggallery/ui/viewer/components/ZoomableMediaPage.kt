@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -320,9 +321,13 @@ fun ZoomableMediaPage(
         } else {
             Box(modifier = pageModifier) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(media.contentUri)
-                        .build(),
+                    model = remember(media.id, media.dateModifiedSeconds, media.contentUri) {
+                        ImageRequest.Builder(context)
+                            .data(media.contentUri)
+                            .placeholderMemoryCacheKey("ms_thumb_${media.id}_${media.dateModifiedSeconds}_360")
+                            .crossfade(120)
+                            .build()
+                    },
                     contentDescription = media.displayName,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),

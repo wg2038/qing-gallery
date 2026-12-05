@@ -12,6 +12,12 @@
 
     <!-- Navigation tabs -->
     <string name="nav_photos">Photos</string>
+    <string name="nav_albums">Albums</string>
+    <string name="nav_tools">Tools</string>
+    <string name="hero_title_photos">Photos</string>
+    <string name="hero_title_albums">Albums</string>
+    <string name="hero_title_toolbox">Toolbox</string>
+    <string name="action_search">Search library</string>
     <string name="nav_collections">Collections</string>
     <string name="nav_search">Search</string>
 
@@ -464,4 +470,77 @@
     <string name="settings_backup_exported">Exported configuration JSON</string>
     <string name="settings_backup_imported">Restored preferences and custom albums</string>
     <string name="settings_backup_failed">Could not read or write backup JSON</string>
+
+    <string name="theme_use_system_font">Use system default font</string>
+
+    <!-- Tabs 2 & 3 Expressive M3E redesign -->
+    <string name="albums_summary_badge">%1$d custom · %2$d folders</string>
+    <string name="toolbox_quick_section_title">Collections &amp; Discovery</string>
+    <string name="toolbox_item_editor_desc">Crop, color adjust, presets &amp; privacy mosaic</string>
+    <string name="toolbox_item_video_desc">Trim clips, mute audio &amp; save frame stills</string>
+    <string name="toolbox_item_collage_desc">Flexible 2–9 photo M3E layout grids</string>
+    <string name="toolbox_item_stitch_desc">Seamless vertical &amp; horizontal long shots</string>
+    <string name="toolbox_item_cleaner_desc">Review duplicates and free up device space</string>
+    <string name="toolbox_search_shortcut_title">Search photos, OCR &amp; people</string>
+    <string name="toolbox_search_shortcut_desc">Instant offline search across text, cities, faces &amp; dates</string>
+
+    <!-- Step 3: About, Update Log & GitHub Updater -->
+    <string name="about_title">About</string>
+    <string name="about_entry_subtitle">Author, changelog, GitHub commits &amp; app updates</string>
+    <string name="about_version_pill">v%1$s · Build %2$d</string>
+    <string name="about_hero_subtitle">Pure Material 3 Expressive local-first gallery with 100% offline Chinese AI</string>
+    <string name="about_author_role">Developer / Maintainer</string>
+    <string name="about_github_profile">GitHub</string>
+    <string name="about_repo_star">Star Repo</string>
+    <string name="about_section_delivery">Delivery &amp; Updates</string>
+    <string name="about_check_updates">Check for updates</string>
+    <string name="about_update_status_idle">Tap to check GitHub Releases</string>
+    <string name="about_update_status_checking">Checking GitHub Releases…</string>
+    <string name="about_update_status_latest">Up to date (%1$s)</string>
+    <string name="about_update_status_available">New release available: %1$s</string>
+    <string name="about_update_status_downloading">Downloading update… %1$d%%</string>
+    <string name="about_update_status_ready">Downloaded %1$s — tap to install</string>
+    <string name="about_update_status_error">Update check failed: %1$s</string>
+    <string name="about_update_log_title">Changelog &amp; Commits</string>
+    <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
+    <string name="about_auto_update_toggle">Auto-check for updates</string>
+    <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
+    <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
+    <string name="about_licenses_body">Qing Gallery is licensed under the MIT License.\n\nBundled Variable Fonts (SIL Open Font License 1.1):\n• Google Sans Flex (wght, wdth, opsz, ROND, slnt)\n• Outfit (wght)\n• Plus Jakarta Sans (wght)\n\nKey Open-Source Dependencies:\nJetpack Compose &amp; Material 3, Room, WorkManager, Coil 3, AndroidX Media3, osmdroid, Google ML Kit, ONNX Runtime Android, and MaterialKolor.</string>
+    <string name="about_view_license_online">View LICENSE</string>
+
+    <string name="update_dialog_title">Update Available</string>
+    <string name="update_dialog_version_fmt">%1$s → %2$s</string>
+    <string name="update_dialog_size_fmt">Package size: %1$s</string>
+    <string name="update_dialog_no_notes">No release notes provided.</string>
+    <string name="update_dialog_no_apk">No compatible APK asset attached to this release; open GitHub release page instead.</string>
+    <string name="update_dialog_download">Download APK</string>
+    <string name="update_dialog_downloading_fmt">Downloading… %1$d%%</string>
+    <string name="update_dialog_install">Install update</string>
+    <string name="update_dialog_open_release">Open Release Page</string>
+    <string name="update_install_perm_hint">Please grant permission to install apps from Qing Gallery in system settings, then tap Install again.</string>
+    <string name="update_install_perm_action">Allow install</string>
+    <string name="update_notification_channel">App updates</string>
+    <string name="update_notification_title">Qing Gallery %1$s available</string>
+    <string name="update_notification_desc">Open About in Qing Gallery to view release notes and update.</string>
+
+    <string name="updatelog_title">Changelog &amp; Commits</string>
+    <string name="updatelog_hero_desc">Live project history from %1$s/%2$s</string>
+    <string name="updatelog_tab_milestones">Releases</string>
+    <string name="updatelog_tab_commits">GitHub Commits</string>
+    <string name="updatelog_refresh">Refresh</string>
+    <string name="updatelog_cached_banner">Showing locally cached GitHub history (offline fallback)</string>
+    <string name="updatelog_error_banner">Could not reach GitHub API (%1$s)</string>
+    <string name="updatelog_commits_empty">No commits cached yet. Connect to the network and tap Refresh.</string>
+    <string name="updatelog_github_releases_header">GitHub Releases</string>
+    <string name="updatelog_builtin_header">Engineering Milestones</string>
+
+    <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz Smooth Scroll &amp; M3E Redesign</string>
+    <string name="changelog_v1_m3e_desc">Custom MediaStoreThumbnailFetcher with fling throttling, flat zero-recomposition grid tiles, 3-tab M3E navigation (Photos / Albums / Toolbox), SIL OFL variable typography, and in-app GitHub updater.</string>
+    <string name="changelog_m5_ai_title">Local Chinese OCR &amp; Face Clustering</string>
+    <string name="changelog_m5_ai_desc">On-device ML Kit Chinese OCR, rule-based document archiving, 5-point Umeyama face alignment + MobileFaceNet ONNX + Chinese Whispers people albums, and JSON config backup.</string>
+    <string name="changelog_m3_tools_title">Places Footprint Map &amp; Creative Toolbox</string>
+    <string name="changelog_m3_tools_desc">Async Geocoder reverse geocoding, osmdroid footprint map with offline city grid, photo editor with privacy mosaic, Media3 video studio, collage, long stitch &amp; duplicate cleaner.</string>
+    <string name="changelog_m1_core_title">Media Kernel &amp; Encrypted Locked Vault</string>
+    <string name="changelog_m1_core_desc">Custom polygon-shaped virtual albums, Motion Photo sniffer, deep-zoom tiling, EXIF stripping, burst Photo Stacks, Biometric/PBKDF2 PIN App Lock, and AES-256-GCM chunked Locked Folder.</string>
 </resources>

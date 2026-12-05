@@ -44,14 +44,14 @@ import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBan
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
+import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.ui.collections.AddToAlbumBottomSheet
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
-import io.github.wg2038.qinggallery.ui.photos.components.MemoriesCarousel
-import io.github.wg2038.qinggallery.ui.photos.components.MemoryStoryOverlay
 import io.github.wg2038.qinggallery.ui.photos.components.PhotoStackSheet
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
@@ -84,7 +84,10 @@ fun PhotosScreen(
     val resources = LocalResources.current
     val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val throttleController = LocalScrollThrottleController.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
     var pendingAction by remember { mutableStateOf<PendingSystemAction?>(null) }
     var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
@@ -178,8 +181,7 @@ fun PhotosScreen(
         }
     }
 
-    val gridIndexOffset = (if (showPartialAccessBanner) 1 else 0) +
-        (if (state.memories.isNotEmpty()) 1 else 0)
+    val gridIndexOffset = if (showPartialAccessBanner) 1 else 0
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
@@ -257,21 +259,6 @@ fun PhotosScreen(
                         }
                     }
 
-                    if (state.memories.isNotEmpty()) {
-                        item(
-                            key = "memories_carousel",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            MemoriesCarousel(
-                                memories = state.memories,
-                                onMemoryClick = { cluster ->
-                                    viewModel.onIntent(PhotosIntent.MemoryCardClicked(cluster))
-                                },
-                                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
-                            )
-                        }
-                    }
-
                     val entries = state.timelineFeed.entries
                     items(
                         count = entries.size,
@@ -332,6 +319,9 @@ fun PhotosScreen(
                     sections = state.timelineFeed.sections,
                     gridIndexOffset = gridIndexOffset,
                     totalEntriesCount = state.timelineFeed.entries.size,
+                    onFastScrubbingChanged = { dragging ->
+                        throttleController?.updateFastScrubbing(dragging)
+                    },
                 )
             }
         }
@@ -350,13 +340,6 @@ fun PhotosScreen(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             )
         }
-    }
-
-    state.activeMemoryStory?.let { storyCluster ->
-        MemoryStoryOverlay(
-            cluster = storyCluster,
-            onDismiss = { viewModel.onIntent(PhotosIntent.CloseMemoryStory) },
-        )
     }
 
     state.activePhotoStack?.let { stack ->

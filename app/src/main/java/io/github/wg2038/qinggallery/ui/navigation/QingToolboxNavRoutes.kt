@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
@@ -52,146 +51,132 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         route = QingToolboxRoute.IMAGE_EDITOR_PATTERN,
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
     ) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
-            val appCtx = LocalContext.current.applicationContext
-            val vm = remember(mediaId) {
-                ImageEditorViewModel(
-                    initialMediaId = mediaId,
-                    appContext = appCtx,
-                    mediaRepository = appContainer.mediaRepository,
-                    dispatchers = appContainer.dispatchers,
-                )
-            }
-            ImageEditorScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onSavedExit = { navController.popBackStack() },
+        val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
+        val appCtx = LocalContext.current.applicationContext
+        val vm = remember(mediaId) {
+            ImageEditorViewModel(
+                initialMediaId = mediaId,
+                appContext = appCtx,
+                mediaRepository = appContainer.mediaRepository,
+                dispatchers = appContainer.dispatchers,
             )
         }
+        ImageEditorScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onSavedExit = { navController.popBackStack() },
+        )
     }
 
     composable(
         route = QingToolboxRoute.VIDEO_EDITOR_PATTERN,
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
     ) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
-            val appCtx = LocalContext.current.applicationContext
-            val vm = remember(mediaId) {
-                VideoEditorViewModel(
-                    initialMediaId = mediaId,
-                    appContext = appCtx,
-                    mediaRepository = appContainer.mediaRepository,
-                    dispatchers = appContainer.dispatchers,
-                )
-            }
-            VideoEditorScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onExportedExit = { navController.popBackStack() },
+        val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
+        val appCtx = LocalContext.current.applicationContext
+        val vm = remember(mediaId) {
+            VideoEditorViewModel(
+                initialMediaId = mediaId,
+                appContext = appCtx,
+                mediaRepository = appContainer.mediaRepository,
+                dispatchers = appContainer.dispatchers,
             )
         }
+        VideoEditorScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onExportedExit = { navController.popBackStack() },
+        )
     }
 
     composable(
         route = QingToolboxRoute.COLLAGE_PATTERN,
         arguments = listOf(navArgument("ids") { type = NavType.StringType; defaultValue = "" }),
     ) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val rawIds = entry.arguments?.getString("ids").orEmpty()
-            val parsedIds = remember(rawIds) { parseIdList(rawIds) }
-            val appCtx = LocalContext.current.applicationContext
-            val vm = remember(rawIds) {
-                CollageViewModel(
-                    initialSelectedIds = parsedIds,
-                    appContext = appCtx,
-                    mediaRepository = appContainer.mediaRepository,
-                    dispatchers = appContainer.dispatchers,
-                )
-            }
-            CollageScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onSavedExit = { navController.popBackStack() },
+        val rawIds = entry.arguments?.getString("ids").orEmpty()
+        val parsedIds = remember(rawIds) { parseIdList(rawIds) }
+        val appCtx = LocalContext.current.applicationContext
+        val vm = remember(rawIds) {
+            CollageViewModel(
+                initialSelectedIds = parsedIds,
+                appContext = appCtx,
+                mediaRepository = appContainer.mediaRepository,
+                dispatchers = appContainer.dispatchers,
             )
         }
+        CollageScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onSavedExit = { navController.popBackStack() },
+        )
     }
 
     composable(
         route = QingToolboxRoute.LONG_STITCH_PATTERN,
         arguments = listOf(navArgument("ids") { type = NavType.StringType; defaultValue = "" }),
     ) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val rawIds = entry.arguments?.getString("ids").orEmpty()
-            val parsedIds = remember(rawIds) { parseIdList(rawIds) }
-            val appCtx = LocalContext.current.applicationContext
-            val vm = remember(rawIds) {
-                LongStitchViewModel(
-                    initialSelectedIds = parsedIds,
-                    appContext = appCtx,
-                    mediaRepository = appContainer.mediaRepository,
-                    dispatchers = appContainer.dispatchers,
-                )
-            }
-            LongStitchScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onSavedExit = { navController.popBackStack() },
+        val rawIds = entry.arguments?.getString("ids").orEmpty()
+        val parsedIds = remember(rawIds) { parseIdList(rawIds) }
+        val appCtx = LocalContext.current.applicationContext
+        val vm = remember(rawIds) {
+            LongStitchViewModel(
+                initialSelectedIds = parsedIds,
+                appContext = appCtx,
+                mediaRepository = appContainer.mediaRepository,
+                dispatchers = appContainer.dispatchers,
             )
         }
+        LongStitchScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onSavedExit = { navController.popBackStack() },
+        )
     }
 
     composable(QingToolboxRoute.DUPLICATE_CLEANER) {
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val appCtx = LocalContext.current.applicationContext
-            val vm = remember {
-                DuplicateCleanerViewModel(
-                    appContext = appCtx,
-                    mediaRepository = appContainer.mediaRepository,
-                    dispatchers = appContainer.dispatchers,
-                )
-            }
-            DuplicateCleanerScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenMediaViewer = { mediaId ->
-                    navController.navigate(QingRoute.viewer(mediaId, "all"))
-                },
+        val appCtx = LocalContext.current.applicationContext
+        val vm = remember {
+            DuplicateCleanerViewModel(
+                appContext = appCtx,
+                mediaRepository = appContainer.mediaRepository,
+                dispatchers = appContainer.dispatchers,
             )
         }
+        DuplicateCleanerScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onOpenMediaViewer = { mediaId ->
+                navController.navigate(QingRoute.viewer(mediaId, "all"))
+            },
+        )
     }
 
     composable(QingToolboxRoute.PEOPLE_DIRECTORY) {
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val vm = remember {
-                PeopleDirectoryViewModel(aiRepository = appContainer.aiRepository)
-            }
-            PeopleDirectoryScreen(
-                viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenPersonDetail = { clusterId ->
-                    navController.navigate(QingToolboxRoute.personDetail(clusterId))
-                },
-            )
+        val vm = remember {
+            PeopleDirectoryViewModel(aiRepository = appContainer.aiRepository)
         }
+        PeopleDirectoryScreen(
+            viewModel = vm,
+            onNavigateBack = { navController.popBackStack() },
+            onOpenPersonDetail = { clusterId ->
+                navController.navigate(QingToolboxRoute.personDetail(clusterId))
+            },
+        )
     }
 
     composable(
         route = QingToolboxRoute.PERSON_DETAIL_PATTERN,
         arguments = listOf(navArgument("clusterId") { type = NavType.LongType }),
     ) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-            val clusterId = entry.arguments?.getLong("clusterId") ?: -1L
-            PersonDetailScreen(
-                clusterId = clusterId,
-                aiRepository = appContainer.aiRepository,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenMediaViewer = { mediaId ->
-                    navController.navigate(QingRoute.viewer(mediaId, "all"))
-                },
-            )
-        }
+        val clusterId = entry.arguments?.getLong("clusterId") ?: -1L
+        PersonDetailScreen(
+            clusterId = clusterId,
+            aiRepository = appContainer.aiRepository,
+            onNavigateBack = { navController.popBackStack() },
+            onOpenMediaViewer = { mediaId ->
+                navController.navigate(QingRoute.viewer(mediaId, "all"))
+            },
+        )
     }
 }
 

@@ -92,6 +92,10 @@ class SettingsViewModel(
                 copy(amoledPureBlack = intent.enabled)
             }
 
+            is SettingsIntent.UseSystemFontChanged -> updateTheme {
+                copy(useSystemFont = intent.enabled)
+            }
+
             is SettingsIntent.GridDensitySelected -> {
                 viewModelScope.launch { preferencesRepository.setGridDensityMode(intent.density) }
             }
@@ -258,6 +262,7 @@ class SettingsViewModel(
             preferencesRepository.setOnlineMapTilesEnabled(s.onlineMapTilesEnabled)
             preferencesRepository.setLocalAiIndexingEnabled(s.localAiIndexingEnabled)
             preferencesRepository.setAiRequireCharging(s.aiRequireCharging)
+            preferencesRepository.setAutoCheckUpdates(s.autoCheckUpdates)
             s.pinnedBucketIds.forEach { preferencesRepository.setBucketPinned(it, true) }
             s.hiddenBucketIds.forEach { preferencesRepository.setBucketHidden(it, true) }
 
