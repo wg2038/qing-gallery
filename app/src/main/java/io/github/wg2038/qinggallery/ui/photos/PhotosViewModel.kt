@@ -86,14 +86,6 @@ class PhotosViewModel(
                 }
         }
 
-        viewModelScope.launch {
-            preferencesRepository.trashRetentionDays
-                .distinctUntilChanged()
-                .collect { days ->
-                    setState { copy(trashRetentionDays = days) }
-                }
-        }
-
         val groupingGranularityFlow = optimisticDensityMode
             .filterNotNull()
             .map { it.usesMonthlyGrouping() }
@@ -239,20 +231,9 @@ class PhotosViewModel(
 
             PhotosIntent.TrashSelectedClicked -> {
                 val selectedItems = selectedMediaItems()
-                if (selectedItems.isEmpty()) return
-                setState { copy(pendingTrashItems = selectedItems) }
-            }
-
-            PhotosIntent.ConfirmTrash -> {
-                val items = currentState.pendingTrashItems
-                setState { copy(pendingTrashItems = emptyList()) }
-                if (items.isNotEmpty()) {
-                    executeTrash(items)
+                if (selectedItems.isNotEmpty()) {
+                    executeTrash(selectedItems)
                 }
-            }
-
-            PhotosIntent.DismissTrashConfirmDialog -> {
-                setState { copy(pendingTrashItems = emptyList()) }
             }
 
             is PhotosIntent.UndoTrash -> {

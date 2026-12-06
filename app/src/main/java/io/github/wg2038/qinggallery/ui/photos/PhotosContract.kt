@@ -37,10 +37,8 @@ data class PhotosUiState(
     val isInitialLoading: Boolean = true,
     val isSyncing: Boolean = false,
     val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
-    val trashRetentionDays: Int = 30,
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
-    val pendingTrashItems: List<MediaItem> = emptyList(),
     val showPinSetupForVault: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
@@ -68,8 +66,6 @@ sealed interface PhotosIntent : UiIntent {
     data object ShareSelectedClicked : PhotosIntent
     data object FavoriteSelectedClicked : PhotosIntent
     data object TrashSelectedClicked : PhotosIntent
-    data object ConfirmTrash : PhotosIntent
-    data object DismissTrashConfirmDialog : PhotosIntent
     data class UndoTrash(val items: List<MediaItem>) : PhotosIntent
     data object MoveSelectedToVaultClicked : PhotosIntent
     data class PinConfiguredForVault(val pin: String) : PhotosIntent

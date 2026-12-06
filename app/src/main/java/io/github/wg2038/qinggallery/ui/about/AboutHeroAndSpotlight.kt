@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.wg2038.qinggallery.BuildConfig
@@ -46,6 +47,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
+import java.io.File
 
 /**
  * Unframed M3E top hero floating directly on the screen surface with scalloped brand emblem,
@@ -103,6 +105,8 @@ internal fun AboutHeroSection() {
 @Composable
 internal fun AboutAuthorSpotlightCard(
     shape: RoundedCornerShape,
+    avatarFile: File? = null,
+    avatarVersion: Long = 0L,
     onOpenProfile: () -> Unit,
     onOpenX: () -> Unit = {},
 ) {
@@ -140,17 +144,27 @@ internal fun AboutAuthorSpotlightCard(
                             )
                         }
                     }
-                    AsyncImage(
-                        model = remember {
-                            ImageRequest.Builder(context)
-                                .data(QingRepoConfig.AUTHOR_AVATAR_URL)
-                                .crossfade(true)
-                                .build()
-                        },
-                        contentDescription = QingRepoConfig.AUTHOR_NAME,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    if (avatarFile != null) {
+                        val cacheKey = "author_avatar_$avatarVersion"
+                        AsyncImage(
+                            model = remember(avatarFile, avatarVersion) {
+                                ImageRequest.Builder(context)
+                                    .data(avatarFile)
+                                    .memoryCacheKey(cacheKey)
+                                    .apply {
+                                        if (avatarVersion > 1L) {
+                                            placeholderMemoryCacheKey("author_avatar_${avatarVersion - 1L}")
+                                        }
+                                    }
+                                    .diskCachePolicy(CachePolicy.DISABLED)
+                                    .crossfade(true)
+                                    .build()
+                            },
+                            contentDescription = QingRepoConfig.AUTHOR_NAME,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(14.dp))

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -113,11 +114,12 @@ fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
     horizontalPadding: Dp = 0.dp,
-    verticalPadding: Dp = 4.dp,
+    verticalPadding: Dp = 8.dp,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = resolveSettingsListItemMinHeight(subtitle))
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,23 +131,11 @@ fun SettingsSwitchRow(
             modifier = Modifier.size(SettingsItemIconSize),
         )
         Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
-        Column(
+        SettingsRowTextBlock(
+            title = title,
+            subtitle = subtitle,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.emphasized(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
@@ -165,15 +155,20 @@ fun SettingsSwitchRow(
 fun SettingsActionRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val hasSubtitle = !subtitle.isNullOrBlank()
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = resolveSettingsListItemMinHeight(subtitle))
             .clickable(onClick = onClick)
-            .padding(horizontal = SettingsItemHorizontalPadding, vertical = 14.dp),
+            .padding(
+                horizontal = SettingsItemHorizontalPadding,
+                vertical = if (hasSubtitle) 14.dp else 16.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -183,8 +178,27 @@ fun SettingsActionRow(
             modifier = Modifier.size(SettingsItemIconSize),
         )
         Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
-        Column(
+        SettingsRowTextBlock(
+            title = title,
+            subtitle = subtitle,
             modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowTextBlock(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (!subtitle.isNullOrBlank()) {
+        Column(
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -198,10 +212,13 @@ fun SettingsActionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (trailing != null) {
-            Spacer(modifier = Modifier.width(12.dp))
-            trailing()
-        }
+    } else {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.emphasized(),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier,
+        )
     }
 }
 
@@ -367,11 +384,14 @@ fun AboutQingCard(
             .qingSpringPress(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = M3eListOneLineMinHeight)
+                .padding(horizontal = SettingsItemHorizontalPadding, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(44.dp),
                 shape = QingExpressiveShapes.cookieNine(),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -380,14 +400,14 @@ fun AboutQingCard(
                     Icon(
                         painter = QingIcons.brandMarkPainter(),
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(SettingsItemIconSize),
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
             Text(
                 text = stringResource(R.string.brand_name_en),
-                style = MaterialTheme.typography.titleMedium.emphasized(),
+                style = MaterialTheme.typography.titleSmall.emphasized(),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )

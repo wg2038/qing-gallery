@@ -104,6 +104,8 @@ fun AboutScreen(
                     item { shape ->
                         AboutAuthorSpotlightCard(
                             shape = shape,
+                            avatarFile = state.authorAvatarFile,
+                            avatarVersion = state.authorAvatarVersion,
                             onOpenProfile = { openUrlExternal(context, QingRepoConfig.AUTHOR_PROFILE_URL) },
                         )
                     }

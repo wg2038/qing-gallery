@@ -1,6 +1,15 @@
 package io.github.wg2038.qinggallery.ui.collections
 
+import android.Manifest
+import android.app.AppOpsManager
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
@@ -18,6 +27,7 @@ import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.ui.photos.PhotosEffect
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
@@ -32,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -48,7 +59,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,7 +76,8 @@ class TrashConfirmAndRestoreTest {
         val restoredIds = mutableListOf<Long>()
         val deletedIds = mutableListOf<Long>()
         override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
-        override fun observeTimelineMedia(): Flow<List<MediaItem>> = flowOf(itemsFlow.value.filter { !it.isTrashed })
+        override fun observeTimelineMedia(): Flow<List<MediaItem>> =
+            itemsFlow.map { list -> list.filter { !it.isTrashed } }
         override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = itemsFlow
         override fun observePagedTimelineMedia() = throw UnsupportedOperationException()
         override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = itemsFlow
@@ -162,10 +176,16 @@ class TrashConfirmAndRestoreTest {
     }
 
     @Test
-    fun `photos and album detail require in-app trash confirmation before trashing`() = runTest {
+    fun `photos, album detail, and viewer execute trash immediately without in-app confirmation`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val dispatchers = testDispatchers()
-        val mediaRepo = FakeMediaRepo(listOf(item(1L, trashed = false), item(2L, trashed = false)))
+        val mediaRepo = FakeMediaRepo(
+            listOf(
+                item(1L, trashed = false),
+                item(2L, trashed = false),
+                item(3L, trashed = false),
+            ),
+        )
         val prefsRepo = FakePrefsRepo()
         val coordinator = VaultMoveCoordinator(
             appContext = context,
@@ -175,6 +195,48 @@ class TrashConfirmAndRestoreTest {
             dispatchers = dispatchers,
         )
 
+        shadowOf(context).grantPermissions(Manifest.permission.MANAGE_MEDIA)
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val manageMediaOp = AppOpsManager.permissionToOp(Manifest.permission.MANAGE_MEDIA) ?: "android:manage_media"
+        shadowOf(appOps).setMode(
+            manageMediaOp,
+            Process.myUid(),
+            context.packageName,
+            AppOpsManager.MODE_ALLOWED,
+        )
+        val updatedUris = mutableListOf<Uri>()
+        val fakeMediaProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+            ): Int {
+                updatedUris += uri
+                return 1
+            }
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 1
+        }
+        fakeMediaProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "media"
+                packageName = context.packageName
+                name = "FakeMediaStoreProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("media", fakeMediaProvider)
+
         val photosVm = PhotosViewModel(
             appContext = context,
             mediaRepository = mediaRepo,
@@ -182,12 +244,17 @@ class TrashConfirmAndRestoreTest {
             vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
+        val photosEffects = mutableListOf<PhotosEffect>()
+        val photosEffectsJob = launch { photosVm.effects.collect { photosEffects += it } }
         runCurrent()
+
         photosVm.onIntent(PhotosIntent.ToggleSelection(1L))
         photosVm.onIntent(PhotosIntent.TrashSelectedClicked)
-        assertEquals(listOf(1L), photosVm.uiState.value.pendingTrashItems.map { it.id })
-        photosVm.onIntent(PhotosIntent.DismissTrashConfirmDialog)
-        assertTrue(photosVm.uiState.value.pendingTrashItems.isEmpty())
+        runCurrent()
+        assertTrue(mediaRepo.itemsFlow.value.first { it.id == 1L }.isTrashed)
+        assertTrue(photosVm.uiState.value.selectedIds.isEmpty())
+        assertTrue(photosEffects.any { it is PhotosEffect.ShowTrashUndoSnackbar })
+        photosEffectsJob.cancel()
 
         val detailVm = AlbumDetailViewModel(
             target = CollectionTarget.BUCKET,
@@ -195,16 +262,42 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Camera",
             appContext = context,
             mediaRepository = mediaRepo,
-            preferencesRepository = prefsRepo,
             vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
+        val detailEffects = mutableListOf<AlbumDetailEffect>()
+        val detailEffectsJob = launch { detailVm.effects.collect { detailEffects += it } }
         runCurrent()
+
         detailVm.onIntent(AlbumDetailIntent.ToggleSelection(2L))
         detailVm.onIntent(AlbumDetailIntent.TrashSelectedClicked)
-        assertEquals(listOf(2L), detailVm.uiState.value.pendingTrashItems.map { it.id })
-        detailVm.onIntent(AlbumDetailIntent.DismissTrashConfirmDialog)
-        assertTrue(detailVm.uiState.value.pendingTrashItems.isEmpty())
+        runCurrent()
+        assertTrue(mediaRepo.itemsFlow.value.first { it.id == 2L }.isTrashed)
+        assertTrue(detailVm.uiState.value.selectedIds.isEmpty())
+        assertTrue(detailEffects.any { it is AlbumDetailEffect.ShowTrashUndoSnackbar })
+        detailEffectsJob.cancel()
+
+        val viewerVm = MediaViewerViewModel(
+            initialMediaId = 3L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            exifResolver = LocalExifResolver(context, dispatchers),
+            motionPhotoExtractor = MotionPhotoExtractor(context, dispatchers),
+            vaultMoveCoordinator = coordinator,
+            dispatchers = dispatchers,
+        )
+        val viewerEffects = mutableListOf<MediaViewerEffect>()
+        val viewerEffectsJob = launch { viewerVm.effects.collect { viewerEffects += it } }
+        runCurrent()
+
+        viewerVm.onIntent(MediaViewerIntent.TrashCurrentClicked)
+        runCurrent()
+        assertTrue(mediaRepo.itemsFlow.value.first { it.id == 3L }.isTrashed)
+        assertTrue(viewerEffects.any { it is MediaViewerEffect.ShowMessage && it.messageRes == R.string.msg_moved_to_trash })
+        assertEquals(3, updatedUris.size)
+        viewerEffectsJob.cancel()
     }
 
     @Test
@@ -227,7 +320,6 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Trash",
             appContext = context,
             mediaRepository = mediaRepo,
-            preferencesRepository = prefsRepo,
             vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )

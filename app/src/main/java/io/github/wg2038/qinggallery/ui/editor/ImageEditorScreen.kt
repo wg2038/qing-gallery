@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -25,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,9 +71,16 @@ fun ImageEditorScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets.statusBars,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                ),
                 title = {
                     Text(
                         text = stringResource(R.string.editor_title),
@@ -105,6 +115,7 @@ fun ImageEditorScreen(
                     Button(
                         enabled = !state.isLoading && !state.isSaving && state.selectedMedia != null,
                         onClick = { viewModel.onIntent(ImageEditorIntent.SaveCopyClicked) },
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         if (state.isSaving) {
@@ -127,7 +138,6 @@ fun ImageEditorScreen(
                 ImageEditorControlsPanel(
                     state = state,
                     onIntent = viewModel::onIntent,
-                    modifier = Modifier.navigationBarsPadding(),
                 )
             }
         },
@@ -151,7 +161,10 @@ fun ImageEditorScreen(
                             text = stringResource(R.string.editor_pick_prompt),
                             style = MaterialTheme.typography.titleMedium.emphasized(),
                         )
-                        FilledTonalButton(onClick = { viewModel.onIntent(ImageEditorIntent.OpenMediaPicker) }) {
+                        FilledTonalButton(
+                            onClick = { viewModel.onIntent(ImageEditorIntent.OpenMediaPicker) },
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                        ) {
                             Icon(QingIcons.AddPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.toolbox_choose_photo))
@@ -181,6 +194,8 @@ fun ImageEditorScreen(
                     if (state.hasAnyEdits) {
                         Surface(
                             shape = QingShapeTokens.Pill,
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
                             color = if (state.isComparingOriginal) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {

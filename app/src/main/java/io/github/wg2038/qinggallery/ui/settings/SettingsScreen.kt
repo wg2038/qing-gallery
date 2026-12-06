@@ -153,7 +153,6 @@ fun SettingsScreen(
                     privacy = state.privacySettings,
                     canUseBiometric = canBiometric,
                     stripExifOnShare = state.settings.stripExifOnShare,
-                    hiddenFoldersCount = state.hiddenAlbums.size,
                     trashRetentionDays = state.settings.trashRetentionDays,
                     onStripExifOnShareChanged = { viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it)) },
                     onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },

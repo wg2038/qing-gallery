@@ -51,6 +51,12 @@ internal val SettingsItemHorizontalPadding = 16.dp
 internal val SettingsItemIconSize = 22.dp
 internal val SettingsItemIconTitleGap = 14.dp
 internal val SettingsGroupItemGap = 2.dp
+internal val M3eListOneLineMinHeight = 64.dp
+internal val M3eListTwoLineMinHeight = 72.dp
+internal val M3eListCompoundMinHeight = 88.dp
+
+internal fun resolveSettingsListItemMinHeight(subtitle: String?): Dp =
+    if (subtitle.isNullOrBlank()) M3eListOneLineMinHeight else M3eListTwoLineMinHeight
 
 internal enum class SegmentedItemPosition {
     SINGLE,
@@ -194,7 +200,9 @@ fun SettingsSegmentedCard(
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape),
         content = content,
     )
 }
@@ -334,6 +342,7 @@ internal fun <T> SettingsChoiceCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = M3eListCompoundMinHeight)
                 .padding(horizontal = SettingsItemHorizontalPadding, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -366,7 +375,7 @@ internal fun SettingsSwitchCard(
             onCheckedChange = onCheckedChange,
             subtitle = subtitle,
             horizontalPadding = SettingsItemHorizontalPadding,
-            verticalPadding = 10.dp,
+            verticalPadding = 8.dp,
         )
     }
 }
@@ -376,7 +385,7 @@ internal fun SettingsActionCard(
     shape: RoundedCornerShape,
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {

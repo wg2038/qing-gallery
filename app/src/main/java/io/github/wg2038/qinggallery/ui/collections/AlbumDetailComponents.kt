@@ -4,12 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,72 +23,6 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-
-@Composable
-fun TrashRetentionBanner(
-    retentionDays: Int,
-    expiredCount: Int,
-    onCleanExpiredClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = QingShapeTokens.AlbumCard,
-        color = if (expiredCount > 0) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = QingIcons.Delete,
-                contentDescription = null,
-                tint = if (expiredCount > 0) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (retentionDays > 0) {
-                        stringResource(R.string.trash_retention_banner, retentionDays)
-                    } else {
-                        stringResource(R.string.trash_retention_never_banner)
-                    },
-                    style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (expiredCount > 0) {
-                    Text(
-                        text = stringResource(R.string.trash_expired_pending_desc, expiredCount),
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-            if (expiredCount > 0) {
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(
-                    onClick = onCleanExpiredClick,
-                    shape = QingShapeTokens.Pill,
-                ) {
-                    Text(
-                        text = stringResource(R.string.trash_clean_expired_cta),
-                        style = MaterialTheme.typography.labelMedium.emphasized(),
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun TrashActionBar(

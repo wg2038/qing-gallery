@@ -79,6 +79,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             AboutViewModel(
                 updateChecker = appContainer.updateChecker,
                 updateManager = appContainer.updateManager,
+                authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
         AboutScreen(
@@ -90,7 +91,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
 
     composable(QingRoute.UPDATE_LOG) {
         val updateLogViewModel = qingViewModel(key = QingRoute.UPDATE_LOG) {
-            UpdateLogViewModel(updateChecker = appContainer.updateChecker)
+            UpdateLogViewModel(
+                updateChecker = appContainer.updateChecker,
+                authorAvatarStore = appContainer.authorAvatarStore,
+            )
         }
         UpdateLogScreen(
             viewModel = updateLogViewModel,

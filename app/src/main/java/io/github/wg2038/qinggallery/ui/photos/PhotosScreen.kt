@@ -52,7 +52,6 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
-import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
@@ -419,15 +418,6 @@ fun PhotosScreen(
             isChangingExisting = false,
             onPinConfirmed = { pin -> viewModel.onIntent(PhotosIntent.PinConfiguredForVault(pin)) },
             onDismiss = { viewModel.onIntent(PhotosIntent.DismissVaultPinSetup) },
-        )
-    }
-
-    if (state.pendingTrashItems.isNotEmpty()) {
-        MoveToTrashConfirmDialog(
-            items = state.pendingTrashItems,
-            retentionDays = state.trashRetentionDays,
-            onConfirm = { viewModel.onIntent(PhotosIntent.ConfirmTrash) },
-            onDismiss = { viewModel.onIntent(PhotosIntent.DismissTrashConfirmDialog) },
         )
     }
 }

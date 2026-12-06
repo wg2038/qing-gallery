@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Icon
@@ -63,7 +62,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
-import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
@@ -317,21 +315,6 @@ fun AlbumDetailScreen(
                         end = innerPadding.calculateEndPadding(layoutDirection),
                     ),
             ) {
-                if (state.isTrash) {
-                    item(
-                        key = "trash_retention_banner",
-                        span = { GridItemSpan(3) },
-                    ) {
-                        TrashRetentionBanner(
-                            retentionDays = state.trashRetentionDays,
-                            expiredCount = state.expiredTrashIds.size,
-                            onCleanExpiredClick = {
-                                viewModel.onIntent(AlbumDetailIntent.CleanExpiredTrashClicked)
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
                 items(
                     items = state.items,
                     key = { it.id },
@@ -368,15 +351,6 @@ fun AlbumDetailScreen(
             items = state.pendingPermanentDeleteItems,
             onConfirm = { viewModel.onIntent(AlbumDetailIntent.ConfirmPermanentDelete) },
             onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissPermanentDeleteDialog) },
-        )
-    }
-
-    if (state.pendingTrashItems.isNotEmpty()) {
-        MoveToTrashConfirmDialog(
-            items = state.pendingTrashItems,
-            retentionDays = state.trashRetentionDays,
-            onConfirm = { viewModel.onIntent(AlbumDetailIntent.ConfirmTrash) },
-            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissTrashConfirmDialog) },
         )
     }
 }

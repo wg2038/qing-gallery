@@ -27,7 +27,6 @@ data class MediaViewerUiState(
     val items: List<MediaItem> = emptyList(),
     val initialMediaId: Long = -1L,
     val isTrashScope: Boolean = false,
-    val trashRetentionDays: Int = 30,
     val currentIndex: Int = 0,
     val showChrome: Boolean = true,
     val isMuted: Boolean = true,
@@ -45,7 +44,6 @@ data class MediaViewerUiState(
     val showShareSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
-    val pendingTrashItem: MediaItem? = null,
     val pendingPermanentDeleteItem: MediaItem? = null,
 ) : UiState {
     val currentMedia: MediaItem?
@@ -73,8 +71,6 @@ sealed interface MediaViewerIntent : UiIntent {
     data object CloseShareSheet : MediaViewerIntent
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
-    data object ConfirmTrashCurrentClicked : MediaViewerIntent
-    data object DismissTrashConfirmDialog : MediaViewerIntent
     data object RestoreCurrentClicked : MediaViewerIntent
     data object DeleteForeverCurrentClicked : MediaViewerIntent
     data object ConfirmPermanentDeleteCurrentClicked : MediaViewerIntent

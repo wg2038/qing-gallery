@@ -65,12 +65,9 @@ enum class DetailWriteAction {
 data class AlbumDetailUiState(
     val title: String = "",
     val isTrash: Boolean = false,
-    val trashRetentionDays: Int = 30,
-    val expiredTrashIds: List<Long> = emptyList(),
     val items: List<MediaItem> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val isSelectionActive: Boolean = false,
-    val pendingTrashItems: List<MediaItem> = emptyList(),
     val showPinSetupForVault: Boolean = false,
     val pendingPermanentDeleteItems: List<MediaItem> = emptyList(),
 ) : UiState {
@@ -86,13 +83,10 @@ sealed interface AlbumDetailIntent : UiIntent {
     data object ShareSelectedClicked : AlbumDetailIntent
     data object FavoriteSelectedClicked : AlbumDetailIntent
     data object TrashSelectedClicked : AlbumDetailIntent
-    data object ConfirmTrash : AlbumDetailIntent
-    data object DismissTrashConfirmDialog : AlbumDetailIntent
     data class UndoTrash(val items: List<MediaItem>) : AlbumDetailIntent
     data object RestoreSelectedClicked : AlbumDetailIntent
     data object DeleteSelectedForeverClicked : AlbumDetailIntent
     data object EmptyTrashClicked : AlbumDetailIntent
-    data object CleanExpiredTrashClicked : AlbumDetailIntent
     data object ConfirmPermanentDelete : AlbumDetailIntent
     data object DismissPermanentDeleteDialog : AlbumDetailIntent
     data object MoveSelectedToVaultClicked : AlbumDetailIntent

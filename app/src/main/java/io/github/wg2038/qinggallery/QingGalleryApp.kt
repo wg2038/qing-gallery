@@ -34,6 +34,7 @@ import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
 import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
@@ -79,6 +80,9 @@ class QingAppContainer(
     }
     val updateChecker: UpdateChecker by lazy {
         UpdateChecker(appContext, dispatchers)
+    }
+    val authorAvatarStore: AuthorAvatarStore by lazy {
+        AuthorAvatarStore(appContext, dispatchers)
     }
     val updateManager: UpdateManager by lazy {
         UpdateManager(appContext, dispatchers)

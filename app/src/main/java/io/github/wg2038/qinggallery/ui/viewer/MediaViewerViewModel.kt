@@ -57,13 +57,11 @@ class MediaViewerViewModel(
             val defaultMuted = preferencesRepository.videoDefaultMuted.first()
             val autoPlay = preferencesRepository.videoAutoPlay.first()
             val stripExif = preferencesRepository.stripExifOnShare.first()
-            val retentionDays = preferencesRepository.trashRetentionDays.first()
             setState {
                 copy(
                     isMuted = defaultMuted,
                     autoPlayVideo = autoPlay,
                     stripExifOnShare = stripExif,
-                    trashRetentionDays = retentionDays,
                 )
             }
         }
@@ -213,17 +211,7 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.TrashCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                setState { copy(pendingTrashItem = item) }
-            }
-
-            MediaViewerIntent.ConfirmTrashCurrentClicked -> {
-                val item = currentState.pendingTrashItem ?: return
-                setState { copy(pendingTrashItem = null) }
                 executeTrashCurrent(item)
-            }
-
-            MediaViewerIntent.DismissTrashConfirmDialog -> {
-                setState { copy(pendingTrashItem = null) }
             }
 
             MediaViewerIntent.RestoreCurrentClicked -> {

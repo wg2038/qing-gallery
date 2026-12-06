@@ -105,4 +105,16 @@ class SettingsM3eComponentsTest {
         assertSame(QingExpressiveShapes.CookieNineShape, resolvePaletteSwatchShape(1f))
         assertTrue(resolvePaletteSwatchShape(0.5f) is MorphPolygonShape)
     }
+
+    @Test
+    fun `segmented list height tokens enforce 64dp one-line, 72dp two-line, and 88dp compound baselines`() {
+        assertEquals(64.dp, M3eListOneLineMinHeight)
+        assertEquals(72.dp, M3eListTwoLineMinHeight)
+        assertEquals(88.dp, M3eListCompoundMinHeight)
+
+        assertEquals(64.dp, resolveSettingsListItemMinHeight(null))
+        assertEquals(64.dp, resolveSettingsListItemMinHeight(""))
+        assertEquals(64.dp, resolveSettingsListItemMinHeight("   "))
+        assertEquals(72.dp, resolveSettingsListItemMinHeight("Subtitle"))
+    }
 }

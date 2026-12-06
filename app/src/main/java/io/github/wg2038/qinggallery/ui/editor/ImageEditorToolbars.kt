@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,9 +63,15 @@ fun ImageEditorControlsPanel(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = QingShapeTokens.SheetTop,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(top = 8.dp, bottom = 6.dp),
+        ) {
             when (state.activeTab) {
                 EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
                 EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)

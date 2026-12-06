@@ -68,7 +68,6 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
-import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
@@ -475,7 +474,6 @@ fun MediaViewerScreen(
         enabled = !state.showExifSheet &&
             !state.showShareSheet &&
             !state.showPinSetupForVault &&
-            state.pendingTrashItem == null &&
             state.pendingPermanentDeleteItem == null &&
             state.wallpaperPreviewItem == null &&
             !heroState.isClosing,
@@ -952,15 +950,6 @@ fun MediaViewerScreen(
             isChangingExisting = false,
             onPinConfirmed = { pin -> viewModel.onIntent(MediaViewerIntent.PinConfiguredForVault(pin)) },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissVaultPinSetup) },
-        )
-    }
-
-    state.pendingTrashItem?.let { item ->
-        MoveToTrashConfirmDialog(
-            items = listOf(item),
-            retentionDays = state.trashRetentionDays,
-            onConfirm = { viewModel.onIntent(MediaViewerIntent.ConfirmTrashCurrentClicked) },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissTrashConfirmDialog) },
         )
     }
 

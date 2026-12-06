@@ -39,7 +39,7 @@ data class ReleasesFetchResult(
  * GitHub REST API client querying Releases and Commits with local file caching
  * and semantic version comparison.
  */
-class UpdateChecker(
+open class UpdateChecker(
     context: Context,
     private val dispatchers: DispatcherProvider,
 ) {
@@ -50,7 +50,7 @@ class UpdateChecker(
     private val releasesCache = File(metaCacheDir, "releases.json")
     private val commitsCache = File(metaCacheDir, "commits.json")
 
-    suspend fun checkLatestRelease(
+    open suspend fun checkLatestRelease(
         currentVersion: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(dispatchers.io) {
         val networkResult = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }
@@ -76,7 +76,7 @@ class UpdateChecker(
         evaluateRelease(cached, currentVersion, fromCache = true, error = err)
     }
 
-    suspend fun fetchCommits(forceNetwork: Boolean = true): CommitsFetchResult = withContext(dispatchers.io) {
+    open suspend fun fetchCommits(forceNetwork: Boolean = true): CommitsFetchResult = withContext(dispatchers.io) {
         if (forceNetwork) {
             val net = runCatching { fetchUrlText(QingRepoConfig.COMMITS_API_URL) }
             val raw = net.getOrNull()
@@ -98,7 +98,7 @@ class UpdateChecker(
         CommitsFetchResult(commits = cached, fromCache = cached.isNotEmpty())
     }
 
-    suspend fun fetchReleases(): ReleasesFetchResult = withContext(dispatchers.io) {
+    open suspend fun fetchReleases(): ReleasesFetchResult = withContext(dispatchers.io) {
         val net = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }
         val raw = net.getOrNull()
         if (raw != null) {

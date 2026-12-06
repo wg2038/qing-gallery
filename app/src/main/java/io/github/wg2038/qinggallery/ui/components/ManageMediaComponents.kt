@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,22 +19,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -47,7 +40,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 
 private val M3eDialogShape = RoundedCornerShape(28.dp)
-private val ThumbnailPreviewShape = RoundedCornerShape(16.dp)
 
 /**
  * Capsule M3E [SnackbarHost] utilizing `inverseSurface` / `inverseOnSurface` and `inversePrimary`
@@ -73,33 +65,6 @@ fun QingM3eSnackbarHost(
 }
 
 /**
- * Expressive centered confirmation dialog shown before moving items into system Trash.
- */
-@Composable
-fun MoveToTrashConfirmDialog(
-    items: List<MediaItem>,
-    retentionDays: Int,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (items.isEmpty()) return
-    val description = if (retentionDays > 0) {
-        pluralStringResource(R.plurals.move_to_trash_desc_days, items.size, items.size, retentionDays)
-    } else {
-        pluralStringResource(R.plurals.move_to_trash_desc_keep, items.size, items.size)
-    }
-    MediaDestructiveConfirmDialog(
-        items = items,
-        icon = QingIcons.Delete,
-        title = stringResource(R.string.move_to_trash_title),
-        description = description,
-        confirmText = stringResource(R.string.move_to_trash_confirm),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
-}
-
-/**
  * Expressive centered confirmation dialog for irreversible permanent deletion from Trash.
  */
 @Composable
@@ -118,7 +83,6 @@ fun PermanentDeleteConfirmDialog(
             stringResource(R.string.delete_forever_title_multiple, items.size)
     }
     MediaDestructiveConfirmDialog(
-        items = items,
         icon = QingIcons.DeleteForever,
         title = title,
         description = stringResource(R.string.delete_forever_desc),
@@ -130,7 +94,6 @@ fun PermanentDeleteConfirmDialog(
 
 @Composable
 private fun MediaDestructiveConfirmDialog(
-    items: List<MediaItem>,
     icon: ImageVector,
     title: String,
     description: String,
@@ -138,8 +101,6 @@ private fun MediaDestructiveConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
-
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = M3eDialogShape,
@@ -181,12 +142,6 @@ private fun MediaDestructiveConfirmDialog(
                     style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                MediaConfirmThumbnailStrip(
-                    items = items,
-                    context = context,
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -241,59 +196,6 @@ private fun MediaDestructiveConfirmDialog(
                             )
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MediaConfirmThumbnailStrip(
-    items: List<MediaItem>,
-    context: android.content.Context,
-) {
-    val previewLimit = if (items.size > 4) 3 else items.size
-    val thumbSize = when (items.size) {
-        1 -> 76.dp
-        in 2..3 -> 58.dp
-        else -> 52.dp
-    }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.take(previewLimit).forEach { item ->
-            Surface(
-                modifier = Modifier.size(thumbSize),
-                shape = ThumbnailPreviewShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                AsyncImage(
-                    model = remember(item.id, item.dateModifiedSeconds, item.contentUri) {
-                        ImageRequest.Builder(context)
-                            .data(item.contentUri)
-                            .placeholderMemoryCacheKey("ms_thumb_${item.id}_${item.dateModifiedSeconds}_360")
-                            .build()
-                    },
-                    contentDescription = item.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        if (items.size > 4) {
-            Surface(
-                modifier = Modifier.size(thumbSize),
-                shape = ThumbnailPreviewShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "+${items.size - 3}",
-                        style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
-                        maxLines = 1,
-                    )
                 }
             }
         }

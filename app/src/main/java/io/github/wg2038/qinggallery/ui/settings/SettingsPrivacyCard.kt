@@ -25,7 +25,6 @@ internal fun SettingsPrivacyAndLibraryGroup(
     privacy: PrivacySettings,
     canUseBiometric: Boolean,
     stripExifOnShare: Boolean,
-    hiddenFoldersCount: Int,
     trashRetentionDays: Int,
     onStripExifOnShareChanged: (Boolean) -> Unit,
     onAppLockToggle: (Boolean) -> Unit,
@@ -88,9 +87,7 @@ internal fun SettingsPrivacyAndLibraryGroup(
                 title = stringResource(
                     if (privacy.hasPin) R.string.settings_change_pin else R.string.settings_set_pin,
                 ),
-                subtitle = stringResource(
-                    if (privacy.hasPin) R.string.settings_pin_configured else R.string.settings_pin_not_set,
-                ),
+                subtitle = null,
                 onClick = onSetupOrChangePinClick,
             )
         }
@@ -100,7 +97,7 @@ internal fun SettingsPrivacyAndLibraryGroup(
                 shape = shape,
                 icon = QingIcons.Encrypted,
                 title = stringResource(R.string.vault_title),
-                subtitle = stringResource(R.string.vault_entry_desc),
+                subtitle = null,
                 onClick = onOpenLockedVaultClick,
             )
         }
@@ -110,7 +107,7 @@ internal fun SettingsPrivacyAndLibraryGroup(
                 shape = shape,
                 icon = QingIcons.VisibilityOff,
                 title = stringResource(R.string.settings_manage_hidden),
-                subtitle = stringResource(R.string.settings_manage_hidden_desc, hiddenFoldersCount),
+                subtitle = null,
                 onClick = onManageHiddenClick,
             )
         }

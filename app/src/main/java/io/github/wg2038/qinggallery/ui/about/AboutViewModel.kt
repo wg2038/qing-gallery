@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery.ui.about
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
@@ -12,11 +13,31 @@ import kotlinx.coroutines.launch
 class AboutViewModel(
     private val updateChecker: UpdateChecker,
     private val updateManager: UpdateManager,
+    private val authorAvatarStore: AuthorAvatarStore,
 ) : MviViewModel<AboutUiState, AboutIntent, AboutEffect>(
-    initialState = AboutUiState(),
+    initialState = AboutUiState(
+        authorAvatarFile = authorAvatarStore.state.value.file,
+        authorAvatarVersion = authorAvatarStore.state.value.version,
+    ),
 ) {
 
     private var downloadJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            authorAvatarStore.state.collect { avatar ->
+                setState {
+                    copy(
+                        authorAvatarFile = avatar.file,
+                        authorAvatarVersion = avatar.version,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            authorAvatarStore.ensureLoadedOnce()
+        }
+    }
 
     override fun onIntent(intent: AboutIntent) {
         when (intent) {

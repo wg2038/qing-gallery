@@ -10,14 +10,12 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
-import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
-import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,7 +29,6 @@ class AlbumDetailViewModel(
     private val initialTitle: String,
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
-    private val preferencesRepository: PreferencesRepository,
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
@@ -49,24 +46,12 @@ class AlbumDetailViewModel(
 
     private fun observeCollectionItems() {
         viewModelScope.launch {
-            combine(
-                mediaRepository.observeAllIndexedMedia(),
-                preferencesRepository.trashRetentionDays,
-            ) { allItems, retentionDays ->
-                val filtered = filterItems(allItems).sortedByDescending { it.effectiveDateMillis }
-                val expiredIds = if (target == CollectionTarget.QUICK_TRASH) {
-                    TrashCleanupUseCase.findExpiredTrashedItems(
-                        items = filtered,
-                        retentionDays = retentionDays,
-                        nowMillis = System.currentTimeMillis(),
-                    ).map { it.id }
-                } else {
-                    emptyList()
+            mediaRepository.observeAllIndexedMedia()
+                .map { allItems ->
+                    filterItems(allItems).sortedByDescending { it.effectiveDateMillis }
                 }
-                Triple(filtered, retentionDays, expiredIds)
-            }
                 .flowOn(dispatchers.default)
-                .collect { (items, retentionDays, expiredIds) ->
+                .collect { items ->
                     val validIds = items.asSequence().map { it.id }.toHashSet()
                     setState {
                         val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
@@ -76,8 +61,6 @@ class AlbumDetailViewModel(
                         }
                         copy(
                             title = resolvedTitle,
-                            trashRetentionDays = retentionDays,
-                            expiredTrashIds = expiredIds,
                             items = items,
                             selectedIds = selectedIds.intersect(validIds),
                             isSelectionActive = if (items.isEmpty()) false else isSelectionActive,
@@ -175,20 +158,9 @@ class AlbumDetailViewModel(
 
             AlbumDetailIntent.TrashSelectedClicked -> {
                 val selected = selectedItems()
-                if (selected.isEmpty()) return
-                setState { copy(pendingTrashItems = selected) }
-            }
-
-            AlbumDetailIntent.ConfirmTrash -> {
-                val items = currentState.pendingTrashItems
-                setState { copy(pendingTrashItems = emptyList()) }
-                if (items.isNotEmpty()) {
-                    executeTrash(items)
+                if (selected.isNotEmpty()) {
+                    executeTrash(selected)
                 }
-            }
-
-            AlbumDetailIntent.DismissTrashConfirmDialog -> {
-                setState { copy(pendingTrashItems = emptyList()) }
             }
 
             is AlbumDetailIntent.UndoTrash -> {
@@ -261,12 +233,6 @@ class AlbumDetailViewModel(
 
             AlbumDetailIntent.EmptyTrashClicked -> {
                 launchPermanentDelete(currentState.items)
-            }
-
-            AlbumDetailIntent.CleanExpiredTrashClicked -> {
-                val expiredSet = currentState.expiredTrashIds.toSet()
-                val expiredItems = currentState.items.filter { it.id in expiredSet }
-                launchPermanentDelete(expiredItems)
             }
 
             AlbumDetailIntent.ConfirmPermanentDelete -> {

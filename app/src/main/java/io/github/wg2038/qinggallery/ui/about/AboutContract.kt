@@ -5,12 +5,15 @@ import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
+import java.io.File
 
 data class AboutUiState(
     val installState: UpdateInstallState = UpdateInstallState.Idle,
     val showUpdateDialog: Boolean = false,
     val showLicensesDialog: Boolean = false,
     val needsInstallPermissionGuidance: Boolean = false,
+    val authorAvatarFile: File? = null,
+    val authorAvatarVersion: Long = 0L,
 ) : UiState
 
 sealed interface AboutIntent : UiIntent {
