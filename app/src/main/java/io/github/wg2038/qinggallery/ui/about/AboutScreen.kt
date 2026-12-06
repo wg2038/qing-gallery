@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.ui.about
 
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,13 +117,14 @@ fun AboutScreen(
             item(key = "group_releases_open_source") {
                 val isUpdating = state.installState is UpdateInstallState.Checking ||
                     state.installState is UpdateInstallState.Downloading
+                val updateStatusText = resolveUpdateStatusText(state.installState)
                 SettingsSegmentedGroup {
                     item { shape ->
                         AboutSegmentedActionRow(
                             shape = shape,
                             icon = QingIcons.Update,
                             title = stringResource(R.string.about_check_updates),
-                            subtitle = resolveUpdateStatusText(state.installState),
+                            subtitle = updateStatusText,
                             trailing = if (isUpdating) {
                                 { QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp)) }
                             } else {
@@ -136,7 +138,6 @@ fun AboutScreen(
                             shape = shape,
                             icon = QingIcons.Commit,
                             title = stringResource(R.string.about_update_log_title),
-                            subtitle = stringResource(R.string.about_update_log_desc),
                             onClick = onOpenUpdateLog,
                         )
                     }
@@ -145,7 +146,6 @@ fun AboutScreen(
                             shape = shape,
                             icon = QingIcons.Code,
                             title = stringResource(R.string.about_licenses_title),
-                            subtitle = stringResource(R.string.about_licenses_desc),
                             onClick = { viewModel.onIntent(AboutIntent.OpenLicensesDialog) },
                         )
                     }
@@ -174,24 +174,40 @@ fun AboutScreen(
     }
 }
 
+internal data class UpdateStatusTextSpec(
+    @param:StringRes val resId: Int,
+    val formatArgs: List<Any> = emptyList(),
+)
+
+internal fun resolveUpdateStatusTextSpec(state: UpdateInstallState): UpdateStatusTextSpec? = when (state) {
+    UpdateInstallState.Idle -> null
+    UpdateInstallState.Checking -> UpdateStatusTextSpec(R.string.about_update_status_checking)
+    is UpdateInstallState.UpToDate -> UpdateStatusTextSpec(
+        resId = R.string.about_update_status_latest,
+        formatArgs = listOf(state.currentVersion),
+    )
+    is UpdateInstallState.UpdateAvailable -> UpdateStatusTextSpec(
+        resId = R.string.about_update_status_available,
+        formatArgs = listOf(state.release.tagName),
+    )
+    is UpdateInstallState.Downloading -> UpdateStatusTextSpec(
+        resId = R.string.about_update_status_downloading,
+        formatArgs = listOf((state.progress * 100f).roundToInt().coerceIn(0, 100)),
+    )
+    is UpdateInstallState.ReadyToInstall -> UpdateStatusTextSpec(
+        resId = R.string.about_update_status_ready,
+        formatArgs = listOf(state.release.tagName),
+    )
+    is UpdateInstallState.Error -> UpdateStatusTextSpec(
+        resId = R.string.about_update_status_error,
+        formatArgs = listOf(state.message),
+    )
+}
+
 @Composable
-private fun resolveUpdateStatusText(state: UpdateInstallState): String = when (state) {
-    UpdateInstallState.Idle -> stringResource(R.string.about_update_status_idle)
-    UpdateInstallState.Checking -> stringResource(R.string.about_update_status_checking)
-    is UpdateInstallState.UpToDate -> stringResource(R.string.about_update_status_latest, state.currentVersion)
-    is UpdateInstallState.UpdateAvailable -> stringResource(
-        R.string.about_update_status_available,
-        state.release.tagName,
-    )
-    is UpdateInstallState.Downloading -> stringResource(
-        R.string.about_update_status_downloading,
-        (state.progress * 100f).roundToInt().coerceIn(0, 100),
-    )
-    is UpdateInstallState.ReadyToInstall -> stringResource(
-        R.string.about_update_status_ready,
-        state.release.tagName,
-    )
-    is UpdateInstallState.Error -> stringResource(R.string.about_update_status_error, state.message)
+private fun resolveUpdateStatusText(state: UpdateInstallState): String? {
+    val spec = resolveUpdateStatusTextSpec(state) ?: return null
+    return stringResource(spec.resId, *spec.formatArgs.toTypedArray())
 }
 
 internal fun openUrlExternal(context: Context, url: String) {

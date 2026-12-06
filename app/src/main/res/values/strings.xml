@@ -510,7 +510,7 @@
     <string name="about_update_status_downloading">Downloading update… %1$d%%</string>
     <string name="about_update_status_ready">Downloaded %1$s — tap to install</string>
     <string name="about_update_status_error">Update check failed: %1$s</string>
-    <string name="about_update_log_title">Changelog &amp; Commits</string>
+    <string name="about_update_log_title">Changelog</string>
     <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
     <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
     <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
