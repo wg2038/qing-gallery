@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.domain.repository
 
 import androidx.paging.PagingData
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
@@ -66,6 +67,7 @@ interface PreferencesRepository {
     val settings: Flow<UserGallerySettings>
     val themeConfig: Flow<QingThemeConfig>
     val gridDensityMode: Flow<GridDensityMode>
+    val albumGridColumns: Flow<AlbumGridColumns>
     val hiddenBucketIds: Flow<Set<Long>>
     val pinnedBucketIds: Flow<Set<Long>>
     val videoDefaultMuted: Flow<Boolean>
@@ -73,11 +75,11 @@ interface PreferencesRepository {
     val trashRetentionDays: Flow<Int>
     val stripExifOnShare: Flow<Boolean>
     val stackSimilarPhotos: Flow<Boolean>
-    val onlineMapTilesEnabled: Flow<Boolean>
     val hasPromptedManageMedia: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
+    suspend fun setAlbumGridColumns(columns: AlbumGridColumns)
     suspend fun setBucketHidden(bucketId: Long, hidden: Boolean)
     suspend fun setBucketPinned(bucketId: Long, pinned: Boolean)
     suspend fun setVideoDefaultMuted(muted: Boolean)
@@ -86,6 +88,5 @@ interface PreferencesRepository {
     suspend fun setStripExifOnShare(strip: Boolean)
     suspend fun setStackSimilarPhotos(stack: Boolean)
     suspend fun setPendingExpiredTrashCount(count: Int)
-    suspend fun setOnlineMapTilesEnabled(enabled: Boolean)
     suspend fun setHasPromptedManageMedia(prompted: Boolean)
 }

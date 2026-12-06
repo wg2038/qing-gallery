@@ -39,24 +39,21 @@ class LocationClusterAndNormalizerTest {
     }
 
     @Test
-    fun `clusterForZoom merges nearby points on macro zoom and splits on street zoom`() {
+    fun `resolvePlaceKey and filterByPlaceKey isolate city and coordinate groups accurately`() {
         val westLake = sampleMedia(id = 1, lat = 30.242, lon = 120.148, label = "杭州市 · 西湖区 · 中国")
         val binjiang = sampleMedia(id = 2, lat = 30.208, lon = 120.212, label = "杭州市 · 滨江区 · 中国")
         val tokyo = sampleMedia(id = 3, lat = 35.676, lon = 139.650, label = "Tokyo · Japan")
+        val offlineGps = sampleMedia(id = 4, lat = 31.230, lon = 121.473, label = null)
+        val trashed = sampleMedia(id = 5, lat = 30.242, lon = 120.148, label = "杭州市", trashed = true)
 
-        val worldClusters = LocationClusterUseCase.clusterForZoom(
-            items = listOf(westLake, binjiang, tokyo),
-            zoomLevel = 4.0,
-        )
-        assertEquals(2, worldClusters.size)
-        val hzCluster = worldClusters.first { it.items.size == 2 }
-        assertEquals("杭州市", hzCluster.label)
+        val all = listOf(westLake, binjiang, tokyo, offlineGps, trashed)
+        assertEquals(listOf(1L, 2L), LocationClusterUseCase.filterByPlaceKey(all, "city:杭州市").map { it.id })
+        assertEquals(listOf(3L), LocationClusterUseCase.filterByPlaceKey(all, "city:tokyo").map { it.id })
 
-        val streetClusters = LocationClusterUseCase.clusterForZoom(
-            items = listOf(westLake, binjiang, tokyo),
-            zoomLevel = 16.0,
-        )
-        assertEquals(3, streetClusters.size)
+        val coordKey = LocationClusterUseCase.resolvePlaceKey(offlineGps)!!
+        assertEquals(listOf(4L), LocationClusterUseCase.filterByPlaceKey(all, coordKey).map { it.id })
+        assertNull(LocationClusterUseCase.resolvePlaceKey(trashed))
+        assertTrue(LocationClusterUseCase.filterByPlaceKey(all, "").isEmpty())
     }
 
     @Test

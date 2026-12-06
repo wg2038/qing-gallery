@@ -18,7 +18,6 @@ data class ParsedSearchQuery(
     val onlyFavorites: Boolean = false,
     val onlyScreenshots: Boolean = false,
     val onlyGifs: Boolean = false,
-    val onlyDocuments: Boolean = false,
     val textTerms: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean
@@ -29,7 +28,6 @@ data class ParsedSearchQuery(
             !onlyFavorites &&
             !onlyScreenshots &&
             !onlyGifs &&
-            !onlyDocuments &&
             textTerms.isEmpty()
 
     val hasStructuredFiltersOnly: Boolean
@@ -44,7 +42,7 @@ data class LocationCluster(
 
 /**
  * Pure offline query parser supporting Chinese/English dates ("2025年10月", "2025-10", "2026年"),
- * media type & extension keywords ("视频", "mp4", "动图", "gif", "截图", "文档", "收藏"),
+ * media type & extension keywords ("视频", "mp4", "动图", "gif", "截图", "收藏"),
  * and free-text location/filename/album tokens.
  */
 object SearchQueryParser {
@@ -59,7 +57,6 @@ object SearchQueryParser {
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "dng", "raw")
     private val gifKeywords = setOf("动图", "gif", "gifs")
     private val screenshotKeywords = setOf("截图", "屏幕截图", "截屏", "screenshot", "screenshots")
-    private val documentKeywords = setOf("文档", "扫描", "证件", "document", "documents", "scan")
     private val favoriteKeywords = setOf("收藏", "喜欢", "favorite", "favorites", "fav")
 
     fun parse(rawInput: String): ParsedSearchQuery {
@@ -92,7 +89,6 @@ object SearchQueryParser {
         var onlyFavorites = false
         var onlyScreenshots = false
         var onlyGifs = false
-        var onlyDocuments = false
         val freeTokens = mutableListOf<String>()
 
         val tokens = remaining.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -114,7 +110,6 @@ object SearchQueryParser {
                     requiredMediaType = MediaType.IMAGE
                 }
                 normalized in screenshotKeywords -> onlyScreenshots = true
-                normalized in documentKeywords -> onlyDocuments = true
                 normalized in favoriteKeywords -> onlyFavorites = true
                 else -> freeTokens += rawToken
             }
@@ -129,7 +124,6 @@ object SearchQueryParser {
             onlyFavorites = onlyFavorites,
             onlyScreenshots = onlyScreenshots,
             onlyGifs = onlyGifs,
-            onlyDocuments = onlyDocuments,
             textTerms = freeTokens,
         )
     }
@@ -169,7 +163,6 @@ object SearchMediaMatcher {
         if (parsed.onlyFavorites && !item.isFavorite) return false
         if (parsed.onlyScreenshots && !AlbumAggregationUseCase.isScreenshot(item)) return false
         if (parsed.onlyGifs && !item.isAnimatedOrGif) return false
-        if (parsed.onlyDocuments && !AlbumAggregationUseCase.isDocumentLike(item)) return false
 
         if (parsed.year != null || parsed.month != null) {
             val date = Instant.ofEpochMilli(item.effectiveDateMillis).atZone(zoneId).toLocalDate()

@@ -6,6 +6,7 @@ import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
@@ -13,6 +14,7 @@ import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 
 data class CollectionsUiState(
     val isLoading: Boolean = true,
+    val albumGridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
     val quickCards: List<QuickCollectionSummary> = emptyList(),
     val visibleAlbums: List<AlbumBucket> = emptyList(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
@@ -21,6 +23,8 @@ data class CollectionsUiState(
 ) : UiState
 
 sealed interface CollectionsIntent : UiIntent {
+    data class AlbumGridColumnsChanged(val columns: AlbumGridColumns) : CollectionsIntent
+    data object CycleAlbumGridColumns : CollectionsIntent
     data class TogglePinBucket(val bucketId: Long, val currentlyPinned: Boolean) : CollectionsIntent
     data class ToggleHideBucket(val bucketId: Long, val currentlyHidden: Boolean) : CollectionsIntent
     data object OpenHiddenSheet : CollectionsIntent
@@ -35,7 +39,7 @@ enum class CollectionTarget {
     QUICK_VIDEOS,
     QUICK_SCREENSHOTS,
     QUICK_GIFS,
-    QUICK_DOCUMENTS,
+    PLACE,
     BUCKET,
     ;
 
@@ -46,7 +50,6 @@ enum class CollectionTarget {
             QuickCollectionType.VIDEOS -> QUICK_VIDEOS
             QuickCollectionType.SCREENSHOTS -> QUICK_SCREENSHOTS
             QuickCollectionType.GIFS -> QUICK_GIFS
-            QuickCollectionType.DOCUMENTS -> QUICK_DOCUMENTS
         }
     }
 }

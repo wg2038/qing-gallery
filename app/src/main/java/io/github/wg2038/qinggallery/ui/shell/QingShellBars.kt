@@ -87,7 +87,7 @@ private data class TabBounds(
 /**
  * Computes responsive M3E spacing/sizing for [QingFloatingNavBar]: keeps the full 16dp horizontal
  * tab padding and 22dp icon metrics whenever they fit, and gracefully compacts padding/typography
- * on narrow 360dp viewports so all 3 tabs stay single-line without ellipsis truncation.
+ * on narrow 360dp viewports so all tabs stay single-line without ellipsis truncation.
  */
 internal fun computeFloatingNavMetrics(
     maxBarWidthDp: Float,

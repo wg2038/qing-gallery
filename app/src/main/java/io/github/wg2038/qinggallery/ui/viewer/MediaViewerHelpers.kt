@@ -9,6 +9,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 
 internal object MediaViewerHelpers {
 
@@ -21,7 +22,9 @@ internal object MediaViewerHelpers {
             scope == "QUICK_VIDEOS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.VIDEOS)
             scope == "QUICK_SCREENSHOTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
             scope == "QUICK_GIFS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
-            scope == "QUICK_DOCUMENTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.DOCUMENTS)
+            scope.startsWith("place_") -> {
+                LocationClusterUseCase.filterByPlaceKey(allItems, scope.removePrefix("place_"))
+            }
             scope.startsWith("bucket_") -> {
                 val bucketId = scope.removePrefix("bucket_").toLongOrNull()
                 if (bucketId == null) allItems else allItems.filter { !it.isTrashed && it.bucketId == bucketId }

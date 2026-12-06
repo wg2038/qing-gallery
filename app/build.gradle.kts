@@ -98,7 +98,6 @@ dependencies {
     implementation(libs.androidx.print)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.profileinstaller)
-    implementation(libs.osmdroid.android)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

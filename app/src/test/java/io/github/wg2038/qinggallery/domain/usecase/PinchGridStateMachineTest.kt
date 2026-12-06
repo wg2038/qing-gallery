@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,9 +21,10 @@ class PinchGridStateMachineTest {
         val stepTo5 = machine.onPinchDelta(0.75f)
         assertEquals(GridDensityMode.MONTHLY_5, stepTo5)
 
-        // Clamped at 5 columns
+        // Clamped at 5 columns with rubber-band visual feedback (does not hard-snap back to 1f mid-drag)
         assertNull(machine.onPinchDelta(0.65f))
         assertEquals(GridDensityMode.MONTHLY_5, machine.currentMode)
+        assertEquals(0.94f, machine.visualScale, 0.001f)
     }
 
     @Test
@@ -33,6 +35,7 @@ class PinchGridStateMachineTest {
         assertEquals(GridDensityMode.STANDARD_3, machine.onPinchDelta(1.28f))
         assertNull(machine.onPinchDelta(1.50f))
         assertEquals(GridDensityMode.STANDARD_3, machine.currentMode)
+        assertEquals(1.06f, machine.visualScale, 0.001f)
     }
 
     @Test
@@ -44,5 +47,20 @@ class PinchGridStateMachineTest {
         assertEquals(1f, machine.visualScale, 0.001f)
         // Fresh gesture requires full threshold again
         assertNull(machine.onPinchDelta(0.85f))
+    }
+
+    @Test
+    fun `album pinch state machine steps smoothly across 2, 3, and 4 columns`() {
+        val machine = AlbumPinchGridStateMachine(initialColumns = AlbumGridColumns.TWO)
+
+        assertEquals(AlbumGridColumns.THREE, machine.onPinchDelta(0.75f))
+        assertEquals(AlbumGridColumns.FOUR, machine.onPinchDelta(0.75f))
+        assertNull(machine.onPinchDelta(0.65f))
+        assertEquals(AlbumGridColumns.FOUR, machine.currentState)
+
+        assertEquals(AlbumGridColumns.THREE, machine.onPinchDelta(1.30f))
+        assertEquals(AlbumGridColumns.TWO, machine.onPinchDelta(1.30f))
+        assertNull(machine.onPinchDelta(1.40f))
+        assertEquals(AlbumGridColumns.TWO, machine.currentState)
     }
 }

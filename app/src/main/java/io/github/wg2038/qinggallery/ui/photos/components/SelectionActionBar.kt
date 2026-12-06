@@ -38,8 +38,6 @@ fun SelectionTopBar(
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit,
     modifier: Modifier = Modifier,
-    onCollageClick: (() -> Unit)? = null,
-    onStitchClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -65,22 +63,6 @@ fun SelectionTopBar(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (selectedCount >= 2 && onCollageClick != null) {
-                IconButton(onClick = onCollageClick) {
-                    Icon(
-                        imageVector = QingIcons.Collage,
-                        contentDescription = stringResource(R.string.toolbox_item_collage),
-                    )
-                }
-            }
-            if (selectedCount >= 2 && onStitchClick != null) {
-                IconButton(onClick = onStitchClick) {
-                    Icon(
-                        imageVector = QingIcons.StitchVertical,
-                        contentDescription = stringResource(R.string.toolbox_item_stitch),
-                    )
-                }
-            }
             TextButton(onClick = onSelectAll) {
                 Icon(
                     imageVector = QingIcons.SelectAll,

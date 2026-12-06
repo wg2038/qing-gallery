@@ -25,7 +25,39 @@ enum class QuickCollectionType {
     VIDEOS,
     SCREENSHOTS,
     GIFS,
-    DOCUMENTS,
+}
+
+/**
+ * Column count presets for the Albums grid, switched via two-finger pinch or section toggle.
+ */
+enum class AlbumGridColumns(val columns: Int) {
+    TWO(columns = 2),
+    THREE(columns = 3),
+    FOUR(columns = 4),
+    ;
+
+    fun zoomIn(): AlbumGridColumns = when (this) {
+        FOUR -> THREE
+        THREE -> TWO
+        TWO -> TWO
+    }
+
+    fun zoomOut(): AlbumGridColumns = when (this) {
+        TWO -> THREE
+        THREE -> FOUR
+        FOUR -> FOUR
+    }
+
+    fun nextCycle(): AlbumGridColumns = when (this) {
+        TWO -> THREE
+        THREE -> FOUR
+        FOUR -> TWO
+    }
+
+    companion object {
+        fun fromColumns(columns: Int?): AlbumGridColumns =
+            entries.firstOrNull { it.columns == columns } ?: TWO
+    }
 }
 
 /**
@@ -57,6 +89,7 @@ data class QuickCollectionSummary(
 data class UserGallerySettings(
     val themeConfig: QingThemeConfig = QingThemeConfig(),
     val gridDensityMode: GridDensityMode = GridDensityMode.STANDARD_3,
+    val albumGridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
     val videoDefaultMuted: Boolean = true,
     val videoAutoPlay: Boolean = true,
     val pinnedBucketIds: Set<Long> = emptySet(),
@@ -65,6 +98,5 @@ data class UserGallerySettings(
     val stripExifOnShare: Boolean = false,
     val stackSimilarPhotos: Boolean = true,
     val pendingExpiredTrashCount: Int = 0,
-    val onlineMapTilesEnabled: Boolean = true,
     val hasPromptedManageMedia: Boolean = false,
 )

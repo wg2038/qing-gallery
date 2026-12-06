@@ -3,7 +3,6 @@ package io.github.wg2038.qinggallery.domain.usecase
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -80,15 +79,6 @@ object LocationNormalizer {
     }
 }
 
-data class MapPhotoCluster(
-    val id: String,
-    val centerLat: Double,
-    val centerLon: Double,
-    val label: String,
-    val items: List<MediaItem>,
-    val coverItem: MediaItem,
-)
-
 data class CityPlaceGroup(
     val id: String,
     val cityName: String,
@@ -100,70 +90,11 @@ data class CityPlaceGroup(
 )
 
 /**
- * Spatial grid clustering for interactive footprint maps and offline-resilient city grouping.
+ * Pure offline city/place grouping and filtering by normalized place key.
  */
 object LocationClusterUseCase {
 
-    fun gridSizeForZoom(zoomLevel: Double): Double = when {
-        zoomLevel < 4.5 -> 12.0
-        zoomLevel < 7.0 -> 3.0
-        zoomLevel < 10.0 -> 0.45
-        zoomLevel < 13.0 -> 0.08
-        zoomLevel < 15.5 -> 0.015
-        else -> 0.0025
-    }
-
-    fun clusterForZoom(
-        items: List<MediaItem>,
-        zoomLevel: Double,
-    ): List<MapPhotoCluster> {
-        val geoItems = items.filter {
-            !it.isTrashed && LocationNormalizer.isValidCoordinate(it.latitude, it.longitude)
-        }
-        if (geoItems.isEmpty()) return emptyList()
-
-        val cellSize = gridSizeForZoom(zoomLevel)
-        val grouped = LinkedHashMap<Pair<Int, Int>, MutableList<MediaItem>>()
-        for (item in geoItems) {
-            val lat = item.latitude!!
-            val lon = item.longitude!!
-            val cellX = floor(lat / cellSize).toInt()
-            val cellY = floor(lon / cellSize).toInt()
-            grouped.getOrPut(cellX to cellY) { ArrayList() }.add(item)
-        }
-
-        return grouped.entries.map { (cell, bucket) ->
-            val sorted = bucket.sortedByDescending { it.effectiveDateMillis }
-            var sumLat = 0.0
-            var sumLon = 0.0
-            val labelCounts = HashMap<String, Int>()
-            for (item in sorted) {
-                sumLat += item.latitude!!
-                sumLon += item.longitude!!
-                val city = LocationNormalizer.extractCityTitle(item.locationLabel)
-                if (!city.isNullOrBlank()) {
-                    labelCounts[city] = (labelCounts[city] ?: 0) + 1
-                }
-            }
-            val centerLat = sumLat / sorted.size
-            val centerLon = sumLon / sorted.size
-            val dominantLabel = labelCounts.entries
-                .maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                ?.key
-                ?: String.format(Locale.US, "%.2f°, %.2f°", centerLat, centerLon)
-
-            MapPhotoCluster(
-                id = "${cell.first}_${cell.second}",
-                centerLat = centerLat,
-                centerLon = centerLon,
-                label = dominantLabel,
-                items = sorted,
-                coverItem = sorted.first(),
-            )
-        }.sortedByDescending { it.items.size }
-    }
-
-    private fun resolvePlaceKey(item: MediaItem): String? {
+    fun resolvePlaceKey(item: MediaItem): String? {
         if (item.isTrashed) return null
         val city = LocationNormalizer.extractCityTitle(item.locationLabel)
         if (!city.isNullOrBlank()) {
@@ -174,6 +105,14 @@ object LocationClusterUseCase {
             return "coord:$bucket"
         }
         return null
+    }
+
+    fun filterByPlaceKey(
+        items: List<MediaItem>,
+        placeKey: String,
+    ): List<MediaItem> {
+        if (placeKey.isBlank()) return emptyList()
+        return items.filter { resolvePlaceKey(it) == placeKey }
     }
 
     fun countDistinctPlaces(items: List<MediaItem>): Int {

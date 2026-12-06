@@ -56,7 +56,6 @@ class SearchViewModel(
                 val locations = SearchMediaMatcher.extractLocationClusters(visibleActive)
                 val categories = listOf(
                     QuickCollectionType.SCREENSHOTS,
-                    QuickCollectionType.DOCUMENTS,
                     QuickCollectionType.VIDEOS,
                     QuickCollectionType.GIFS,
                     QuickCollectionType.FAVORITES,
@@ -209,7 +208,7 @@ class SearchViewModel(
         val trimmed = query.trim()
         val pool = (
             locationNames + albumNames + dateChips +
-                listOf("截图", "视频", "收藏", "文档", "mp4", "gif")
+                listOf("截图", "视频", "收藏", "mp4", "gif")
             ).distinct()
         if (trimmed.isEmpty()) return pool.take(8)
         return pool.filter { it.contains(trimmed, ignoreCase = true) && !it.equals(trimmed, ignoreCase = true) }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,8 +42,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -53,6 +57,77 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+
+private data class AlbumCardVisualSpec(
+    val outerShape: RoundedCornerShape,
+    val coverShape: RoundedCornerShape,
+    val cardBottomPadding: Dp,
+    val textTopSpace: Dp,
+    val textHorizontalPadding: Dp,
+    val pinOuterPadding: Dp,
+    val pinInnerPadding: Dp,
+    val pinIconSize: Dp,
+    val menuOuterPadding: Dp,
+    val menuButtonSize: Dp,
+    val menuIconSize: Dp,
+    val titleStyle: TextStyle,
+    val countStyle: TextStyle,
+)
+
+@Composable
+private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCardVisualSpec {
+    val typography = MaterialTheme.typography
+    return when (gridColumns) {
+        AlbumGridColumns.TWO -> AlbumCardVisualSpec(
+            outerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
+            coverShape = QingShapeTokens.AlbumCard,
+            cardBottomPadding = 6.dp,
+            textTopSpace = 8.dp,
+            textHorizontalPadding = 6.dp,
+            pinOuterPadding = 10.dp,
+            pinInnerPadding = 6.dp,
+            pinIconSize = 14.dp,
+            menuOuterPadding = 6.dp,
+            menuButtonSize = 32.dp,
+            menuIconSize = 18.dp,
+            titleStyle = typography.titleSmall.emphasized(),
+            countStyle = typography.bodySmall.tabularNumbers(),
+        )
+
+        AlbumGridColumns.THREE -> AlbumCardVisualSpec(
+            outerShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
+            coverShape = RoundedCornerShape(18.dp),
+            cardBottomPadding = 4.dp,
+            textTopSpace = 6.dp,
+            textHorizontalPadding = 4.dp,
+            pinOuterPadding = 7.dp,
+            pinInnerPadding = 5.dp,
+            pinIconSize = 12.dp,
+            menuOuterPadding = 5.dp,
+            menuButtonSize = 26.dp,
+            menuIconSize = 15.dp,
+            titleStyle = typography.labelLarge.emphasized(),
+            countStyle = typography.labelSmall.tabularNumbers(),
+        )
+
+        AlbumGridColumns.FOUR -> AlbumCardVisualSpec(
+            outerShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+            coverShape = RoundedCornerShape(14.dp),
+            cardBottomPadding = 2.dp,
+            textTopSpace = 4.dp,
+            textHorizontalPadding = 2.dp,
+            pinOuterPadding = 5.dp,
+            pinInnerPadding = 4.dp,
+            pinIconSize = 11.dp,
+            menuOuterPadding = 4.dp,
+            menuButtonSize = 22.dp,
+            menuIconSize = 13.dp,
+            titleStyle = typography.labelMedium.emphasized(),
+            countStyle = typography.labelSmall.copy(fontSize = 10.sp).tabularNumbers(),
+        )
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -61,25 +136,28 @@ fun AlbumBucketCard(
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleHide: () -> Unit,
+    modifier: Modifier = Modifier,
+    gridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
 ) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
+    val spec = rememberAlbumCardVisualSpec(gridColumns)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+            .clip(spec.outerShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { showMenu = true },
             )
-            .padding(bottom = 6.dp),
+            .padding(bottom = spec.cardBottomPadding),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(QingShapeTokens.AlbumCard)
+                .clip(spec.coverShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
@@ -100,7 +178,7 @@ fun AlbumBucketCard(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp),
+                        .padding(spec.pinOuterPadding),
                     shape = QingShapeTokens.Pill,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -109,8 +187,8 @@ fun AlbumBucketCard(
                         imageVector = QingIcons.Pin,
                         contentDescription = null,
                         modifier = Modifier
-                            .padding(6.dp)
-                            .size(14.dp),
+                            .padding(spec.pinInnerPadding)
+                            .size(spec.pinIconSize),
                     )
                 }
             }
@@ -118,14 +196,14 @@ fun AlbumBucketCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp),
+                    .padding(spec.menuOuterPadding),
             ) {
                 Surface(
                     shape = QingShapeTokens.Pill,
                     color = Color.Black.copy(alpha = 0.36f),
                     contentColor = Color.White,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(spec.menuButtonSize)
                         .clip(QingShapeTokens.Pill)
                         .clickable { showMenu = true },
                 ) {
@@ -133,7 +211,7 @@ fun AlbumBucketCard(
                         Icon(
                             imageVector = QingIcons.MoreVert,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(spec.menuIconSize),
                         )
                     }
                 }
@@ -179,22 +257,28 @@ fun AlbumBucketCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(spec.textTopSpace))
         Text(
             text = album.bucketName,
-            style = MaterialTheme.typography.titleSmall.emphasized(),
+            style = spec.titleStyle,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = spec.textHorizontalPadding),
         )
         Text(
             text = stringResource(R.string.album_items_count, album.itemCount),
-            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+            style = spec.countStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 6.dp),
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 8.5.sp,
+                maxFontSize = spec.countStyle.fontSize,
+                stepSize = 0.5.sp,
+            ),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = spec.textHorizontalPadding),
         )
     }
 }

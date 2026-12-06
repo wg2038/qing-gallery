@@ -58,9 +58,10 @@ fun TimelineDateHeaderRow(
     showSelectionControl: Boolean,
     isGroupSelected: Boolean,
     onToggleGroup: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -102,8 +103,10 @@ fun MediaGridTile(
 ) {
     val context = LocalContext.current
     val targetPx = if (compactMode) 240 else 360
+    val altPx = if (compactMode) 360 else 240
     val imageRequest = remember(media.id, media.dateModifiedSeconds, targetPx) {
         val cacheKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$targetPx"
+        val fallbackKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$altPx"
         ImageRequest.Builder(context)
             .data(
                 MediaThumbnailModel(
@@ -117,6 +120,7 @@ fun MediaGridTile(
             .size(targetPx, targetPx)
             .precision(Precision.INEXACT)
             .memoryCacheKey(cacheKey)
+            .placeholderMemoryCacheKey(fallbackKey)
             .diskCacheKey(cacheKey)
             .crossfade(false)
             .build()

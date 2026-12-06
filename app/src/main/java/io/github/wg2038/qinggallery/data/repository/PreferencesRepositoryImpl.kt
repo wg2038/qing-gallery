@@ -12,10 +12,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private val Context.qingDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -41,6 +43,8 @@ class PreferencesRepositoryImpl(
             GridDensityMode.entries.firstOrNull { it.name == name }
         } ?: GridDensityMode.STANDARD_3
 
+        val albumGridColumns = AlbumGridColumns.fromColumns(prefs[KEY_ALBUM_GRID_COLUMNS])
+
         UserGallerySettings(
             themeConfig = QingThemeConfig(
                 useDynamicColor = prefs[KEY_USE_DYNAMIC_COLOR] ?: true,
@@ -50,6 +54,7 @@ class PreferencesRepositoryImpl(
                 useSystemFont = prefs[KEY_USE_SYSTEM_FONT] ?: false,
             ),
             gridDensityMode = gridDensity,
+            albumGridColumns = albumGridColumns,
             videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
             videoAutoPlay = prefs[KEY_VIDEO_AUTO_PLAY] ?: true,
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
@@ -58,22 +63,21 @@ class PreferencesRepositoryImpl(
             stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: false,
             stackSimilarPhotos = prefs[KEY_STACK_SIMILAR_PHOTOS] ?: true,
             pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
-            onlineMapTilesEnabled = prefs[KEY_ONLINE_MAP_TILES] ?: true,
             hasPromptedManageMedia = prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] ?: false,
         )
     }
 
-    override val themeConfig: Flow<QingThemeConfig> = settings.map { it.themeConfig }
-    override val gridDensityMode: Flow<GridDensityMode> = settings.map { it.gridDensityMode }
-    override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }
-    override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }
-    override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }
-    override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }
-    override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }
-    override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }
-    override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }
-    override val onlineMapTilesEnabled: Flow<Boolean> = settings.map { it.onlineMapTilesEnabled }
-    override val hasPromptedManageMedia: Flow<Boolean> = settings.map { it.hasPromptedManageMedia }
+    override val themeConfig: Flow<QingThemeConfig> = settings.map { it.themeConfig }.distinctUntilChanged()
+    override val gridDensityMode: Flow<GridDensityMode> = settings.map { it.gridDensityMode }.distinctUntilChanged()
+    override val albumGridColumns: Flow<AlbumGridColumns> = settings.map { it.albumGridColumns }.distinctUntilChanged()
+    override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }.distinctUntilChanged()
+    override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }.distinctUntilChanged()
+    override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }.distinctUntilChanged()
+    override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }.distinctUntilChanged()
+    override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }.distinctUntilChanged()
+    override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }.distinctUntilChanged()
+    override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }.distinctUntilChanged()
+    override val hasPromptedManageMedia: Flow<Boolean> = settings.map { it.hasPromptedManageMedia }.distinctUntilChanged()
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -88,6 +92,12 @@ class PreferencesRepositoryImpl(
     override suspend fun setGridDensityMode(mode: GridDensityMode) {
         dataStore.edit { prefs ->
             prefs[KEY_GRID_DENSITY] = mode.name
+        }
+    }
+
+    override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ALBUM_GRID_COLUMNS] = columns.columns
         }
     }
 
@@ -135,12 +145,6 @@ class PreferencesRepositoryImpl(
         }
     }
 
-    override suspend fun setOnlineMapTilesEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_ONLINE_MAP_TILES] = enabled
-        }
-    }
-
     override suspend fun setHasPromptedManageMedia(prompted: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] = prompted
@@ -166,6 +170,7 @@ class PreferencesRepositoryImpl(
         val KEY_AMOLED_PURE_BLACK = booleanPreferencesKey("theme_amoled_pure_black")
         val KEY_USE_SYSTEM_FONT = booleanPreferencesKey("theme_use_system_font")
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
+        val KEY_ALBUM_GRID_COLUMNS = intPreferencesKey("album_grid_columns")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
         val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")
@@ -174,7 +179,6 @@ class PreferencesRepositoryImpl(
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
         val KEY_STACK_SIMILAR_PHOTOS = booleanPreferencesKey("stack_similar_photos")
         val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
-        val KEY_ONLINE_MAP_TILES = booleanPreferencesKey("online_map_tiles_enabled")
         val KEY_HAS_PROMPTED_MANAGE_MEDIA = booleanPreferencesKey("has_prompted_manage_media")
     }
 }

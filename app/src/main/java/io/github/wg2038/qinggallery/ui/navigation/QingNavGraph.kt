@@ -210,9 +210,6 @@ fun QingNavGraph(
                         },
                         onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                         onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-                        onOpenCollage = { ids -> navController.navigate(QingToolboxRoute.collage(ids)) },
-                        onOpenLongStitch = { ids -> navController.navigate(QingToolboxRoute.stitch(ids)) },
-                        onOpenCleaner = { navController.navigate(QingToolboxRoute.DUPLICATE_CLEANER) },
                         onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
                         onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
                     )
@@ -227,6 +224,10 @@ fun QingNavGraph(
                             type = NavType.StringType
                             defaultValue = ""
                         },
+                        navArgument(QingRoute.DETAIL_ARG_PLACE_KEY) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
                     ),
                 ) { entry ->
                     val targetName = entry.arguments?.getString(QingRoute.DETAIL_ARG_TARGET)
@@ -235,12 +236,14 @@ fun QingNavGraph(
                         ?: CollectionTarget.BUCKET
                     val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
                     val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
+                    val placeKey = entry.arguments?.getString(QingRoute.DETAIL_ARG_PLACE_KEY).orEmpty()
                     val viewerScope = when (target) {
                         CollectionTarget.BUCKET -> "bucket_$bucketId"
+                        CollectionTarget.PLACE -> "place_$placeKey"
                         else -> target.name
                     }
                     val detailViewModel = qingViewModel(
-                        key = "album_detail_${target.name}_${bucketId}_$title",
+                        key = "album_detail_${target.name}_${bucketId}_${placeKey}_$title",
                     ) {
                         AlbumDetailViewModel(
                             target = target,
@@ -251,6 +254,7 @@ fun QingNavGraph(
                             preferencesRepository = appContainer.preferencesRepository,
                             vaultMoveCoordinator = vaultMoveCoordinator,
                             dispatchers = appContainer.dispatchers,
+                            placeKey = placeKey,
                         )
                     }
                     AlbumDetailScreen(
@@ -273,7 +277,6 @@ fun QingNavGraph(
                 addCreationToolboxRoutes(
                     navController = navController,
                     appContainer = appContainer,
-                    onOpenMediaViewer = openViewer,
                 )
             }
 

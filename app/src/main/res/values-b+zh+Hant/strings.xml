@@ -19,12 +19,9 @@
     <!-- Navigation tabs -->
     <string name="nav_photos">照片</string>
     <string name="nav_albums">相簿</string>
-    <string name="nav_tools">工具</string>
     <string name="hero_title_photos">照片</string>
     <string name="hero_title_albums">相簿</string>
-    <string name="hero_title_toolbox">工具箱</string>
     <string name="action_search">搜尋圖庫</string>
-    <string name="nav_collections">合集</string>
     <string name="nav_search">搜尋</string>
 
     <!-- Onboarding & Permissions -->
@@ -127,10 +124,12 @@
     <string name="collection_favorites">收藏夾</string>
     <string name="collection_trash">垃圾桶</string>
     <string name="collection_videos">影片</string>
-    <string name="collection_screenshots">螢幕截圖</string>
+    <string name="collection_screenshots">截圖</string>
     <string name="collection_gifs">動圖</string>
-    <string name="collection_documents">文件</string>
+    <string name="albums_more_privacy_title">更多與隱私</string>
     <string name="collections_albums_title">裝置上的相簿</string>
+    <string name="album_grid_columns_label">%1$d欄</string>
+    <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
     <string name="collections_hidden_folders">已隱藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
     <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在晴相簿內生效，不會建立 .nomedia 影響其他應用程式。</string>
@@ -238,23 +237,23 @@
     <string name="crash_copied_toast">錯誤資訊已複製</string>
     <string name="crash_restart_app">重新啟動應用程式</string>
 
-    <!-- Milestone 2: App Lock, Privacy & Locked Folder -->
+    <!-- Milestone 2: App Lock, Privacy & Safe Folder -->
     <string name="action_lock_short">鎖定</string>
-    <string name="action_move_to_vault">移至已鎖定資料夾</string>
-    <string name="vault_title">已鎖定資料夾</string>
+    <string name="action_move_to_vault">移至安全資料夾</string>
+    <string name="vault_title">安全資料夾</string>
     <string name="vault_entry_desc">生物辨識或密碼保護 · 與一般圖庫實體隔離</string>
     <string name="vault_lock_now">立即鎖定</string>
-    <string name="vault_unlock_title">驗證以進入已鎖定資料夾</string>
+    <string name="vault_unlock_title">驗證以進入安全資料夾</string>
     <string name="vault_unlock_subtitle">請透過生物辨識或隱私 PIN 碼解鎖加密空間</string>
-    <string name="vault_biometric_title">已鎖定資料夾</string>
+    <string name="vault_biometric_title">安全資料夾</string>
     <string name="vault_biometric_subtitle">驗證身分以檢視加密媒體</string>
-    <string name="vault_setup_title">啟用已鎖定資料夾保護</string>
+    <string name="vault_setup_title">啟用安全資料夾保護</string>
     <string name="vault_setup_desc">請先設定 4–6 位數字隱私密碼。移入的內容會串流加密儲存至應用程式私人目錄，並從公開相簿安全移除。</string>
     <string name="vault_setup_cta">設定隱私密碼</string>
-    <string name="vault_empty_title">已鎖定資料夾為空</string>
+    <string name="vault_empty_title">安全資料夾為空</string>
     <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
     <string name="vault_restore_action">移出至相簿</string>
-    <string name="vault_moved_in_msg">已加密並移入 %1$d 項至已鎖定資料夾</string>
+    <string name="vault_moved_in_msg">已加密並移入 %1$d 項至安全資料夾</string>
     <string name="vault_restored_msg">已還原 %1$d 項至公開相簿</string>
     <string name="vault_deleted_msg">已徹底銷毀 %1$d 項加密內容</string>
     <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
@@ -291,44 +290,23 @@
     <string name="settings_pin_not_set">尚未設定隱私密碼</string>
     <string name="settings_pin_saved">隱私密碼已更新</string>
 
-    <string name="map_places_title">地點足跡</string>
-    <string name="map_entry_desc">在互動地圖與城市列表中探索拍攝足跡</string>
-    <string name="search_open_places_map">足跡地圖</string>
-    <string name="map_mode_map">地圖足跡</string>
-    <string name="map_mode_places">城市列表</string>
-    <string name="map_online_tiles_toggle">線上地圖圖磚</string>
-    <string name="map_offline_badge">僅離線快取</string>
-    <string name="map_layer_standard">標準街道</string>
-    <string name="map_layer_topo">高畫質地形</string>
-    <string name="map_layer_dark">深色對比</string>
-    <string name="map_layers_menu">地圖圖層與離線選項</string>
-    <string name="map_rescan_locations">掃描照片地點</string>
+    <string name="map_places_title">地點</string>
+    <string name="search_open_places_map">全部地點</string>
+    <string name="map_rescan_locations">掃描位置資訊</string>
     <string name="map_unknown_city">座標足跡點</string>
     <string name="map_location_perm_title">開啟照片精準位置讀取</string>
-    <string name="map_location_perm_desc">授權讀取媒體位置資訊，以解析照片和影片中的 GPS 足跡。</string>
+    <string name="map_location_perm_desc">授權讀取媒體位置資訊，以解析照片與影片中的 GPS 座標。</string>
     <string name="map_location_perm_cta">授權</string>
     <string name="map_empty_title">尚無含地點的照片</string>
-    <string name="map_empty_desc">可點選右上角掃描本機 EXIF GPS，或連線解析城市名稱。</string>
-    <string name="map_no_gps_pins_hint">尚未發現 GPS 足跡點，可點選右上角重新整理掃描。</string>
-    <plurals name="map_photo_count">
-        <item quantity="other">%1$d 張照片/影片</item>
-    </plurals>
+    <string name="map_empty_desc">點選下方「掃描位置資訊」，從本機照片與影片中讀取位置資料。</string>
     <plurals name="map_geotagged_summary">
-        <item quantity="other">%1$d 個足跡 · %2$d 個地點</item>
+        <item quantity="other">%1$d 張照片 · %2$d 個地點</item>
     </plurals>
 
     <string name="action_clear">清空</string>
-    <string name="toolbox_section_title">創作與清理</string>
-    <string name="toolbox_item_editor">圖片編輯</string>
-    <string name="toolbox_item_video">影片剪輯</string>
-    <string name="toolbox_item_collage">拼圖排版</string>
-    <string name="toolbox_item_stitch">長圖拼接</string>
-    <string name="toolbox_item_cleaner">相似清理</string>
     <string name="toolbox_choose_photo">選擇一張照片</string>
     <string name="toolbox_choose_video">選擇一段影片</string>
     <string name="toolbox_no_media_available">目前圖庫沒有可選媒體。</string>
-    <string name="toolbox_picker_count_hint">已選 %1$d 張（可選 %2$d–%3$d 張）</string>
-    <string name="toolbox_confirm_count">完成 (%1$d)</string>
 
     <string name="editor_title">圖片編輯器</string>
     <string name="editor_undo">復原</string>
@@ -386,48 +364,7 @@
     <string name="video_export_saved">剪輯影片已儲存至 Movies/QingGallery</string>
     <string name="video_export_failed">影片匯出失敗</string>
 
-    <string name="collage_title">拼圖工坊</string>
-    <string name="collage_pick_photos">選擇 2–9 張照片</string>
-    <string name="collage_empty_hint">請選擇 2 至 9 張照片進行拼圖</string>
-    <string name="collage_layout_n">版型 %1$d</string>
-    <string name="collage_aspect_4_5">4:5</string>
-    <string name="collage_aspect_9_16">9:16</string>
-    <string name="collage_spacing">間距</string>
-    <string name="collage_corners">圓角</string>
-    <string name="collage_swap_hint">點選任意兩格即可互換照片位置</string>
-
-    <string name="stitch_title">長圖無縫拼接</string>
-    <string name="stitch_pick_photos">選擇截圖或照片</string>
-    <string name="stitch_empty_hint">請選擇 2 張以上圖片拼接為長圖</string>
-    <string name="stitch_vertical">縱向長圖</string>
-    <string name="stitch_horizontal">橫向全景拼接</string>
-
-    <string name="cleaner_title">重複與相似照片清理</string>
-    <string name="cleaner_scanning_title">正在本機比對感知雜湊與清晰度…</string>
-    <string name="cleaner_empty_title">相簿非常整潔</string>
-    <string name="cleaner_empty_desc">目前未偵測到重複或高度相似的照片分組。</string>
-    <string name="cleaner_filter_all">全部分組 (%1$d)</string>
-    <string name="cleaner_filter_exact">完全重複</string>
-    <string name="cleaner_select_recommended">智慧全選多餘照片</string>
-    <string name="cleaner_group_exact">完全重複 / 極近 (%1$d 張)</string>
-    <string name="cleaner_group_similar">高度相似連拍 (%1$d 張)</string>
-    <string name="cleaner_best_badge">最佳保留</string>
-    <string name="cleaner_reclaim_fmt">預計釋放空間：%1$s</string>
-    <plurals name="cleaner_selected_count">
-        <item quantity="other">已選 %1$d 張移至垃圾桶</item>
-    </plurals>
-    <plurals name="cleaner_trashed_toast">
-        <item quantity="other">已將 %1$d 張多餘照片移至系統垃圾桶</item>
-    </plurals>
-
     <string name="theme_use_system_font">使用系統預設字型</string>
-
-    <!-- Tabs 2 & 3 Expressive M3E redesign -->
-    <string name="toolbox_quick_section_title">快捷分類</string>
-    <plurals name="toolbox_places_visited">
-        <item quantity="other">已打卡 %1$d 個地點</item>
-    </plurals>
-    <string name="toolbox_places_empty">探索拍攝足跡</string>
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">關於</string>
@@ -449,7 +386,7 @@
     <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
     <string name="about_licenses_title">開源授權條款與字型致謝</string>
     <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
-    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid 與 MaterialKolor。</string>
+    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3 與 MaterialKolor。</string>
     <string name="about_view_license_online">檢視開源授權</string>
 
     <string name="update_dialog_title">發現新版本</string>

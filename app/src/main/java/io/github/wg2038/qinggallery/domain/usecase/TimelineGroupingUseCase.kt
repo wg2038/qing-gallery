@@ -93,6 +93,7 @@ data class TimelineFeed(
     val entries: List<TimelineEntry> = emptyList(),
     val sections: List<FastScrollSection> = emptyList(),
     val totalMediaCount: Int = 0,
+    val isMonthlyGrouped: Boolean = false,
 ) {
     val isEmpty: Boolean get() = totalMediaCount == 0
 }
@@ -200,6 +201,7 @@ class TimelineGroupingUseCase {
             entries = entries,
             sections = sections,
             totalMediaCount = sorted.size,
+            isMonthlyGrouped = groupByMonth,
         )
     }
 }

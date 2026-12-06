@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
@@ -75,6 +76,7 @@ class PhotosViewModelStartupSyncTest {
         override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
         override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
         override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
+        override val albumGridColumns: Flow<AlbumGridColumns> = flowOf(AlbumGridColumns.TWO)
         override val hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet())
         override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
         override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
@@ -82,10 +84,10 @@ class PhotosViewModelStartupSyncTest {
         override val trashRetentionDays: Flow<Int> = flowOf(30)
         override val stripExifOnShare: Flow<Boolean> = flowOf(false)
         override val stackSimilarPhotos: Flow<Boolean> = flowOf(false)
-        override val onlineMapTilesEnabled: Flow<Boolean> = flowOf(false)
         override val hasPromptedManageMedia: Flow<Boolean> = flowOf(false)
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
+        override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
         override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {}
         override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {}
         override suspend fun setVideoDefaultMuted(muted: Boolean) {}
@@ -94,7 +96,6 @@ class PhotosViewModelStartupSyncTest {
         override suspend fun setStripExifOnShare(strip: Boolean) {}
         override suspend fun setStackSimilarPhotos(stack: Boolean) {}
         override suspend fun setPendingExpiredTrashCount(count: Int) {}
-        override suspend fun setOnlineMapTilesEnabled(enabled: Boolean) {}
         override suspend fun setHasPromptedManageMedia(prompted: Boolean) {}
     }
 

@@ -79,7 +79,7 @@ fun SearchDiscoveryContent(
                     )
                     androidx.compose.material3.TextButton(onClick = onOpenPlacesMap) {
                         Icon(
-                            imageVector = QingIcons.Map,
+                            imageVector = QingIcons.Location,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -260,7 +260,6 @@ private fun CategoryPill(
 ) {
     val (labelRes, icon) = when (summary.type) {
         QuickCollectionType.SCREENSHOTS -> R.string.collection_screenshots to QingIcons.Screenshot
-        QuickCollectionType.DOCUMENTS -> R.string.collection_documents to QingIcons.Document
         QuickCollectionType.VIDEOS -> R.string.collection_videos to QingIcons.VideoCam
         QuickCollectionType.GIFS -> R.string.collection_gifs to QingIcons.Gif
         QuickCollectionType.FAVORITES -> R.string.collection_favorites to QingIcons.Favorite

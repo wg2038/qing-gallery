@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
@@ -34,6 +35,7 @@ class AlbumDetailViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
+    private val placeKey: String = "",
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
     initialState = AlbumDetailUiState(
@@ -98,8 +100,8 @@ class AlbumDetailViewModel(
             aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
         CollectionTarget.QUICK_GIFS ->
             aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
-        CollectionTarget.QUICK_DOCUMENTS ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.DOCUMENTS)
+        CollectionTarget.PLACE ->
+            LocationClusterUseCase.filterByPlaceKey(allItems, placeKey)
         CollectionTarget.BUCKET ->
             allItems.filter { !it.isTrashed && it.bucketId == bucketId }
     }

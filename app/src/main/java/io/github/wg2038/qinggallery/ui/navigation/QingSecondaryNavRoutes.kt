@@ -121,7 +121,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             PlacesMapViewModel(
                 appContext = appContext,
                 mediaRepository = appContainer.mediaRepository,
-                preferencesRepository = appContainer.preferencesRepository,
                 defaultFallbackCityLabel = placesFallback,
                 dispatchers = appContainer.dispatchers,
             )
@@ -129,8 +128,15 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         PlacesMapScreen(
             viewModel = placesViewModel,
             onNavigateBack = { navController.popBackStack() },
-            onOpenMediaViewer = { mediaId ->
-                onOpenMediaViewer(mediaId, "all")
+            onOpenCityMedia = { placeKey, cityTitle ->
+                navController.navigate(
+                    QingRoute.collectionDetail(
+                        target = CollectionTarget.PLACE,
+                        bucketId = -1L,
+                        title = cityTitle,
+                        placeKey = placeKey,
+                    ),
+                )
             },
         )
     }

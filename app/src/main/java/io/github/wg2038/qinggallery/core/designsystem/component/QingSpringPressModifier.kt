@@ -14,7 +14,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 
 /**
  * Tactile M3E spring bounce press feedback (`spatialFast`) for non-scrolling hero Bento cards,
- * toolbox entries, and expressive pill controls.
+ * quick collection tiles, and expressive pill controls.
  */
 fun Modifier.qingSpringPress(
     enabled: Boolean = true,

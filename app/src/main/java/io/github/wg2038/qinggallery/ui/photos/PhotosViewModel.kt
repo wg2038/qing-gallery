@@ -20,9 +20,13 @@ import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -47,6 +51,9 @@ class PhotosViewModel(
     private var cachedMediaItems: List<MediaItem> = emptyList()
     private var pendingTrashAfterPrompt: List<MediaItem> = emptyList()
     private val initialSnapshotHasMedia = CompletableDeferred<Boolean>()
+    private val optimisticDensityMode = MutableStateFlow<GridDensityMode?>(null)
+    private var pendingDensityTarget: GridDensityMode? = null
+    private var latestDensityRequestId: Long = 0L
 
     init {
         observeTimelineAndPreferences()
@@ -71,18 +78,39 @@ class PhotosViewModel(
         val dateFormatter = buildPhotosDateFormatter(appContext)
 
         viewModelScope.launch {
+            preferencesRepository.gridDensityMode
+                .distinctUntilChanged()
+                .collect { persisted ->
+                    val pending = pendingDensityTarget
+                    if (pending != null) {
+                        if (persisted == pending) {
+                            pendingDensityTarget = null
+                        }
+                        return@collect
+                    }
+                    optimisticDensityMode.value = persisted
+                    setState { copy(densityMode = persisted) }
+                }
+        }
+
+        val groupingGranularityFlow = optimisticDensityMode
+            .filterNotNull()
+            .map { it.usesMonthlyGrouping() }
+            .distinctUntilChanged()
+
+        viewModelScope.launch {
             combine(
                 mediaRepository.observeTimelineMedia(),
-                preferencesRepository.gridDensityMode,
-                preferencesRepository.stackSimilarPhotos,
-                mediaRepository.scanState,
-            ) { items, density, stackEnabled, scanState ->
+                groupingGranularityFlow,
+                preferencesRepository.stackSimilarPhotos.distinctUntilChanged(),
+            ) { items, useMonthly, stackEnabled ->
                 cachedMediaItems = items
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
+                val groupingDensity = if (useMonthly) GridDensityMode.MONTHLY_5 else GridDensityMode.STANDARD_3
                 val feed = groupingUseCase.buildTimeline(
                     items = items,
-                    densityMode = density,
+                    densityMode = groupingDensity,
                     today = today,
                     zoneId = zoneId,
                     formatter = dateFormatter,
@@ -92,9 +120,7 @@ class PhotosViewModel(
                 val validIds = items.asSequence().map { it.id }.toHashSet()
                 TimelineSnapshotBundle(
                     feed = feed,
-                    density = density,
                     stackEnabled = stackEnabled,
-                    isScanning = scanState.isScanning,
                     validIds = validIds,
                 )
             }
@@ -106,8 +132,6 @@ class PhotosViewModel(
                     setState {
                         copy(
                             isInitialLoading = false,
-                            isSyncing = bundle.isScanning,
-                            densityMode = bundle.density,
                             stackSimilarPhotos = bundle.stackEnabled,
                             timelineFeed = bundle.feed,
                             selectedIds = selectedIds.intersect(bundle.validIds),
@@ -115,13 +139,17 @@ class PhotosViewModel(
                     }
                 }
         }
+
+        viewModelScope.launch {
+            mediaRepository.scanState.collect { scanState ->
+                setState { copy(isSyncing = scanState.isScanning) }
+            }
+        }
     }
 
     private data class TimelineSnapshotBundle(
         val feed: io.github.wg2038.qinggallery.domain.usecase.TimelineFeed,
-        val density: GridDensityMode,
         val stackEnabled: Boolean,
-        val isScanning: Boolean,
         val validIds: Set<Long>,
     )
 
@@ -395,11 +423,22 @@ class PhotosViewModel(
 
     private fun updateDensityMode(mode: GridDensityMode) {
         if (currentState.densityMode == mode) return
+        val requestId = ++latestDensityRequestId
+        pendingDensityTarget = mode
         setState { copy(densityMode = mode) }
+        optimisticDensityMode.value = mode
         viewModelScope.launch {
-            preferencesRepository.setGridDensityMode(mode)
+            try {
+                preferencesRepository.setGridDensityMode(mode)
+            } finally {
+                if (latestDensityRequestId == requestId) {
+                    pendingDensityTarget = null
+                }
+            }
         }
     }
+
+    private fun GridDensityMode.usesMonthlyGrouping(): Boolean = this == GridDensityMode.MONTHLY_5
 
     private fun toggleSingleId(mediaId: Long) {
         setState {

@@ -27,9 +27,9 @@ import java.util.Locale
 class QingRouteAndNavTabTest {
 
     @Test
-    fun `primary navigation exposes Photos, Albums, and Tools in order`() {
+    fun `primary navigation exposes Photos and Albums in order`() {
         assertEquals(
-            listOf(QingMainTab.PHOTOS, QingMainTab.ALBUMS, QingMainTab.TOOLS),
+            listOf(QingMainTab.PHOTOS, QingMainTab.ALBUMS),
             QingMainTab.entries,
         )
     }
@@ -43,6 +43,15 @@ class QingRouteAndNavTabTest {
         assertEquals(
             "collection/BUCKET/9?title=Travel%202026",
             QingRoute.collectionDetail(CollectionTarget.BUCKET, 9L, "Travel 2026"),
+        )
+        assertEquals(
+            "collection/PLACE/-1?title=Hangzhou&placeKey=city%3Ahangzhou",
+            QingRoute.collectionDetail(
+                target = CollectionTarget.PLACE,
+                bucketId = -1L,
+                title = "Hangzhou",
+                placeKey = "city:hangzhou",
+            ),
         )
     }
 
@@ -79,29 +88,41 @@ class QingRouteAndNavTabTest {
         assertEquals("重新扫描", zhCnContext.getString(R.string.settings_rescan_action))
         assertEquals("重新掃描", zhTwContext.getString(R.string.settings_rescan_action))
 
-        assertEquals("Create & Clean", enContext.getString(R.string.toolbox_section_title))
-        assertEquals("创作与清理", zhCnContext.getString(R.string.toolbox_section_title))
-        assertEquals("創作與清理", zhTwContext.getString(R.string.toolbox_section_title))
+        assertEquals("More & Privacy", enContext.getString(R.string.albums_more_privacy_title))
+        assertEquals("更多与隐私", zhCnContext.getString(R.string.albums_more_privacy_title))
+        assertEquals("更多與隱私", zhTwContext.getString(R.string.albums_more_privacy_title))
 
-        assertEquals("Quick Collections", enContext.getString(R.string.toolbox_quick_section_title))
-        assertEquals("快捷分类", zhCnContext.getString(R.string.toolbox_quick_section_title))
-        assertEquals("快捷分類", zhTwContext.getString(R.string.toolbox_quick_section_title))
+        assertEquals("Places", enContext.getString(R.string.map_places_title))
+        assertEquals("地点", zhCnContext.getString(R.string.map_places_title))
+        assertEquals("地點", zhTwContext.getString(R.string.map_places_title))
 
-        assertEquals("Clean Up", enContext.getString(R.string.toolbox_item_cleaner))
-        assertEquals("相似清理", zhCnContext.getString(R.string.toolbox_item_cleaner))
-        assertEquals("相似清理", zhTwContext.getString(R.string.toolbox_item_cleaner))
+        assertEquals("Safe Folder", enContext.getString(R.string.vault_title))
+        assertEquals("安全文件夹", zhCnContext.getString(R.string.vault_title))
+        assertEquals("安全資料夾", zhTwContext.getString(R.string.vault_title))
+
+        assertEquals("Screenshots", enContext.getString(R.string.collection_screenshots))
+        assertEquals("截图", zhCnContext.getString(R.string.collection_screenshots))
+        assertEquals("截圖", zhTwContext.getString(R.string.collection_screenshots))
+
+        assertEquals("Scan location info", enContext.getString(R.string.map_rescan_locations))
+        assertEquals("扫描位置信息", zhCnContext.getString(R.string.map_rescan_locations))
+        assertEquals("掃描位置資訊", zhTwContext.getString(R.string.map_rescan_locations))
+
+        assertEquals("GIFs", enContext.getString(R.string.collection_gifs))
+        assertEquals("动图", zhCnContext.getString(R.string.collection_gifs))
+        assertEquals("動圖", zhTwContext.getString(R.string.collection_gifs))
 
         assertEquals(
-            "3 places visited",
-            enContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+            "12 photos · 3 places",
+            enContext.resources.getQuantityString(R.plurals.map_geotagged_summary, 12, 12, 3),
         )
         assertEquals(
-            "已打卡 3 个地点",
-            zhCnContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+            "12 张照片 · 3 个地点",
+            zhCnContext.resources.getQuantityString(R.plurals.map_geotagged_summary, 12, 12, 3),
         )
         assertEquals(
-            "已打卡 3 個地點",
-            zhTwContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+            "12 張照片 · 3 個地點",
+            zhTwContext.resources.getQuantityString(R.plurals.map_geotagged_summary, 12, 12, 3),
         )
 
         assertEquals(
@@ -111,14 +132,6 @@ class QingRouteAndNavTabTest {
         assertEquals(
             "toolbox_video_editor?mediaId=7",
             QingToolboxRoute.videoEditor(7L),
-        )
-        assertEquals(
-            "toolbox_collage?ids=1,2",
-            QingToolboxRoute.collage(listOf(1L, 2L)),
-        )
-        assertEquals(
-            "toolbox_stitch?ids=3,4",
-            QingToolboxRoute.stitch(listOf(3L, 4L)),
         )
 
         assertNotNull(ContextCompat.getDrawable(baseContext, R.drawable.ic_github))
@@ -162,8 +175,8 @@ class QingRouteAndNavTabTest {
 
     @Test
     fun `floating nav bar preserves full 16dp metrics on wide screens and fits 360dp narrow screens without truncation`() {
-        val zhLabelWidths = listOf(28f, 28f, 28f)
-        val enLabelWidths = listOf(46f, 49f, 36f)
+        val zhLabelWidths = listOf(28f, 28f)
+        val enLabelWidths = listOf(46f, 49f)
 
         // Wide viewport (e.g. 412dp screen -> 310dp available for nav bar) keeps full 16dp/22dp specs.
         val wideZh = computeFloatingNavMetrics(maxBarWidthDp = 310f, labelWidthsDp = zhLabelWidths)
@@ -176,16 +189,18 @@ class QingRouteAndNavTabTest {
         val narrowMaxBarWidth = 258f
         val narrowZh = computeFloatingNavMetrics(maxBarWidthDp = narrowMaxBarWidth, labelWidthsDp = zhLabelWidths)
         val zhTotalWidth = 12f + zhLabelWidths.sum() * narrowZh.labelFontScale +
-            3 * (narrowZh.horizontalPadding.value * 2f + narrowZh.iconSize.value + narrowZh.iconTextSpacing.value) +
-            2 * narrowZh.tabGap.value
+            2 * (narrowZh.horizontalPadding.value * 2f + narrowZh.iconSize.value + narrowZh.iconTextSpacing.value) +
+            narrowZh.tabGap.value
         assertTrue(zhTotalWidth <= narrowMaxBarWidth)
         assertEquals(22f, narrowZh.iconSize.value, 1e-3f)
         assertEquals(1f, narrowZh.labelFontScale, 1e-3f)
 
         val narrowEn = computeFloatingNavMetrics(maxBarWidthDp = narrowMaxBarWidth, labelWidthsDp = enLabelWidths)
         val enTotalWidth = 12f + enLabelWidths.sum() * narrowEn.labelFontScale +
-            3 * (narrowEn.horizontalPadding.value * 2f + narrowEn.iconSize.value + narrowEn.iconTextSpacing.value) +
-            2 * narrowEn.tabGap.value
+            2 * (narrowEn.horizontalPadding.value * 2f + narrowEn.iconSize.value + narrowEn.iconTextSpacing.value) +
+            narrowEn.tabGap.value
         assertTrue(enTotalWidth <= narrowMaxBarWidth)
+        assertEquals(16f, narrowEn.horizontalPadding.value, 1e-3f)
+        assertEquals(1f, narrowEn.labelFontScale, 1e-3f)
     }
 }

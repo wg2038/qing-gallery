@@ -78,6 +78,7 @@ class AlbumAggregationUseCase {
             }
 
         val comparator = compareByDescending<AlbumBucket> { it.isPinned }
+            .thenByDescending { !it.isPinned && isDefaultCameraBucket(it) }
             .thenByDescending { it.latestDateMillis }
             .thenBy { it.bucketName.lowercase() }
 
@@ -99,10 +100,13 @@ class AlbumAggregationUseCase {
         QuickCollectionType.VIDEOS -> allItems.filter { !it.isTrashed && it.mediaType == MediaType.VIDEO }
         QuickCollectionType.SCREENSHOTS -> allItems.filter { !it.isTrashed && isScreenshot(it) }
         QuickCollectionType.GIFS -> allItems.filter { !it.isTrashed && it.isAnimatedOrGif }
-        QuickCollectionType.DOCUMENTS -> allItems.filter { !it.isTrashed && isDocumentLike(it) }
     }
 
     companion object {
+        fun isDefaultCameraBucket(album: AlbumBucket): Boolean =
+            album.bucketName.equals("Camera", ignoreCase = true) ||
+                album.relativePath.trimEnd('/').equals("DCIM/Camera", ignoreCase = true)
+
         fun isScreenshot(item: MediaItem): Boolean {
             val path = item.relativePath.lowercase()
             val bucket = item.bucketName.lowercase()
@@ -112,23 +116,6 @@ class AlbumAggregationUseCase {
                 bucket.contains("截屏") ||
                 bucket.contains("截图") ||
                 name.startsWith("screenshot")
-        }
-
-        fun isDocumentLike(item: MediaItem): Boolean {
-            if (item.mediaType != MediaType.IMAGE) return false
-            val path = item.relativePath.lowercase()
-            val bucket = item.bucketName.lowercase()
-            val name = item.displayName.lowercase()
-            return path.contains("documents") ||
-                path.contains("scan") ||
-                bucket.contains("doc") ||
-                bucket.contains("scan") ||
-                bucket.contains("文档") ||
-                bucket.contains("扫描") ||
-                name.contains("scan") ||
-                name.contains("doc") ||
-                name.contains("receipt") ||
-                name.contains("ticket")
         }
     }
 }

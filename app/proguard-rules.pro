@@ -6,10 +6,6 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase { *; }
 -keep class io.github.wg2038.qinggallery.data.local.** { *; }
 
-# osmdroid Footprints Map
--keep class org.osmdroid.** { *; }
--dontwarn org.osmdroid.**
-
 # Media3 & Coil
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**

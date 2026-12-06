@@ -63,7 +63,8 @@ data class MediaItem(
         get() = if (dateTakenMillis > 0L) dateTakenMillis else dateAddedSeconds * 1000L
 
     val isAnimatedOrGif: Boolean
-        get() = mimeType.equals("image/gif", ignoreCase = true)
+        get() = mimeType.equals("image/gif", ignoreCase = true) ||
+            (mediaType == MediaType.IMAGE && displayName.endsWith(".gif", ignoreCase = true))
 
     val isRaw: Boolean
         get() {

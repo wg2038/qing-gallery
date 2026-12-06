@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -57,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
@@ -75,16 +73,14 @@ import io.github.wg2038.qinggallery.ui.photos.PhotosScreen
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
-import io.github.wg2038.qinggallery.ui.toolbox.ToolsCollectionsScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Primary 3-tab M3E navigation architecture:
+ * Primary 2-tab M3E navigation architecture:
  * - Tab 1: Photos (pure timeline grid)
- * - Tab 2: Albums (quick collections & device folders)
- * - Tab 3: Tools & Collections (Bento quick shortcuts, privacy/places entries & creative toolbox)
+ * - Tab 2: Albums (quick collections, device folders, places, locked folder & trash)
  */
 enum class QingMainTab(
     @param:StringRes val labelRes: Int,
@@ -93,7 +89,6 @@ enum class QingMainTab(
 ) {
     PHOTOS(R.string.nav_photos, R.string.hero_title_photos, QingIcons.Photos),
     ALBUMS(R.string.nav_albums, R.string.hero_title_albums, QingIcons.Album),
-    TOOLS(R.string.nav_tools, R.string.hero_title_toolbox, QingIcons.Toolbox),
 }
 
 @Composable
@@ -105,9 +100,6 @@ fun QingMainShell(
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenCollage: (List<Long>) -> Unit,
-    onOpenLongStitch: (List<Long>) -> Unit,
-    onOpenCleaner: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -116,8 +108,6 @@ fun QingMainShell(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-
-    val photosState by photosViewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(QingMainTab.PHOTOS) }
     var selectionCount by remember { mutableIntStateOf(0) }
@@ -129,7 +119,6 @@ fun QingMainShell(
 
     val photosGridState = rememberLazyGridState()
     val albumsGridState = rememberLazyGridState()
-    val toolsListState = rememberLazyListState()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val throttleController = LocalScrollThrottleController.current
@@ -140,12 +129,11 @@ fun QingMainShell(
         isNavBarScrollVisible = true
     }
 
-    LaunchedEffect(photosGridState, albumsGridState, toolsListState, selectedTab) {
+    LaunchedEffect(photosGridState, albumsGridState, selectedTab) {
         snapshotFlow {
             when (selectedTab) {
                 QingMainTab.PHOTOS -> !photosGridState.canScrollBackward
                 QingMainTab.ALBUMS -> !albumsGridState.canScrollBackward
-                QingMainTab.TOOLS -> !toolsListState.canScrollBackward
             }
         }
             .distinctUntilChanged()
@@ -230,16 +218,6 @@ fun QingMainShell(
                         },
                         onSelectAll = {
                             photosViewModel.onIntent(PhotosIntent.SelectAllClicked)
-                        },
-                        onCollageClick = {
-                            val ids = photosState.selectedIds.toList()
-                            photosViewModel.onIntent(PhotosIntent.ClearSelectionClicked)
-                            onOpenCollage(ids)
-                        },
-                        onStitchClick = {
-                            val ids = photosState.selectedIds.toList()
-                            photosViewModel.onIntent(PhotosIntent.ClearSelectionClicked)
-                            onOpenLongStitch(ids)
                         },
                     )
                 } else {
@@ -383,20 +361,9 @@ fun QingMainShell(
                             viewModel = collectionsViewModel,
                             onOpenQuickCollection = onOpenQuickCollection,
                             onOpenAlbumBucket = onOpenAlbumBucket,
-                            gridState = albumsGridState,
-                        )
-                    }
-
-                    QingMainTab.TOOLS -> {
-                        ToolsCollectionsScreen(
-                            viewModel = collectionsViewModel,
-                            onOpenQuickCollection = onOpenQuickCollection,
+                            onOpenPlaces = onOpenPlacesMap,
                             onOpenLockedVault = onOpenLockedVault,
-                            onOpenPlacesMap = onOpenPlacesMap,
-                            onOpenCollage = { onOpenCollage(emptyList()) },
-                            onOpenLongStitch = { onOpenLongStitch(emptyList()) },
-                            onOpenCleaner = onOpenCleaner,
-                            listState = toolsListState,
+                            gridState = albumsGridState,
                         )
                     }
                 }

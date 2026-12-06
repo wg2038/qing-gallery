@@ -64,51 +64,6 @@ class QingShapesTest {
     }
 
     @Test
-    fun `toolbox widget polygons normalize to full unit bounds and morph cleanly to soft circle`() {
-        listOf(
-            QingExpressiveShapes.CloverWidgetPolygon,
-            QingExpressiveShapes.GemWidgetPolygon,
-            QingExpressiveShapes.CookieNinePolygon,
-        ).forEach { polygon ->
-            val bounds = polygon.calculateBounds()
-            assertEquals(0f, bounds[0], 0.05f)
-            assertEquals(0f, bounds[1], 0.05f)
-            assertEquals(1f, bounds[2], 0.05f)
-            assertEquals(1f, bounds[3], 0.05f)
-        }
-
-        val widgetMorphs = listOf(
-            Triple(
-                QingExpressiveShapes.CloverToCircleMorph,
-                QingExpressiveShapes.CloverWidgetShape,
-                QingExpressiveShapes.SoftCircleShape,
-            ),
-            Triple(
-                QingExpressiveShapes.GemToCircleMorph,
-                QingExpressiveShapes.GemWidgetShape,
-                QingExpressiveShapes.SoftCircleShape,
-            ),
-            Triple(
-                QingExpressiveShapes.CookieNineToCircleMorph,
-                QingExpressiveShapes.CookieNineShape,
-                QingExpressiveShapes.SoftCircleShape,
-            ),
-        )
-
-        widgetMorphs.forEach { (morph, restShape, targetShape) ->
-            assertTrue(morph.asCubics(0f).isNotEmpty())
-            assertTrue(morph.asCubics(0.5f).isNotEmpty())
-            assertTrue(morph.asCubics(1f).isNotEmpty())
-
-            assertSame(restShape, QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 0f))
-            assertSame(targetShape, QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 1f))
-            assertTrue(
-                QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 0.5f) is MorphPolygonShape,
-            )
-        }
-    }
-
-    @Test
     fun `cubicsToPath point transform matches matrix math for rotated and unrotated shapes`() {
         val width = 120f
         val height = 80f

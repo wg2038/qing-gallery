@@ -1,40 +1,31 @@
 package io.github.wg2038.qinggallery.ui.map
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,15 +34,18 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
-import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 
+/**
+ * Pure offline M3E card list grouping geotagged media by city/place without dividers or chevrons.
+ */
 @Composable
 fun CityPlacesListView(
     groups: List<CityPlaceGroup>,
@@ -59,12 +53,17 @@ fun CityPlacesListView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
+    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = navBottomPadding + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items = groups, key = { it.id }) { group ->
             Surface(
@@ -72,20 +71,28 @@ fun CityPlacesListView(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onGroupClick(group) },
+                    .clip(QingShapeTokens.AlbumCard)
+                    .qingSpringPress(onClick = { onGroupClick(group) }),
             ) {
-                Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1.15f)
-                            .clip(QingShapeTokens.AlbumCard),
+                            .size(60.dp)
+                            .clip(QingShapeTokens.ThumbnailChip)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         val request = remember(group.coverItem.contentUri) {
                             ImageRequest.Builder(context)
                                 .data(group.coverItem.contentUri)
+                                .precision(Precision.INEXACT)
                                 .crossfade(true)
-                                .size(480)
+                                .size(240)
                                 .build()
                         }
                         AsyncImage(
@@ -94,176 +101,42 @@ fun CityPlacesListView(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to androidx.compose.ui.graphics.Color.Transparent,
-                                        0.55f to androidx.compose.ui.graphics.Color.Transparent,
-                                        1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.56f),
-                                    ),
-                                ),
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = group.cityName,
+                            style = MaterialTheme.typography.titleMedium.emphasized(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp),
-                        ) {
+                        if (!group.subtitle.isNullOrBlank()) {
                             Text(
-                                text = group.items.size.toString(),
-                                style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = QingIcons.Location,
-                                contentDescription = null,
-                                tint = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = group.cityName,
-                                style = MaterialTheme.typography.titleSmall.emphasized(),
-                                color = androidx.compose.ui.graphics.Color.White,
+                                text = group.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    if (!group.subtitle.isNullOrBlank()) {
-                        Text(
-                            text = group.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                }
-            }
-        }
-    }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlacePreviewBottomSheet(
-    preview: ActivePlacePreview,
-    onDismiss: () -> Unit,
-    onMediaClick: (Long) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = QingShapeTokens.SheetTop,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Icon(
-                        imageVector = QingIcons.Location,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(10.dp).size(20.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = preview.title,
-                        style = MaterialTheme.typography.titleLarge.emphasized(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val metaText = buildString {
-                        append(context.resources.getQuantityString(R.plurals.map_photo_count, preview.items.size, preview.items.size))
-                        if (!preview.subtitle.isNullOrBlank()) {
-                            append(" · ")
-                            append(preview.subtitle)
-                        }
-                    }
-                    Text(
-                        text = metaText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(items = preview.items, key = { it.id }) { item ->
-                    Box(
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(QingShapeTokens.ThumbnailChip)
-                            .clickable { onMediaClick(item.id) },
+                    Surface(
+                        shape = QingShapeTokens.Pill,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
-                        val request = remember(item.contentUri) {
-                            ImageRequest.Builder(context)
-                                .data(item.contentUri)
-                                .crossfade(true)
-                                .size(360)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = request,
-                            contentDescription = item.displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                        Text(
+                            text = stringResource(R.string.album_items_count, group.items.size),
+                            style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
-                        if (item.mediaType == MediaType.VIDEO) {
-                            Surface(
-                                shape = QingShapeTokens.GridTileDefault,
-                                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(4.dp),
-                            ) {
-                                Text(
-                                    text = formatVideoDuration(item.durationMillis),
-                                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                                    color = androidx.compose.ui.graphics.Color.White,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
                     }
                 }
             }

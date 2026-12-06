@@ -41,10 +41,8 @@ import androidx.compose.material.icons.rounded.CropLandscape
 import androidx.compose.material.icons.rounded.CropPortrait
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
@@ -68,7 +66,6 @@ import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MotionPhotosOn
@@ -108,13 +105,10 @@ import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -161,7 +155,6 @@ object QingIcons {
     val Folder: ImageVector get() = Icons.Rounded.FolderOpen
     val VideoCam: ImageVector get() = Icons.Rounded.Videocam
     val Screenshot: ImageVector get() = Icons.Rounded.Screenshot
-    val Document: ImageVector get() = Icons.Rounded.Description
     val Gif: ImageVector get() = Icons.Rounded.GifBox
     val History: ImageVector get() = Icons.Rounded.History
     val Pin: ImageVector get() = Icons.Rounded.PushPin
@@ -198,7 +191,6 @@ object QingIcons {
     val Backspace: ImageVector get() = Icons.AutoMirrored.Rounded.Backspace
     val Key: ImageVector get() = Icons.Rounded.Key
     val Encrypted: ImageVector get() = Icons.Rounded.EnhancedEncryption
-    val Map: ImageVector get() = Icons.Rounded.Map
     val Globe: ImageVector get() = Icons.Rounded.Public
     val Crop: ImageVector get() = Icons.Rounded.Crop
     val CropSquare: ImageVector get() = Icons.Rounded.CropSquare
@@ -220,16 +212,12 @@ object QingIcons {
     val Save: ImageVector get() = Icons.Rounded.Save
     val Trim: ImageVector get() = Icons.Rounded.ContentCut
     val CaptureFrame: ImageVector get() = Icons.Rounded.PhotoCamera
-    val Collage: ImageVector get() = Icons.Rounded.DashboardCustomize
-    val StitchVertical: ImageVector get() = Icons.Rounded.ViewAgenda
-    val StitchHorizontal: ImageVector get() = Icons.Rounded.ViewColumn
     val People: ImageVector get() = Icons.Rounded.Group
     val Face: ImageVector get() = Icons.Rounded.Face
     val Person: ImageVector get() = Icons.Rounded.Person
     val Merge: ImageVector get() = Icons.Rounded.Merge
     val ScanText: ImageVector get() = Icons.Rounded.DocumentScanner
     val TextSnippet: ImageVector get() = Icons.AutoMirrored.Rounded.TextSnippet
-    val Toolbox: ImageVector get() = Icons.Rounded.Widgets
     val FontText: ImageVector get() = Icons.Rounded.TextFields
     val ChevronRight: ImageVector get() = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     val OpenInNew: ImageVector get() = Icons.AutoMirrored.Rounded.OpenInNew
