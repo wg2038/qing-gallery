@@ -50,6 +50,28 @@ object ExifFormatter {
             .format(DateTimeFormatter.ofPattern(pattern, locale))
     }
 
+    /**
+     * Compact timestamp for the fullscreen viewer top bar: omits seconds and current year
+     * to prevent truncation while preserving full-precision timestamps in [formatDateTime].
+     */
+    fun formatCompactDateTime(
+        epochMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        referenceYear: Int = Instant.now().atZone(zoneId).year,
+    ): String {
+        val zoned = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
+        val isChinese = locale.language.startsWith("zh", ignoreCase = true)
+        val sameYear = zoned.year == referenceYear
+        val pattern = when {
+            isChinese && sameYear -> "M月d日 HH:mm"
+            isChinese -> "yyyy年M月d日 HH:mm"
+            sameYear -> "MMM d · HH:mm"
+            else -> "MMM d, yyyy · HH:mm"
+        }
+        return zoned.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
+
     fun formatAperture(fNumber: Double?): String? {
         if (fNumber == null || fNumber <= 0.0 || fNumber.isNaN()) return null
         val rounded = (fNumber * 10.0).roundToInt() / 10.0

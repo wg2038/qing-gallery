@@ -197,3 +197,28 @@ object DragDismissMath {
         thresholdPx: Float,
     ): Boolean = dragOffsetY > thresholdPx || (dragOffsetY > thresholdPx * 0.35f && velocityY > 950f)
 }
+
+/**
+ * Symmetric upward-swipe gesture helper for opening the EXIF Info Sheet from the 1x viewer state.
+ */
+object ExifSwipeMath {
+
+    fun dampedLiftOffsetY(
+        rawDragY: Float,
+        maxLiftPx: Float,
+    ): Float {
+        if (rawDragY >= 0f || maxLiftPx <= 0f) return 0f
+        return -((-rawDragY) * 0.28f).coerceAtMost(maxLiftPx)
+    }
+
+    fun shouldOpenExif(
+        dragOffsetY: Float,
+        velocityY: Float,
+        thresholdPx: Float,
+    ): Boolean {
+        val upwardDistance = (-dragOffsetY).coerceAtLeast(0f)
+        val upwardVelocity = (-velocityY).coerceAtLeast(0f)
+        return upwardDistance > thresholdPx ||
+            (upwardDistance > thresholdPx * 0.4f && upwardVelocity > 900f)
+    }
+}

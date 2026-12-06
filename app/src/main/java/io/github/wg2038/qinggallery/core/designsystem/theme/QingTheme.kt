@@ -88,6 +88,32 @@ fun QingGalleryTheme(
     }
 }
 
+/**
+ * Ensures dark-canvas fullscreen viewer overlays always receive a dark high-contrast
+ * [ColorScheme] matching the active palette/dynamic color config, even in Light app mode.
+ */
+@Composable
+fun QingDarkOverlayTheme(
+    content: @Composable () -> Unit,
+) {
+    if (LocalQingIsDarkTheme.current) {
+        content()
+    } else {
+        val darkScheme = resolveQingColorScheme(
+            config = QingTheme.config,
+            isDark = true,
+        )
+        CompositionLocalProvider(LocalQingIsDarkTheme provides true) {
+            MaterialTheme(
+                colorScheme = darkScheme,
+                shapes = MaterialTheme.shapes,
+                typography = MaterialTheme.typography,
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun resolveQingColorScheme(
     config: QingThemeConfig,

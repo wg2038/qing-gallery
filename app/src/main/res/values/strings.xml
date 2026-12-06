@@ -76,10 +76,13 @@
     <string name="action_favorite">Favorite</string>
     <string name="action_unfavorite">Unfavorite</string>
     <string name="action_move_to_trash">Trash</string>
+    <string name="action_edit">Edit</string>
     <string name="share_chooser_title">Share media</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">Back</string>
     <string name="viewer_info">Details</string>
+    <string name="viewer_more">More options</string>
+    <string name="viewer_edit_video">Edit video</string>
     <string name="viewer_play">Play</string>
     <string name="viewer_pause">Pause</string>
     <string name="viewer_mute">Mute</string>

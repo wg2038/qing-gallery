@@ -40,6 +40,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
@@ -54,6 +55,7 @@ import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsu
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerSystemActions
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
 import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
+import java.util.Locale
 
 private data class PendingViewerWrite(
     val action: ViewerWriteAction,
@@ -217,6 +219,9 @@ fun MediaViewerScreen(
 
     val backdropAlpha = (1f - dragDismissProgress * 0.85f).coerceIn(0.15f, 1f)
     val chromeVisible = state.showChrome && dragDismissProgress < 0.04f
+    val activeLocale = resources.configuration.locales.let { locales ->
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
 
     Box(
         modifier = modifier
@@ -282,29 +287,33 @@ fun MediaViewerScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             val current = state.currentMedia
-            ViewerTopOverlayBar(
-                dateText = current?.let { ExifFormatter.formatDateTime(it.effectiveDateMillis) }.orEmpty(),
-                counterText = if (state.items.isNotEmpty()) {
-                    "${state.currentIndex + 1} / ${state.items.size}"
-                } else {
-                    ""
-                },
-                isMotionPhoto = state.isCurrentMotionPhoto,
-                isMotionPlaying = state.isMotionPlaying,
-                isImage = current?.mediaType == MediaType.IMAGE,
-                onBackClick = onNavigateBack,
-                onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
-                onEditClick = {
-                    current?.let { onEditMedia(it.id, it.mediaType) }
-                },
-                onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
-                onCopyImageClick = { viewModel.onIntent(MediaViewerIntent.CopyImageClicked) },
-                onPrintClick = { viewModel.onIntent(MediaViewerIntent.PrintImageClicked) },
-                onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
-                onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
-                onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
-                onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
-            )
+            QingDarkOverlayTheme {
+                ViewerTopOverlayBar(
+                    dateText = current?.let {
+                        ExifFormatter.formatCompactDateTime(
+                            epochMillis = it.effectiveDateMillis,
+                            locale = activeLocale,
+                        )
+                    }.orEmpty(),
+                    counterText = if (state.items.isNotEmpty()) {
+                        "${state.currentIndex + 1} / ${state.items.size}"
+                    } else {
+                        ""
+                    },
+                    isMotionPhoto = state.isCurrentMotionPhoto,
+                    isMotionPlaying = state.isMotionPlaying,
+                    isImage = current?.mediaType == MediaType.IMAGE,
+                    onBackClick = onNavigateBack,
+                    onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
+                    onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
+                    onCopyImageClick = { viewModel.onIntent(MediaViewerIntent.CopyImageClicked) },
+                    onPrintClick = { viewModel.onIntent(MediaViewerIntent.PrintImageClicked) },
+                    onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
+                    onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
+                    onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
+                    onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -314,19 +323,22 @@ fun MediaViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 18.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
         ) {
             val current = state.currentMedia
             if (current != null) {
-                ViewerBottomActionCapsule(
-                    isFavorite = current.isFavorite,
-                    onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
-                    onFavoriteClick = {
-                        viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
-                    },
-                    onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
-                    onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
-                )
+                QingDarkOverlayTheme {
+                    ViewerBottomActionCapsule(
+                        isFavorite = current.isFavorite,
+                        isImage = current.mediaType == MediaType.IMAGE,
+                        onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
+                        onFavoriteClick = {
+                            viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
+                        },
+                        onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
+                        onEditClick = { onEditMedia(current.id, current.mediaType) },
+                    )
+                }
             }
         }
     }

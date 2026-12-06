@@ -106,4 +106,16 @@ class ViewerGestureMathTest {
         assertTrue(DragDismissMath.shouldDismiss(dragOffsetY = 120f, velocityY = 1200f, thresholdPx = 300f))
         assertFalse(DragDismissMath.shouldDismiss(dragOffsetY = 80f, velocityY = 200f, thresholdPx = 300f))
     }
+
+    @Test
+    fun `upward swipe math symmetrically opens exif on distance or flick and damps lift`() {
+        assertTrue(ExifSwipeMath.shouldOpenExif(dragOffsetY = -180f, velocityY = -50f, thresholdPx = 160f))
+        assertTrue(ExifSwipeMath.shouldOpenExif(dragOffsetY = -80f, velocityY = -1100f, thresholdPx = 160f))
+        assertFalse(ExifSwipeMath.shouldOpenExif(dragOffsetY = -40f, velocityY = -200f, thresholdPx = 160f))
+        assertFalse(ExifSwipeMath.shouldOpenExif(dragOffsetY = 120f, velocityY = 1000f, thresholdPx = 160f))
+
+        assertEquals(0f, ExifSwipeMath.dampedLiftOffsetY(rawDragY = 20f, maxLiftPx = 48f), 0.001f)
+        assertEquals(-28f, ExifSwipeMath.dampedLiftOffsetY(rawDragY = -100f, maxLiftPx = 48f), 0.001f)
+        assertEquals(-48f, ExifSwipeMath.dampedLiftOffsetY(rawDragY = -500f, maxLiftPx = 48f), 0.001f)
+    }
 }

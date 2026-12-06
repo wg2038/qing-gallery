@@ -75,10 +75,13 @@
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
     <string name="action_move_to_trash">移至垃圾桶</string>
+    <string name="action_edit">編輯</string>
     <string name="share_chooser_title">分享媒體</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">返回</string>
     <string name="viewer_info">詳細資料</string>
+    <string name="viewer_more">更多選項</string>
+    <string name="viewer_edit_video">剪輯影片</string>
     <string name="viewer_play">播放</string>
     <string name="viewer_pause">暫停</string>
     <string name="viewer_mute">靜音</string>

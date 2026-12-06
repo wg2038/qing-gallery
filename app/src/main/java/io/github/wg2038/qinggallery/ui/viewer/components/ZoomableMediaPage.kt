@@ -40,6 +40,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.DragDismissMath
+import io.github.wg2038.qinggallery.domain.usecase.ExifSwipeMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ fun ZoomableMediaPage(
     var transform by remember(media.id) { mutableStateOf(ViewerTransform()) }
     var dismissOffset by remember(media.id) { mutableStateOf(Offset.Zero) }
     var isDraggingDismiss by remember(media.id) { mutableStateOf(false) }
+    var isDraggingUpExif by remember(media.id) { mutableStateOf(false) }
 
     val animScale = remember(media.id) { Animatable(1f) }
     val animOffset = remember(media.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -93,7 +95,7 @@ fun ZoomableMediaPage(
 
     val dismissThresholdPx = with(density) { 150.dp.toPx() }
     val exifSwipeThresholdPx = with(density) { 64.dp.toPx() }
-    val touchSlopPx = with(density) { 10.dp.toPx() }
+    val exifLiftMaxPx = with(density) { 24.dp.toPx() }
 
     val latestToggleChrome by rememberUpdatedState(onToggleChrome)
     val latestDismissProgress by rememberUpdatedState(onDragDismissProgress)
@@ -119,7 +121,7 @@ fun ZoomableMediaPage(
     } else {
         Offset(transform.offsetX, transform.offsetY)
     }
-    val currentDismissOffset = if (isDraggingDismiss) dismissOffset else animDismiss.value
+    val currentDismissOffset = if (isDraggingDismiss || isDraggingUpExif) dismissOffset else animDismiss.value
     val dismissVisuals = DragDismissMath.visualsForOffset(currentDismissOffset.y, dismissThresholdPx)
 
     LaunchedEffect(dismissVisuals.progress) {
@@ -185,6 +187,7 @@ fun ZoomableMediaPage(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     val velocityTracker = VelocityTracker()
+                    val activeTouchSlop = viewConfiguration.touchSlop
                     var totalDx = 0f
                     var totalDy = 0f
                     var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up
@@ -196,6 +199,12 @@ fun ZoomableMediaPage(
                         if (pressed.isEmpty()) break
 
                         if (pressed.size >= 2 && media.mediaType == MediaType.IMAGE) {
+                            if (isDraggingDismiss || isDraggingUpExif) {
+                                isDraggingDismiss = false
+                                isDraggingUpExif = false
+                                dismissOffset = Offset.Zero
+                                verticalGestureMode = -1
+                            }
                             // Multi-touch pinch zoom
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
@@ -245,11 +254,11 @@ fun ZoomableMediaPage(
                                 totalDy += delta.y
 
                                 if (verticalGestureMode == 0 &&
-                                    (abs(totalDy) > touchSlopPx || abs(totalDx) > touchSlopPx)
+                                    (abs(totalDy) > activeTouchSlop || abs(totalDx) > activeTouchSlop)
                                 ) {
                                     verticalGestureMode = when {
-                                        totalDy > touchSlopPx && abs(totalDy) > abs(totalDx) * 1.15f -> 1
-                                        totalDy < -touchSlopPx && abs(totalDy) > abs(totalDx) * 1.25f -> 2
+                                        totalDy > activeTouchSlop && abs(totalDy) > abs(totalDx) * 1.15f -> 1
+                                        totalDy < -activeTouchSlop && abs(totalDy) > abs(totalDx) * 1.15f -> 2
                                         else -> -1 // horizontal -> let HorizontalPager take over
                                     }
                                 }
@@ -265,6 +274,14 @@ fun ZoomableMediaPage(
                                     }
 
                                     2 -> {
+                                        isDraggingUpExif = true
+                                        dismissOffset = Offset(
+                                            x = 0f,
+                                            y = ExifSwipeMath.dampedLiftOffsetY(
+                                                rawDragY = totalDy,
+                                                maxLiftPx = exifLiftMaxPx,
+                                            ),
+                                        )
                                         change.consume()
                                         if (!exifTriggered && -totalDy > exifSwipeThresholdPx) {
                                             exifTriggered = true
@@ -291,6 +308,28 @@ fun ZoomableMediaPage(
                                     QingMotionTokens.spatialExpressive(),
                                 )
                             }
+                        }
+                    } else if (isDraggingUpExif) {
+                        val velocityY = velocityTracker.calculateVelocity().y
+                        val finalOffset = dismissOffset
+                        isDraggingUpExif = false
+                        dismissOffset = Offset.Zero
+                        if (!exifTriggered &&
+                            ExifSwipeMath.shouldOpenExif(
+                                dragOffsetY = totalDy,
+                                velocityY = velocityY,
+                                thresholdPx = exifSwipeThresholdPx,
+                            )
+                        ) {
+                            exifTriggered = true
+                            latestOpenExif()
+                        }
+                        coroutineScope.launch {
+                            animDismiss.snapTo(finalOffset)
+                            animDismiss.animateTo(
+                                Offset.Zero,
+                                QingMotionTokens.spatialExpressive(),
+                            )
                         }
                     }
                 }

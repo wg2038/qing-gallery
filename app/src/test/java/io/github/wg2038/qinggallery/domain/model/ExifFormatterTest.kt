@@ -3,8 +3,42 @@ package io.github.wg2038.qinggallery.domain.model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.util.Locale
 
 class ExifFormatterTest {
+
+    @Test
+    fun `formats compact viewer date omitting current year and seconds in zh and en`() {
+        val zone = ZoneOffset.UTC
+        val millis = LocalDateTime.of(2025, 12, 2, 1, 54, 38).toInstant(zone).toEpochMilli()
+
+        assertEquals(
+            "12月2日 01:54",
+            ExifFormatter.formatCompactDateTime(millis, zoneId = zone, locale = Locale.SIMPLIFIED_CHINESE, referenceYear = 2025),
+        )
+        assertEquals(
+            "2025年12月2日 01:54",
+            ExifFormatter.formatCompactDateTime(millis, zoneId = zone, locale = Locale.SIMPLIFIED_CHINESE, referenceYear = 2026),
+        )
+        assertEquals(
+            "12月2日 01:54",
+            ExifFormatter.formatCompactDateTime(millis, zoneId = zone, locale = Locale.TRADITIONAL_CHINESE, referenceYear = 2025),
+        )
+        assertEquals(
+            "Dec 2 · 01:54",
+            ExifFormatter.formatCompactDateTime(millis, zoneId = zone, locale = Locale.US, referenceYear = 2025),
+        )
+        assertEquals(
+            "Dec 2, 2025 · 01:54",
+            ExifFormatter.formatCompactDateTime(millis, zoneId = zone, locale = Locale.US, referenceYear = 2026),
+        )
+        assertEquals(
+            "2025年12月2日 01:54:38",
+            ExifFormatter.formatDateTime(millis, zoneId = zone, locale = Locale.SIMPLIFIED_CHINESE),
+        )
+    }
 
     @Test
     fun `formats aperture shutter iso and focal length cleanly`() {
