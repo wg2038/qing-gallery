@@ -50,7 +50,6 @@ fun QingNavGraph(
             securityStore = appContainer.securityPreferencesStore,
             vaultRepository = appContainer.lockedVaultRepository,
             mediaRepository = appContainer.mediaRepository,
-            aiRepository = appContainer.aiRepository,
         )
     }
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
@@ -133,7 +132,6 @@ fun QingNavGraph(
                     },
                     onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                     onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-                    onOpenPeopleDirectory = { navController.navigate(QingToolboxRoute.PEOPLE_DIRECTORY) },
                     onOpenImageEditor = { mediaId ->
                         navController.navigate(QingToolboxRoute.imageEditor(mediaId))
                     },
@@ -189,9 +187,6 @@ fun QingNavGraph(
                     onOpenViewer = { mediaId ->
                         navController.navigate(QingRoute.viewer(mediaId, viewerScope))
                     },
-                    isDocumentsCollection = target == CollectionTarget.QUICK_DOCUMENTS,
-                    aiRepository = appContainer.aiRepository,
-                    mediaRepository = appContainer.mediaRepository,
                 )
             }
 
@@ -246,7 +241,6 @@ fun QingNavGraph(
                             navController.navigate(QingToolboxRoute.imageEditor(targetId))
                         }
                     },
-                    aiRepository = appContainer.aiRepository,
                 )
             }
 

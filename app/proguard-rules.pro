@@ -6,15 +6,6 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase { *; }
 -keep class io.github.wg2038.qinggallery.data.local.** { *; }
 
-# ONNX Runtime MobileFaceNet
--keep class ai.onnxruntime.** { *; }
--dontwarn ai.onnxruntime.**
-
-# ML Kit Chinese OCR & Face Detection
--keep class com.google.mlkit.** { *; }
--dontwarn com.google.mlkit.**
--dontwarn com.google.android.gms.**
-
 # osmdroid Footprints Map
 -keep class org.osmdroid.** { *; }
 -dontwarn org.osmdroid.**

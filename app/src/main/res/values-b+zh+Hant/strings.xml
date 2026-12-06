@@ -420,58 +420,6 @@
         <item quantity="other">已將 %1$d 張多餘照片移至系統垃圾桶</item>
     </plurals>
 
-    <string name="people_title">人物與人臉</string>
-    <string name="people_entry_desc">100% 本機離線人臉偵測與向量分群</string>
-    <string name="people_view_all">管理</string>
-    <string name="people_unnamed_fmt">人物 #%1$d</string>
-    <string name="people_merge_action">合併</string>
-    <string name="people_merge_count_title">選擇需要合併的人物 (%1$d)</string>
-    <string name="people_merged_toast">人物分群已合併</string>
-    <string name="people_rename_title">為此人物命名</string>
-    <string name="people_rename_hint">輸入姓名（如「媽媽」，支援直接搜尋）</string>
-    <string name="people_empty_title">尚無人物分組</string>
-    <string name="people_empty_desc">點選右上角掃描或下載 MobileFaceNet 模型以進行離線人臉分群。</string>
-    <string name="people_model_card_title">本機離線 AI 引擎</string>
-    <string name="people_ai_stats_fmt">已索引文字圖片：%1$d 張 · 人臉照片：%2$d 張</string>
-    <string name="people_model_setup_desc">下載 InsightFace MobileFaceNet（約 13.6 MB）或手動匯入本機 .onnx 模型，100% 本機完成人臉分群，零雲端上傳。</string>
-    <string name="people_model_download_btn">下載模型</string>
-    <string name="people_model_import_btn">匯入 .onnx</string>
-    <string name="people_model_retry_btn">重試下載</string>
-    <string name="people_model_downloading_fmt">正在下載 (%1$s)… %2$d%%</string>
-    <string name="people_model_verifying">正在驗證 SHA-256 與 ONNX 張量格式…</string>
-    <string name="people_model_ready_toast">人臉模型驗證通過並已就緒</string>
-    <string name="people_model_deleted_toast">已刪除本機人臉模型</string>
-    <string name="people_model_error_fmt">模型準備失敗：%1$s</string>
-
-    <string name="doc_cat_all">全部</string>
-    <string name="doc_cat_bill">帳單收據</string>
-    <string name="doc_cat_invoice">電子發票</string>
-    <string name="doc_cat_courier">快遞物流</string>
-    <string name="doc_cat_id">證件卡照</string>
-    <string name="doc_cat_chat">聊天截圖</string>
-    <string name="doc_cat_notes">筆記簡報</string>
-
-    <string name="viewer_ocr_section">圖中文字辨識 (OCR)</string>
-    <string name="viewer_ocr_copy">複製文字</string>
-    <string name="viewer_ocr_scanning">正在本機辨識繁簡中文與數字…</string>
-    <string name="viewer_ocr_recognize_btn">立即辨識圖中文字</string>
-    <string name="viewer_ocr_no_text">未辨識到文字（點擊重試）</string>
-    <string name="viewer_ocr_idle_label">圖中文字辨識</string>
-    <string name="viewer_ocr_empty_label">圖中未辨識到文字</string>
-    <string name="viewer_ocr_scanning_label">正在辨識文字…</string>
-    <string name="viewer_ocr_action_scan">辨識</string>
-    <string name="viewer_ocr_action_retry">重試</string>
-    <string name="viewer_ocr_action_copy">複製</string>
-
-    <string name="settings_local_ai_toggle">本機 AI 索引</string>
-    <string name="settings_local_ai_subtitle">中文 OCR 與人臉分群</string>
-    <string name="settings_local_ai_charging">僅在充電時執行背景 AI 分析</string>
-    <string name="settings_people_entry_desc">管理人物分組、姓名與本機 ONNX 模型</string>
-    <string name="settings_ai_reindex">執行本機 AI 掃描</string>
-    <string name="settings_ai_reindex_desc">本機離線運算，絕不上傳雲端</string>
-    <string name="settings_ai_scan_action">立即掃描</string>
-    <string name="settings_ai_reindex_started">已加入本機 OCR 與人臉掃描佇列</string>
-
     <string name="theme_use_system_font">使用系統預設字型</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
@@ -481,8 +429,8 @@
     <string name="toolbox_item_collage_desc">2–9 張彈性 M3E 網格版型與間距調整</string>
     <string name="toolbox_item_stitch_desc">橫向／縱向長截圖無縫拼接成大圖</string>
     <string name="toolbox_item_cleaner_desc">感知雜湊相似分群與高畫質優選清理</string>
-    <string name="toolbox_search_shortcut_title">搜尋照片、圖中文字與人物</string>
-    <string name="toolbox_search_shortcut_desc">本機秒搜中文 OCR、城市地點、人臉與日期</string>
+    <string name="toolbox_search_shortcut_title">搜尋照片與影片</string>
+    <string name="toolbox_search_shortcut_desc">本機秒搜檔名、城市地點、相簿與日期</string>
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">關於</string>
@@ -504,7 +452,7 @@
     <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
     <string name="about_licenses_title">開源授權條款與字型致謝</string>
     <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
-    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid、Google ML Kit、ONNX Runtime Android 與 MaterialKolor。</string>
+    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3、osmdroid 與 MaterialKolor。</string>
     <string name="about_view_license_online">檢視開源授權</string>
 
     <string name="update_dialog_title">發現新版本</string>
@@ -532,8 +480,6 @@
 
     <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz 絲滑捲動與 M3E 視覺重構</string>
     <string name="changelog_v1_m3e_desc">自訂 MediaStoreThumbnailFetcher + Fling 85ms 節流、扁平零重組網格、三大核心導覽重構（照片／相簿／工具與合集）、SIL OFL 可變字型排版以及應用程式內 GitHub 檢查更新。</string>
-    <string name="changelog_m5_ai_title">本機中文優先 AI 與智慧歸檔</string>
-    <string name="changelog_m5_ai_desc">本機 ML Kit 中文 OCR 全文搜尋、文件智慧歸檔、5 點人臉對齊 + MobileFaceNet ONNX + Chinese Whispers 人物分群。</string>
     <string name="changelog_m3_tools_title">地點足跡地圖與 M3E 創作工具箱</string>
     <string name="changelog_m3_tools_desc">非同步反向地理編碼、osmdroid 足跡地圖與城市網格、含局部馬賽克的照片編輯器、Media3 影片剪輯擷取畫格、網格拼圖、長圖拼接與相似重複照片清理。</string>
     <string name="changelog_m1_core_title">媒體核心與 AES-GCM 已鎖定資料夾</string>

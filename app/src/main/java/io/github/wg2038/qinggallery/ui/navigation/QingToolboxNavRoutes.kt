@@ -16,9 +16,6 @@ import io.github.wg2038.qinggallery.ui.collage.CollageScreen
 import io.github.wg2038.qinggallery.ui.collage.CollageViewModel
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorScreen
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorViewModel
-import io.github.wg2038.qinggallery.ui.people.PeopleDirectoryScreen
-import io.github.wg2038.qinggallery.ui.people.PeopleDirectoryViewModel
-import io.github.wg2038.qinggallery.ui.people.PersonDetailScreen
 import io.github.wg2038.qinggallery.ui.stitch.LongStitchScreen
 import io.github.wg2038.qinggallery.ui.stitch.LongStitchViewModel
 import io.github.wg2038.qinggallery.ui.video.VideoEditorScreen
@@ -33,14 +30,11 @@ object QingToolboxRoute {
     const val COLLAGE_PATTERN = "toolbox_collage?$ARG_IDS={$ARG_IDS}"
     const val LONG_STITCH_PATTERN = "toolbox_stitch?$ARG_IDS={$ARG_IDS}"
     const val DUPLICATE_CLEANER = "toolbox_duplicate_cleaner"
-    const val PEOPLE_DIRECTORY = "people_directory"
-    const val PERSON_DETAIL_PATTERN = "people_detail/{clusterId}"
 
     fun imageEditor(mediaId: Long = -1L): String = "toolbox_editor?$ARG_MEDIA_ID=$mediaId"
     fun videoEditor(mediaId: Long = -1L): String = "toolbox_video_editor?$ARG_MEDIA_ID=$mediaId"
     fun collage(ids: List<Long> = emptyList()): String = "toolbox_collage?$ARG_IDS=${ids.joinToString(",")}"
     fun stitch(ids: List<Long> = emptyList()): String = "toolbox_stitch?$ARG_IDS=${ids.joinToString(",")}"
-    fun personDetail(clusterId: Long): String = "people_detail/$clusterId"
 }
 
 fun NavGraphBuilder.addCreationToolboxRoutes(
@@ -144,34 +138,6 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         }
         DuplicateCleanerScreen(
             viewModel = vm,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenMediaViewer = { mediaId ->
-                navController.navigate(QingRoute.viewer(mediaId, "all"))
-            },
-        )
-    }
-
-    composable(QingToolboxRoute.PEOPLE_DIRECTORY) {
-        val vm = qingViewModel(key = QingToolboxRoute.PEOPLE_DIRECTORY) {
-            PeopleDirectoryViewModel(aiRepository = appContainer.aiRepository)
-        }
-        PeopleDirectoryScreen(
-            viewModel = vm,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenPersonDetail = { clusterId ->
-                navController.navigate(QingToolboxRoute.personDetail(clusterId))
-            },
-        )
-    }
-
-    composable(
-        route = QingToolboxRoute.PERSON_DETAIL_PATTERN,
-        arguments = listOf(navArgument("clusterId") { type = NavType.LongType }),
-    ) { entry ->
-        val clusterId = entry.arguments?.getLong("clusterId") ?: -1L
-        PersonDetailScreen(
-            clusterId = clusterId,
-            aiRepository = appContainer.aiRepository,
             onNavigateBack = { navController.popBackStack() },
             onOpenMediaViewer = { mediaId ->
                 navController.navigate(QingRoute.viewer(mediaId, "all"))

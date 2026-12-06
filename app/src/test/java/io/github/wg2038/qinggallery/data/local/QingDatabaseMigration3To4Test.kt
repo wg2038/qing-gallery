@@ -5,11 +5,6 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
-import io.github.wg2038.qinggallery.data.local.entity.FaceClusterEntity
-import io.github.wg2038.qinggallery.data.local.entity.FaceDetectionEntity
-import io.github.wg2038.qinggallery.data.local.entity.OcrTextEntity
-import io.github.wg2038.qinggallery.domain.model.DocumentCategory
-import io.github.wg2038.qinggallery.domain.model.MediaOcrRecord
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -33,7 +28,7 @@ class QingDatabaseMigration3To4Test {
     )
 
     @Test
-    fun `migrates v3 to v4 preserving media and supports chinese OCR substring search and face tables`() = runTest {
+    fun `migrates v3 to v4 creating AI tables and preserves media through v5`() = runTest {
         helper.createDatabase(testDbName, 3).apply {
             val row = ContentValues().apply {
                 put("id", 91L)
@@ -66,7 +61,18 @@ class QingDatabaseMigration3To4Test {
             true,
             QingMigrations.MIGRATION_3_4,
         )
-        migratedDb.close()
+        migratedDb.use { db ->
+            val v4Tables = mutableSetOf<String>()
+            db.query("SELECT name FROM sqlite_master WHERE type='table'").use { cursor ->
+                while (cursor.moveToNext()) {
+                    v4Tables += cursor.getString(0)
+                }
+            }
+            assertTrue("ocr_texts" in v4Tables)
+            assertTrue("face_detections" in v4Tables)
+            assertTrue("face_clusters" in v4Tables)
+            assertTrue("face_media_scan" in v4Tables)
+        }
 
         val roomDb = Room.databaseBuilder(
             ApplicationProvider.getApplicationContext(),
@@ -81,51 +87,6 @@ class QingDatabaseMigration3To4Test {
         try {
             val media = roomDb.mediaDao().observeAllIndexedMedia().first()
             assertEquals(listOf(91L), media.map { it.id })
-
-            val aiDao = roomDb.aiDao()
-            aiDao.upsertOcrText(
-                OcrTextEntity(
-                    mediaId = 91L,
-                    recognizedText = "美团外卖实付金额28.5元",
-                    documentCategory = DocumentCategory.BILL_RECEIPT.name,
-                    ocrStatus = MediaOcrRecord.STATUS_HAS_TEXT,
-                    updatedAtMillis = 1_720_000_001_000L,
-                ),
-            )
-            val hits = aiDao.searchOcrMediaIds("外卖")
-            assertEquals(listOf(91L), hits)
-
-            val clusterId = aiDao.insertCluster(
-                FaceClusterEntity(
-                    label = "妈妈",
-                    coverFaceId = null,
-                    faceCount = 1,
-                    isManualLocked = true,
-                    isHidden = false,
-                    updatedAtMillis = 1_720_000_001_000L,
-                ),
-            )
-            aiDao.insertFaceDetections(
-                listOf(
-                    FaceDetectionEntity(
-                        mediaId = 91L,
-                        leftNorm = 0.2f,
-                        topNorm = 0.2f,
-                        rightNorm = 0.5f,
-                        bottomNorm = 0.5f,
-                        landmarksPacked = "",
-                        embeddingBlob = null,
-                        clusterId = clusterId,
-                        qualityScore = 50f,
-                        thumbPath = null,
-                    ),
-                ),
-            )
-            assertEquals(listOf(91L), aiDao.observeMediaForPerson(clusterId).first().map { it.id })
-
-            aiDao.purgeMediaIds(listOf(91L))
-            assertTrue(aiDao.searchOcrMediaIds("外卖").isEmpty())
-            assertTrue(aiDao.getFacesForMedia(91L).isEmpty())
         } finally {
             roomDb.close()
         }

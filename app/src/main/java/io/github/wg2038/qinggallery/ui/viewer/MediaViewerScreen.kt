@@ -48,7 +48,6 @@ import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
@@ -78,7 +77,6 @@ fun MediaViewerScreen(
     viewModel: MediaViewerViewModel,
     onNavigateBack: () -> Unit,
     onEditMedia: (Long, MediaType) -> Unit,
-    aiRepository: AiRepository? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -412,13 +410,10 @@ fun MediaViewerScreen(
         ExifInfoBottomSheet(
             metadata = state.currentExif,
             isLoading = state.isLoadingExif,
-            isImage = state.currentMedia?.mediaType == MediaType.IMAGE,
             onCopyPath = { text ->
                 viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
             },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
-            currentMedia = state.currentMedia,
-            aiRepository = aiRepository,
         )
     }
 

@@ -18,9 +18,6 @@ import coil3.video.VideoFrameDecoder
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
-import io.github.wg2038.qinggallery.data.ai.FaceModelManager
-import io.github.wg2038.qinggallery.data.ai.LocalFaceEngine
-import io.github.wg2038.qinggallery.data.ai.LocalOcrEngine
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
 import io.github.wg2038.qinggallery.data.media.HttpUrlCoilFetcher
@@ -31,7 +28,6 @@ import io.github.wg2038.qinggallery.data.media.RawImageDecoder
 import io.github.wg2038.qinggallery.data.media.ScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
-import io.github.wg2038.qinggallery.data.repository.AiRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.MediaRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
@@ -42,11 +38,9 @@ import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
-import io.github.wg2038.qinggallery.data.worker.AiIndexingWorker
 import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
-import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
@@ -118,17 +112,6 @@ class QingAppContainer(
             scope = appScope,
         )
     }
-    val faceModelManager: FaceModelManager by lazy { FaceModelManager(appContext) }
-    val aiRepository: AiRepository by lazy {
-        AiRepositoryImpl(
-            aiDao = database.aiDao(),
-            preferencesRepository = preferencesRepository,
-            ocrEngine = LocalOcrEngine(appContext),
-            faceEngine = LocalFaceEngine(appContext, faceModelManager),
-            modelManager = faceModelManager,
-            dispatchers = dispatchers,
-        )
-    }
 
     val themeConfig: StateFlow<QingThemeConfig> = preferencesRepository.themeConfig.stateIn(
         scope = appScope,
@@ -139,6 +122,13 @@ class QingAppContainer(
     fun updateThemeConfig(config: QingThemeConfig) {
         appScope.launch {
             preferencesRepository.setThemeConfig(config)
+        }
+    }
+
+    fun cleanupLegacyAiArtifactsAsync() {
+        appScope.launch(dispatchers.io) {
+            runCatching { File(appContext.filesDir, "ai_models").deleteRecursively() }
+            runCatching { File(appContext.filesDir, "face_thumbs").deleteRecursively() }
         }
     }
 }
@@ -156,8 +146,10 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         TrashCleanupWorker.schedulePeriodic(this)
         MediaHashWorker.enqueueIncremental(this)
         ReverseGeocodeWorker.enqueueIncremental(this)
-        AiIndexingWorker.enqueueIncremental(this)
-        WorkManager.getInstance(this).cancelUniqueWork("qing_periodic_update_check")
+        val workManager = WorkManager.getInstance(this)
+        workManager.cancelUniqueWork("qing_periodic_update_check")
+        workManager.cancelUniqueWork("qing_local_ai_indexer")
+        container.cleanupLegacyAiArtifactsAsync()
     }
 
     private fun isCrashProcess(): Boolean {

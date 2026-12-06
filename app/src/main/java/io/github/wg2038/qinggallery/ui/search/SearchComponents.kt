@@ -44,7 +44,6 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.model.PersonCluster
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
@@ -55,8 +54,6 @@ fun SearchDiscoveryContent(
     state: SearchUiState,
     onLocationClick: (String) -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
-    onOpenPersonDetail: (Long) -> Unit,
     onCategoryClick: (QuickCollectionType) -> Unit,
     onPresetQueryClick: (String) -> Unit,
 ) {
@@ -66,42 +63,6 @@ fun SearchDiscoveryContent(
         verticalArrangement = Arrangement.spacedBy(22.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (state.people.isNotEmpty()) {
-            item(key = "people_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.people_title),
-                            style = MaterialTheme.typography.titleMedium.emphasized(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        androidx.compose.material3.TextButton(onClick = onOpenPeopleDirectory) {
-                            Icon(QingIcons.People, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.people_view_all))
-                        }
-                    }
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(state.people, key = { it.clusterId }) { person ->
-                            SearchPersonAvatarChip(
-                                person = person,
-                                onClick = { onOpenPersonDetail(person.clusterId) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         item(key = "places_section") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -344,53 +305,6 @@ private fun SuggestionPill(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-        )
-    }
-}
-
-@Composable
-private fun SearchPersonAvatarChip(
-    person: PersonCluster,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier
-            .width(72.dp)
-            .clip(QingShapeTokens.ThumbnailChip)
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-    ) {
-        Surface(
-            shape = androidx.compose.foundation.shape.CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.size(58.dp),
-        ) {
-            val thumbFile = person.coverFaceThumbPath?.let { java.io.File(it) }?.takeIf { it.exists() }
-            if (thumbFile != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context).data(thumbFile).build(),
-                    contentDescription = person.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = QingIcons.Face,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
-        }
-        Text(
-            text = person.name ?: stringResource(R.string.people_unnamed_fmt, person.clusterId),
-            style = MaterialTheme.typography.labelSmall.emphasized(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

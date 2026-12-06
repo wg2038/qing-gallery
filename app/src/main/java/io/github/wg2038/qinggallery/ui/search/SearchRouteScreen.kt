@@ -29,7 +29,7 @@ import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 
 /**
  * Dedicated standalone Search route accessible from the Top Bar of every primary tab,
- * supporting filenames, Chinese OCR text, People, Places, EXIF parameters, and natural dates.
+ * supporting filenames, albums, Places, EXIF parameters, and natural dates.
  */
 @Composable
 fun SearchRouteScreen(
@@ -38,8 +38,6 @@ fun SearchRouteScreen(
     onOpenMediaViewer: (Long) -> Unit,
     onOpenCategory: (QuickCollectionType) -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
-    onOpenPersonDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -84,8 +82,6 @@ fun SearchRouteScreen(
                     onOpenMediaViewer = onOpenMediaViewer,
                     onOpenCategory = onOpenCategory,
                     onOpenPlacesMap = onOpenPlacesMap,
-                    onOpenPeopleDirectory = onOpenPeopleDirectory,
-                    onOpenPersonDetail = onOpenPersonDetail,
                 )
             }
         }

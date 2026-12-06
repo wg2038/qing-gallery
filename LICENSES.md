@@ -34,5 +34,3 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 - **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`, `coil-svg`) — Apache License 2.0
 - **AndroidX Media3** (`common`, `exoplayer`, `transformer`, `ui`) — Apache License 2.0
 - **osmdroid** — Apache License 2.0
-- **Google ML Kit** (`text-recognition-chinese`, `face-detection`) — Google APIs Terms of Service
-- **ONNX Runtime Android** — MIT License

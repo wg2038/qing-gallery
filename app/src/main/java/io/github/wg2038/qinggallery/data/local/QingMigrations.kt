@@ -5,7 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Explicit non-destructive Room migrations preserving user custom albums, hidden/trash metadata,
- * hashes, location labels, and AI annotations across schema upgrades.
+ * hashes, and location labels across schema upgrades.
  */
 object QingMigrations {
 
@@ -132,9 +132,19 @@ object QingMigrations {
         }
     }
 
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `ocr_texts`")
+            db.execSQL("DROP TABLE IF EXISTS `face_detections`")
+            db.execSQL("DROP TABLE IF EXISTS `face_clusters`")
+            db.execSQL("DROP TABLE IF EXISTS `face_media_scan`")
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
+        MIGRATION_4_5,
     )
 }

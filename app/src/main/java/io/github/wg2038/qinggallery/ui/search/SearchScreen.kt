@@ -53,8 +53,6 @@ fun SearchScreen(
     onOpenMediaViewer: (Long) -> Unit,
     onOpenCategory: (QuickCollectionType) -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
-    onOpenPersonDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,8 +122,6 @@ fun SearchScreen(
                     viewModel.onIntent(SearchIntent.ApplyPresetQuery(label))
                 },
                 onOpenPlacesMap = onOpenPlacesMap,
-                onOpenPeopleDirectory = onOpenPeopleDirectory,
-                onOpenPersonDetail = onOpenPersonDetail,
                 onCategoryClick = onOpenCategory,
                 onPresetQueryClick = { query ->
                     viewModel.onIntent(SearchIntent.ApplyPresetQuery(query))

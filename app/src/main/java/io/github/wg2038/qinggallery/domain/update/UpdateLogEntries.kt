@@ -23,12 +23,6 @@ object UpdateLogEntries {
             summaryRes = R.string.changelog_v1_m3e_desc,
         ),
         UpdateMilestoneEntry(
-            version = "Milestone 5–6",
-            dateLabel = "2026-12-05",
-            titleRes = R.string.changelog_m5_ai_title,
-            summaryRes = R.string.changelog_m5_ai_desc,
-        ),
-        UpdateMilestoneEntry(
             version = "Milestone 3–4",
             dateLabel = "2026-12-05",
             titleRes = R.string.changelog_m3_tools_title,

@@ -42,8 +42,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
-import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
 
@@ -51,18 +49,15 @@ private val CompactIconBadgeShape = RoundedCornerShape(10.dp)
 
 /**
  * Compact M3E metadata bottom sheet displaying capture timestamp, filename & format badge,
- * segmented EXIF/file/location/path cards, and an inline collapsible OCR card.
+ * and segmented EXIF/file/location/path cards.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExifInfoBottomSheet(
     metadata: ExifMetadata?,
     isLoading: Boolean,
-    isImage: Boolean,
     onCopyPath: (String) -> Unit,
     onDismiss: () -> Unit,
-    currentMedia: MediaItem? = null,
-    aiRepository: AiRepository? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -207,15 +202,6 @@ fun ExifInfoBottomSheet(
                         onCopyClick = { onCopyPath(metadata.storagePathText) },
                     )
                 }
-            }
-
-            if (isImage && currentMedia != null && aiRepository != null) {
-                ViewerOcrCard(
-                    media = currentMedia,
-                    aiRepository = aiRepository,
-                    onCopyRecognizedText = onCopyPath,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }

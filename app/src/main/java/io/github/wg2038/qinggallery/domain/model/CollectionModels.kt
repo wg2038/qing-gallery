@@ -66,7 +66,5 @@ data class UserGallerySettings(
     val stackSimilarPhotos: Boolean = true,
     val pendingExpiredTrashCount: Int = 0,
     val onlineMapTilesEnabled: Boolean = true,
-    val localAiIndexingEnabled: Boolean = true,
-    val aiRequireCharging: Boolean = false,
     val hasPromptedManageMedia: Boolean = false,
 )

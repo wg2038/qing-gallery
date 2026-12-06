@@ -59,8 +59,6 @@ class PreferencesRepositoryImpl(
             stackSimilarPhotos = prefs[KEY_STACK_SIMILAR_PHOTOS] ?: true,
             pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
             onlineMapTilesEnabled = prefs[KEY_ONLINE_MAP_TILES] ?: true,
-            localAiIndexingEnabled = prefs[KEY_LOCAL_AI_ENABLED] ?: true,
-            aiRequireCharging = prefs[KEY_AI_REQUIRE_CHARGING] ?: false,
             hasPromptedManageMedia = prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] ?: false,
         )
     }
@@ -75,8 +73,6 @@ class PreferencesRepositoryImpl(
     override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }
     override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }
     override val onlineMapTilesEnabled: Flow<Boolean> = settings.map { it.onlineMapTilesEnabled }
-    override val localAiIndexingEnabled: Flow<Boolean> = settings.map { it.localAiIndexingEnabled }
-    override val aiRequireCharging: Flow<Boolean> = settings.map { it.aiRequireCharging }
     override val hasPromptedManageMedia: Flow<Boolean> = settings.map { it.hasPromptedManageMedia }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
@@ -145,18 +141,6 @@ class PreferencesRepositoryImpl(
         }
     }
 
-    override suspend fun setLocalAiIndexingEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_LOCAL_AI_ENABLED] = enabled
-        }
-    }
-
-    override suspend fun setAiRequireCharging(requireCharging: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_AI_REQUIRE_CHARGING] = requireCharging
-        }
-    }
-
     override suspend fun setHasPromptedManageMedia(prompted: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] = prompted
@@ -191,8 +175,6 @@ class PreferencesRepositoryImpl(
         val KEY_STACK_SIMILAR_PHOTOS = booleanPreferencesKey("stack_similar_photos")
         val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
         val KEY_ONLINE_MAP_TILES = booleanPreferencesKey("online_map_tiles_enabled")
-        val KEY_LOCAL_AI_ENABLED = booleanPreferencesKey("local_ai_indexing_enabled")
-        val KEY_AI_REQUIRE_CHARGING = booleanPreferencesKey("ai_require_charging")
         val KEY_HAS_PROMPTED_MANAGE_MEDIA = booleanPreferencesKey("has_prompted_manage_media")
     }
 }

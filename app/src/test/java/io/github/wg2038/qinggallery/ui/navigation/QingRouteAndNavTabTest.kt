@@ -73,18 +73,26 @@ class QingRouteAndNavTabTest {
         assertEquals("版本与开源", zhCnContext.getString(R.string.about_section_delivery))
         assertEquals("版本與開源", zhTwContext.getString(R.string.about_section_delivery))
 
-        assertEquals("On-device AI indexing", enContext.getString(R.string.settings_local_ai_toggle))
-        assertEquals("本地 AI 索引", zhCnContext.getString(R.string.settings_local_ai_toggle))
-        assertEquals("本機 AI 索引", zhTwContext.getString(R.string.settings_local_ai_toggle))
-        assertEquals("Chinese OCR & face clustering", enContext.getString(R.string.settings_local_ai_subtitle))
-        assertEquals("中文 OCR 与人脸聚类", zhCnContext.getString(R.string.settings_local_ai_subtitle))
-        assertEquals("中文 OCR 與人臉分群", zhTwContext.getString(R.string.settings_local_ai_subtitle))
-        assertEquals("Scan now", enContext.getString(R.string.settings_ai_scan_action))
-        assertEquals("立即扫描", zhCnContext.getString(R.string.settings_ai_scan_action))
-        assertEquals("立即掃描", zhTwContext.getString(R.string.settings_ai_scan_action))
         assertEquals("Rescan", enContext.getString(R.string.settings_rescan_action))
         assertEquals("重新扫描", zhCnContext.getString(R.string.settings_rescan_action))
         assertEquals("重新掃描", zhTwContext.getString(R.string.settings_rescan_action))
+
+        assertEquals(
+            "toolbox_editor?mediaId=42",
+            QingToolboxRoute.imageEditor(42L),
+        )
+        assertEquals(
+            "toolbox_video_editor?mediaId=7",
+            QingToolboxRoute.videoEditor(7L),
+        )
+        assertEquals(
+            "toolbox_collage?ids=1,2",
+            QingToolboxRoute.collage(listOf(1L, 2L)),
+        )
+        assertEquals(
+            "toolbox_stitch?ids=3,4",
+            QingToolboxRoute.stitch(listOf(3L, 4L)),
+        )
 
         assertNotNull(ContextCompat.getDrawable(baseContext, R.drawable.ic_github))
         assertNotNull(ContextCompat.getDrawable(baseContext, R.drawable.ic_x_social))

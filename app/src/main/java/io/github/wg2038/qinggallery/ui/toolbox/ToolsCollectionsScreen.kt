@@ -34,7 +34,7 @@ import io.github.wg2038.qinggallery.ui.components.quickCountOf
 
 /**
  * Primary Tools & Collections hub (Tab 3) combining M3E Bento smart discovery tiles,
- * Locked Folder, AI People/Places/Documents shortcuts, and Creative & Cleanup Toolbox.
+ * Locked Folder, Places/Documents shortcuts, and Creative & Cleanup Toolbox.
  */
 @Composable
 fun ToolsCollectionsScreen(
@@ -42,7 +42,6 @@ fun ToolsCollectionsScreen(
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
     onOpenImageEditor: () -> Unit,
     onOpenVideoEditor: () -> Unit,
     onOpenCollage: () -> Unit,
@@ -98,39 +97,20 @@ fun ToolsCollectionsScreen(
         }
 
         item(key = "smart_discovery_row_1") {
-            Row(
+            BentoCompactTileCard(
+                spec = BentoTileSpec(
+                    title = stringResource(R.string.map_places_title),
+                    subtitle = stringResource(R.string.map_entry_desc),
+                    icon = QingIcons.Map,
+                    badgeShape = QingExpressiveShapes.gem(),
+                    badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    cardContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    cardContentColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = onOpenPlacesMap,
+                ),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                BentoCompactTileCard(
-                    spec = BentoTileSpec(
-                        title = stringResource(R.string.people_title),
-                        subtitle = stringResource(R.string.people_entry_desc),
-                        icon = QingIcons.People,
-                        badgeShape = QingExpressiveShapes.softCircle(),
-                        badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        cardContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        cardContentColor = MaterialTheme.colorScheme.onSurface,
-                        onClick = onOpenPeopleDirectory,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                BentoCompactTileCard(
-                    spec = BentoTileSpec(
-                        title = stringResource(R.string.map_places_title),
-                        subtitle = stringResource(R.string.map_entry_desc),
-                        icon = QingIcons.Map,
-                        badgeShape = QingExpressiveShapes.gem(),
-                        badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        cardContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        cardContentColor = MaterialTheme.colorScheme.onSurface,
-                        onClick = onOpenPlacesMap,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            )
         }
 
         item(key = "smart_discovery_row_2") {

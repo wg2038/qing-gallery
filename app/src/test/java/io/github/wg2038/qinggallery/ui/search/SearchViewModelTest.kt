@@ -1,17 +1,12 @@
 package io.github.wg2038.qinggallery.ui.search
 
-import android.net.Uri
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
-import io.github.wg2038.qinggallery.domain.model.FaceModelState
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.model.MediaOcrRecord
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.domain.model.PersonCluster
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
-import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import kotlinx.coroutines.CancellableContinuation
@@ -69,32 +64,6 @@ class SearchViewModelTest {
         override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = emptyList()
     }
 
-    private class FakeAiRepo : AiRepository {
-        override val modelState: StateFlow<FaceModelState> = MutableStateFlow(FaceModelState.NotInstalled)
-        override fun observeOcrRecord(mediaId: Long): Flow<MediaOcrRecord?> = flowOf(null)
-        override fun observeAllOcrTexts(): Flow<List<MediaOcrRecord>> = flowOf(emptyList())
-        override fun observeVisiblePeople(): Flow<List<PersonCluster>> = flowOf(emptyList())
-        override fun observePersonMedia(clusterId: Long): Flow<List<MediaItem>> = flowOf(emptyList())
-        override fun observePersonCluster(clusterId: Long): Flow<PersonCluster?> = flowOf(null)
-        override fun observeIndexedOcrCount(): Flow<Int> = flowOf(0)
-        override fun observeDetectedFaceMediaCount(): Flow<Int> = flowOf(0)
-        override suspend fun searchOcrMediaIds(query: String): List<Long> = listOf(1L, 2L)
-        override suspend fun searchPeopleMediaIds(query: String): List<Long> = listOf(2L)
-        override suspend fun indexSingleMediaOcr(item: MediaItem): MediaOcrRecord? = null
-        override suspend fun runIncrementalOcrBatch(limit: Int): Int = 0
-        override suspend fun runIncrementalFaceBatch(limit: Int): Int = 0
-        override suspend fun reclusterAllFaces() {}
-        override suspend fun renamePerson(clusterId: Long, name: String) {}
-        override suspend fun mergePersons(sourceClusterIds: List<Long>, targetClusterId: Long) {}
-        override suspend fun setPersonHidden(clusterId: Long, hidden: Boolean) {}
-        override suspend fun downloadFaceModel(): Boolean = false
-        override fun cancelFaceModelDownload() {}
-        override suspend fun importFaceModel(uri: Uri): Boolean = false
-        override suspend fun deleteFaceModel() {}
-        override suspend fun purgeMediaIds(mediaIds: List<Long>) {}
-        override suspend fun resetAllAiIndexes() {}
-    }
-
     private class FakePrefsRepo(initialHidden: Set<Long>) : PreferencesRepository {
         val hiddenFlow = MutableStateFlow(initialHidden)
         override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
@@ -108,8 +77,6 @@ class SearchViewModelTest {
         override val stripExifOnShare: Flow<Boolean> = flowOf(false)
         override val stackSimilarPhotos: Flow<Boolean> = flowOf(false)
         override val onlineMapTilesEnabled: Flow<Boolean> = flowOf(false)
-        override val localAiIndexingEnabled: Flow<Boolean> = flowOf(false)
-        override val aiRequireCharging: Flow<Boolean> = flowOf(true)
         override val hasPromptedManageMedia: Flow<Boolean> = flowOf(false)
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
@@ -124,8 +91,6 @@ class SearchViewModelTest {
         override suspend fun setStackSimilarPhotos(stack: Boolean) {}
         override suspend fun setPendingExpiredTrashCount(count: Int) {}
         override suspend fun setOnlineMapTilesEnabled(enabled: Boolean) {}
-        override suspend fun setLocalAiIndexingEnabled(enabled: Boolean) {}
-        override suspend fun setAiRequireCharging(requireCharging: Boolean) {}
         override suspend fun setHasPromptedManageMedia(prompted: Boolean) {}
     }
 
@@ -219,7 +184,6 @@ class SearchViewModelTest {
 
         val vm = SearchViewModel(
             mediaRepository = mediaRepo,
-            aiRepository = FakeAiRepo(),
             preferencesRepository = prefsRepo,
             dispatchers = dispatchers,
         )
@@ -232,7 +196,7 @@ class SearchViewModelTest {
         assertEquals(listOf("Camera"), discoveryState.folderChips.map { it.bucketName })
         assertFalse(discoveryState.suggestions.any { it.contains("HiddenCity") || it.contains("SecretFolder") })
 
-        // Text query matching both FTS and OCR/People IDs (1 and 2) must filter out hidden item 2
+        // Text query matching FTS must filter out hidden item 2
         vm.onIntent(SearchIntent.QueryChanged("receipt"))
         advanceTimeBy(150L)
         advanceUntilIdle()

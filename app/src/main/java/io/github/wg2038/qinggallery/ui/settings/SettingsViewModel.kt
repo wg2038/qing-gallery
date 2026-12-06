@@ -135,32 +135,6 @@ class SettingsViewModel(
                 viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
             }
 
-            is SettingsIntent.LocalAiEnabledChanged -> {
-                viewModelScope.launch {
-                    preferencesRepository.setLocalAiIndexingEnabled(intent.enabled)
-                    if (intent.enabled) {
-                        io.github.wg2038.qinggallery.data.worker.AiIndexingWorker.enqueueIncremental(
-                            context = appContext,
-                            requireCharging = currentState.settings.aiRequireCharging,
-                        )
-                    }
-                }
-            }
-
-            is SettingsIntent.AiRequireChargingChanged -> {
-                viewModelScope.launch {
-                    preferencesRepository.setAiRequireCharging(intent.requireCharging)
-                }
-            }
-
-            SettingsIntent.ReindexAiClicked -> {
-                io.github.wg2038.qinggallery.data.worker.AiIndexingWorker.enqueueIncremental(
-                    context = appContext,
-                    requireCharging = false,
-                )
-                sendEffect(SettingsEffect.ShowMessage(R.string.settings_ai_reindex_started))
-            }
-
             SettingsIntent.OpenPinSetupDialog -> {
                 setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = false) }
             }

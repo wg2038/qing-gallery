@@ -5,10 +5,8 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.model.PersonCluster
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
-import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
@@ -34,7 +32,6 @@ import java.util.Locale
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(
     private val mediaRepository: MediaRepository,
-    private val aiRepository: AiRepository,
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
@@ -53,9 +50,8 @@ class SearchViewModel(
         viewModelScope.launch {
             combine(
                 mediaRepository.observeAllIndexedMedia(),
-                aiRepository.observeVisiblePeople(),
                 preferencesRepository.hiddenBucketIds,
-            ) { allItems, people, hiddenBucketIds ->
+            ) { allItems, hiddenBucketIds ->
                 val visibleActive = allItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                 val locations = SearchMediaMatcher.extractLocationClusters(visibleActive)
                 val categories = listOf(
@@ -80,23 +76,19 @@ class SearchViewModel(
                 ).visibleAlbums
                     .sortedByDescending { it.itemCount }
                     .take(10)
-                val peopleNames = people.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }
                 DiscoveryMetadataBundle(
-                    people = people.take(12),
                     locations = locations,
                     categorySummaries = categories,
                     quickDateChips = dateChips,
                     folderChips = albums,
                     locationNames = locations.map { it.label },
                     albumNames = albums.map { it.bucketName },
-                    peopleNames = peopleNames,
                 )
             }
                 .flowOn(dispatchers.default)
                 .collect { bundle ->
                     setState {
                         copy(
-                            people = bundle.people,
                             locations = bundle.locations,
                             categorySummaries = bundle.categorySummaries,
                             quickDateChips = bundle.quickDateChips,
@@ -106,7 +98,6 @@ class SearchViewModel(
                                 locationNames = bundle.locationNames,
                                 albumNames = bundle.albumNames,
                                 dateChips = bundle.quickDateChips,
-                                extraTerms = bundle.peopleNames,
                             ),
                         )
                     }
@@ -115,14 +106,12 @@ class SearchViewModel(
     }
 
     private data class DiscoveryMetadataBundle(
-        val people: List<PersonCluster>,
         val locations: List<LocationCluster>,
         val categorySummaries: List<QuickCollectionSummary>,
         val quickDateChips: List<String>,
         val folderChips: List<AlbumBucket>,
         val locationNames: List<String>,
         val albumNames: List<String>,
-        val peopleNames: List<String>,
     )
 
     private fun observeLiveSearchResults() {
@@ -136,24 +125,13 @@ class SearchViewModel(
                     combine(
                         mediaRepository.observeAllIndexedMedia(),
                         preferencesRepository.hiddenBucketIds,
-                    ) { allItems, hiddenBucketIds ->
-                        val activeById = allItems
-                            .filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
-                            .associateBy { it.id }
+                    ) { _, hiddenBucketIds ->
                         val term = parsed.textTerms.joinToString(" ")
                         val ftsCandidates = mediaRepository.searchFtsText(term)
                             .first()
                             .filter { it.bucketId !in hiddenBucketIds }
-                        val directHits = SearchMediaMatcher.filter(ftsCandidates, parsed)
-
-                        val ocrIds = aiRepository.searchOcrMediaIds(term)
-                        val peopleIds = aiRepository.searchPeopleMediaIds(term)
-                        val merged = LinkedHashMap<Long, MediaItem>()
-                        directHits.forEach { merged[it.id] = it }
-                        (ocrIds + peopleIds).forEach { id ->
-                            activeById[id]?.let { merged[id] = it }
-                        }
-                        merged.values.sortedByDescending { it.effectiveDateMillis }
+                        SearchMediaMatcher.filter(ftsCandidates, parsed)
+                            .sortedByDescending { it.effectiveDateMillis }
                     }
                 } else {
                     combine(
@@ -199,7 +177,6 @@ class SearchViewModel(
                     locationNames = locations.map { it.label },
                     albumNames = folderChips.map { it.bucketName },
                     dateChips = quickDateChips,
-                    extraTerms = people.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } },
                 ),
             )
         }
@@ -228,12 +205,11 @@ class SearchViewModel(
         locationNames: List<String>,
         albumNames: List<String>,
         dateChips: List<String>,
-        extraTerms: List<String> = emptyList(),
     ): List<String> {
         val trimmed = query.trim()
         val pool = (
-            extraTerms + locationNames + albumNames + dateChips +
-                listOf("发票", "账单", "快递", "身份证", "截图", "视频", "收藏", "mp4", "gif")
+            locationNames + albumNames + dateChips +
+                listOf("截图", "视频", "收藏", "文档", "mp4", "gif")
             ).distinct()
         if (trimmed.isEmpty()) return pool.take(8)
         return pool.filter { it.contains(trimmed, ignoreCase = true) && !it.equals(trimmed, ignoreCase = true) }

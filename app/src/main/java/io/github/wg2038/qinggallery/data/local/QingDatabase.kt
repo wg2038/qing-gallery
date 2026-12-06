@@ -5,35 +5,25 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
-import io.github.wg2038.qinggallery.data.local.dao.AiDao
 import io.github.wg2038.qinggallery.data.local.dao.CustomAlbumDao
 import io.github.wg2038.qinggallery.data.local.dao.MediaDao
 import io.github.wg2038.qinggallery.data.local.entity.AlbumEntity
 import io.github.wg2038.qinggallery.data.local.entity.AlbumMediaCrossRef
-import io.github.wg2038.qinggallery.data.local.entity.FaceClusterEntity
-import io.github.wg2038.qinggallery.data.local.entity.FaceDetectionEntity
-import io.github.wg2038.qinggallery.data.local.entity.FaceMediaScanEntity
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
-import io.github.wg2038.qinggallery.data.local.entity.OcrTextEntity
 
 @Database(
     entities = [
         MediaEntity::class,
         AlbumEntity::class,
         AlbumMediaCrossRef::class,
-        OcrTextEntity::class,
-        FaceDetectionEntity::class,
-        FaceClusterEntity::class,
-        FaceMediaScanEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class QingDatabase : RoomDatabase() {
 
     abstract fun mediaDao(): MediaDao
     abstract fun customAlbumDao(): CustomAlbumDao
-    abstract fun aiDao(): AiDao
 
     companion object {
         private const val DATABASE_NAME = "qing_gallery.db"

@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
  * Primary 3-tab M3E navigation architecture:
  * - Tab 1: Photos (pure timeline grid)
  * - Tab 2: Albums (quick collections & device folders)
- * - Tab 3: Tools & Collections (Bento quick shortcuts, privacy/AI entries & creative toolbox)
+ * - Tab 3: Tools & Collections (Bento quick shortcuts, privacy/places entries & creative toolbox)
  */
 enum class QingMainTab(
     @param:StringRes val labelRes: Int,
@@ -100,7 +100,6 @@ fun QingMainShell(
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit,
     onOpenImageEditor: (Long) -> Unit,
     onOpenVideoEditor: (Long) -> Unit,
     onOpenCollage: (List<Long>) -> Unit,
@@ -380,7 +379,6 @@ fun QingMainShell(
                             onOpenQuickCollection = onOpenQuickCollection,
                             onOpenLockedVault = onOpenLockedVault,
                             onOpenPlacesMap = onOpenPlacesMap,
-                            onOpenPeopleDirectory = onOpenPeopleDirectory,
                             onOpenImageEditor = { onOpenImageEditor(-1L) },
                             onOpenVideoEditor = { onOpenVideoEditor(-1L) },
                             onOpenCollage = { onOpenCollage(emptyList()) },

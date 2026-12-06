@@ -430,58 +430,6 @@
         <item quantity="other">Moved %1$d duplicate items to Trash</item>
     </plurals>
 
-    <string name="people_title">People &amp; Faces</string>
-    <string name="people_entry_desc">100% on-device face detection &amp; clustering</string>
-    <string name="people_view_all">Manage</string>
-    <string name="people_unnamed_fmt">Person #%1$d</string>
-    <string name="people_merge_action">Merge</string>
-    <string name="people_merge_count_title">Select people to merge (%1$d)</string>
-    <string name="people_merged_toast">Merged person clusters</string>
-    <string name="people_rename_title">Name this person</string>
-    <string name="people_rename_hint">Enter name (searchable offline)</string>
-    <string name="people_empty_title">No grouped people yet</string>
-    <string name="people_empty_desc">Tap refresh or download MobileFaceNet to cluster faces offline.</string>
-    <string name="people_model_card_title">On-Device AI Engine</string>
-    <string name="people_ai_stats_fmt">OCR indexed: %1$d · Face photos: %2$d</string>
-    <string name="people_model_setup_desc">Download InsightFace MobileFaceNet (~13.6 MB) or import a local .onnx model to cluster faces 100% offline.</string>
-    <string name="people_model_download_btn">Download model</string>
-    <string name="people_model_import_btn">Import .onnx</string>
-    <string name="people_model_retry_btn">Retry download</string>
-    <string name="people_model_downloading_fmt">Downloading (%1$s)… %2$d%%</string>
-    <string name="people_model_verifying">Verifying SHA-256 &amp; ONNX schema…</string>
-    <string name="people_model_ready_toast">Face recognition model verified &amp; ready</string>
-    <string name="people_model_deleted_toast">Removed local face model</string>
-    <string name="people_model_error_fmt">Model setup failed: %1$s</string>
-
-    <string name="doc_cat_all">All</string>
-    <string name="doc_cat_bill">Bills &amp; Receipts</string>
-    <string name="doc_cat_invoice">Invoices</string>
-    <string name="doc_cat_courier">Couriers</string>
-    <string name="doc_cat_id">IDs &amp; Cards</string>
-    <string name="doc_cat_chat">Chats</string>
-    <string name="doc_cat_notes">Notes &amp; Docs</string>
-
-    <string name="viewer_ocr_section">Recognized text (OCR)</string>
-    <string name="viewer_ocr_copy">Copy text</string>
-    <string name="viewer_ocr_scanning">Recognizing Chinese &amp; English text…</string>
-    <string name="viewer_ocr_recognize_btn">Recognize text in image</string>
-    <string name="viewer_ocr_no_text">No text detected (tap to re-scan)</string>
-    <string name="viewer_ocr_idle_label">Text in image</string>
-    <string name="viewer_ocr_empty_label">No text detected</string>
-    <string name="viewer_ocr_scanning_label">Scanning text…</string>
-    <string name="viewer_ocr_action_scan">Scan</string>
-    <string name="viewer_ocr_action_retry">Retry</string>
-    <string name="viewer_ocr_action_copy">Copy</string>
-
-    <string name="settings_local_ai_toggle">On-device AI indexing</string>
-    <string name="settings_local_ai_subtitle">Chinese OCR &amp; face clustering</string>
-    <string name="settings_local_ai_charging">Run background AI only while charging</string>
-    <string name="settings_people_entry_desc">Manage face clusters, names, and local ONNX model</string>
-    <string name="settings_ai_reindex">On-device AI scan</string>
-    <string name="settings_ai_reindex_desc">Offline OCR &amp; face scan on device</string>
-    <string name="settings_ai_scan_action">Scan now</string>
-    <string name="settings_ai_reindex_started">Queued local OCR &amp; face scan</string>
-
     <string name="theme_use_system_font">Use system default font</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
@@ -491,8 +439,8 @@
     <string name="toolbox_item_collage_desc">Flexible 2–9 photo M3E layout grids</string>
     <string name="toolbox_item_stitch_desc">Seamless vertical &amp; horizontal long shots</string>
     <string name="toolbox_item_cleaner_desc">Review duplicates and free up device space</string>
-    <string name="toolbox_search_shortcut_title">Search photos, OCR &amp; people</string>
-    <string name="toolbox_search_shortcut_desc">Instant offline search across text, cities, faces &amp; dates</string>
+    <string name="toolbox_search_shortcut_title">Search photos &amp; videos</string>
+    <string name="toolbox_search_shortcut_desc">Instant offline search across filenames, places, albums &amp; dates</string>
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">About</string>
@@ -514,7 +462,7 @@
     <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
     <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
     <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
-    <string name="about_licenses_body">Qing Gallery is licensed under the MIT License.\n\nBundled Variable Fonts (SIL Open Font License 1.1):\n• Google Sans Flex (wght, wdth, opsz, ROND, slnt)\n• Outfit (wght)\n• Plus Jakarta Sans (wght)\n\nKey Open-Source Dependencies:\nJetpack Compose &amp; Material 3, Room, WorkManager, Coil 3, AndroidX Media3, osmdroid, Google ML Kit, ONNX Runtime Android, and MaterialKolor.</string>
+    <string name="about_licenses_body">Qing Gallery is licensed under the MIT License.\n\nBundled Variable Fonts (SIL Open Font License 1.1):\n• Google Sans Flex (wght, wdth, opsz, ROND, slnt)\n• Outfit (wght)\n• Plus Jakarta Sans (wght)\n\nKey Open-Source Dependencies:\nJetpack Compose &amp; Material 3, Room, WorkManager, Coil 3, AndroidX Media3, osmdroid, and MaterialKolor.</string>
     <string name="about_view_license_online">View LICENSE</string>
 
     <string name="update_dialog_title">Update Available</string>
@@ -542,8 +490,6 @@
 
     <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz Smooth Scroll &amp; M3E Redesign</string>
     <string name="changelog_v1_m3e_desc">Custom MediaStoreThumbnailFetcher with fling throttling, flat zero-recomposition grid tiles, 3-tab M3E navigation (Photos / Albums / Toolbox), SIL OFL variable typography, and in-app GitHub updater.</string>
-    <string name="changelog_m5_ai_title">Local Chinese OCR &amp; Face Clustering</string>
-    <string name="changelog_m5_ai_desc">On-device ML Kit Chinese OCR, rule-based document archiving, 5-point Umeyama face alignment + MobileFaceNet ONNX + Chinese Whispers people albums, and JSON config backup.</string>
     <string name="changelog_m3_tools_title">Places Footprint Map &amp; Creative Toolbox</string>
     <string name="changelog_m3_tools_desc">Async Geocoder reverse geocoding, osmdroid footprint map with offline city grid, photo editor with privacy mosaic, Media3 video studio, collage, long stitch &amp; duplicate cleaner.</string>
     <string name="changelog_m1_core_title">Media Kernel &amp; Encrypted Locked Vault</string>

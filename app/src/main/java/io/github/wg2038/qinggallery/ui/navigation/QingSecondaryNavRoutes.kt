@@ -31,7 +31,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         val searchViewModel = qingViewModel(key = QingRoute.SEARCH) {
             SearchViewModel(
                 mediaRepository = appContainer.mediaRepository,
-                aiRepository = appContainer.aiRepository,
                 preferencesRepository = appContainer.preferencesRepository,
                 dispatchers = appContainer.dispatchers,
             )
@@ -53,10 +52,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 )
             },
             onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-            onOpenPeopleDirectory = { navController.navigate(QingToolboxRoute.PEOPLE_DIRECTORY) },
-            onOpenPersonDetail = { clusterId ->
-                navController.navigate(QingToolboxRoute.personDetail(clusterId))
-            },
         )
     }
 
@@ -74,7 +69,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             viewModel = settingsViewModel,
             onNavigateBack = { navController.popBackStack() },
             onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
-            onOpenPeopleDirectory = { navController.navigate(QingToolboxRoute.PEOPLE_DIRECTORY) },
             onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
         )
     }

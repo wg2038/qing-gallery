@@ -75,9 +75,6 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 androidx-print = { group = "androidx.print", name = "print", version = "1.1.0" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version = "1.1.0" }
 osmdroid-android = { group = "org.osmdroid", name = "osmdroid-android", version = "6.1.20" }
-mlkit-text-recognition-chinese = { group = "com.google.mlkit", name = "text-recognition-chinese", version = "16.0.1" }
-mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version = "16.1.7" }
-onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version = "1.32.0" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

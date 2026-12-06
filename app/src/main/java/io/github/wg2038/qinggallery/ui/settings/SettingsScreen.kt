@@ -45,7 +45,6 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onOpenLockedVault: () -> Unit,
-    onOpenPeopleDirectory: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -217,17 +216,29 @@ fun SettingsScreen(
             }
 
             item(key = "group_library") {
-                SettingsLibraryAndAiGroup(
-                    settings = state.settings,
-                    hiddenFolderCount = state.hiddenAlbums.size,
-                    isRescanning = state.isRescanning,
-                    onAiEnabledToggle = { viewModel.onIntent(SettingsIntent.LocalAiEnabledChanged(it)) },
-                    onAiChargingToggle = { viewModel.onIntent(SettingsIntent.AiRequireChargingChanged(it)) },
-                    onOpenPeopleClick = onOpenPeopleDirectory,
-                    onReindexAiClick = { viewModel.onIntent(SettingsIntent.ReindexAiClicked) },
-                    onOpenHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
-                    onRescanMediaClick = { viewModel.onIntent(SettingsIntent.RescanMediaClicked) },
-                )
+                SettingsSegmentedGroup {
+                    item { shape ->
+                        SettingsActionCard(
+                            shape = shape,
+                            icon = QingIcons.VisibilityOff,
+                            title = stringResource(R.string.settings_manage_hidden),
+                            subtitle = stringResource(R.string.settings_manage_hidden_desc, state.hiddenAlbums.size),
+                            onClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
+                        )
+                    }
+                    item { shape ->
+                        SettingsButtonActionCard(
+                            shape = shape,
+                            icon = QingIcons.Refresh,
+                            title = stringResource(R.string.settings_rescan_media),
+                            subtitle = stringResource(R.string.settings_rescan_desc),
+                            buttonText = stringResource(R.string.settings_rescan_action),
+                            buttonIcon = QingIcons.Refresh,
+                            onButtonClick = { viewModel.onIntent(SettingsIntent.RescanMediaClicked) },
+                            isLoading = state.isRescanning,
+                        )
+                    }
+                }
             }
 
             item(key = "section_storage") {

@@ -99,9 +99,6 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.osmdroid.android)
-    implementation(libs.mlkit.text.recognition.chinese)
-    implementation(libs.mlkit.face.detection)
-    implementation(libs.onnxruntime.android)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
