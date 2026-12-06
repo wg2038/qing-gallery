@@ -259,14 +259,17 @@ fun MediaViewerScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             val current = state.currentMedia
+            val dateText = remember(current?.effectiveDateMillis, activeLocale) {
+                current?.let {
+                    ExifFormatter.formatCompactDateTime(
+                        epochMillis = it.effectiveDateMillis,
+                        locale = activeLocale,
+                    )
+                }.orEmpty()
+            }
             QingDarkOverlayTheme {
                 ViewerTopOverlayBar(
-                    dateText = current?.let {
-                        ExifFormatter.formatCompactDateTime(
-                            epochMillis = it.effectiveDateMillis,
-                            locale = activeLocale,
-                        )
-                    }.orEmpty(),
+                    dateText = dateText,
                     isMotionPhoto = state.isCurrentMotionPhoto,
                     isMotionPlaying = state.isMotionPlaying,
                     isImage = current?.mediaType == MediaType.IMAGE,
@@ -287,7 +290,7 @@ fun MediaViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
             val current = state.currentMedia
             if (current != null) {

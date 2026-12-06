@@ -4,24 +4,23 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
@@ -42,10 +41,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,17 +58,33 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
-private const val TopOverlayScrimAlpha = 0.38f
-private val OverlayTonalButtonBackdrop = Color.Black.copy(alpha = 0.36f)
-private val OverlaySubtleBorderColor = Color.White.copy(alpha = 0.08f)
-private val TopCircleVisualSize = 40.dp
+private const val TopOverlayScrimAlpha = 0.48f
 private val ActionTouchTargetSize = 48.dp
-private val BottomToolbarHeight = 56.dp
-private val FavoriteMorphSize = 44.dp
-private val FavoriteExpandedRadius = 16.dp
-private val CompanionFabSize = 56.dp
-private val CompanionFabShape = RoundedCornerShape(18.dp)
+private val ConnectedTrayPadding = 6.dp
+private val ConnectedButtonSpacing = 4.dp
+private val ConnectedButtonWidth = 60.dp
+private val ConnectedButtonHeight = 50.dp
+private val ConnectedOuterCornerRadius = 25.dp
+private val ConnectedInnerCornerRadius = 10.dp
 
+private val ConnectedStartShape = RoundedCornerShape(
+    topStart = ConnectedOuterCornerRadius,
+    bottomStart = ConnectedOuterCornerRadius,
+    topEnd = ConnectedInnerCornerRadius,
+    bottomEnd = ConnectedInnerCornerRadius,
+)
+private val ConnectedMiddleShape = RoundedCornerShape(ConnectedInnerCornerRadius)
+private val ConnectedEndShape = RoundedCornerShape(
+    topStart = ConnectedInnerCornerRadius,
+    bottomStart = ConnectedInnerCornerRadius,
+    topEnd = ConnectedOuterCornerRadius,
+    bottomEnd = ConnectedOuterCornerRadius,
+)
+
+/**
+ * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
+ * motion-photo badge toggle, and overflow actions.
+ */
 @Composable
 fun ViewerTopOverlayBar(
     dateText: String,
@@ -83,7 +100,7 @@ fun ViewerTopOverlayBar(
     modifier: Modifier = Modifier,
 ) {
     var showOverflow by remember { mutableStateOf(false) }
-    val titleStyle = MaterialTheme.typography.titleSmall
+    val titleStyle = MaterialTheme.typography.titleMedium
         .emphasized()
         .tabularNumbers()
         .copy(
@@ -94,7 +111,7 @@ fun ViewerTopOverlayBar(
             ),
         )
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(
@@ -105,134 +122,141 @@ fun ViewerTopOverlayBar(
             )
             .statusBarsPadding()
             .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ViewerTopTonalCircleButton(
+        ViewerTopIconButton(
             icon = QingIcons.Back,
             contentDescription = stringResource(R.string.viewer_back),
             onClick = onBackClick,
+            modifier = Modifier.align(Alignment.CenterStart),
         )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = dateText,
             style = titleStyle,
             color = Color.White,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(
-                minFontSize = 11.sp,
+                minFontSize = 12.sp,
                 maxFontSize = titleStyle.fontSize,
                 stepSize = 0.5.sp,
             ),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = if (isMotionPhoto) 108.dp else 56.dp),
         )
-        if (isMotionPhoto) {
-            val motionContainerColor by animateColorAsState(
-                targetValue = if (isMotionPlaying) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    OverlayTonalButtonBackdrop
-                },
-                animationSpec = QingTheme.motion.defaultEffectsSpec(),
-                label = "viewer_motion_badge_bg",
-            )
-            val motionContentColor by animateColorAsState(
-                targetValue = if (isMotionPlaying) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    Color.White
-                },
-                animationSpec = QingTheme.motion.defaultEffectsSpec(),
-                label = "viewer_motion_badge_fg",
-            )
-            Surface(
-                shape = QingShapeTokens.Pill,
-                color = motionContainerColor,
-                contentColor = motionContentColor,
-                border = if (isMotionPlaying) null else BorderStroke(1.dp, OverlaySubtleBorderColor),
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .clip(QingShapeTokens.Pill)
-                    .qingSpringPress(
-                        pressedScale = 0.94f,
-                        role = Role.Button,
-                        onClick = onToggleMotionPlay,
-                    ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isMotionPhoto) {
+                val motionContainerColor by animateColorAsState(
+                    targetValue = if (isMotionPlaying) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                    },
+                    animationSpec = QingTheme.motion.defaultEffectsSpec(),
+                    label = "viewer_motion_badge_bg",
+                )
+                val motionContentColor by animateColorAsState(
+                    targetValue = if (isMotionPlaying) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    animationSpec = QingTheme.motion.defaultEffectsSpec(),
+                    label = "viewer_motion_badge_fg",
+                )
+                Surface(
+                    shape = QingShapeTokens.Pill,
+                    color = motionContainerColor,
+                    contentColor = motionContentColor,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .clip(QingShapeTokens.Pill)
+                        .qingSpringPress(
+                            pressedScale = 0.94f,
+                            role = Role.Button,
+                            onClick = onToggleMotionPlay,
+                        ),
                 ) {
-                    Icon(
-                        imageVector = if (isMotionPlaying) QingIcons.Pause else QingIcons.MotionPhoto,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.viewer_motion_badge),
-                        style = MaterialTheme.typography.labelSmall.emphasized(),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isMotionPlaying) QingIcons.Pause else QingIcons.MotionPhoto,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.viewer_motion_badge),
+                            style = MaterialTheme.typography.labelSmall.emphasized(),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
-        }
-        Box {
-            ViewerTopTonalCircleButton(
-                icon = QingIcons.MoreVert,
-                contentDescription = stringResource(R.string.viewer_more),
-                onClick = { showOverflow = true },
-            )
-            DropdownMenu(
-                expanded = showOverflow,
-                onDismissRequest = { showOverflow = false },
-            ) {
-                if (isImage) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.exif_set_wallpaper)) },
-                        leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onSetWallpaperClick()
-                        },
-                    )
-                }
-                if (isMotionPhoto) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.motion_export_video)) },
-                        leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onExportMotionVideoClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.motion_extract_still)) },
-                        leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onExtractStillFrameClick()
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_move_to_vault)) },
-                    leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
-                    onClick = {
-                        showOverflow = false
-                        onMoveToVaultClick()
-                    },
+            Box {
+                ViewerTopIconButton(
+                    icon = QingIcons.MoreVert,
+                    contentDescription = stringResource(R.string.viewer_more),
+                    onClick = { showOverflow = true },
                 )
+                DropdownMenu(
+                    expanded = showOverflow,
+                    onDismissRequest = { showOverflow = false },
+                ) {
+                    if (isImage) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.exif_set_wallpaper)) },
+                            leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onSetWallpaperClick()
+                            },
+                        )
+                    }
+                    if (isMotionPhoto) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.motion_export_video)) },
+                            leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onExportMotionVideoClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.motion_extract_still)) },
+                            leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onExtractStillFrameClick()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_move_to_vault)) },
+                        leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
+                        onClick = {
+                            showOverflow = false
+                            onMoveToVaultClick()
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * M3E Horizontal Floating Toolbar (Share / Favorite / Trash) paired with a detached
- * primary-container Companion Squircle FAB for editing photos or trimming videos.
+ * M3E 4-key Connected Button Group floating capsule (Share -> Edit -> Favorite -> Delete)
+ * featuring outer-pill / inner-squircle geometry, shape-morphing Favorite activation,
+ * semantic error-tinted Trash action, native M3 ripple, and tactile spring press scale.
  */
 @Composable
 fun ViewerBottomActionCapsule(
@@ -244,114 +268,94 @@ fun ViewerBottomActionCapsule(
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Surface(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        shape = QingShapeTokens.Pill,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Surface(
-            modifier = Modifier.height(BottomToolbarHeight),
-            shape = QingShapeTokens.Pill,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, OverlaySubtleBorderColor),
+        Row(
+            modifier = Modifier.padding(ConnectedTrayPadding),
+            horizontalArrangement = Arrangement.spacedBy(ConnectedButtonSpacing),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ViewerToolbarIconButton(
-                    icon = QingIcons.Share,
-                    contentDescription = stringResource(R.string.action_share),
-                    onClick = onShareClick,
-                )
-                ViewerFavoriteMorphButton(
-                    isFavorite = isFavorite,
-                    onClick = onFavoriteClick,
-                )
-                ViewerToolbarIconButton(
-                    icon = QingIcons.Delete,
-                    contentDescription = stringResource(R.string.action_move_to_trash),
-                    onClick = onTrashClick,
-                )
-            }
+            ViewerConnectedIconButton(
+                icon = QingIcons.Share,
+                label = stringResource(R.string.action_share),
+                shape = ConnectedStartShape,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onShareClick,
+            )
+            ViewerConnectedIconButton(
+                icon = if (isImage) QingIcons.Tune else QingIcons.Trim,
+                label = stringResource(
+                    if (isImage) R.string.action_edit else R.string.viewer_edit_video,
+                ),
+                shape = ConnectedMiddleShape,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onEditClick,
+            )
+            ViewerFavoriteMorphButton(
+                isFavorite = isFavorite,
+                onClick = onFavoriteClick,
+            )
+            ViewerConnectedIconButton(
+                icon = QingIcons.Delete,
+                label = stringResource(R.string.action_move_to_trash),
+                shape = ConnectedEndShape,
+                contentColor = MaterialTheme.colorScheme.error,
+                onClick = onTrashClick,
+            )
         }
-
-        ViewerCompanionEditFab(
-            isImage = isImage,
-            onClick = onEditClick,
-        )
     }
 }
 
 @Composable
-private fun ViewerTopTonalCircleButton(
+private fun ViewerTopIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     ViewerActionTooltip(
         label = contentDescription,
         above = false,
+        modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .size(ActionTouchTargetSize)
-                .qingSpringPress(
-                    pressedScale = 0.90f,
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(ActionTouchTargetSize),
         ) {
-            Surface(
-                modifier = Modifier.size(TopCircleVisualSize),
-                shape = QingShapeTokens.Pill,
-                color = OverlayTonalButtonBackdrop,
-                contentColor = Color.White,
-                border = BorderStroke(1.dp, OverlaySubtleBorderColor),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = contentDescription,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun ViewerToolbarIconButton(
+private fun ViewerConnectedIconButton(
     icon: ImageVector,
-    contentDescription: String,
+    label: String,
+    shape: Shape,
+    contentColor: Color,
     onClick: () -> Unit,
 ) {
-    ViewerActionTooltip(
-        label = contentDescription,
-        above = true,
+    ViewerConnectedActionButton(
+        label = label,
+        shape = shape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = contentColor,
+        onClick = onClick,
     ) {
-        Box(
-            modifier = Modifier
-                .size(ActionTouchTargetSize)
-                .clip(QingShapeTokens.Pill)
-                .qingSpringPress(
-                    pressedScale = 0.88f,
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -364,22 +368,22 @@ private fun ViewerFavoriteMorphButton(
         if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
     )
     val morphCornerRadius by animateDpAsState(
-        targetValue = if (isFavorite) FavoriteExpandedRadius else FavoriteMorphSize / 2,
+        targetValue = if (isFavorite) ConnectedOuterCornerRadius else ConnectedInnerCornerRadius,
         animationSpec = QingTheme.motion.defaultSpatialSpec(),
         label = "viewer_fav_corner_radius",
     )
     val containerColor by animateColorAsState(
         targetValue = if (isFavorite) {
-            MaterialTheme.colorScheme.tertiaryContainer
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0f)
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = QingTheme.motion.defaultEffectsSpec(),
         label = "viewer_fav_container_color",
     )
     val contentColor by animateColorAsState(
         targetValue = if (isFavorite) {
-            MaterialTheme.colorScheme.onTertiaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         },
@@ -387,88 +391,73 @@ private fun ViewerFavoriteMorphButton(
         label = "viewer_fav_content_color",
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.06f else 1f,
+        targetValue = if (isFavorite) 1.08f else 1f,
         animationSpec = QingTheme.motion.fastSpatialSpec(),
         label = "viewer_fav_icon_scale",
     )
-    val morphShape = RoundedCornerShape(morphCornerRadius)
 
-    ViewerActionTooltip(
+    ViewerConnectedActionButton(
         label = label,
-        above = true,
+        shape = RoundedCornerShape(morphCornerRadius.coerceAtLeast(0.dp)),
+        containerColor = containerColor,
+        contentColor = contentColor,
+        onClick = onClick,
     ) {
-        Box(
-            modifier = Modifier
-                .size(ActionTouchTargetSize)
-                .qingSpringPress(
-                    pressedScale = 0.88f,
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                modifier = Modifier.size(FavoriteMorphSize),
-                shape = morphShape,
-                color = containerColor,
-                contentColor = contentColor,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Crossfade(
-                        targetState = isFavorite,
-                        animationSpec = QingTheme.motion.fastEffectsSpec(),
-                        label = "viewer_fav_icon_crossfade",
-                    ) { favorited ->
-                        Icon(
-                            imageVector = if (favorited) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                            contentDescription = label,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                        )
-                    }
-                }
-            }
+        Crossfade(
+            targetState = isFavorite,
+            animationSpec = QingTheme.motion.fastEffectsSpec(),
+            label = "viewer_fav_icon_crossfade",
+        ) { favorited ->
+            Icon(
+                imageVector = if (favorited) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                contentDescription = label,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    },
+            )
         }
     }
 }
 
 @Composable
-private fun ViewerCompanionEditFab(
-    isImage: Boolean,
+private fun ViewerConnectedActionButton(
+    label: String,
+    shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
     onClick: () -> Unit,
+    iconContent: @Composable () -> Unit,
 ) {
-    val label = stringResource(
-        if (isImage) R.string.action_edit else R.string.viewer_edit_video,
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = QingTheme.motion.fastSpatialSpec(),
+        label = "viewer_connected_btn_press_scale",
     )
+
     ViewerActionTooltip(
         label = label,
         above = true,
     ) {
         Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
             modifier = Modifier
-                .size(CompanionFabSize)
-                .clip(CompanionFabShape)
-                .qingSpringPress(
-                    pressedScale = 0.92f,
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-            shape = CompanionFabShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
+                .size(width = ConnectedButtonWidth, height = ConnectedButtonHeight)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = QingIcons.Edit,
-                    contentDescription = label,
-                    modifier = Modifier.size(24.dp),
-                )
+                iconContent()
             }
         }
     }
@@ -479,6 +468,7 @@ private fun ViewerCompanionEditFab(
 private fun ViewerActionTooltip(
     label: String,
     above: Boolean = true,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     TooltipBox(
@@ -494,6 +484,7 @@ private fun ViewerActionTooltip(
             }
         },
         state = rememberTooltipState(),
+        modifier = modifier,
         content = content,
     )
 }
