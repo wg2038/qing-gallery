@@ -105,8 +105,6 @@ fun QingMainShell(
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
-    onOpenImageEditor: (Long) -> Unit,
-    onOpenVideoEditor: (Long) -> Unit,
     onOpenCollage: (List<Long>) -> Unit,
     onOpenLongStitch: (List<Long>) -> Unit,
     onOpenCleaner: () -> Unit,
@@ -395,12 +393,9 @@ fun QingMainShell(
                             onOpenQuickCollection = onOpenQuickCollection,
                             onOpenLockedVault = onOpenLockedVault,
                             onOpenPlacesMap = onOpenPlacesMap,
-                            onOpenImageEditor = { onOpenImageEditor(-1L) },
-                            onOpenVideoEditor = { onOpenVideoEditor(-1L) },
                             onOpenCollage = { onOpenCollage(emptyList()) },
                             onOpenLongStitch = { onOpenLongStitch(emptyList()) },
                             onOpenCleaner = onOpenCleaner,
-                            onOpenSearch = onOpenSearch,
                             listState = toolsListState,
                         )
                     }

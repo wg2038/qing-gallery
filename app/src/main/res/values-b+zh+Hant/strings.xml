@@ -318,7 +318,7 @@
     </plurals>
 
     <string name="action_clear">清空</string>
-    <string name="toolbox_section_title">創作與清理工具箱</string>
+    <string name="toolbox_section_title">創作與清理</string>
     <string name="toolbox_item_editor">圖片編輯</string>
     <string name="toolbox_item_video">影片剪輯</string>
     <string name="toolbox_item_collage">拼圖排版</string>
@@ -423,14 +423,11 @@
     <string name="theme_use_system_font">使用系統預設字型</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
-    <string name="toolbox_quick_section_title">智慧分類與隱私入口</string>
-    <string name="toolbox_item_editor_desc">裁切構圖、調色濾鏡與局部馬賽克遮罩</string>
-    <string name="toolbox_item_video_desc">雙滑桿區間裁切、靜音與單格無損擷取</string>
-    <string name="toolbox_item_collage_desc">2–9 張彈性 M3E 網格版型與間距調整</string>
-    <string name="toolbox_item_stitch_desc">橫向／縱向長截圖無縫拼接成大圖</string>
-    <string name="toolbox_item_cleaner_desc">感知雜湊相似分群與高畫質優選清理</string>
-    <string name="toolbox_search_shortcut_title">搜尋照片與影片</string>
-    <string name="toolbox_search_shortcut_desc">本機秒搜檔名、城市地點、相簿與日期</string>
+    <string name="toolbox_quick_section_title">快捷分類</string>
+    <plurals name="toolbox_places_visited">
+        <item quantity="other">已打卡 %1$d 個地點</item>
+    </plurals>
+    <string name="toolbox_places_empty">探索拍攝足跡</string>
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">關於</string>

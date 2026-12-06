@@ -3,6 +3,8 @@ package io.github.wg2038.qinggallery.ui.map
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,9 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,14 +46,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
+import io.github.wg2038.qinggallery.ui.settings.computeConnectedButtonTargetCorners
 import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -203,28 +210,11 @@ fun PlacesMapScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    val modes = PlacesViewMode.entries
-                    modes.forEachIndexed { index, mode ->
-                        val titleRes = when (mode) {
-                            PlacesViewMode.MAP -> R.string.map_mode_map
-                            PlacesViewMode.LIST -> R.string.map_mode_places
-                        }
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                            selected = uiState.viewMode == mode,
-                            onClick = { viewModel.onIntent(PlacesMapIntent.SelectViewMode(mode)) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (mode == PlacesViewMode.MAP) QingIcons.Map else QingIcons.Location,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(stringResource(titleRes), maxLines = 1) },
-                        )
-                    }
-                }
+                PlacesConnectedViewModeGroup(
+                    selectedMode = uiState.viewMode,
+                    onModeSelected = { mode -> viewModel.onIntent(PlacesMapIntent.SelectViewMode(mode)) },
+                    modifier = Modifier.weight(1f),
+                )
 
                 if (uiState.viewMode == PlacesViewMode.MAP && !uiState.onlineTilesEnabled) {
                     FilterChip(
@@ -318,6 +308,107 @@ fun PlacesMapScreen(
             onDismiss = { viewModel.onIntent(PlacesMapIntent.DismissPreview) },
             onMediaClick = { mediaId -> viewModel.onIntent(PlacesMapIntent.OpenMediaViewer(mediaId)) },
         )
+    }
+}
+
+@Composable
+private fun PlacesConnectedViewModeGroup(
+    selectedMode: PlacesViewMode,
+    onModeSelected: (PlacesViewMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val modes = PlacesViewMode.entries
+    val cornerSpec = QingMotionTokens.spatialFast<androidx.compose.ui.unit.Dp>()
+    val colorSpec = QingMotionTokens.effectsFast<androidx.compose.ui.graphics.Color>()
+
+    Row(
+        modifier = modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        modes.forEachIndexed { index, mode ->
+            val selected = selectedMode == mode
+            val targets = computeConnectedButtonTargetCorners(
+                index = index,
+                count = modes.size,
+                selected = selected,
+                outerRadius = 20.dp,
+                innerRadius = 4.dp,
+                selectedRadius = 20.dp,
+            )
+            val topStart by animateDpAsState(targets.topStart, cornerSpec, label = "places_cbg_ts")
+            val topEnd by animateDpAsState(targets.topEnd, cornerSpec, label = "places_cbg_te")
+            val bottomStart by animateDpAsState(targets.bottomStart, cornerSpec, label = "places_cbg_bs")
+            val bottomEnd by animateDpAsState(targets.bottomEnd, cornerSpec, label = "places_cbg_be")
+
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = colorSpec,
+                label = "places_cbg_container",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = colorSpec,
+                label = "places_cbg_content",
+            )
+
+            val shape = RoundedCornerShape(
+                topStart = topStart.coerceAtLeast(0.dp),
+                topEnd = topEnd.coerceAtLeast(0.dp),
+                bottomEnd = bottomEnd.coerceAtLeast(0.dp),
+                bottomStart = bottomStart.coerceAtLeast(0.dp),
+            )
+            val titleRes = when (mode) {
+                PlacesViewMode.MAP -> R.string.map_mode_map
+                PlacesViewMode.LIST -> R.string.map_mode_places
+            }
+            val icon = if (mode == PlacesViewMode.MAP) QingIcons.Map else QingIcons.Location
+
+            Surface(
+                shape = shape,
+                color = containerColor,
+                contentColor = contentColor,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .clip(shape)
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onModeSelected(mode) },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(titleRes),
+                        style = if (selected) {
+                            MaterialTheme.typography.labelLarge.emphasized()
+                        } else {
+                            MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

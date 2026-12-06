@@ -71,6 +71,7 @@ class LocationClusterAndNormalizerTest {
             coordinateFallbackTitle = "Pinned Coordinates",
         )
         assertEquals(2, groups.size)
+        assertEquals(groups.size, LocationClusterUseCase.countDistinctPlaces(listOf(p1, p2, offlineGps, trashed)))
         assertEquals("杭州市", groups[0].cityName)
         assertEquals(2, groups[0].items.size)
         assertEquals(2L, groups[0].coverItem.id)

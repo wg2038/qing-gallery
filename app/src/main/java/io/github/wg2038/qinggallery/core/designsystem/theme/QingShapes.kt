@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.core.designsystem.theme
 
+import androidx.collection.FloatFloatPair
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
@@ -235,6 +236,50 @@ object QingExpressiveShapes {
         )
     }
 
+    val CloverWidgetPolygon: RoundedPolygon by lazy {
+        CloverFourPolygon.rotatedNormalized(45f)
+    }
+
+    val GemWidgetPolygon: RoundedPolygon by lazy {
+        GemPolygon.rotatedNormalized(15f)
+    }
+
+    val CloverWidgetShape: Shape by lazy { RoundedPolygonShape(CloverWidgetPolygon) }
+
+    val GemWidgetShape: Shape by lazy { RoundedPolygonShape(GemWidgetPolygon) }
+
+    val CloverToCircleMorph: Morph by lazy {
+        Morph(
+            start = CloverWidgetPolygon,
+            end = SoftCirclePolygon,
+        )
+    }
+
+    val GemToCircleMorph: Morph by lazy {
+        Morph(
+            start = GemWidgetPolygon,
+            end = SoftCirclePolygon,
+        )
+    }
+
+    val CookieNineToCircleMorph: Morph by lazy {
+        Morph(
+            start = CookieNinePolygon,
+            end = SoftCirclePolygon,
+        )
+    }
+
+    fun resolveMorphShape(
+        morph: Morph,
+        restShape: Shape,
+        pressedShape: Shape,
+        progress: Float,
+    ): Shape = when {
+        progress <= 0.001f -> restShape
+        progress >= 0.999f -> pressedShape
+        else -> MorphPolygonShape(morph, progress)
+    }
+
     fun sunnyBadge(): Shape = SunnyBadgeShape
 
     fun cloverEmblem(): Shape = CloverEmblemShape
@@ -262,4 +307,25 @@ object QingExpressiveShapes {
         AlbumCoverShape.DIAMOND -> diamond()
         AlbumCoverShape.STAR -> sunnyBadge()
     }
+}
+
+/**
+ * Rotates a [RoundedPolygon] around its center prior to normalization so the resulting shape
+ * fills the `[0, 1] x [0, 1]` bounds uniformly and morphs cleanly with other normalized polygons.
+ */
+internal fun RoundedPolygon.rotatedNormalized(degrees: Float): RoundedPolygon {
+    if (degrees == 0f) return normalized()
+    val radians = Math.toRadians(degrees.toDouble())
+    val cosTheta = cos(radians).toFloat()
+    val sinTheta = sin(radians).toFloat()
+    val cx = centerX
+    val cy = centerY
+    return transformed { x, y ->
+        val dx = x - cx
+        val dy = y - cy
+        FloatFloatPair(
+            dx * cosTheta - dy * sinTheta + cx,
+            dx * sinTheta + dy * cosTheta + cy,
+        )
+    }.normalized()
 }

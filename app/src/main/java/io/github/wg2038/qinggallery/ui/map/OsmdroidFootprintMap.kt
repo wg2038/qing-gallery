@@ -23,12 +23,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.domain.usecase.MapPhotoCluster
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -58,7 +62,9 @@ fun OsmdroidFootprintMap(
         MapView(context).apply {
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            isTilesScaledToDpi = true
+            isTilesScaledToDpi = false
+            tilesScaleFactor = 1.0f
+            setTileSource(HiDpiStandardTileSource)
             minZoomLevel = 2.0
             maxZoomLevel = 18.5
             controller.setZoom(4.2)
@@ -124,10 +130,13 @@ fun OsmdroidFootprintMap(
         factory = { mapView },
         modifier = modifier,
         update = { view ->
-            val targetTileSource = when (layerStyle) {
-                MapTileLayerStyle.STANDARD -> TileSourceFactory.MAPNIK
-                MapTileLayerStyle.TOPO -> TileSourceFactory.OpenTopo
-                MapTileLayerStyle.DARK -> TileSourceFactory.MAPNIK
+            val targetTileSource = resolveFootprintTileSource(layerStyle)
+            val targetScaledToDpi = shouldScaleTilesToDpi(targetTileSource)
+            if (view.isTilesScaledToDpi != targetScaledToDpi) {
+                view.isTilesScaledToDpi = targetScaledToDpi
+            }
+            if (view.tilesScaleFactor != 1.0f) {
+                view.tilesScaleFactor = 1.0f
             }
             if (view.tileProvider.tileSource.name() != targetTileSource.name()) {
                 view.setTileSource(targetTileSource)
@@ -170,7 +179,7 @@ fun OsmdroidFootprintMap(
 
 private fun configureOsmdroidCache(context: Context) {
     val config = Configuration.getInstance()
-    config.userAgentValue = context.packageName
+    config.userAgentValue = "QingGallery/${BuildConfig.VERSION_NAME} (${context.packageName})"
     val basePath = File(context.cacheDir, "osmdroid")
     val tileCache = File(basePath, "tiles")
     basePath.mkdirs()
@@ -178,6 +187,33 @@ private fun configureOsmdroidCache(context: Context) {
     config.osmdroidBasePath = basePath
     config.osmdroidTileCache = tileCache
 }
+
+internal val HiDpiStandardTileSource: OnlineTileSourceBase = XYTileSource(
+    "WikimediaIntl2x",
+    0,
+    19,
+    512,
+    "@2x.png",
+    arrayOf("https://maps.wikimedia.org/osm-intl/"),
+    "Wikimedia maps | © OpenStreetMap contributors",
+    TileSourcePolicy(
+        2,
+        TileSourcePolicy.FLAG_NO_BULK or
+            TileSourcePolicy.FLAG_NO_PREVENTIVE or
+            TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL,
+    ),
+)
+
+internal fun resolveFootprintTileSource(layerStyle: MapTileLayerStyle): OnlineTileSourceBase =
+    when (layerStyle) {
+        MapTileLayerStyle.STANDARD,
+        MapTileLayerStyle.DARK,
+        -> HiDpiStandardTileSource
+        MapTileLayerStyle.TOPO -> TileSourceFactory.OpenTopo
+    }
+
+internal fun shouldScaleTilesToDpi(tileSource: OnlineTileSourceBase): Boolean =
+    tileSource.tileSizePixels < 512
 
 private fun createClusterMarkerDrawable(
     context: Context,

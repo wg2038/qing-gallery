@@ -16,6 +16,7 @@ data class CollectionsUiState(
     val quickCards: List<QuickCollectionSummary> = emptyList(),
     val visibleAlbums: List<AlbumBucket> = emptyList(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
+    val placesCount: Int = 0,
     val showHiddenSheet: Boolean = false,
 ) : UiState
 

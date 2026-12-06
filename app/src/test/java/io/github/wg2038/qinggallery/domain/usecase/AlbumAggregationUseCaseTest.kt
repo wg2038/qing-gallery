@@ -24,7 +24,23 @@ class AlbumAggregationUseCaseTest {
                 dateMs = 3000L,
             ),
             media(id = 4L, bucketId = 30L, bucket = "PrivateDocs", dateMs = 5000L),
-            media(id = 5L, bucketId = 10L, bucket = "Camera", dateMs = 9000L, trashed = true),
+            media(
+                id = 5L,
+                bucketId = 10L,
+                bucket = "Camera",
+                dateMs = 6000L,
+                mimeType = "image/gif",
+                locationLabel = "Hangzhou · China",
+            ),
+            media(
+                id = 6L,
+                bucketId = 10L,
+                bucket = "Camera",
+                dateMs = 7000L,
+                mimeType = "image/gif",
+                trashed = true,
+            ),
+            media(id = 7L, bucketId = 10L, bucket = "Camera", dateMs = 9000L, trashed = true),
         )
 
         val snapshot = useCase.aggregate(
@@ -34,10 +50,13 @@ class AlbumAggregationUseCaseTest {
         )
 
         val countByType = snapshot.quickCards.associate { it.type to it.count }
+        assertEquals(5, snapshot.quickCards.size)
         assertEquals(1, countByType[QuickCollectionType.FAVORITES])
-        assertEquals(1, countByType[QuickCollectionType.TRASH])
+        assertEquals(2, countByType[QuickCollectionType.TRASH])
         assertEquals(1, countByType[QuickCollectionType.VIDEOS])
         assertEquals(1, countByType[QuickCollectionType.SCREENSHOTS])
+        assertEquals(1, countByType[QuickCollectionType.GIFS])
+        assertEquals(1, snapshot.placesCount)
 
         // Hidden bucket 30 is separated cleanly
         assertEquals(listOf(30L), snapshot.hiddenAlbums.map { it.bucketId })
@@ -75,14 +94,16 @@ class AlbumAggregationUseCaseTest {
         bucket: String,
         dateMs: Long,
         type: MediaType = MediaType.IMAGE,
+        mimeType: String? = null,
         path: String = "DCIM/$bucket/",
         fav: Boolean = false,
         trashed: Boolean = false,
+        locationLabel: String? = null,
     ): MediaItem = MediaItem(
         id = id,
         contentUri = "content://media/external/images/media/$id",
         displayName = "ITEM_$id",
-        mimeType = if (type == MediaType.VIDEO) "video/mp4" else "image/jpeg",
+        mimeType = mimeType ?: if (type == MediaType.VIDEO) "video/mp4" else "image/jpeg",
         mediaType = type,
         dateTakenMillis = dateMs,
         dateAddedSeconds = dateMs / 1000L,
@@ -96,5 +117,6 @@ class AlbumAggregationUseCaseTest {
         relativePath = path,
         isFavorite = fav,
         isTrashed = trashed,
+        locationLabel = locationLabel,
     )
 }

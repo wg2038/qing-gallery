@@ -210,12 +210,6 @@ fun QingNavGraph(
                         },
                         onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                         onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-                        onOpenImageEditor = { mediaId ->
-                            navController.navigate(QingToolboxRoute.imageEditor(mediaId))
-                        },
-                        onOpenVideoEditor = { mediaId ->
-                            navController.navigate(QingToolboxRoute.videoEditor(mediaId))
-                        },
                         onOpenCollage = { ids -> navController.navigate(QingToolboxRoute.collage(ids)) },
                         onOpenLongStitch = { ids -> navController.navigate(QingToolboxRoute.stitch(ids)) },
                         onOpenCleaner = { navController.navigate(QingToolboxRoute.DUPLICATE_CLEANER) },

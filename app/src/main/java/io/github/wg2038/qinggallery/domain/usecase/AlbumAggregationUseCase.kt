@@ -10,6 +10,7 @@ data class CollectionsSnapshot(
     val quickCards: List<QuickCollectionSummary> = emptyList(),
     val visibleAlbums: List<AlbumBucket> = emptyList(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
+    val placesCount: Int = 0,
 )
 
 /**
@@ -29,6 +30,7 @@ class AlbumAggregationUseCase {
         val favorites = activeItems.filter { it.isFavorite }
         val videos = activeItems.filter { it.mediaType == MediaType.VIDEO }
         val screenshots = activeItems.filter(::isScreenshot)
+        val gifs = activeItems.filter { it.isAnimatedOrGif }
 
         val quickCards = listOf(
             QuickCollectionSummary(
@@ -50,6 +52,11 @@ class AlbumAggregationUseCase {
                 type = QuickCollectionType.SCREENSHOTS,
                 count = screenshots.size,
                 coverUri = screenshots.firstOrNull()?.contentUri,
+            ),
+            QuickCollectionSummary(
+                type = QuickCollectionType.GIFS,
+                count = gifs.size,
+                coverUri = gifs.firstOrNull()?.contentUri,
             ),
         )
 
@@ -79,6 +86,7 @@ class AlbumAggregationUseCase {
             quickCards = quickCards,
             visibleAlbums = sortedAlbums.filterNot { it.isHidden },
             hiddenAlbums = sortedAlbums.filter { it.isHidden },
+            placesCount = LocationClusterUseCase.countDistinctPlaces(activeItems),
         )
     }
 

@@ -46,6 +46,7 @@ class CollectionsViewModel(
                             quickCards = snapshot.quickCards,
                             visibleAlbums = snapshot.visibleAlbums,
                             hiddenAlbums = snapshot.hiddenAlbums,
+                            placesCount = snapshot.placesCount,
                         )
                     }
                 }

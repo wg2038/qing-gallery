@@ -163,29 +163,40 @@ object LocationClusterUseCase {
         }.sortedByDescending { it.items.size }
     }
 
+    private fun resolvePlaceKey(item: MediaItem): String? {
+        if (item.isTrashed) return null
+        val city = LocationNormalizer.extractCityTitle(item.locationLabel)
+        if (!city.isNullOrBlank()) {
+            return "city:${city.lowercase(Locale.ROOT)}"
+        }
+        if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
+            val bucket = LocationNormalizer.coordinateBucketKey(item.latitude!!, item.longitude!!)
+            return "coord:$bucket"
+        }
+        return null
+    }
+
+    fun countDistinctPlaces(items: List<MediaItem>): Int {
+        val keys = HashSet<String>()
+        for (item in items) {
+            val key = resolvePlaceKey(item)
+            if (key != null) {
+                keys.add(key)
+            }
+        }
+        return keys.size
+    }
+
     fun buildCityPlaces(
         items: List<MediaItem>,
         coordinateFallbackTitle: String,
     ): List<CityPlaceGroup> {
-        val placeItems = items.filter { item ->
-            !item.isTrashed && (
-                !item.locationLabel.isNullOrBlank() ||
-                    LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)
-                )
-        }
-        if (placeItems.isEmpty()) return emptyList()
-
         val grouped = LinkedHashMap<String, MutableList<MediaItem>>()
-        for (item in placeItems) {
-            val city = LocationNormalizer.extractCityTitle(item.locationLabel)
-            val key = if (!city.isNullOrBlank()) {
-                "city:${city.lowercase(Locale.ROOT)}"
-            } else {
-                val bucket = LocationNormalizer.coordinateBucketKey(item.latitude!!, item.longitude!!)
-                "coord:$bucket"
-            }
+        for (item in items) {
+            val key = resolvePlaceKey(item) ?: continue
             grouped.getOrPut(key) { ArrayList() }.add(item)
         }
+        if (grouped.isEmpty()) return emptyList()
 
         return grouped.entries.map { (key, bucket) ->
             val sorted = bucket.sortedByDescending { it.effectiveDateMillis }

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.Morph
+import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.cubicsToPath
 import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicX
@@ -60,6 +61,51 @@ class QingShapesTest {
         assertSame(QingExpressiveShapes.DiamondShape, QingExpressiveShapes.diamond())
         assertSame(QingExpressiveShapes.SoftCircleShape, QingExpressiveShapes.softCircle())
         assertSame(QingExpressiveShapes.PaletteSwatchMorph, QingExpressiveShapes.PaletteSwatchMorph)
+    }
+
+    @Test
+    fun `toolbox widget polygons normalize to full unit bounds and morph cleanly to soft circle`() {
+        listOf(
+            QingExpressiveShapes.CloverWidgetPolygon,
+            QingExpressiveShapes.GemWidgetPolygon,
+            QingExpressiveShapes.CookieNinePolygon,
+        ).forEach { polygon ->
+            val bounds = polygon.calculateBounds()
+            assertEquals(0f, bounds[0], 0.05f)
+            assertEquals(0f, bounds[1], 0.05f)
+            assertEquals(1f, bounds[2], 0.05f)
+            assertEquals(1f, bounds[3], 0.05f)
+        }
+
+        val widgetMorphs = listOf(
+            Triple(
+                QingExpressiveShapes.CloverToCircleMorph,
+                QingExpressiveShapes.CloverWidgetShape,
+                QingExpressiveShapes.SoftCircleShape,
+            ),
+            Triple(
+                QingExpressiveShapes.GemToCircleMorph,
+                QingExpressiveShapes.GemWidgetShape,
+                QingExpressiveShapes.SoftCircleShape,
+            ),
+            Triple(
+                QingExpressiveShapes.CookieNineToCircleMorph,
+                QingExpressiveShapes.CookieNineShape,
+                QingExpressiveShapes.SoftCircleShape,
+            ),
+        )
+
+        widgetMorphs.forEach { (morph, restShape, targetShape) ->
+            assertTrue(morph.asCubics(0f).isNotEmpty())
+            assertTrue(morph.asCubics(0.5f).isNotEmpty())
+            assertTrue(morph.asCubics(1f).isNotEmpty())
+
+            assertSame(restShape, QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 0f))
+            assertSame(targetShape, QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 1f))
+            assertTrue(
+                QingExpressiveShapes.resolveMorphShape(morph, restShape, targetShape, 0.5f) is MorphPolygonShape,
+            )
+        }
     }
 
     @Test

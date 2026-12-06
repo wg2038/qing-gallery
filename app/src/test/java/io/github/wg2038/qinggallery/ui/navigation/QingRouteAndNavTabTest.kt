@@ -79,6 +79,31 @@ class QingRouteAndNavTabTest {
         assertEquals("重新扫描", zhCnContext.getString(R.string.settings_rescan_action))
         assertEquals("重新掃描", zhTwContext.getString(R.string.settings_rescan_action))
 
+        assertEquals("Create & Clean", enContext.getString(R.string.toolbox_section_title))
+        assertEquals("创作与清理", zhCnContext.getString(R.string.toolbox_section_title))
+        assertEquals("創作與清理", zhTwContext.getString(R.string.toolbox_section_title))
+
+        assertEquals("Quick Collections", enContext.getString(R.string.toolbox_quick_section_title))
+        assertEquals("快捷分类", zhCnContext.getString(R.string.toolbox_quick_section_title))
+        assertEquals("快捷分類", zhTwContext.getString(R.string.toolbox_quick_section_title))
+
+        assertEquals("Clean Up", enContext.getString(R.string.toolbox_item_cleaner))
+        assertEquals("相似清理", zhCnContext.getString(R.string.toolbox_item_cleaner))
+        assertEquals("相似清理", zhTwContext.getString(R.string.toolbox_item_cleaner))
+
+        assertEquals(
+            "3 places visited",
+            enContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+        )
+        assertEquals(
+            "已打卡 3 个地点",
+            zhCnContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+        )
+        assertEquals(
+            "已打卡 3 個地點",
+            zhTwContext.resources.getQuantityString(R.plurals.toolbox_places_visited, 3, 3),
+        )
+
         assertEquals(
             "toolbox_editor?mediaId=42",
             QingToolboxRoute.imageEditor(42L),

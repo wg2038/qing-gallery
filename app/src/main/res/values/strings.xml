@@ -326,12 +326,12 @@
     </plurals>
 
     <string name="action_clear">Clear</string>
-    <string name="toolbox_section_title">Creation &amp; Cleanup Toolbox</string>
+    <string name="toolbox_section_title">Create &amp; Clean</string>
     <string name="toolbox_item_editor">Edit Photo</string>
     <string name="toolbox_item_video">Trim Video</string>
     <string name="toolbox_item_collage">Collage</string>
     <string name="toolbox_item_stitch">Long Stitch</string>
-    <string name="toolbox_item_cleaner">Clean Duplicates</string>
+    <string name="toolbox_item_cleaner">Clean Up</string>
     <string name="toolbox_choose_photo">Choose a photo</string>
     <string name="toolbox_choose_video">Choose a video</string>
     <string name="toolbox_no_media_available">No matching media found on device.</string>
@@ -433,14 +433,12 @@
     <string name="theme_use_system_font">Use system default font</string>
 
     <!-- Tabs 2 & 3 Expressive M3E redesign -->
-    <string name="toolbox_quick_section_title">Collections &amp; Discovery</string>
-    <string name="toolbox_item_editor_desc">Crop, color adjust, presets &amp; privacy mosaic</string>
-    <string name="toolbox_item_video_desc">Trim clips, mute audio &amp; save frame stills</string>
-    <string name="toolbox_item_collage_desc">Flexible 2–9 photo M3E layout grids</string>
-    <string name="toolbox_item_stitch_desc">Seamless vertical &amp; horizontal long shots</string>
-    <string name="toolbox_item_cleaner_desc">Review duplicates and free up device space</string>
-    <string name="toolbox_search_shortcut_title">Search photos &amp; videos</string>
-    <string name="toolbox_search_shortcut_desc">Instant offline search across filenames, places, albums &amp; dates</string>
+    <string name="toolbox_quick_section_title">Quick Collections</string>
+    <plurals name="toolbox_places_visited">
+        <item quantity="one">%1$d place visited</item>
+        <item quantity="other">%1$d places visited</item>
+    </plurals>
+    <string name="toolbox_places_empty">Explore photo footprints</string>
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">About</string>
