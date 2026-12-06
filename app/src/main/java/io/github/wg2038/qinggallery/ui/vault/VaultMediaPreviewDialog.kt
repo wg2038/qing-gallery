@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +59,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberQingPredictiveBackState
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -91,11 +94,31 @@ fun VaultMediaPreviewDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val backState = rememberQingPredictiveBackState(
+            enabled = true,
+            onBackCompleted = onDismiss,
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(Color.Black.copy(alpha = backState.backdropAlpha(baseAlpha = 1f))),
         ) {
+            val cardSurfaceColor = if (backState.progress > 0f) {
+                lerp(
+                    Color.Black,
+                    Color(0xFF121317),
+                    (backState.progress * 3f).coerceIn(0f, 1f),
+                )
+            } else {
+                Color.Black
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .qingPredictiveBackCard(backState)
+                    .background(cardSurfaceColor),
+            ) {
             if (item.mediaType == MediaType.VIDEO) {
                 VaultEncryptedVideoPlayer(
                     item = item,
@@ -168,6 +191,7 @@ fun VaultMediaPreviewDialog(
                     Text(stringResource(R.string.trash_delete_forever_action))
                 }
             }
+        }
         }
     }
 }

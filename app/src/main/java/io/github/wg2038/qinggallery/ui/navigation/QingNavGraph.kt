@@ -1,20 +1,29 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlin.math.roundToInt
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
@@ -40,10 +49,24 @@ import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 fun QingNavGraph(
     appContainer: QingAppContainer,
     modifier: Modifier = Modifier,
+    onAtRootDestinationChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val navController = rememberNavController()
+    val latestOnAtRootChanged by rememberUpdatedState(onAtRootDestinationChanged)
+
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            latestOnAtRootChanged(controller.previousBackStackEntry == null)
+        }
+        navController.addOnDestinationChangedListener(listener)
+        latestOnAtRootChanged(navController.previousBackStackEntry == null)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
+
     val vaultMoveCoordinator = remember(appContainer) {
         VaultMoveCoordinator(
             appContext = context.applicationContext,
@@ -64,10 +87,22 @@ fun QingNavGraph(
             navController = navController,
             startDestination = startDestination,
             modifier = modifier,
-            enterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
-            exitTransition = { fadeOut(QingMotionTokens.effectsDefault()) },
-            popEnterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
-            popExitTransition = { fadeOut(QingMotionTokens.effectsDefault()) },
+            enterTransition = {
+                scaleIn(
+                    initialScale = 0.96f,
+                    transformOrigin = TransformOrigin.Center,
+                    animationSpec = QingMotionTokens.navForwardSpatial(),
+                ) + fadeIn(QingMotionTokens.navForwardFade())
+            },
+            exitTransition = {
+                scaleOut(
+                    targetScale = 0.96f,
+                    transformOrigin = TransformOrigin.Center,
+                    animationSpec = QingMotionTokens.navForwardSpatial(),
+                ) + fadeOut(QingMotionTokens.navForwardFade())
+            },
+            popEnterTransition = { navPredictivePopEnterTransition() },
+            popExitTransition = { navPredictivePopExitTransition() },
         ) {
             composable(QingRoute.ONBOARDING) {
                 val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
@@ -205,14 +240,15 @@ fun QingNavGraph(
                         animationSpec = QingMotionTokens.spatialNoBouncy(),
                     ) + fadeIn(QingMotionTokens.effectsFast())
                 },
-                exitTransition = { fadeOut(QingMotionTokens.effectsFast()) },
-                popEnterTransition = { fadeIn(QingMotionTokens.effectsFast()) },
-                popExitTransition = {
+                exitTransition = {
                     scaleOut(
-                        targetScale = 0.92f,
-                        animationSpec = QingMotionTokens.spatialNoBouncy(),
-                    ) + fadeOut(QingMotionTokens.effectsFast())
+                        targetScale = 0.96f,
+                        transformOrigin = TransformOrigin.Center,
+                        animationSpec = QingMotionTokens.navForwardSpatial(),
+                    ) + fadeOut(QingMotionTokens.navForwardFade())
                 },
+                popEnterTransition = { navPredictivePopEnterTransition() },
+                popExitTransition = { viewerPredictivePopExitTransition() },
             ) { backStackEntry ->
                 val mediaId = backStackEntry.arguments?.getLong(QingRoute.VIEWER_ARG_ID) ?: -1L
                 val scope = backStackEntry.arguments?.getString(QingRoute.VIEWER_ARG_SCOPE) ?: "timeline"
@@ -255,3 +291,27 @@ fun QingNavGraph(
         }
     }
 }
+
+private fun navPredictivePopEnterTransition(): EnterTransition =
+    scaleIn(
+        initialScale = 0.95f,
+        transformOrigin = TransformOrigin.Center,
+        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeIn(QingMotionTokens.navPredictiveFadeIn())
+
+private fun navPredictivePopExitTransition(): ExitTransition =
+    scaleOut(
+        targetScale = 0.88f,
+        transformOrigin = TransformOrigin.Center,
+        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeOut(QingMotionTokens.navPredictiveFadeOut()) +
+        slideOutHorizontally(animationSpec = QingMotionTokens.navPredictiveSpatial()) { fullWidth ->
+            (fullWidth * 0.05f).roundToInt()
+        }
+
+private fun viewerPredictivePopExitTransition(): ExitTransition =
+    scaleOut(
+        targetScale = 0.85f,
+        transformOrigin = TransformOrigin.Center,
+        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeOut(QingMotionTokens.navPredictiveFadeOut())

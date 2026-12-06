@@ -2,6 +2,8 @@ package io.github.wg2038.qinggallery.ui.security
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,6 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -31,6 +35,7 @@ fun AppLockOverlay(
     biometricEnabled: Boolean,
     onVerifyPin: suspend (String) -> Boolean,
     onBiometricUnlocked: () -> Unit,
+    isAtRootDestination: Boolean = true,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -43,8 +48,10 @@ fun AppLockOverlay(
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = true) {
-        // Prevent dismissing App Lock via Back navigation
+    // Allow Android 14+ predictive Back-to-Home when at a root destination;
+    // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
+    BackHandler(enabled = !isAtRootDestination) {
+        activity?.moveTaskToBack(true)
     }
 
     val launchBiometric = {
@@ -69,6 +76,14 @@ fun AppLockOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center,

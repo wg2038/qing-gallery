@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
@@ -137,16 +139,10 @@ fun MediaViewerScreen(
         }
     }
 
-    BackHandler {
-        when {
-            state.wallpaperPreviewItem != null -> {
-                if (!isApplyingWallpaper) {
-                    viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
-                }
-            }
-            state.showExifSheet -> viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
-            else -> onNavigateBack()
-        }
+    // Only intercept system back when the EXIF sheet is open; normal fullscreen viewing
+    // delegates directly to NavHost's native predictive back SeekableTransitionState.
+    BackHandler(enabled = state.showExifSheet) {
+        viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
     }
 
     LaunchedEffect(viewModel) {
@@ -317,18 +313,37 @@ fun MediaViewerScreen(
             }
         }
 
+        val previewVisible = state.wallpaperPreviewItem != null
+        val wallpaperVisibilityState = remember { MutableTransitionState(false) }
+        wallpaperVisibilityState.targetState = previewVisible
+        var lastWallpaperPreviewItem by remember { mutableStateOf<MediaItem?>(null) }
+
+        LaunchedEffect(
+            state.wallpaperPreviewItem,
+            wallpaperVisibilityState.currentState,
+            wallpaperVisibilityState.targetState,
+        ) {
+            val active = state.wallpaperPreviewItem
+            if (active != null) {
+                lastWallpaperPreviewItem = active
+            } else if (!wallpaperVisibilityState.currentState && !wallpaperVisibilityState.targetState) {
+                lastWallpaperPreviewItem = null
+            }
+        }
+
         AnimatedVisibility(
-            visible = state.wallpaperPreviewItem != null,
+            visibleState = wallpaperVisibilityState,
             enter = fadeIn(QingMotionTokens.effectsFast()),
             exit = fadeOut(QingMotionTokens.effectsFast()),
             modifier = Modifier.fillMaxSize(),
         ) {
-            val previewMedia = state.wallpaperPreviewItem
+            val previewMedia = state.wallpaperPreviewItem ?: lastWallpaperPreviewItem
             if (previewMedia != null) {
                 QingDarkOverlayTheme {
                     WallpaperPreviewOverlay(
                         media = previewMedia,
                         isApplying = isApplyingWallpaper,
+                        isPreviewActive = previewVisible,
                         onApplyWallpaper = { flags, crop ->
                             if (isApplyingWallpaper) return@WallpaperPreviewOverlay
                             isApplyingWallpaper = true

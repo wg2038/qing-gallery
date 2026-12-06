@@ -71,7 +71,7 @@ fun PinSetupDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        BackHandler(enabled = true, onBack = handleBack)
+        BackHandler(enabled = stepConfirm, onBack = handleBack)
 
         Surface(
             modifier = Modifier.fillMaxSize(),

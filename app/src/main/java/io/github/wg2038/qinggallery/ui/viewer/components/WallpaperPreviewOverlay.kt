@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import android.app.WallpaperManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberQingPredictiveBackState
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -81,11 +85,26 @@ fun WallpaperPreviewOverlay(
     onApplyWallpaper: (flags: Int, crop: NormalizedCropRect) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    isPreviewActive: Boolean = true,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val (screenW, screenH) = remember(context) { WallpaperSetter.resolveDisplayPixelSize(context) }
     val screenAspect = screenW.toFloat() / screenH.toFloat()
+
+    val backState = rememberQingPredictiveBackState(
+        enabled = isPreviewActive && !isApplying,
+        onBackCompleted = onDismiss,
+    )
+    BackHandler(enabled = isPreviewActive && isApplying) {}
+
+    LaunchedEffect(isPreviewActive) {
+        if (isPreviewActive) {
+            backState.snapReset()
+        } else if (backState.progress > 0f) {
+            backState.animateToComplete()
+        }
+    }
 
     var imageW by remember(media.id) {
         mutableFloatStateOf(media.width.takeIf { it > 0 }?.toFloat() ?: screenW.toFloat())
@@ -108,10 +127,10 @@ fun WallpaperPreviewOverlay(
         )
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .background(Color.Black.copy(alpha = backState.backdropAlpha(baseAlpha = 0.94f)))
             .pointerInput(Unit) {
                 // Absorb background taps so viewer chrome doesn't toggle beneath overlay
                 awaitEachGesture {
@@ -122,6 +141,14 @@ fun WallpaperPreviewOverlay(
                 }
             },
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .qingPredictiveBackCard(backState)
+                .background(
+                    Color(0xFF121317).copy(alpha = (backState.progress * 4f).coerceIn(0f, 0.95f)),
+                ),
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -409,5 +436,6 @@ fun WallpaperPreviewOverlay(
                 }
             }
         }
+    }
     }
 }
