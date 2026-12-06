@@ -529,7 +529,7 @@
     <string name="update_install_perm_hint">Please grant permission to install apps from Qing Gallery in system settings, then tap Install again.</string>
     <string name="update_install_perm_action">Allow install</string>
 
-    <string name="updatelog_title">Changelog &amp; Commits</string>
+    <string name="updatelog_title">Changelog</string>
     <string name="updatelog_hero_desc">Live project history from %1$s/%2$s</string>
     <string name="updatelog_tab_milestones">Releases</string>
     <string name="updatelog_tab_commits">GitHub Commits</string>
