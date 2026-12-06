@@ -11,9 +11,11 @@ import io.github.wg2038.qinggallery.data.media.HttpUrlCoilFetcher
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 import io.github.wg2038.qinggallery.ui.settings.QingAppLanguage
 import io.github.wg2038.qinggallery.ui.shell.QingMainTab
+import io.github.wg2038.qinggallery.ui.shell.computeFloatingNavMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -131,5 +133,34 @@ class QingRouteAndNavTabTest {
 
         assertNotNull(factory.create("https://github.com/wg2038.png".toUri(), options, loader))
         assertNull(factory.create("content://media/external/images/media/1".toUri(), options, loader))
+    }
+
+    @Test
+    fun `floating nav bar preserves full 16dp metrics on wide screens and fits 360dp narrow screens without truncation`() {
+        val zhLabelWidths = listOf(28f, 28f, 28f)
+        val enLabelWidths = listOf(46f, 49f, 36f)
+
+        // Wide viewport (e.g. 412dp screen -> 310dp available for nav bar) keeps full 16dp/22dp specs.
+        val wideZh = computeFloatingNavMetrics(maxBarWidthDp = 310f, labelWidthsDp = zhLabelWidths)
+        assertEquals(16f, wideZh.horizontalPadding.value, 1e-3f)
+        assertEquals(22f, wideZh.iconSize.value, 1e-3f)
+        assertEquals(6f, wideZh.iconTextSpacing.value, 1e-3f)
+        assertEquals(1f, wideZh.labelFontScale, 1e-3f)
+
+        // Narrow 360dp viewport (360 - 28 outer - 64 search - 10 gap = 258dp) fits Chinese & English cleanly.
+        val narrowMaxBarWidth = 258f
+        val narrowZh = computeFloatingNavMetrics(maxBarWidthDp = narrowMaxBarWidth, labelWidthsDp = zhLabelWidths)
+        val zhTotalWidth = 12f + zhLabelWidths.sum() * narrowZh.labelFontScale +
+            3 * (narrowZh.horizontalPadding.value * 2f + narrowZh.iconSize.value + narrowZh.iconTextSpacing.value) +
+            2 * narrowZh.tabGap.value
+        assertTrue(zhTotalWidth <= narrowMaxBarWidth)
+        assertEquals(22f, narrowZh.iconSize.value, 1e-3f)
+        assertEquals(1f, narrowZh.labelFontScale, 1e-3f)
+
+        val narrowEn = computeFloatingNavMetrics(maxBarWidthDp = narrowMaxBarWidth, labelWidthsDp = enLabelWidths)
+        val enTotalWidth = 12f + enLabelWidths.sum() * narrowEn.labelFontScale +
+            3 * (narrowEn.horizontalPadding.value * 2f + narrowEn.iconSize.value + narrowEn.iconTextSpacing.value) +
+            2 * narrowEn.tabGap.value
+        assertTrue(enTotalWidth <= narrowMaxBarWidth)
     }
 }

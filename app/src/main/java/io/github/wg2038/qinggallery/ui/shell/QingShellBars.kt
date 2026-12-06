@@ -1,19 +1,30 @@
 package io.github.wg2038.qinggallery.ui.shell
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -22,27 +33,134 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import kotlin.math.max
+
+private val NavBarHeight = 64.dp
+private val NavTrayPadding = 6.dp
+private val NavBarInnerHeight = 52.dp
+private val NavDefaultTabHorizontalPadding = 16.dp
+private val NavDefaultIconSize = 22.dp
+private val NavDefaultIconTextSpacing = 6.dp
+private val NavDefaultTabGap = 2.dp
+private val SearchFabSize = 64.dp
+
+internal data class FloatingNavMetrics(
+    val horizontalPadding: Dp,
+    val iconSize: Dp,
+    val iconTextSpacing: Dp,
+    val tabGap: Dp,
+    val labelFontScale: Float,
+)
+
+private data class TabBounds(
+    val leftPx: Float,
+    val widthPx: Float,
+)
+
+/**
+ * Computes responsive M3E spacing/sizing for [QingFloatingNavBar]: keeps the full 16dp horizontal
+ * tab padding and 22dp icon metrics whenever they fit, and gracefully compacts padding/typography
+ * on narrow 360dp viewports so all 3 tabs stay single-line without ellipsis truncation.
+ */
+internal fun computeFloatingNavMetrics(
+    maxBarWidthDp: Float,
+    labelWidthsDp: List<Float>,
+): FloatingNavMetrics {
+    val fullSpec = FloatingNavMetrics(
+        horizontalPadding = NavDefaultTabHorizontalPadding,
+        iconSize = NavDefaultIconSize,
+        iconTextSpacing = NavDefaultIconTextSpacing,
+        tabGap = NavDefaultTabGap,
+        labelFontScale = 1f,
+    )
+    if (!maxBarWidthDp.isFinite() || labelWidthsDp.isEmpty()) return fullSpec
+
+    val tabCount = labelWidthsDp.size
+    val totalLabels = labelWidthsDp.sum()
+    val trayPaddingTotal = NavTrayPadding.value * 2f
+    val availableInner = (maxBarWidthDp - trayPaddingTotal - 1f).coerceAtLeast(0f)
+
+    val fullRequired = totalLabels +
+        tabCount * (NavDefaultTabHorizontalPadding.value * 2f + NavDefaultIconSize.value + NavDefaultIconTextSpacing.value) +
+        (tabCount - 1) * NavDefaultTabGap.value
+    if (fullRequired <= availableInner) return fullSpec
+
+    // First absorb tight width into tab horizontal padding while preserving full icon and 14sp label.
+    val baseIconAndGaps = tabCount * (NavDefaultIconSize.value + NavDefaultIconTextSpacing.value) +
+        (tabCount - 1) * NavDefaultTabGap.value
+    val neededPadding = (availableInner - totalLabels - baseIconAndGaps) / (tabCount * 2f)
+    if (neededPadding >= 10f) {
+        return fullSpec.copy(horizontalPadding = neededPadding.dp)
+    }
+
+    // Compact fallback for narrower screens or wider English/scaled labels without truncation.
+    val compactPadding = 10f
+    val compactIcon = 20f
+    val compactSpacing = 4f
+    val compactGap = 2f
+    val compactChrome = tabCount * (compactPadding * 2f + compactIcon + compactSpacing) +
+        (tabCount - 1) * compactGap
+    val textBudget = (availableInner - compactChrome).coerceAtLeast(0f)
+    val fontScale = if (totalLabels > 0f) (textBudget / totalLabels).coerceIn(0.75f, 1f) else 1f
+    if (totalLabels * fontScale <= textBudget + 0.5f) {
+        return FloatingNavMetrics(
+            horizontalPadding = compactPadding.dp,
+            iconSize = compactIcon.dp,
+            iconTextSpacing = compactSpacing.dp,
+            tabGap = compactGap.dp,
+            labelFontScale = fontScale,
+        )
+    }
+
+    val ultraCompactPadding = 8f
+    val ultraCompactIcon = 18f
+    val ultraCompactSpacing = 3f
+    val ultraChrome = tabCount * (ultraCompactPadding * 2f + ultraCompactIcon + ultraCompactSpacing) +
+        (tabCount - 1) * compactGap
+    val ultraBudget = (availableInner - ultraChrome).coerceAtLeast(0f)
+    val ultraFontScale = if (totalLabels > 0f) (ultraBudget / totalLabels).coerceIn(0.65f, 1f) else 1f
+    return FloatingNavMetrics(
+        horizontalPadding = ultraCompactPadding.dp,
+        iconSize = ultraCompactIcon.dp,
+        iconTextSpacing = ultraCompactSpacing.dp,
+        tabGap = compactGap.dp,
+        labelFontScale = ultraFontScale,
+    )
+}
 
 @Composable
 fun QingMainTopBar(
     activeTab: QingMainTab,
     onSettingsClick: () -> Unit,
 ) {
+    val titleShiftPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -50,14 +168,32 @@ fun QingMainTopBar(
             .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(activeTab.heroTitleRes),
-            style = QingTextStyles.mainScreenTitle(),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (
+                    slideInHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) {
+                        direction * titleShiftPx
+                    } + fadeIn(animationSpec = QingMotionTokens.effectsFast())
+                ) togetherWith (
+                    slideOutHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) {
+                        -direction * titleShiftPx
+                    } + fadeOut(animationSpec = QingMotionTokens.effectsFast())
+                ) using SizeTransform(clip = false)
+            },
             modifier = Modifier.weight(1f),
-        )
+            label = "main_top_bar_title",
+        ) { tab ->
+            Text(
+                text = stringResource(tab.heroTitleRes),
+                style = QingTextStyles.mainScreenTitle(),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         FilledTonalIconButton(onClick = onSettingsClick) {
             Icon(
@@ -74,68 +210,153 @@ fun QingFloatingNavBar(
     onTabSelected: (QingMainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.heightIn(min = 54.dp),
-        shape = QingShapeTokens.FloatingNavBar,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            QingMainTab.entries.forEach { tab ->
-                val selected = tab == selectedTab
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
-                    },
-                    animationSpec = QingMotionTokens.effectsDefault(),
-                    label = "nav_pill_color",
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = QingMotionTokens.effectsDefault(),
-                    label = "nav_content_color",
-                )
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val baseLabelStyle = MaterialTheme.typography.labelLarge.emphasized()
+    val tabLabels = QingMainTab.entries.map { stringResource(it.labelRes) }
 
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = pillColor,
-                    contentColor = contentColor,
-                    modifier = Modifier
-                        .clip(QingShapeTokens.Pill)
-                        .qingSpringPress(
-                            pressedScale = 0.94f,
-                            role = Role.Tab,
-                            onClick = { onTabSelected(tab) },
+    BoxWithConstraints(modifier = modifier) {
+        val maxBarWidthDp = if (maxWidth == Dp.Infinity) Float.POSITIVE_INFINITY else maxWidth.value
+        val metrics = remember(maxBarWidthDp, tabLabels, baseLabelStyle, density) {
+            val labelWidthsDp = tabLabels.map { label ->
+                val widthPx = textMeasurer.measure(
+                    text = label,
+                    style = baseLabelStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                with(density) { widthPx.toDp().value }
+            }
+            computeFloatingNavMetrics(
+                maxBarWidthDp = maxBarWidthDp,
+                labelWidthsDp = labelWidthsDp,
+            )
+        }
+        val effectiveLabelStyle = remember(baseLabelStyle, metrics.labelFontScale) {
+            if (metrics.labelFontScale >= 0.999f) {
+                baseLabelStyle
+            } else {
+                baseLabelStyle.copy(fontSize = baseLabelStyle.fontSize * metrics.labelFontScale)
+            }
+        }
+
+        val tabBounds = remember { mutableStateMapOf<QingMainTab, TabBounds>() }
+        var rowWidthPx by remember { mutableFloatStateOf(0f) }
+        val selectedBounds = tabBounds[selectedTab]
+
+        Surface(
+            modifier = Modifier.height(NavBarHeight),
+            shape = QingShapeTokens.FloatingNavBar,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp,
+        ) {
+            Box(
+                modifier = Modifier.padding(NavTrayPadding),
+            ) {
+                if (selectedBounds != null) {
+                    val animatedOffsetX by animateFloatAsState(
+                        targetValue = selectedBounds.leftPx,
+                        animationSpec = QingMotionTokens.spatialExpressive(
+                            stiffness = Spring.StiffnessMedium,
                         ),
+                        label = "nav_pill_offset_x",
+                    )
+                    val animatedWidthPx by animateFloatAsState(
+                        targetValue = selectedBounds.widthPx,
+                        animationSpec = QingMotionTokens.spatialExpressive(
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "nav_pill_width_px",
+                    )
+                    val safeWidthPx = animatedWidthPx.coerceAtLeast(0f)
+                    val maxRightBoundPx = max(
+                        rowWidthPx,
+                        tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
+                    )
+                    val maxOffsetX = (maxRightBoundPx - safeWidthPx).coerceAtLeast(0f)
+                    val safeOffsetX = animatedOffsetX.coerceIn(0f, maxOffsetX)
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .height(NavBarInnerHeight)
+                            .width(with(density) { safeWidthPx.toDp() })
+                            .graphicsLayer {
+                                translationX = safeOffsetX
+                            }
+                            .background(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = QingShapeTokens.Pill,
+                            ),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        val measuredWidth = coordinates.size.width.toFloat()
+                        if (rowWidthPx != measuredWidth) {
+                            rowWidthPx = measuredWidth
+                        }
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(metrics.tabGap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.labelRes),
-                            modifier = Modifier.size(19.dp),
+                    QingMainTab.entries.forEachIndexed { index, tab ->
+                        val selected = tab == selectedTab
+                        val labelText = tabLabels[index]
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = QingMotionTokens.effectsDefault(),
+                            label = "nav_content_color",
                         )
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = QingTextStyles.navCapsuleLabel(),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+
+                        Box(
+                            modifier = Modifier
+                                .height(NavBarInnerHeight)
+                                .onGloballyPositioned { coordinates ->
+                                    val nextBounds = TabBounds(
+                                        leftPx = coordinates.positionInParent().x,
+                                        widthPx = coordinates.size.width.toFloat(),
+                                    )
+                                    if (tabBounds[tab] != nextBounds) {
+                                        tabBounds[tab] = nextBounds
+                                    }
+                                }
+                                .clip(QingShapeTokens.Pill)
+                                .semantics { this.selected = selected }
+                                .qingSpringPress(
+                                    pressedScale = 0.94f,
+                                    role = Role.Tab,
+                                    onClick = { onTabSelected(tab) },
+                                )
+                                .padding(horizontal = metrics.horizontalPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(metrics.iconTextSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = labelText,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(metrics.iconSize),
+                                )
+                                Text(
+                                    text = labelText,
+                                    style = effectiveLabelStyle,
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -160,15 +381,15 @@ fun QingFloatingSearchButton(
         label = "search_fab_scale",
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) 16.dp else 27.dp,
+        targetValue = if (isPressed) 20.dp else 32.dp,
         animationSpec = QingMotionTokens.spatialFast(),
         label = "search_fab_corner",
     )
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
 
     Surface(
         modifier = modifier
-            .size(54.dp)
+            .size(SearchFabSize)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -190,7 +411,7 @@ fun QingFloatingSearchButton(
             Icon(
                 imageVector = QingIcons.Search,
                 contentDescription = stringResource(R.string.action_search),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
     }

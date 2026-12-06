@@ -6,8 +6,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -74,6 +78,7 @@ import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.toolbox.ToolsCollectionsScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Primary 3-tab M3E navigation architecture:
@@ -321,8 +326,19 @@ fun QingMainShell(
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
-                    fadeIn(animationSpec = QingMotionTokens.effectsDefault()) togetherWith
-                        fadeOut(animationSpec = QingMotionTokens.effectsDefault())
+                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (
+                        slideInHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) { fullWidth ->
+                            direction * (fullWidth * 0.08f).roundToInt()
+                        } + fadeIn(animationSpec = QingMotionTokens.effectsFast()) + scaleIn(
+                            initialScale = 0.98f,
+                            animationSpec = QingMotionTokens.spatialNoBouncy(),
+                        )
+                    ) togetherWith (
+                        slideOutHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) { fullWidth ->
+                            -direction * (fullWidth * 0.08f).roundToInt()
+                        } + fadeOut(animationSpec = QingMotionTokens.effectsFast())
+                    ) using SizeTransform(clip = false)
                 },
                 label = "main_tab_content",
             ) { tab ->
