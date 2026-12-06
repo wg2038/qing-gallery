@@ -97,6 +97,16 @@
     <string name="exif_set_wallpaper">Set wallpaper</string>
     <string name="exif_copied_message">Copied to clipboard</string>
     <string name="exif_wallpaper_unavailable">No wallpaper handler found</string>
+    <string name="wallpaper_target_home">Home screen</string>
+    <string name="wallpaper_target_lock">Lock screen</string>
+    <string name="wallpaper_target_both">Home &amp; lock screens</string>
+    <string name="wallpaper_set_success">Wallpaper updated</string>
+    <string name="wallpaper_set_failed">Could not set wallpaper</string>
+    <string name="wallpaper_preview_hint">Pinch or drag to adjust framing</string>
+    <string name="wallpaper_applying">Applying wallpaper…</string>
+    <string name="wallpaper_reset_crop">Reset</string>
+    <string name="badge_raw" translatable="false">RAW</string>
+    <string name="badge_ultra_hdr" translatable="false">Ultra HDR</string>
     <string name="msg_trash_confirmed">Moved %1$d item(s) to Trash</string>
     <string name="msg_favorite_confirmed">Updated favorite status</string>
     <string name="msg_system_action_cancelled">Action cancelled</string>
@@ -441,6 +451,12 @@
     <string name="viewer_ocr_scanning">Recognizing Chinese &amp; English text…</string>
     <string name="viewer_ocr_recognize_btn">Recognize text in image</string>
     <string name="viewer_ocr_no_text">No text detected (tap to re-scan)</string>
+    <string name="viewer_ocr_idle_label">Text in image</string>
+    <string name="viewer_ocr_empty_label">No text detected</string>
+    <string name="viewer_ocr_scanning_label">Scanning text…</string>
+    <string name="viewer_ocr_action_scan">Scan</string>
+    <string name="viewer_ocr_action_retry">Retry</string>
+    <string name="viewer_ocr_action_copy">Copy</string>
 
     <string name="settings_local_ai_toggle">On-device AI indexing</string>
     <string name="settings_local_ai_subtitle">Chinese OCR &amp; face clustering</string>

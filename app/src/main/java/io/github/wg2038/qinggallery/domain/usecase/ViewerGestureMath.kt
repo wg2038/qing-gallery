@@ -222,3 +222,124 @@ object ExifSwipeMath {
             (upwardDistance > thresholdPx * 0.4f && upwardVelocity > 900f)
     }
 }
+
+data class WallpaperTransformState(
+    val scale: Float = 1f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+)
+
+/**
+ * Pure deterministic cover-fit zoom, clamped pan, and normalized crop calculation for
+ * the in-app screen-aspect wallpaper framing preview.
+ */
+object WallpaperCropMath {
+
+    const val MIN_SCALE = 1f
+    const val MAX_SCALE = 4f
+
+    fun baseCoverScale(
+        imageWidth: Float,
+        imageHeight: Float,
+        frameWidth: Float,
+        frameHeight: Float,
+    ): Float {
+        if (imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f) {
+            return 1f
+        }
+        return maxOf(frameWidth / imageWidth, frameHeight / imageHeight)
+    }
+
+    fun maxOffsets(
+        imageWidth: Float,
+        imageHeight: Float,
+        frameWidth: Float,
+        frameHeight: Float,
+        userScale: Float,
+    ): Pair<Float, Float> {
+        val safeScale = userScale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val totalScale = baseCoverScale(imageWidth, imageHeight, frameWidth, frameHeight) * safeScale
+        val displayedW = imageWidth * totalScale
+        val displayedH = imageHeight * totalScale
+        val maxX = ((displayedW - frameWidth) / 2f).coerceAtLeast(0f)
+        val maxY = ((displayedH - frameHeight) / 2f).coerceAtLeast(0f)
+        return maxX to maxY
+    }
+
+    fun applyGesture(
+        current: WallpaperTransformState,
+        zoomFactor: Float,
+        panDx: Float,
+        panDy: Float,
+        imageWidth: Float,
+        imageHeight: Float,
+        frameWidth: Float,
+        frameHeight: Float,
+    ): WallpaperTransformState {
+        val safeZoom = if (zoomFactor > 0f && !zoomFactor.isNaN()) zoomFactor else 1f
+        val nextScale = (current.scale * safeZoom).coerceIn(MIN_SCALE, MAX_SCALE)
+        val actualZoom = if (current.scale > 0f) nextScale / current.scale else 1f
+        val rawX = current.offsetX * actualZoom + panDx
+        val rawY = current.offsetY * actualZoom + panDy
+        val (maxX, maxY) = maxOffsets(imageWidth, imageHeight, frameWidth, frameHeight, nextScale)
+        return WallpaperTransformState(
+            scale = nextScale,
+            offsetX = rawX.coerceIn(-maxX, maxX),
+            offsetY = rawY.coerceIn(-maxY, maxY),
+        )
+    }
+
+    fun computeNormalizedCrop(
+        imageWidth: Float,
+        imageHeight: Float,
+        frameWidth: Float,
+        frameHeight: Float,
+        transform: WallpaperTransformState,
+    ): NormalizedCropRect {
+        if (imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f) {
+            return NormalizedCropRect(0f, 0f, 1f, 1f)
+        }
+        val safeScale = transform.scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val totalScale = baseCoverScale(imageWidth, imageHeight, frameWidth, frameHeight) * safeScale
+        val displayedW = imageWidth * totalScale
+        val displayedH = imageHeight * totalScale
+        val (maxX, maxY) = maxOffsets(imageWidth, imageHeight, frameWidth, frameHeight, safeScale)
+        val offsetX = transform.offsetX.coerceIn(-maxX, maxX)
+        val offsetY = transform.offsetY.coerceIn(-maxY, maxY)
+        val imgLeftInFrame = frameWidth / 2f + offsetX - displayedW / 2f
+        val imgTopInFrame = frameHeight / 2f + offsetY - displayedH / 2f
+        val left = ((0f - imgLeftInFrame) / displayedW).coerceIn(0f, 1f)
+        val top = ((0f - imgTopInFrame) / displayedH).coerceIn(0f, 1f)
+        val right = ((frameWidth - imgLeftInFrame) / displayedW).coerceIn(left, 1f)
+        val bottom = ((frameHeight - imgTopInFrame) / displayedH).coerceIn(top, 1f)
+        return NormalizedCropRect(left = left, top = top, right = right, bottom = bottom)
+    }
+
+    fun calculateSampleSize(
+        srcWidth: Int,
+        srcHeight: Int,
+        reqWidth: Int,
+        reqHeight: Int,
+    ): Int {
+        if (srcWidth <= 0 || srcHeight <= 0 || reqWidth <= 0 || reqHeight <= 0) return 1
+        var sample = 1
+        while (srcWidth / (sample * 2) >= reqWidth && srcHeight / (sample * 2) >= reqHeight) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    fun resolveTargetDecodeSize(
+        screenWidth: Int,
+        screenHeight: Int,
+        crop: NormalizedCropRect,
+    ): Pair<Int, Int> {
+        val safeW = screenWidth.coerceAtLeast(1)
+        val safeH = screenHeight.coerceAtLeast(1)
+        val cropWFraction = (crop.right - crop.left).coerceAtLeast(0.15f)
+        val cropHFraction = (crop.bottom - crop.top).coerceAtLeast(0.15f)
+        val reqW = (safeW / cropWFraction).toInt().coerceIn(safeW, 4096)
+        val reqH = (safeH / cropHFraction).toInt().coerceIn(safeH, 4096)
+        return reqW to reqH
+    }
+}

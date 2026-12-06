@@ -1,9 +1,5 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,16 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import androidx.print.PrintHelper
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
-import io.github.wg2038.qinggallery.data.exif.ExifStripper
-import io.github.wg2038.qinggallery.domain.model.MediaItem
-import kotlinx.coroutines.withContext
 
 /**
  * Pre-share M3E bottom sheet giving users explicit control over stripping GPS coordinates
@@ -121,43 +111,5 @@ fun SharePrivacyBottomSheet(
                 )
             }
         }
-    }
-}
-
-object ViewerSystemActions {
-
-    suspend fun copyImageToClipboard(
-        context: Context,
-        item: MediaItem,
-        dispatchers: DispatcherProvider,
-    ): Boolean {
-        val clipUri = ExifStripper.createClipboardImageUri(context, item, dispatchers) ?: return false
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            ?: return false
-        clipboard.setPrimaryClip(
-            ClipData.newUri(context.contentResolver, item.displayName, clipUri),
-        )
-        return true
-    }
-
-    suspend fun printImage(
-        context: Context,
-        item: MediaItem,
-        dispatchers: DispatcherProvider,
-    ): Boolean {
-        if (!PrintHelper.systemSupportsPrint()) return false
-        val bitmap = withContext(dispatchers.io) {
-            runCatching {
-                context.contentResolver.openInputStream(item.contentUri.toUri())?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
-            }.getOrNull()
-        } ?: return false
-
-        val helper = PrintHelper(context).apply {
-            scaleMode = PrintHelper.SCALE_MODE_FIT
-        }
-        helper.printBitmap(item.displayName, bitmap)
-        return true
     }
 }

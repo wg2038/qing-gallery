@@ -1,8 +1,11 @@
 package io.github.wg2038.qinggallery.data.exif
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.location.Address
 import android.location.Geocoder
+import android.os.Build
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -36,6 +39,10 @@ class LocalExifResolver(
         var exifHeight = item.height
         var lat = item.latitude
         var lon = item.longitude
+        var xmpData: String? = null
+        val isRaw = item.isRaw || ExifFormatter.isRawFormat(item.mimeType, item.displayName)
+        var isUltraHdr = false
+        var colorSpaceLabel: String? = null
 
         if (item.mediaType == MediaType.IMAGE) {
             runCatching {
@@ -54,6 +61,7 @@ class LocalExifResolver(
                         .takeIf { it > 0.0 }
                         ?: exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)
                             .takeIf { it > 0.0 }
+                    xmpData = exif.getAttribute(ExifInterface.TAG_XMP)
 
                     if (exifWidth <= 0 || exifHeight <= 0) {
                         val w = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
@@ -70,6 +78,33 @@ class LocalExifResolver(
                             lon = coords[1]
                         }
                     }
+                }
+            }
+
+            if (!item.isAnimatedOrGif && !isRaw) {
+                var probeBitmap: Bitmap? = null
+                var decodedSuccessfully = false
+                try {
+                    val source = ImageDecoder.createSource(context.contentResolver, item.contentUri.toUri())
+                    probeBitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        colorSpaceLabel = ExifFormatter.formatColorSpaceLabel(info.colorSpace?.name)
+                        decoder.setTargetSize(64, 64)
+                    }
+                    decodedSuccessfully = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        isUltraHdr = probeBitmap.hasGainmap()
+                    }
+                } catch (_: Throwable) {
+                    decodedSuccessfully = false
+                } finally {
+                    probeBitmap?.recycle()
+                }
+
+                if (!isUltraHdr &&
+                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !decodedSuccessfully)
+                ) {
+                    isUltraHdr = ExifFormatter.hasUltraHdrXmp(xmpData)
                 }
             }
         }
@@ -118,6 +153,9 @@ class LocalExifResolver(
             },
             resolvedLocation = resolvedLocation,
             storagePathText = storagePath,
+            isUltraHdr = isUltraHdr,
+            isRaw = isRaw,
+            colorSpaceLabel = colorSpaceLabel,
         )
     }
 

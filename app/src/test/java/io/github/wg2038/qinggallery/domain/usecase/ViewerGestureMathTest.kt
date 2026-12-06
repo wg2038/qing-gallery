@@ -118,4 +118,59 @@ class ViewerGestureMathTest {
         assertEquals(-28f, ExifSwipeMath.dampedLiftOffsetY(rawDragY = -100f, maxLiftPx = 48f), 0.001f)
         assertEquals(-48f, ExifSwipeMath.dampedLiftOffsetY(rawDragY = -500f, maxLiftPx = 48f), 0.001f)
     }
+
+    @Test
+    fun `wallpaper crop math computes centered cover crop, pan bounds, zoom crop, and sampling`() {
+        val centered = WallpaperCropMath.computeNormalizedCrop(
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            transform = WallpaperTransformState(),
+        )
+        assertEquals(0.25f, centered.left, 0.001f)
+        assertEquals(0.75f, centered.right, 0.001f)
+        assertEquals(0.0f, centered.top, 0.001f)
+        assertEquals(1.0f, centered.bottom, 0.001f)
+
+        val pannedLeftEdge = WallpaperCropMath.applyGesture(
+            current = WallpaperTransformState(),
+            zoomFactor = 1f,
+            panDx = 500f, // should clamp at +150
+            panDy = 100f, // should clamp at 0
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+        )
+        assertEquals(150f, pannedLeftEdge.offsetX, 0.001f)
+        assertEquals(0f, pannedLeftEdge.offsetY, 0.001f)
+
+        val leftCrop = WallpaperCropMath.computeNormalizedCrop(
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            transform = pannedLeftEdge,
+        )
+        assertEquals(0.0f, leftCrop.left, 0.001f)
+        assertEquals(0.5f, leftCrop.right, 0.001f)
+
+        val zoomed = WallpaperCropMath.computeNormalizedCrop(
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            transform = WallpaperTransformState(scale = 2f),
+        )
+        assertEquals(0.375f, zoomed.left, 0.001f)
+        assertEquals(0.625f, zoomed.right, 0.001f)
+        assertEquals(0.25f, zoomed.top, 0.001f)
+        assertEquals(0.75f, zoomed.bottom, 0.001f)
+
+        assertEquals(2, WallpaperCropMath.calculateSampleSize(4000, 3000, 1080, 1400))
+        val (reqW, reqH) = WallpaperCropMath.resolveTargetDecodeSize(1080, 2400, zoomed)
+        assertEquals(4096, reqW)
+        assertEquals(4096, reqH)
+    }
 }

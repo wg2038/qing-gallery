@@ -28,6 +28,9 @@ data class ExifMetadata(
     val coordinatesFormatted: String?,
     val resolvedLocation: String?,
     val storagePathText: String,
+    val isUltraHdr: Boolean = false,
+    val isRaw: Boolean = false,
+    val colorSpaceLabel: String? = null,
 )
 
 /**
@@ -150,4 +153,76 @@ object ExifFormatter {
             else -> "$cleanMake $cleanModel"
         }
     }
+
+    /**
+     * Maps MIME type (with filename extension fallback) to a compact uppercase badge label
+     * such as `HEIC`, `JPEG`, `PNG`, `DNG`, `RAW`, or `MP4`.
+     */
+    fun formatMediaBadge(
+        mimeType: String,
+        displayName: String = "",
+    ): String {
+        val lowerMime = mimeType.trim().lowercase(Locale.US)
+        val ext = displayName.substringAfterLast('.', "").trim().lowercase(Locale.US)
+        return when {
+            lowerMime.contains("heic") || ext == "heic" -> "HEIC"
+            lowerMime.contains("heif") || ext == "heif" -> "HEIF"
+            lowerMime.contains("jpeg") || lowerMime.contains("jpg") -> "JPEG"
+            lowerMime.contains("png") -> "PNG"
+            lowerMime.contains("webp") -> "WEBP"
+            lowerMime.contains("gif") -> "GIF"
+            lowerMime.contains("avif") -> "AVIF"
+            lowerMime.contains("dng") || ext == "dng" -> "DNG"
+            lowerMime.contains("cr3") || ext == "cr3" -> "CR3"
+            lowerMime.contains("cr2") || ext == "cr2" -> "CR2"
+            lowerMime.contains("nef") || ext == "nef" -> "NEF"
+            lowerMime.contains("arw") || ext == "arw" -> "ARW"
+            lowerMime.contains("raf") || ext == "raf" -> "RAF"
+            lowerMime.contains("orf") || ext == "orf" -> "ORF"
+            lowerMime.contains("rw2") || ext == "rw2" -> "RW2"
+            lowerMime.contains("pef") || ext == "pef" -> "PEF"
+            lowerMime.contains("raw") || ext == "raw" -> "RAW"
+            lowerMime.contains("mp4") -> "MP4"
+            lowerMime.contains("quicktime") || ext == "mov" -> "MOV"
+            lowerMime.contains("matroska") || ext == "mkv" -> "MKV"
+            lowerMime.contains("webm") -> "WEBM"
+            lowerMime.contains("3gpp") -> "3GP"
+            else -> lowerMime.substringAfter('/', "")
+                .substringAfter("x-", "")
+                .substringBefore(';')
+                .trim()
+                .uppercase(Locale.US)
+                .takeIf { it.isNotEmpty() && it != "*" }
+                ?: ext.uppercase(Locale.US)
+        }
+    }
+
+    fun isRawFormat(
+        mimeType: String,
+        displayName: String = "",
+    ): Boolean {
+        val lowerMime = mimeType.trim().lowercase(Locale.US)
+        val ext = displayName.substringAfterLast('.', "").trim().lowercase(Locale.US)
+        return RAW_KEYWORDS.any { lowerMime.contains(it) } || ext in RAW_EXTENSIONS
+    }
+
+    fun hasUltraHdrXmp(xmpXml: String?): Boolean {
+        if (xmpXml.isNullOrBlank()) return false
+        return xmpXml.contains("hdrgm:Version", ignoreCase = true) ||
+            xmpXml.contains("GainMap", ignoreCase = true)
+    }
+
+    fun formatColorSpaceLabel(rawName: String?): String? {
+        val clean = rawName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            clean.contains("P3", ignoreCase = true) -> "Display P3"
+            clean.contains("2020", ignoreCase = true) -> "BT.2020"
+            clean.contains("Adobe", ignoreCase = true) -> "Adobe RGB"
+            clean.contains("sRGB", ignoreCase = true) -> "sRGB"
+            else -> clean
+        }
+    }
+
+    private val RAW_KEYWORDS = setOf("dng", "raw", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef")
+    private val RAW_EXTENSIONS = RAW_KEYWORDS
 }

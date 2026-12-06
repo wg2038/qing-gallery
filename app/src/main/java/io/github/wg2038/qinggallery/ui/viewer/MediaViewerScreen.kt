@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +19,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -36,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
@@ -52,9 +53,12 @@ import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
-import io.github.wg2038.qinggallery.ui.viewer.components.ViewerSystemActions
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
+import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperApplyResult
+import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperPreviewOverlay
+import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperSetter
 import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private data class PendingViewerWrite(
@@ -78,10 +82,13 @@ fun MediaViewerScreen(
     val resources = LocalResources.current
     val view = LocalView.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var dragDismissProgress by remember { mutableFloatStateOf(0f) }
     var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
     var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
+    var isApplyingWallpaper by remember { mutableStateOf(false) }
 
     val vaultDeleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -130,10 +137,14 @@ fun MediaViewerScreen(
     }
 
     BackHandler {
-        if (state.showExifSheet) {
-            viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
-        } else {
-            onNavigateBack()
+        when {
+            state.wallpaperPreviewItem != null -> {
+                if (!isApplyingWallpaper) {
+                    viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
+                }
+            }
+            state.showExifSheet -> viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
+            else -> onNavigateBack()
         }
     }
 
@@ -151,51 +162,6 @@ fun MediaViewerScreen(
                     if (shareIntent != null) context.startActivity(shareIntent)
                 }
 
-                is MediaViewerEffect.CopyImageToClipboard -> {
-                    val ok = ViewerSystemActions.copyImageToClipboard(
-                        context = context,
-                        item = effect.item,
-                        dispatchers = DefaultDispatcherProvider,
-                    )
-                    Toast.makeText(
-                        context,
-                        resources.getString(
-                            if (ok) R.string.viewer_image_copied else R.string.viewer_action_failed,
-                        ),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-
-                is MediaViewerEffect.PrintImage -> {
-                    val ok = ViewerSystemActions.printImage(
-                        context = context,
-                        item = effect.item,
-                        dispatchers = DefaultDispatcherProvider,
-                    )
-                    if (!ok) {
-                        Toast.makeText(
-                            context,
-                            resources.getString(R.string.viewer_print_unavailable),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
-
-                is MediaViewerEffect.LaunchWallpaperChooser -> {
-                    runCatching {
-                        val attachIntent = Intent(Intent.ACTION_ATTACH_DATA).apply {
-                            addCategory(Intent.CATEGORY_DEFAULT)
-                            setDataAndType(effect.item.contentUri.toUri(), effect.item.mimeType)
-                            putExtra("mimeType", effect.item.mimeType)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(
-                            Intent.createChooser(attachIntent, resources.getString(R.string.exif_set_wallpaper)),
-                        )
-                    }.onFailure {
-                        Toast.makeText(context, resources.getString(R.string.exif_wallpaper_unavailable), Toast.LENGTH_SHORT).show()
-                    }
-                }
                 is MediaViewerEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingViewerWrite(effect.action, effect.targetId)
                     intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
@@ -295,19 +261,11 @@ fun MediaViewerScreen(
                             locale = activeLocale,
                         )
                     }.orEmpty(),
-                    counterText = if (state.items.isNotEmpty()) {
-                        "${state.currentIndex + 1} / ${state.items.size}"
-                    } else {
-                        ""
-                    },
                     isMotionPhoto = state.isCurrentMotionPhoto,
                     isMotionPlaying = state.isMotionPlaying,
                     isImage = current?.mediaType == MediaType.IMAGE,
                     onBackClick = onNavigateBack,
                     onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
-                    onInfoClick = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
-                    onCopyImageClick = { viewModel.onIntent(MediaViewerIntent.CopyImageClicked) },
-                    onPrintClick = { viewModel.onIntent(MediaViewerIntent.PrintImageClicked) },
                     onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
                     onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
                     onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
@@ -341,6 +299,83 @@ fun MediaViewerScreen(
                 }
             }
         }
+
+        AnimatedVisibility(
+            visible = state.wallpaperPreviewItem != null,
+            enter = fadeIn(QingMotionTokens.effectsFast()),
+            exit = fadeOut(QingMotionTokens.effectsFast()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val previewMedia = state.wallpaperPreviewItem
+            if (previewMedia != null) {
+                QingDarkOverlayTheme {
+                    WallpaperPreviewOverlay(
+                        media = previewMedia,
+                        isApplying = isApplyingWallpaper,
+                        onApplyWallpaper = { flags, crop ->
+                            if (isApplyingWallpaper) return@WallpaperPreviewOverlay
+                            isApplyingWallpaper = true
+                            coroutineScope.launch {
+                                try {
+                                    when (
+                                        WallpaperSetter.applyWallpaper(
+                                            context = context,
+                                            item = previewMedia,
+                                            flags = flags,
+                                            cropRect = crop,
+                                            dispatchers = DefaultDispatcherProvider,
+                                        )
+                                    ) {
+                                        WallpaperApplyResult.Success -> {
+                                            viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                resources.getString(R.string.wallpaper_set_success),
+                                            )
+                                        }
+
+                                        WallpaperApplyResult.FallbackToSystemChooser -> {
+                                            viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
+                                            val launched = WallpaperSetter.launchSystemWallpaperChooser(
+                                                context = context,
+                                                item = previewMedia,
+                                            )
+                                            if (!launched) {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    resources.getString(R.string.wallpaper_set_failed),
+                                                )
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    isApplyingWallpaper = false
+                                }
+                            }
+                        },
+                        onDismiss = {
+                            if (!isApplyingWallpaper) {
+                                viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        QingDarkOverlayTheme {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (chromeVisible && state.wallpaperPreviewItem == null) 88.dp else 18.dp,
+                    ),
+            )
+        }
     }
 
     if (state.showShareSheet) {
@@ -359,19 +394,8 @@ fun MediaViewerScreen(
             metadata = state.currentExif,
             isLoading = state.isLoadingExif,
             isImage = state.currentMedia?.mediaType == MediaType.IMAGE,
-            onCopySummary = { meta ->
-                viewModel.onIntent(MediaViewerIntent.CopyExifSummaryClicked(meta))
-            },
             onCopyPath = { text ->
                 viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
-            },
-            onShareClick = {
-                viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
-                viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked)
-            },
-            onSetWallpaperClick = {
-                viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
-                viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked)
             },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
             currentMedia = state.currentMedia,

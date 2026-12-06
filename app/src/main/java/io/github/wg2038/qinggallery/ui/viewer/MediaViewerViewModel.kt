@@ -193,17 +193,11 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.SetWallpaperClicked -> {
                 val item = currentState.currentMedia ?: return
-                sendEffect(MediaViewerEffect.LaunchWallpaperChooser(item))
+                setState { copy(wallpaperPreviewItem = item) }
             }
 
-            MediaViewerIntent.CopyImageClicked -> {
-                val item = currentState.currentMedia ?: return
-                sendEffect(MediaViewerEffect.CopyImageToClipboard(item))
-            }
-
-            MediaViewerIntent.PrintImageClicked -> {
-                val item = currentState.currentMedia ?: return
-                sendEffect(MediaViewerEffect.PrintImage(item))
+            MediaViewerIntent.CloseWallpaperPreview -> {
+                setState { copy(wallpaperPreviewItem = null) }
             }
 
             MediaViewerIntent.ToggleMotionPlayback -> {

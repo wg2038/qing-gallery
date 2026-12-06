@@ -96,6 +96,14 @@
     <string name="exif_set_wallpaper">設為桌布</string>
     <string name="exif_copied_message">已複製到剪貼簿</string>
     <string name="exif_wallpaper_unavailable">找不到系統桌布設定入口</string>
+    <string name="wallpaper_target_home">設為主螢幕</string>
+    <string name="wallpaper_target_lock">設為鎖定畫面</string>
+    <string name="wallpaper_target_both">同時設為主螢幕與鎖定畫面</string>
+    <string name="wallpaper_set_success">桌布已設定</string>
+    <string name="wallpaper_set_failed">桌布設定失敗</string>
+    <string name="wallpaper_preview_hint">雙指縮放或拖曳調整構圖</string>
+    <string name="wallpaper_applying">正在套用桌布…</string>
+    <string name="wallpaper_reset_crop">重設</string>
     <string name="msg_trash_confirmed">已將 %1$d 項移至垃圾桶</string>
     <string name="msg_favorite_confirmed">已更新收藏狀態</string>
     <string name="msg_system_action_cancelled">已取消系統操作</string>
@@ -433,6 +441,12 @@
     <string name="viewer_ocr_scanning">正在本機辨識繁簡中文與數字…</string>
     <string name="viewer_ocr_recognize_btn">立即辨識圖中文字</string>
     <string name="viewer_ocr_no_text">未辨識到文字（點擊重試）</string>
+    <string name="viewer_ocr_idle_label">圖中文字辨識</string>
+    <string name="viewer_ocr_empty_label">圖中未辨識到文字</string>
+    <string name="viewer_ocr_scanning_label">正在辨識文字…</string>
+    <string name="viewer_ocr_action_scan">辨識</string>
+    <string name="viewer_ocr_action_retry">重試</string>
+    <string name="viewer_ocr_action_copy">複製</string>
 
     <string name="settings_local_ai_toggle">本機 AI 索引</string>
     <string name="settings_local_ai_subtitle">中文 OCR 與人臉分群</string>

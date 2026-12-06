@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,15 +71,11 @@ private val CompanionFabShape = RoundedCornerShape(18.dp)
 @Composable
 fun ViewerTopOverlayBar(
     dateText: String,
-    counterText: String,
     isMotionPhoto: Boolean,
     isMotionPlaying: Boolean,
     isImage: Boolean,
     onBackClick: () -> Unit,
     onToggleMotionPlay: () -> Unit,
-    onInfoClick: () -> Unit,
-    onCopyImageClick: () -> Unit,
-    onPrintClick: () -> Unit,
     onSetWallpaperClick: () -> Unit,
     onExportMotionVideoClick: () -> Unit,
     onExtractStillFrameClick: () -> Unit,
@@ -118,35 +113,20 @@ fun ViewerTopOverlayBar(
             onClick = onBackClick,
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = dateText,
-                style = titleStyle,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(
-                    minFontSize = 11.sp,
-                    maxFontSize = titleStyle.fontSize,
-                    stepSize = 0.5.sp,
-                ),
-            )
-            if (counterText.isNotEmpty()) {
-                Text(
-                    text = counterText,
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.35f),
-                            offset = Offset(0f, 1f),
-                            blurRadius = 3f,
-                        ),
-                    ),
-                    color = Color.White.copy(alpha = 0.80f),
-                    maxLines = 1,
-                )
-            }
-        }
+        Text(
+            text = dateText,
+            style = titleStyle,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 11.sp,
+                maxFontSize = titleStyle.fontSize,
+                stepSize = 0.5.sp,
+            ),
+            modifier = Modifier.weight(1f),
+        )
         if (isMotionPhoto) {
             val motionContainerColor by animateColorAsState(
                 targetValue = if (isMotionPlaying) {
@@ -199,11 +179,6 @@ fun ViewerTopOverlayBar(
                 }
             }
         }
-        ViewerTopTonalCircleButton(
-            icon = QingIcons.Info,
-            contentDescription = stringResource(R.string.viewer_info),
-            onClick = onInfoClick,
-        )
         Box {
             ViewerTopTonalCircleButton(
                 icon = QingIcons.MoreVert,
@@ -215,22 +190,6 @@ fun ViewerTopOverlayBar(
                 onDismissRequest = { showOverflow = false },
             ) {
                 if (isImage) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.viewer_copy_image)) },
-                        leadingIcon = { Icon(QingIcons.Copy, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onCopyImageClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.viewer_print_image)) },
-                        leadingIcon = { Icon(QingIcons.Print, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onPrintClick()
-                        },
-                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.exif_set_wallpaper)) },
                         leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },

@@ -40,6 +40,7 @@ data class MediaViewerUiState(
     val stripExifOnShare: Boolean = false,
     val showShareSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
+    val wallpaperPreviewItem: MediaItem? = null,
 ) : UiState {
     val currentMedia: MediaItem?
         get() = items.getOrNull(currentIndex)
@@ -64,8 +65,7 @@ sealed interface MediaViewerIntent : UiIntent {
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
     data object SetWallpaperClicked : MediaViewerIntent
-    data object CopyImageClicked : MediaViewerIntent
-    data object PrintImageClicked : MediaViewerIntent
+    data object CloseWallpaperPreview : MediaViewerIntent
     data object ToggleMotionPlayback : MediaViewerIntent
     data object StartMotionHoldPlayback : MediaViewerIntent
     data object StopMotionPlayback : MediaViewerIntent
@@ -93,9 +93,6 @@ sealed interface MediaViewerIntent : UiIntent {
 sealed interface MediaViewerEffect : UiEffect {
     data object CloseViewer : MediaViewerEffect
     data class LaunchShareChooser(val item: MediaItem, val shareUri: Uri) : MediaViewerEffect
-    data class LaunchWallpaperChooser(val item: MediaItem) : MediaViewerEffect
-    data class CopyImageToClipboard(val item: MediaItem) : MediaViewerEffect
-    data class PrintImage(val item: MediaItem) : MediaViewerEffect
     data class LaunchSystemIntentSender(
         val intentSender: IntentSender,
         val action: ViewerWriteAction,
