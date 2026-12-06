@@ -63,7 +63,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
-import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
+import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
@@ -174,10 +174,6 @@ fun AlbumDetailScreen(
                     }
                 }
 
-                AlbumDetailEffect.LaunchManageMediaSettings -> {
-                    SystemMediaRequests.launchManageMediaSettings(context)
-                }
-
                 is AlbumDetailEffect.ShowMessage -> {
                     val msg = if (effect.arg != null) {
                         resources.getString(effect.messageRes, effect.arg)
@@ -234,6 +230,13 @@ fun AlbumDetailScreen(
                         )
                     }
                     if (state.isTrash && state.items.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.onIntent(AlbumDetailIntent.EnterSelectionModeClicked) }) {
+                            Text(
+                                text = stringResource(R.string.action_select),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge.emphasized(),
+                            )
+                        }
                         TextButton(onClick = { viewModel.onIntent(AlbumDetailIntent.EmptyTrashClicked) }) {
                             Text(
                                 text = stringResource(R.string.trash_empty_action),
@@ -260,6 +263,7 @@ fun AlbumDetailScreen(
                 ) {
                     if (state.isTrash) {
                         TrashActionBar(
+                            enabled = state.selectedIds.isNotEmpty(),
                             onRestoreClick = { viewModel.onIntent(AlbumDetailIntent.RestoreSelectedClicked) },
                             onDeleteForeverClick = {
                                 viewModel.onIntent(AlbumDetailIntent.DeleteSelectedForeverClicked)
@@ -367,13 +371,12 @@ fun AlbumDetailScreen(
         )
     }
 
-    if (state.showManageMediaGuideDialog) {
-        ManageMediaPromptDialog(
-            onEnableClick = { viewModel.onIntent(AlbumDetailIntent.ManageMediaGuideEnableClicked) },
-            onContinueSystemClick = {
-                viewModel.onIntent(AlbumDetailIntent.ManageMediaGuideContinueSystemClicked)
-            },
-            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissManageMediaGuideDialog) },
+    if (state.pendingTrashItems.isNotEmpty()) {
+        MoveToTrashConfirmDialog(
+            items = state.pendingTrashItems,
+            retentionDays = state.trashRetentionDays,
+            onConfirm = { viewModel.onIntent(AlbumDetailIntent.ConfirmTrash) },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissTrashConfirmDialog) },
         )
     }
 }

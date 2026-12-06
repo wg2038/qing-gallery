@@ -99,7 +99,6 @@ fun MediaGridTile(
     compactMode: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    stackCount: Int = 1,
 ) {
     val context = LocalContext.current
     val targetPx = if (compactMode) 240 else 360
@@ -176,28 +175,6 @@ fun MediaGridTile(
                             color = Color.White,
                         )
                     }
-                }
-            } else if (stackCount > 1) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .background(BadgeScrimColor, QingShapeTokens.Pill)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = QingIcons.Stack,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = stackCount.toString(),
-                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                        color = Color.White,
-                    )
                 }
             }
 

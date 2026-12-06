@@ -39,7 +39,6 @@ import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
-import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
@@ -149,7 +148,6 @@ class QingAppContainer(
         appScope.launch(dispatchers.io) {
             delay(DEFERRED_STARTUP_WORK_DELAY_MS)
             runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
-            runStartupWorkSafely { MediaHashWorker.enqueueIncremental(appContext) }
             runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
             runStartupWorkSafely {
                 val workManager = WorkManager.getInstance(appContext)

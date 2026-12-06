@@ -96,7 +96,5 @@ data class UserGallerySettings(
     val hiddenBucketIds: Set<Long> = emptySet(),
     val trashRetentionDays: Int = 30,
     val stripExifOnShare: Boolean = false,
-    val stackSimilarPhotos: Boolean = true,
     val pendingExpiredTrashCount: Int = 0,
-    val hasPromptedManageMedia: Boolean = false,
 )

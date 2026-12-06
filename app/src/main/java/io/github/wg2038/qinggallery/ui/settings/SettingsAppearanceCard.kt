@@ -6,14 +6,11 @@ import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -110,14 +107,6 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
     }
 
     item(key = "appearance_palette", contentType = "settings_palette") {
-        val initialSwatchIndex = remember {
-            if (!theme.useDynamicColor) {
-                QingSeedPalette.entries.indexOf(theme.palette).takeIf { it > 3 } ?: 0
-            } else {
-                0
-            }
-        }
-        val swatchListState = rememberLazyListState(initialFirstVisibleItemIndex = initialSwatchIndex)
         SettingsSegmentedCard(
             shape = segmentedItemShape(resolveSegmentedPosition(2, APPEARANCE_GROUP_COUNT)),
         ) {
@@ -132,15 +121,14 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
                     title = stringResource(R.string.settings_palette_theme),
                     modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding),
                 )
-                LazyRow(
-                    state = swatchListState,
-                    contentPadding = PaddingValues(horizontal = SettingsItemHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SettingsItemHorizontalPadding),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(
-                        items = QingSeedPalette.entries,
-                        key = { it.name },
-                    ) { palette ->
+                    QingSeedPalette.entries.forEach { palette ->
                         val selected = !theme.useDynamicColor && theme.palette == palette
                         SettingsPaletteSwatch(
                             palette = palette,

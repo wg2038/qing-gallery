@@ -84,9 +84,13 @@ class QingRouteAndNavTabTest {
         assertEquals("版本与开源", zhCnContext.getString(R.string.about_section_delivery))
         assertEquals("版本與開源", zhTwContext.getString(R.string.about_section_delivery))
 
-        assertEquals("Rescan", enContext.getString(R.string.settings_rescan_action))
-        assertEquals("重新扫描", zhCnContext.getString(R.string.settings_rescan_action))
-        assertEquals("重新掃描", zhTwContext.getString(R.string.settings_rescan_action))
+        assertEquals("Move to Trash", enContext.getString(R.string.move_to_trash_title))
+        assertEquals("移至回收站", zhCnContext.getString(R.string.move_to_trash_title))
+        assertEquals("移至垃圾桶", zhTwContext.getString(R.string.move_to_trash_title))
+
+        assertEquals("Select", enContext.getString(R.string.action_select))
+        assertEquals("选择", zhCnContext.getString(R.string.action_select))
+        assertEquals("選取", zhTwContext.getString(R.string.action_select))
 
         assertEquals("More & Privacy", enContext.getString(R.string.albums_more_privacy_title))
         assertEquals("更多与隐私", zhCnContext.getString(R.string.albums_more_privacy_title))

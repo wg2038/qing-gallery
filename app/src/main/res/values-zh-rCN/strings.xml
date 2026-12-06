@@ -3,18 +3,12 @@
     <string name="app_name">晴相册</string>
 
     <!-- Palettes -->
-    <string name="palette_qing_sky">晴空蓝</string>
     <string name="palette_warm_sun">暖阳琥珀</string>
-    <string name="palette_jade_mist">青翠竹影</string>
     <string name="palette_sakura_cloud">暮霞樱粉</string>
-    <string name="palette_iris_violet">星夜鸢尾</string>
     <string name="palette_monochrome_ink">水墨素影</string>
-    <string name="palette_coral_sunset">珊瑚落日</string>
     <string name="palette_teal_lagoon">青碧泻湖</string>
     <string name="palette_matcha_moss">抹茶青苔</string>
-    <string name="palette_glacier_cyan">冰川晴青</string>
     <string name="palette_plum_dusk">暮梅紫韵</string>
-    <string name="palette_warm_sand">暖沙米棕</string>
 
     <!-- Navigation tabs -->
     <string name="nav_photos">照片</string>
@@ -68,6 +62,7 @@
     <string name="selection_count">已选 %1$d 项</string>
     <string name="selection_select_all">全选</string>
     <string name="selection_clear">取消多选</string>
+    <string name="action_select">选择</string>
     <string name="action_share">分享</string>
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
@@ -111,14 +106,14 @@
     <string name="delete_forever_title_multiple">永久删除 %1$d 项？</string>
     <string name="delete_forever_desc">此操作无法恢复，文件将从设备中彻底移除。</string>
     <string name="delete_forever_confirm">永久删除</string>
-    <string name="settings_manage_media_title">媒体管理权限</string>
-    <string name="settings_manage_media_desc">免系统弹窗删除与收藏</string>
-    <string name="settings_manage_media_on">已开启</string>
-    <string name="settings_manage_media_off">未开启</string>
-    <string name="manage_media_guide_title">媒体管理权限</string>
-    <string name="manage_media_guide_desc">开启媒体管理权限后，删除和收藏无需反复弹出系统确认框</string>
-    <string name="manage_media_guide_enable">前往开启</string>
-    <string name="manage_media_guide_continue">继续使用系统确认</string>
+    <string name="move_to_trash_title">移至回收站</string>
+    <string name="move_to_trash_confirm">移至回收站</string>
+    <plurals name="move_to_trash_desc_days">
+        <item quantity="other">将把所选的 %1$d 项移至回收站，内容将在回收站保留 %2$d 天后自动清理。</item>
+    </plurals>
+    <plurals name="move_to_trash_desc_keep">
+        <item quantity="other">将把所选的 %1$d 项移至回收站，您可随时在回收站中还原。</item>
+    </plurals>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夹</string>
@@ -139,11 +134,11 @@
     <string name="album_unhide">恢复显示</string>
     <string name="album_items_count">%1$d 项</string>
     <string name="trash_empty_action">清空回收站</string>
-    <string name="trash_restore_action">恢复</string>
+    <string name="trash_restore_action">还原</string>
     <string name="trash_delete_forever_action">永久删除</string>
     <string name="trash_empty_state">回收站为空</string>
     <string name="collection_empty_state">此合集暂无内容</string>
-    <string name="msg_restored_confirmed">已恢复 %1$d 项</string>
+    <string name="msg_restored_confirmed">已还原 %1$d 项</string>
     <string name="msg_deleted_forever_confirmed">已永久删除 %1$d 项</string>
 
     <!-- Search (Phase 4) -->
@@ -159,26 +154,14 @@
 
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">设置</string>
-    <string name="settings_section_appearance">外观与 M3E 主题</string>
-    <string name="settings_section_browsing">网格与浏览习惯</string>
-    <string name="settings_default_density">默认时间轴网格密度</string>
-    <string name="settings_section_playback">视频播放设置</string>
+    <string name="settings_section_appearance">外观与主题</string>
+    <string name="settings_section_playback">视频播放</string>
     <string name="settings_video_muted">默认静音播放视频</string>
     <string name="settings_video_autoplay">滑到视频时自动播放</string>
-    <string name="settings_section_library">媒体库与本地 AI</string>
-    <string name="settings_section_privacy">隐私与安全</string>
+    <string name="settings_section_privacy">隐私与图库</string>
     <string name="settings_manage_hidden">隐藏文件夹管理</string>
     <string name="settings_manage_hidden_desc">已隐藏 %1$d 个文件夹（不生成 .nomedia）</string>
-    <string name="settings_rescan_media">重新扫描本地媒体</string>
-    <string name="settings_rescan_desc">增量同步 MediaStore 媒体库</string>
-    <string name="settings_rescan_action">重新扫描</string>
-    <string name="settings_section_storage">存储与回收站</string>
-    <string name="settings_image_cache">缩略图与解码缓存</string>
-    <string name="settings_clear_cache">清理缓存</string>
-    <string name="settings_cache_cleared">缓存已清理</string>
-    <string name="settings_rescan_done">媒体库同步完成（共 %1$d 项）</string>
     <string name="settings_about_tagline" formatted="false">100% 本地离线 · 零追踪 · MIT 开源</string>
-    <string name="settings_about_version">版本 %1$s</string>
 
     <!-- Shell & Theme -->
     <string name="action_settings">设置</string>
@@ -203,15 +186,7 @@
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
     <string name="settings_trash_retention">回收站自动清空周期</string>
-    <string name="settings_stack_similar">智能折叠相似连拍照片</string>
     <string name="settings_strip_exif_share">分享前默认抹除位置与相机元数据</string>
-
-    <string name="photo_stack_sheet_title">连拍堆叠（共 %1$d 张）</string>
-    <string name="photo_stack_keeping">保留</string>
-    <string name="photo_stack_mark_keep">设为保留</string>
-    <string name="photo_stack_best_pick">最佳瞬间</string>
-    <string name="photo_stack_open_viewer">看图浏览</string>
-    <string name="photo_stack_trash_others">清理其余 %1$d 张</string>
 
     <string name="viewer_motion_badge">动态</string>
     <string name="viewer_copy_image">复制图片</string>
@@ -368,7 +343,6 @@
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">关于</string>
-    <string name="about_entry_subtitle">作者信息、更新日志、GitHub 提交历史与检查更新</string>
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub 主页</string>
     <string name="about_x_profile">X (Twitter)</string>

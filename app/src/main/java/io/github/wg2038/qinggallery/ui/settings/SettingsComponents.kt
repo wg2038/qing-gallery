@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.materialkolor.dynamicColorScheme
-import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -279,7 +278,7 @@ fun SettingsPaletteSwatch(
         label = "palette_morph",
     )
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1f,
+        targetValue = if (selected) 1.05f else 1f,
         animationSpec = QingTheme.motion.defaultSpatialSpec(),
         label = "palette_scale",
     )
@@ -294,7 +293,7 @@ fun SettingsPaletteSwatch(
 
     Box(
         modifier = Modifier
-            .size(52.dp)
+            .size(44.dp)
             .semantics(mergeDescendants = true) { contentDescription = label }
             .selectable(
                 selected = selected,
@@ -305,7 +304,7 @@ fun SettingsPaletteSwatch(
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(42.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -336,7 +335,7 @@ fun SettingsPaletteSwatch(
             }
             if (selected) {
                 Surface(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     shape = CircleShape,
                     color = swatchColors.primary,
                     contentColor = swatchColors.onPrimary,
@@ -345,7 +344,7 @@ fun SettingsPaletteSwatch(
                         Icon(
                             imageVector = QingIcons.Check,
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(12.dp),
                         )
                     }
                 }
@@ -368,11 +367,11 @@ fun AboutQingCard(
             .qingSpringPress(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(48.dp),
                 shape = QingExpressiveShapes.cookieNine(),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -381,31 +380,17 @@ fun AboutQingCard(
                     Icon(
                         painter = QingIcons.brandMarkPainter(),
                         contentDescription = null,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Column(
+            Text(
+                text = stringResource(R.string.brand_name_en),
+                style = MaterialTheme.typography.titleMedium.emphasized(),
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.brand_name_en),
-                    style = MaterialTheme.typography.titleMedium.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.about_entry_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            )
         }
     }
 }

@@ -17,16 +17,26 @@ class QingPaletteTest {
     fun `default theme config enables dynamic color and system mode`() {
         val config = QingThemeConfig()
         assertTrue(config.useDynamicColor)
-        assertEquals(QingSeedPalette.QingSky, config.palette)
+        assertEquals(QingSeedPalette.TealLagoon, config.palette)
         assertEquals(QingThemeMode.SYSTEM, config.themeMode)
         assertFalse(config.amoledPureBlack)
     }
 
     @Test
-    fun `curated seed palettes expose twelve distinct seed colors`() {
-        assertEquals(12, QingSeedPalette.entries.size)
+    fun `curated seed palettes expose six distinct seed colors`() {
+        assertEquals(
+            listOf(
+                QingSeedPalette.WarmSun,
+                QingSeedPalette.SakuraCloud,
+                QingSeedPalette.MonochromeInk,
+                QingSeedPalette.TealLagoon,
+                QingSeedPalette.MatchaMoss,
+                QingSeedPalette.PlumDusk,
+            ),
+            QingSeedPalette.entries,
+        )
         val distinctColors = QingSeedPalette.entries.map { it.seedColor }.toSet()
-        assertEquals(12, distinctColors.size)
+        assertEquals(6, distinctColors.size)
     }
 
     @Test

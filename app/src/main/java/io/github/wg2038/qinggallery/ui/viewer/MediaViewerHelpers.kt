@@ -57,34 +57,54 @@ internal object MediaViewerHelpers {
         targetId: Long,
         currentItems: List<MediaItem>,
         mediaRepository: MediaRepository,
-    ): Pair<Long?, MediaViewerEffect?> {
+        onEmitEffect: (MediaViewerEffect) -> Unit = {},
+    ): Long? {
         var nextAnchorId: Long? = null
-        val effect: MediaViewerEffect? = when (action) {
+        when (action) {
             ViewerWriteAction.FAVORITE -> {
                 mediaRepository.applyFavoriteState(listOf(targetId), isFavorite = true)
-                MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed)
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed))
             }
 
             ViewerWriteAction.UNFAVORITE -> {
                 mediaRepository.applyFavoriteState(listOf(targetId), isFavorite = false)
-                MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed)
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_favorite_confirmed))
             }
 
             ViewerWriteAction.TRASH -> {
                 val idx = currentItems.indexOfFirst { it.id == targetId }
+                val targetItem = currentItems.getOrNull(idx)
                 val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
                 nextAnchorId = nextAnchor?.id
+                if (nextAnchor == null) {
+                    onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_moved_to_trash))
+                } else if (targetItem != null) {
+                    onEmitEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(targetItem)))
+                }
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = true)
-                if (nextAnchor == null) MediaViewerEffect.CloseViewer else null
+                if (nextAnchor == null) {
+                    onEmitEffect(MediaViewerEffect.CloseViewer)
+                }
             }
 
             ViewerWriteAction.RESTORE -> {
+                val idx = currentItems.indexOfFirst { it.id == targetId }
+                val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
+                nextAnchorId = nextAnchor?.id
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_restored_confirmed, 1))
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = false)
-                null
+            }
+
+            ViewerWriteAction.DELETE_FOREVER -> {
+                val idx = currentItems.indexOfFirst { it.id == targetId }
+                val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
+                nextAnchorId = nextAnchor?.id
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, 1))
+                mediaRepository.removeDeletedIds(listOf(targetId))
             }
         }
         mediaRepository.syncWithMediaStore(forceFullScan = false)
-        return nextAnchorId to effect
+        return nextAnchorId
     }
 
     suspend fun exportMotionAsset(

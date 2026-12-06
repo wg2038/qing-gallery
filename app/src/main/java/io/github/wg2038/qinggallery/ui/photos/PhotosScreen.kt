@@ -52,11 +52,10 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
-import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
+import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
-import io.github.wg2038.qinggallery.ui.photos.components.PhotoStackSheet
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
@@ -156,8 +155,7 @@ fun PhotosScreen(
         } else {
             val entries = state.timelineFeed.entries
             val targetEntryIdx = entries.indexOfFirst { entry ->
-                entry is TimelineEntry.MediaTile &&
-                    (entry.media.id == anchor.mediaId || entry.stackItems.any { it.id == anchor.mediaId })
+                entry is TimelineEntry.MediaTile && entry.media.id == anchor.mediaId
             }
             if (targetEntryIdx >= 0) {
                 val shouldScrollToHeader = anchor.headerVisibleAbove &&
@@ -222,9 +220,6 @@ fun PhotosScreen(
                     ) {
                         viewModel.onIntent(PhotosIntent.UndoTrash(effect.items))
                     }
-                }
-                PhotosEffect.LaunchManageMediaSettings -> {
-                    SystemMediaRequests.launchManageMediaSettings(context)
                 }
                 is PhotosEffect.ShowMessage -> {
                     val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
@@ -377,19 +372,13 @@ fun PhotosScreen(
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = entry.media.id in state.selectedIds,
                                     compactMode = state.densityMode.columns >= 5,
-                                    stackCount = entry.stackCount,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = QingMotionTokens.effectsFast(),
                                         placementSpec = QingMotionTokens.spatialFast(),
                                         fadeOutSpec = QingMotionTokens.effectsFast(),
                                     ),
                                     onClick = {
-                                        viewModel.onIntent(
-                                            PhotosIntent.MediaTapped(
-                                                media = entry.media,
-                                                stackItems = entry.stackItems,
-                                            ),
-                                        )
+                                        viewModel.onIntent(PhotosIntent.MediaTapped(media = entry.media))
                                     },
                                 )
                             }
@@ -425,20 +414,6 @@ fun PhotosScreen(
         }
     }
 
-    state.activePhotoStack?.let { stack ->
-        PhotoStackSheet(
-            stackItems = stack.items,
-            bestPickId = stack.bestPickId,
-            onOpenInViewer = { media ->
-                viewModel.onIntent(PhotosIntent.OpenStackItemInViewer(media))
-            },
-            onKeepSelectedTrashRest = { _, trashItems ->
-                viewModel.onIntent(PhotosIntent.TrashStackItems(trashItems))
-            },
-            onDismiss = { viewModel.onIntent(PhotosIntent.ClosePhotoStack) },
-        )
-    }
-
     if (state.showPinSetupForVault) {
         PinSetupDialog(
             isChangingExisting = false,
@@ -447,13 +422,12 @@ fun PhotosScreen(
         )
     }
 
-    if (state.showManageMediaGuideDialog) {
-        ManageMediaPromptDialog(
-            onEnableClick = { viewModel.onIntent(PhotosIntent.ManageMediaGuideEnableClicked) },
-            onContinueSystemClick = {
-                viewModel.onIntent(PhotosIntent.ManageMediaGuideContinueSystemClicked)
-            },
-            onDismiss = { viewModel.onIntent(PhotosIntent.DismissManageMediaGuideDialog) },
+    if (state.pendingTrashItems.isNotEmpty()) {
+        MoveToTrashConfirmDialog(
+            items = state.pendingTrashItems,
+            retentionDays = state.trashRetentionDays,
+            onConfirm = { viewModel.onIntent(PhotosIntent.ConfirmTrash) },
+            onDismiss = { viewModel.onIntent(PhotosIntent.DismissTrashConfirmDialog) },
         )
     }
 }

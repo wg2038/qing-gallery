@@ -30,11 +30,6 @@ enum class MediaActionType {
     RESTORE,
 }
 
-data class ActivePhotoStack(
-    val bestPickId: Long,
-    val items: List<MediaItem>,
-)
-
 /**
  * Immutable UI state for the distraction-free Photos timeline screen.
  */
@@ -42,12 +37,11 @@ data class PhotosUiState(
     val isInitialLoading: Boolean = true,
     val isSyncing: Boolean = false,
     val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
-    val stackSimilarPhotos: Boolean = true,
+    val trashRetentionDays: Int = 30,
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
-    val activePhotoStack: ActivePhotoStack? = null,
+    val pendingTrashItems: List<MediaItem> = emptyList(),
     val showPinSetupForVault: Boolean = false,
-    val showManageMediaGuideDialog: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
         get() = selectedIds.isNotEmpty()
@@ -62,7 +56,7 @@ data class PhotosUiState(
 sealed interface PhotosIntent : UiIntent {
     data object SyncRequested : PhotosIntent
     data class DensityModeChanged(val mode: GridDensityMode) : PhotosIntent
-    data class MediaTapped(val media: MediaItem, val stackItems: List<MediaItem> = emptyList()) : PhotosIntent
+    data class MediaTapped(val media: MediaItem) : PhotosIntent
     data class ToggleSelection(val mediaId: Long) : PhotosIntent
     data class ToggleGroupSelection(val groupIds: List<Long>) : PhotosIntent
     data class ApplyDragSelection(
@@ -74,10 +68,9 @@ sealed interface PhotosIntent : UiIntent {
     data object ShareSelectedClicked : PhotosIntent
     data object FavoriteSelectedClicked : PhotosIntent
     data object TrashSelectedClicked : PhotosIntent
+    data object ConfirmTrash : PhotosIntent
+    data object DismissTrashConfirmDialog : PhotosIntent
     data class UndoTrash(val items: List<MediaItem>) : PhotosIntent
-    data object ManageMediaGuideEnableClicked : PhotosIntent
-    data object ManageMediaGuideContinueSystemClicked : PhotosIntent
-    data object DismissManageMediaGuideDialog : PhotosIntent
     data object MoveSelectedToVaultClicked : PhotosIntent
     data class PinConfiguredForVault(val pin: String) : PhotosIntent
     data object DismissVaultPinSetup : PhotosIntent
@@ -85,9 +78,6 @@ sealed interface PhotosIntent : UiIntent {
         val pending: PendingVaultMove,
         val approved: Boolean,
     ) : PhotosIntent
-    data object ClosePhotoStack : PhotosIntent
-    data class OpenStackItemInViewer(val media: MediaItem) : PhotosIntent
-    data class TrashStackItems(val items: List<MediaItem>) : PhotosIntent
     data class SystemWriteCompleted(
         val action: MediaActionType,
         val targetIds: List<Long>,
@@ -111,7 +101,6 @@ sealed interface PhotosEffect : UiEffect {
         val pending: PendingVaultMove,
     ) : PhotosEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : PhotosEffect
-    data object LaunchManageMediaSettings : PhotosEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,
         val arg: Int? = null,

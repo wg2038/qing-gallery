@@ -74,8 +74,6 @@ interface PreferencesRepository {
     val videoAutoPlay: Flow<Boolean>
     val trashRetentionDays: Flow<Int>
     val stripExifOnShare: Flow<Boolean>
-    val stackSimilarPhotos: Flow<Boolean>
-    val hasPromptedManageMedia: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
@@ -86,7 +84,5 @@ interface PreferencesRepository {
     suspend fun setVideoAutoPlay(autoPlay: Boolean)
     suspend fun setTrashRetentionDays(days: Int)
     suspend fun setStripExifOnShare(strip: Boolean)
-    suspend fun setStackSimilarPhotos(stack: Boolean)
     suspend fun setPendingExpiredTrashCount(count: Int)
-    suspend fun setHasPromptedManageMedia(prompted: Boolean)
 }

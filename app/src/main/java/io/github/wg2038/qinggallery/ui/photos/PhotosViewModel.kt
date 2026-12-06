@@ -7,13 +7,10 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
-import io.github.wg2038.qinggallery.data.worker.MediaHashWorker
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
-import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
-import io.github.wg2038.qinggallery.domain.usecase.PhotoStackUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
@@ -24,7 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -33,8 +29,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * MVI ViewModel driving the Photos timeline grid, Memories clusters, Photo Stacks,
- * pinch density persistence, drag-to-select state, and Android native MediaStore write requests.
+ * MVI ViewModel driving the Photos timeline grid, pinch density persistence,
+ * drag-to-select state, and Android native MediaStore write requests.
  */
 class PhotosViewModel(
     private val appContext: Context,
@@ -43,13 +39,11 @@ class PhotosViewModel(
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
-    private val photoStackUseCase: PhotoStackUseCase = PhotoStackUseCase(),
 ) : MviViewModel<PhotosUiState, PhotosIntent, PhotosEffect>(
     initialState = PhotosUiState(),
 ) {
 
     private var cachedMediaItems: List<MediaItem> = emptyList()
-    private var pendingTrashAfterPrompt: List<MediaItem> = emptyList()
     private val initialSnapshotHasMedia = CompletableDeferred<Boolean>()
     private val optimisticDensityMode = MutableStateFlow<GridDensityMode?>(null)
     private var pendingDensityTarget: GridDensityMode? = null
@@ -71,7 +65,6 @@ class PhotosViewModel(
 
     private suspend fun performSync() {
         mediaRepository.syncWithMediaStore(forceFullScan = false)
-        MediaHashWorker.enqueueIncremental(appContext)
     }
 
     private fun observeTimelineAndPreferences() {
@@ -93,6 +86,14 @@ class PhotosViewModel(
                 }
         }
 
+        viewModelScope.launch {
+            preferencesRepository.trashRetentionDays
+                .distinctUntilChanged()
+                .collect { days ->
+                    setState { copy(trashRetentionDays = days) }
+                }
+        }
+
         val groupingGranularityFlow = optimisticDensityMode
             .filterNotNull()
             .map { it.usesMonthlyGrouping() }
@@ -102,8 +103,7 @@ class PhotosViewModel(
             combine(
                 mediaRepository.observeTimelineMedia(),
                 groupingGranularityFlow,
-                preferencesRepository.stackSimilarPhotos.distinctUntilChanged(),
-            ) { items, useMonthly, stackEnabled ->
+            ) { items, useMonthly ->
                 cachedMediaItems = items
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
@@ -114,13 +114,10 @@ class PhotosViewModel(
                     today = today,
                     zoneId = zoneId,
                     formatter = dateFormatter,
-                    collapseStacks = stackEnabled,
-                    photoStackUseCase = photoStackUseCase,
                 )
                 val validIds = items.asSequence().map { it.id }.toHashSet()
                 TimelineSnapshotBundle(
                     feed = feed,
-                    stackEnabled = stackEnabled,
                     validIds = validIds,
                 )
             }
@@ -132,7 +129,6 @@ class PhotosViewModel(
                     setState {
                         copy(
                             isInitialLoading = false,
-                            stackSimilarPhotos = bundle.stackEnabled,
                             timelineFeed = bundle.feed,
                             selectedIds = selectedIds.intersect(bundle.validIds),
                         )
@@ -149,7 +145,6 @@ class PhotosViewModel(
 
     private data class TimelineSnapshotBundle(
         val feed: io.github.wg2038.qinggallery.domain.usecase.TimelineFeed,
-        val stackEnabled: Boolean,
         val validIds: Set<Long>,
     )
 
@@ -168,15 +163,6 @@ class PhotosViewModel(
             is PhotosIntent.MediaTapped -> {
                 if (currentState.isSelectionMode) {
                     toggleSingleId(intent.media.id)
-                } else if (intent.stackItems.size > 1) {
-                    setState {
-                        copy(
-                            activePhotoStack = ActivePhotoStack(
-                                bestPickId = intent.media.id,
-                                items = intent.stackItems,
-                            ),
-                        )
-                    }
                 } else {
                     sendEffect(PhotosEffect.OpenMediaViewer(intent.media.id))
                 }
@@ -254,7 +240,19 @@ class PhotosViewModel(
             PhotosIntent.TrashSelectedClicked -> {
                 val selectedItems = selectedMediaItems()
                 if (selectedItems.isEmpty()) return
-                performTrash(selectedItems)
+                setState { copy(pendingTrashItems = selectedItems) }
+            }
+
+            PhotosIntent.ConfirmTrash -> {
+                val items = currentState.pendingTrashItems
+                setState { copy(pendingTrashItems = emptyList()) }
+                if (items.isNotEmpty()) {
+                    executeTrash(items)
+                }
+            }
+
+            PhotosIntent.DismissTrashConfirmDialog -> {
+                setState { copy(pendingTrashItems = emptyList()) }
             }
 
             is PhotosIntent.UndoTrash -> {
@@ -288,48 +286,6 @@ class PhotosViewModel(
                 }
             }
 
-            PhotosIntent.ManageMediaGuideEnableClicked -> {
-                pendingTrashAfterPrompt = emptyList()
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
-                }
-                sendEffect(PhotosEffect.LaunchManageMediaSettings)
-            }
-
-            PhotosIntent.ManageMediaGuideContinueSystemClicked -> {
-                val pending = pendingTrashAfterPrompt
-                pendingTrashAfterPrompt = emptyList()
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
-                }
-                if (pending.isNotEmpty()) {
-                    launchSystemTrashRequest(pending)
-                }
-            }
-
-            PhotosIntent.DismissManageMediaGuideDialog -> {
-                pendingTrashAfterPrompt = emptyList()
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
-                }
-            }
-
-            PhotosIntent.ClosePhotoStack -> setState { copy(activePhotoStack = null) }
-
-            is PhotosIntent.OpenStackItemInViewer -> {
-                setState { copy(activePhotoStack = null) }
-                sendEffect(PhotosEffect.OpenMediaViewer(intent.media.id))
-            }
-
-            is PhotosIntent.TrashStackItems -> {
-                if (intent.items.isEmpty()) return
-                setState { copy(activePhotoStack = null) }
-                performTrash(intent.items)
-            }
-
             PhotosIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
 
             is PhotosIntent.PinConfiguredForVault -> {
@@ -361,7 +317,7 @@ class PhotosViewModel(
         }
     }
 
-    private fun performTrash(items: List<MediaItem>) {
+    private fun executeTrash(items: List<MediaItem>) {
         val uris = items.map { it.contentUri.toUri() }
         val ids = items.map { it.id }
         viewModelScope.launch {
@@ -376,11 +332,6 @@ class PhotosViewModel(
                     sendEffect(PhotosEffect.ShowTrashUndoSnackbar(items))
                     return@launch
                 }
-            }
-            if (!preferencesRepository.hasPromptedManageMedia.first()) {
-                pendingTrashAfterPrompt = items
-                setState { copy(showManageMediaGuideDialog = true) }
-                return@launch
             }
             launchSystemTrashRequest(items)
         }

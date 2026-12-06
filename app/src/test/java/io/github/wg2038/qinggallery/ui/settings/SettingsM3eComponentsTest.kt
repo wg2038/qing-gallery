@@ -67,12 +67,12 @@ class SettingsM3eComponentsTest {
         PaletteSwatchColorCache.clearForTest()
 
         val first = PaletteSwatchColorCache.get(
-            palette = QingSeedPalette.QingSky,
+            palette = QingSeedPalette.TealLagoon,
             isDark = false,
             amoled = false,
         )
         val second = PaletteSwatchColorCache.get(
-            palette = QingSeedPalette.QingSky,
+            palette = QingSeedPalette.TealLagoon,
             isDark = false,
             amoled = false,
         )
@@ -81,7 +81,7 @@ class SettingsM3eComponentsTest {
 
         // Light mode with amoled = true must reuse the same effective non-AMOLED light key.
         val lightWithAmoledFlag = PaletteSwatchColorCache.get(
-            palette = QingSeedPalette.QingSky,
+            palette = QingSeedPalette.TealLagoon,
             isDark = false,
             amoled = true,
         )
@@ -89,7 +89,7 @@ class SettingsM3eComponentsTest {
         assertEquals(1, PaletteSwatchColorCache.size())
 
         val darkAmoled = PaletteSwatchColorCache.get(
-            palette = QingSeedPalette.QingSky,
+            palette = QingSeedPalette.TealLagoon,
             isDark = true,
             amoled = true,
         )

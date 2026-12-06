@@ -1,7 +1,12 @@
 package io.github.wg2038.qinggallery.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,13 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,10 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
 internal val SettingsItemHorizontalPadding = 16.dp
 internal val SettingsItemIconSize = 22.dp
@@ -121,31 +126,61 @@ internal fun computeConnectedButtonTargetCorners(
     }
 }
 
-class SettingsSegmentedGroupScope {
-    internal val items = mutableListOf<@Composable (RoundedCornerShape) -> Unit>()
+internal data class SegmentedEntry(
+    val key: Any,
+    val visible: Boolean,
+    val content: @Composable (RoundedCornerShape) -> Unit,
+)
 
-    fun item(content: @Composable (shape: RoundedCornerShape) -> Unit) {
-        items += content
+class SettingsSegmentedGroupScope {
+    internal val entries = mutableListOf<SegmentedEntry>()
+
+    fun item(
+        key: Any = entries.size,
+        visible: Boolean = true,
+        content: @Composable (shape: RoundedCornerShape) -> Unit,
+    ) {
+        entries += SegmentedEntry(key = key, visible = visible, content = content)
     }
 }
 
 /**
  * M3E segmented list container rendering independent [MaterialTheme.colorScheme.surfaceContainer]
- * cards separated by 2dp gaps with 24dp outer / 4dp inner corners.
+ * cards separated by 2dp gaps with 24dp outer / 4dp inner corners and smooth conditional expand/collapse.
  */
 @Composable
 fun SettingsSegmentedGroup(
     modifier: Modifier = Modifier,
     content: SettingsSegmentedGroupScope.() -> Unit,
 ) {
-    val entries = SettingsSegmentedGroupScope().apply(content).items
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
-    ) {
-        entries.forEachIndexed { index, renderItem ->
-            val shape = segmentedItemShape(resolveSegmentedPosition(index, entries.size))
-            renderItem(shape)
+    val entries = SettingsSegmentedGroupScope().apply(content).entries
+    val visibleCount = entries.count { it.visible }
+    var visibleIndex = 0
+    Column(modifier = modifier.fillMaxWidth()) {
+        entries.forEach { entry ->
+            val currentPos = if (entry.visible) {
+                resolveSegmentedPosition(visibleIndex++, visibleCount)
+            } else {
+                SegmentedItemPosition.MIDDLE
+            }
+            val shape = segmentedItemShape(currentPos)
+            val addTrailingGap = entry.visible && visibleIndex < visibleCount
+            key(entry.key) {
+                AnimatedVisibility(
+                    visible = entry.visible,
+                    enter = expandVertically(QingMotionTokens.spatialNoBouncy()) +
+                        fadeIn(QingMotionTokens.effectsFast()),
+                    exit = shrinkVertically(QingMotionTokens.spatialNoBouncy()) +
+                        fadeOut(QingMotionTokens.effectsFast()),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        entry.content(shape)
+                        if (addTrailingGap) {
+                            Spacer(modifier = Modifier.height(SettingsGroupItemGap))
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -353,67 +388,6 @@ internal fun SettingsActionCard(
             trailing = trailing,
             onClick = onClick,
         )
-    }
-}
-
-@Composable
-internal fun SettingsButtonActionCard(
-    shape: RoundedCornerShape,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    buttonText: String,
-    buttonIcon: ImageVector,
-    onButtonClick: () -> Unit,
-    isLoading: Boolean = false,
-) {
-    SettingsSegmentedCard(shape = shape) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SettingsItemHorizontalPadding, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(SettingsItemIconSize),
-            )
-            Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            FilledTonalButton(
-                enabled = !isLoading,
-                onClick = onButtonClick,
-            ) {
-                if (isLoading) {
-                    QingExpressiveLoadingIndicator(modifier = Modifier.size(16.dp))
-                } else {
-                    Icon(
-                        imageVector = buttonIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = buttonText, maxLines = 1)
-            }
-        }
     }
 }
 

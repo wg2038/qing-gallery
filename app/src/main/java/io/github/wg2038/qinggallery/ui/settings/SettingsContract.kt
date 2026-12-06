@@ -8,7 +8,6 @@ import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AppLockTimeout
-import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 
@@ -16,12 +15,9 @@ data class SettingsUiState(
     val settings: UserGallerySettings = UserGallerySettings(),
     val privacySettings: PrivacySettings = PrivacySettings(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
-    val cacheSizeBytes: Long = 0L,
-    val isRescanning: Boolean = false,
     val showHiddenSheet: Boolean = false,
     val showPinSetupDialog: Boolean = false,
     val pendingEnableAppLockAfterPin: Boolean = false,
-    val canManageMedia: Boolean = false,
 ) : UiState
 
 sealed interface SettingsIntent : UiIntent {
@@ -30,8 +26,6 @@ sealed interface SettingsIntent : UiIntent {
     data class PaletteSelected(val palette: QingSeedPalette) : SettingsIntent
     data class AmoledChanged(val enabled: Boolean) : SettingsIntent
     data class UseSystemFontChanged(val enabled: Boolean) : SettingsIntent
-    data class GridDensitySelected(val density: GridDensityMode) : SettingsIntent
-    data class StackSimilarChanged(val enabled: Boolean) : SettingsIntent
     data class StripExifOnShareChanged(val enabled: Boolean) : SettingsIntent
     data class TrashRetentionSelected(val days: Int) : SettingsIntent
     data class VideoMutedChanged(val muted: Boolean) : SettingsIntent
@@ -45,9 +39,6 @@ sealed interface SettingsIntent : UiIntent {
     data class UnhideBucket(val bucketId: Long) : SettingsIntent
     data object OpenHiddenSheet : SettingsIntent
     data object CloseHiddenSheet : SettingsIntent
-    data object RescanMediaClicked : SettingsIntent
-    data object ClearCacheClicked : SettingsIntent
-    data object RefreshManageMediaPermission : SettingsIntent
 }
 
 sealed interface SettingsEffect : UiEffect {

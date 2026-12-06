@@ -4,18 +4,12 @@
     <string name="brand_name_en" translatable="false">Qing Gallery</string>
 
     <!-- Palettes -->
-    <string name="palette_qing_sky">Qing Sky</string>
     <string name="palette_warm_sun">Warm Sun</string>
-    <string name="palette_jade_mist">Jade Mist</string>
     <string name="palette_sakura_cloud">Sakura Cloud</string>
-    <string name="palette_iris_violet">Iris Violet</string>
     <string name="palette_monochrome_ink">Monochrome Ink</string>
-    <string name="palette_coral_sunset">Coral Sunset</string>
     <string name="palette_teal_lagoon">Teal Lagoon</string>
     <string name="palette_matcha_moss">Matcha Moss</string>
-    <string name="palette_glacier_cyan">Glacier Cyan</string>
     <string name="palette_plum_dusk">Plum Dusk</string>
-    <string name="palette_warm_sand">Warm Sand</string>
 
     <!-- Navigation tabs -->
     <string name="nav_photos">Photos</string>
@@ -69,6 +63,7 @@
     <string name="selection_count">%1$d selected</string>
     <string name="selection_select_all">Select all</string>
     <string name="selection_clear">Clear selection</string>
+    <string name="action_select">Select</string>
     <string name="action_share">Share</string>
     <string name="action_favorite">Favorite</string>
     <string name="action_unfavorite">Unfavorite</string>
@@ -114,14 +109,16 @@
     <string name="delete_forever_title_multiple">Permanently delete %1$d items?</string>
     <string name="delete_forever_desc">This cannot be undone. These items will be permanently removed from your device.</string>
     <string name="delete_forever_confirm">Delete forever</string>
-    <string name="settings_manage_media_title">Media management</string>
-    <string name="settings_manage_media_desc">Trash &amp; favorite without system prompts</string>
-    <string name="settings_manage_media_on">Enabled</string>
-    <string name="settings_manage_media_off">Off</string>
-    <string name="manage_media_guide_title">Media management</string>
-    <string name="manage_media_guide_desc">Enable media management so deleting and favoriting no longer show repeated system confirmation dialogs.</string>
-    <string name="manage_media_guide_enable">Enable now</string>
-    <string name="manage_media_guide_continue">Continue with system prompts</string>
+    <string name="move_to_trash_title">Move to Trash</string>
+    <string name="move_to_trash_confirm">Move to Trash</string>
+    <plurals name="move_to_trash_desc_days">
+        <item quantity="one">Move %1$d selected item to Trash? It will be kept in Trash for %2$d days before automatic removal.</item>
+        <item quantity="other">Move %1$d selected items to Trash? They will be kept in Trash for %2$d days before automatic removal.</item>
+    </plurals>
+    <plurals name="move_to_trash_desc_keep">
+        <item quantity="one">Move %1$d selected item to Trash? You can restore it from Trash anytime.</item>
+        <item quantity="other">Move %1$d selected items to Trash? You can restore them from Trash anytime.</item>
+    </plurals>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">Favorites</string>
@@ -162,26 +159,14 @@
 
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">Settings</string>
-    <string name="settings_section_appearance">Appearance &amp; M3E Theme</string>
-    <string name="settings_section_browsing">Timeline &amp; Browsing</string>
-    <string name="settings_default_density">Default grid density</string>
+    <string name="settings_section_appearance">Appearance &amp; Theme</string>
     <string name="settings_section_playback">Video Playback</string>
     <string name="settings_video_muted">Mute videos by default</string>
     <string name="settings_video_autoplay">Auto-play videos in viewer</string>
-    <string name="settings_section_library">Library &amp; Local AI</string>
-    <string name="settings_section_privacy">Privacy &amp; Security</string>
+    <string name="settings_section_privacy">Privacy &amp; Library</string>
     <string name="settings_manage_hidden">Hidden folders</string>
     <string name="settings_manage_hidden_desc">%1$d folder(s) hidden in-app (no .nomedia)</string>
-    <string name="settings_rescan_media">Rescan local media</string>
-    <string name="settings_rescan_desc">Sync MediaStore changes</string>
-    <string name="settings_rescan_action">Rescan</string>
-    <string name="settings_section_storage">Storage &amp; Trash</string>
-    <string name="settings_image_cache">Thumbnail &amp; image cache</string>
-    <string name="settings_clear_cache">Clear cache</string>
-    <string name="settings_cache_cleared">Cache cleared</string>
-    <string name="settings_rescan_done">Library synced (%1$d items)</string>
     <string name="settings_about_tagline" formatted="false">100% offline • Zero tracking • MIT Open Source</string>
-    <string name="settings_about_version">Version %1$s</string>
 
     <!-- Shell & Theme -->
     <string name="action_settings">Settings</string>
@@ -209,15 +194,7 @@
     <string name="trash_retention_30d">30 days</string>
     <string name="trash_retention_60d">60 days</string>
     <string name="settings_trash_retention">Trash auto-empty retention</string>
-    <string name="settings_stack_similar">Smart stack burst photos</string>
     <string name="settings_strip_exif_share">Strip location &amp; camera EXIF on share</string>
-
-    <string name="photo_stack_sheet_title">Photo stack (%1$d shots)</string>
-    <string name="photo_stack_keeping">Keeping</string>
-    <string name="photo_stack_mark_keep">Keep</string>
-    <string name="photo_stack_best_pick">Top pick</string>
-    <string name="photo_stack_open_viewer">View full</string>
-    <string name="photo_stack_trash_others">Trash %1$d other(s)</string>
 
     <string name="viewer_motion_badge">Motion</string>
     <string name="viewer_copy_image">Copy image</string>
@@ -375,7 +352,6 @@
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">About</string>
-    <string name="about_entry_subtitle">Author, changelog, GitHub commits &amp; app updates</string>
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,8 +24,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +73,34 @@ fun QingM3eSnackbarHost(
 }
 
 /**
- * Expressive centered confirmation dialog for irreversible permanent deletion when `MANAGE_MEDIA`
- * is granted, featuring error-container header badge, rounded thumbnail preview(s), and spring buttons.
+ * Expressive centered confirmation dialog shown before moving items into system Trash.
+ */
+@Composable
+fun MoveToTrashConfirmDialog(
+    items: List<MediaItem>,
+    retentionDays: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (items.isEmpty()) return
+    val description = if (retentionDays > 0) {
+        pluralStringResource(R.plurals.move_to_trash_desc_days, items.size, items.size, retentionDays)
+    } else {
+        pluralStringResource(R.plurals.move_to_trash_desc_keep, items.size, items.size)
+    }
+    MediaDestructiveConfirmDialog(
+        items = items,
+        icon = QingIcons.Delete,
+        title = stringResource(R.string.move_to_trash_title),
+        description = description,
+        confirmText = stringResource(R.string.move_to_trash_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Expressive centered confirmation dialog for irreversible permanent deletion from Trash.
  */
 @Composable
 fun PermanentDeleteConfirmDialog(
@@ -82,7 +109,6 @@ fun PermanentDeleteConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     if (items.isEmpty()) return
-    val context = LocalContext.current
     val title = when {
         items.size == 1 && items.first().mediaType == MediaType.VIDEO ->
             stringResource(R.string.delete_forever_title_video)
@@ -91,6 +117,28 @@ fun PermanentDeleteConfirmDialog(
         else ->
             stringResource(R.string.delete_forever_title_multiple, items.size)
     }
+    MediaDestructiveConfirmDialog(
+        items = items,
+        icon = QingIcons.DeleteForever,
+        title = title,
+        description = stringResource(R.string.delete_forever_desc),
+        confirmText = stringResource(R.string.delete_forever_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun MediaDestructiveConfirmDialog(
+    items: List<MediaItem>,
+    icon: ImageVector,
+    title: String,
+    description: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -113,7 +161,7 @@ fun PermanentDeleteConfirmDialog(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = QingIcons.DeleteForever,
+                            imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier.size(26.dp),
                         )
@@ -129,14 +177,14 @@ fun PermanentDeleteConfirmDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = stringResource(R.string.delete_forever_desc),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
-                PermanentDeleteThumbnailStrip(
+                MediaConfirmThumbnailStrip(
                     items = items,
                     context = context,
                 )
@@ -186,7 +234,7 @@ fun PermanentDeleteConfirmDialog(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                             Text(
-                                text = stringResource(R.string.delete_forever_confirm),
+                                text = confirmText,
                                 style = MaterialTheme.typography.labelLarge.emphasized(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -200,7 +248,7 @@ fun PermanentDeleteConfirmDialog(
 }
 
 @Composable
-private fun PermanentDeleteThumbnailStrip(
+private fun MediaConfirmThumbnailStrip(
     items: List<MediaItem>,
     context: android.content.Context,
 ) {
@@ -246,112 +294,6 @@ private fun PermanentDeleteThumbnailStrip(
                         style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
                         maxLines = 1,
                     )
-                }
-            }
-        }
-    }
-}
-
-/**
- * One-time M3E onboarding prompt offered on first delete when `MANAGE_MEDIA` is not yet granted.
- */
-@Composable
-fun ManageMediaPromptDialog(
-    onEnableClick: () -> Unit,
-    onContinueSystemClick: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = M3eDialogShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Surface(
-                    modifier = Modifier.size(48.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = QingIcons.Verified,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.manage_media_guide_title),
-                    style = MaterialTheme.typography.titleLarge.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.manage_media_guide_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 46.dp)
-                        .clip(QingShapeTokens.Pill)
-                        .qingSpringPress(
-                            pressedScale = 0.96f,
-                            role = Role.Button,
-                            onClick = onEnableClick,
-                        ),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.manage_media_guide_enable),
-                            style = MaterialTheme.typography.labelLarge.emphasized(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 46.dp)
-                        .clip(QingShapeTokens.Pill)
-                        .qingSpringPress(
-                            pressedScale = 0.96f,
-                            role = Role.Button,
-                            onClick = onContinueSystemClick,
-                        ),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.manage_media_guide_continue),
-                            style = MaterialTheme.typography.labelLarge.emphasized(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
         }

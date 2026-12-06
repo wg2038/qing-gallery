@@ -17,6 +17,7 @@ enum class ViewerWriteAction {
     UNFAVORITE,
     TRASH,
     RESTORE,
+    DELETE_FOREVER,
 }
 
 /**
@@ -25,6 +26,8 @@ enum class ViewerWriteAction {
 data class MediaViewerUiState(
     val items: List<MediaItem> = emptyList(),
     val initialMediaId: Long = -1L,
+    val isTrashScope: Boolean = false,
+    val trashRetentionDays: Int = 30,
     val currentIndex: Int = 0,
     val showChrome: Boolean = true,
     val isMuted: Boolean = true,
@@ -42,13 +45,17 @@ data class MediaViewerUiState(
     val showShareSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
-    val showManageMediaGuideDialog: Boolean = false,
+    val pendingTrashItem: MediaItem? = null,
+    val pendingPermanentDeleteItem: MediaItem? = null,
 ) : UiState {
     val currentMedia: MediaItem?
         get() = items.getOrNull(currentIndex)
 
     val isCurrentMotionPhoto: Boolean
         get() = currentMotionInfo != null && currentMotionMediaId == currentMedia?.id
+
+    val isTrashViewer: Boolean
+        get() = isTrashScope || currentMedia?.isTrashed == true
 }
 
 /**
@@ -66,10 +73,13 @@ sealed interface MediaViewerIntent : UiIntent {
     data object CloseShareSheet : MediaViewerIntent
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
+    data object ConfirmTrashCurrentClicked : MediaViewerIntent
+    data object DismissTrashConfirmDialog : MediaViewerIntent
+    data object RestoreCurrentClicked : MediaViewerIntent
+    data object DeleteForeverCurrentClicked : MediaViewerIntent
+    data object ConfirmPermanentDeleteCurrentClicked : MediaViewerIntent
+    data object DismissPermanentDeleteDialog : MediaViewerIntent
     data class UndoTrashClicked(val items: List<MediaItem>) : MediaViewerIntent
-    data object ManageMediaGuideEnableClicked : MediaViewerIntent
-    data object ManageMediaGuideContinueSystemClicked : MediaViewerIntent
-    data object DismissManageMediaGuideDialog : MediaViewerIntent
     data object SetWallpaperClicked : MediaViewerIntent
     data object CloseWallpaperPreview : MediaViewerIntent
     data object ToggleMotionPlayback : MediaViewerIntent
@@ -110,7 +120,6 @@ sealed interface MediaViewerEffect : UiEffect {
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : MediaViewerEffect
-    data object LaunchManageMediaSettings : MediaViewerEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,
         val arg: Int? = null,

@@ -33,7 +33,7 @@ class PreferencesRepositoryImpl(
     override val settings: Flow<UserGallerySettings> = dataStore.data.map { prefs ->
         val palette = prefs[KEY_PALETTE]?.let { name ->
             QingSeedPalette.entries.firstOrNull { it.name == name }
-        } ?: QingSeedPalette.QingSky
+        } ?: QingSeedPalette.TealLagoon
 
         val themeMode = prefs[KEY_THEME_MODE]?.let { name ->
             QingThemeMode.entries.firstOrNull { it.name == name }
@@ -61,9 +61,7 @@ class PreferencesRepositoryImpl(
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
             stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: false,
-            stackSimilarPhotos = prefs[KEY_STACK_SIMILAR_PHOTOS] ?: true,
             pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
-            hasPromptedManageMedia = prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] ?: false,
         )
     }
 
@@ -76,8 +74,6 @@ class PreferencesRepositoryImpl(
     override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }.distinctUntilChanged()
     override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }.distinctUntilChanged()
     override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }.distinctUntilChanged()
-    override val stackSimilarPhotos: Flow<Boolean> = settings.map { it.stackSimilarPhotos }.distinctUntilChanged()
-    override val hasPromptedManageMedia: Flow<Boolean> = settings.map { it.hasPromptedManageMedia }.distinctUntilChanged()
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -133,21 +129,9 @@ class PreferencesRepositoryImpl(
         }
     }
 
-    override suspend fun setStackSimilarPhotos(stack: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_STACK_SIMILAR_PHOTOS] = stack
-        }
-    }
-
     override suspend fun setPendingExpiredTrashCount(count: Int) {
         dataStore.edit { prefs ->
             prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] = count.coerceAtLeast(0)
-        }
-    }
-
-    override suspend fun setHasPromptedManageMedia(prompted: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] = prompted
         }
     }
 
@@ -177,8 +161,6 @@ class PreferencesRepositoryImpl(
         val KEY_PINNED_BUCKETS = stringSetPreferencesKey("pinned_bucket_ids")
         val KEY_TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
-        val KEY_STACK_SIMILAR_PHOTOS = booleanPreferencesKey("stack_similar_photos")
         val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
-        val KEY_HAS_PROMPTED_MANAGE_MEDIA = booleanPreferencesKey("has_prompted_manage_media")
     }
 }

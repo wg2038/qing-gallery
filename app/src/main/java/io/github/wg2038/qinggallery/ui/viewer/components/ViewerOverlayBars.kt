@@ -10,10 +10,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
@@ -98,6 +101,7 @@ fun ViewerTopOverlayBar(
     onExtractStillFrameClick: () -> Unit,
     onMoveToVaultClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showOverflowMenu: Boolean = true,
 ) {
     var showOverflow by remember { mutableStateOf(false) }
     val titleStyle = MaterialTheme.typography.titleMedium
@@ -201,52 +205,54 @@ fun ViewerTopOverlayBar(
                     }
                 }
             }
-            Box {
-                ViewerTopIconButton(
-                    icon = QingIcons.MoreVert,
-                    contentDescription = stringResource(R.string.viewer_more),
-                    onClick = { showOverflow = true },
-                )
-                DropdownMenu(
-                    expanded = showOverflow,
-                    onDismissRequest = { showOverflow = false },
-                ) {
-                    if (isImage) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.exif_set_wallpaper)) },
-                            leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onSetWallpaperClick()
-                            },
-                        )
-                    }
-                    if (isMotionPhoto) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.motion_export_video)) },
-                            leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onExportMotionVideoClick()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.motion_extract_still)) },
-                            leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onExtractStillFrameClick()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_move_to_vault)) },
-                        leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onMoveToVaultClick()
-                        },
+            if (showOverflowMenu) {
+                Box {
+                    ViewerTopIconButton(
+                        icon = QingIcons.MoreVert,
+                        contentDescription = stringResource(R.string.viewer_more),
+                        onClick = { showOverflow = true },
                     )
+                    DropdownMenu(
+                        expanded = showOverflow,
+                        onDismissRequest = { showOverflow = false },
+                    ) {
+                        if (isImage) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.exif_set_wallpaper)) },
+                                leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
+                                onClick = {
+                                    showOverflow = false
+                                    onSetWallpaperClick()
+                                },
+                            )
+                        }
+                        if (isMotionPhoto) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.motion_export_video)) },
+                                leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
+                                onClick = {
+                                    showOverflow = false
+                                    onExportMotionVideoClick()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.motion_extract_still)) },
+                                leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
+                                onClick = {
+                                    showOverflow = false
+                                    onExtractStillFrameClick()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_move_to_vault)) },
+                            leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
+                            onClick = {
+                                showOverflow = false
+                                onMoveToVaultClick()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -305,6 +311,96 @@ fun ViewerBottomActionCapsule(
                 shape = ConnectedEndShape,
                 contentColor = MaterialTheme.colorScheme.error,
                 onClick = onTrashClick,
+            )
+        }
+    }
+}
+
+/**
+ * M3E 2-key Connected Button Group capsule for Trash items (Restore & Permanent Delete).
+ */
+@Composable
+fun ViewerTrashBottomCapsule(
+    onRestoreClick: () -> Unit,
+    onDeleteForeverClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = QingShapeTokens.Pill,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(ConnectedTrayPadding),
+            horizontalArrangement = Arrangement.spacedBy(ConnectedButtonSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ViewerTrashCapsuleButton(
+                icon = QingIcons.Restore,
+                label = stringResource(R.string.trash_restore_action),
+                shape = ConnectedStartShape,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = onRestoreClick,
+            )
+            ViewerTrashCapsuleButton(
+                icon = QingIcons.DeleteForever,
+                label = stringResource(R.string.trash_delete_forever_action),
+                shape = ConnectedEndShape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.error,
+                onClick = onDeleteForeverClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewerTrashCapsuleButton(
+    icon: ImageVector,
+    label: String,
+    shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = QingTheme.motion.fastSpatialSpec(),
+        label = "viewer_trash_btn_press_scale",
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .height(ConnectedButtonHeight)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.emphasized(),
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

@@ -77,8 +77,6 @@ class SearchViewModelTest {
         override val videoAutoPlay: Flow<Boolean> = flowOf(true)
         override val trashRetentionDays: Flow<Int> = flowOf(30)
         override val stripExifOnShare: Flow<Boolean> = flowOf(false)
-        override val stackSimilarPhotos: Flow<Boolean> = flowOf(false)
-        override val hasPromptedManageMedia: Flow<Boolean> = flowOf(false)
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
         override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
@@ -90,9 +88,7 @@ class SearchViewModelTest {
         override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
         override suspend fun setTrashRetentionDays(days: Int) {}
         override suspend fun setStripExifOnShare(strip: Boolean) {}
-        override suspend fun setStackSimilarPhotos(stack: Boolean) {}
         override suspend fun setPendingExpiredTrashCount(count: Int) {}
-        override suspend fun setHasPromptedManageMedia(prompted: Boolean) {}
     }
 
     private fun testItem(

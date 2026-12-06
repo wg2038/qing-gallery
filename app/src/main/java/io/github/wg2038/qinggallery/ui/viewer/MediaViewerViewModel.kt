@@ -39,13 +39,13 @@ class MediaViewerViewModel(
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(
         initialMediaId = initialMediaId,
+        isTrashScope = sourceScope == "QUICK_TRASH" || sourceScope.equals("trash", ignoreCase = true),
     ),
 ) {
 
     private var exifJob: Job? = null
     private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
-    private var pendingTrashAfterPrompt: MediaItem? = null
 
     init {
         loadPreferences()
@@ -57,7 +57,15 @@ class MediaViewerViewModel(
             val defaultMuted = preferencesRepository.videoDefaultMuted.first()
             val autoPlay = preferencesRepository.videoAutoPlay.first()
             val stripExif = preferencesRepository.stripExifOnShare.first()
-            setState { copy(isMuted = defaultMuted, autoPlayVideo = autoPlay, stripExifOnShare = stripExif) }
+            val retentionDays = preferencesRepository.trashRetentionDays.first()
+            setState {
+                copy(
+                    isMuted = defaultMuted,
+                    autoPlayVideo = autoPlay,
+                    stripExifOnShare = stripExif,
+                    trashRetentionDays = retentionDays,
+                )
+            }
         }
     }
 
@@ -205,37 +213,37 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.TrashCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                viewModelScope.launch {
-                    if (SystemMediaRequests.canManageMedia(appContext)) {
-                        val ok = withContext(dispatchers.io) {
-                            SystemMediaRequests.tryDirectTrash(
-                                context = appContext,
-                                uris = listOf(item.contentUri.toUri()),
-                                isTrashed = true,
-                            )
-                        }
-                        if (ok) {
-                            val idx = currentState.items.indexOfFirst { it.id == item.id }
-                            val nextAnchor = currentState.items.getOrNull(idx + 1)
-                                ?: currentState.items.getOrNull(idx - 1)
-                            if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                            mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
-                            mediaRepository.syncWithMediaStore(forceFullScan = false)
-                            if (nextAnchor == null) {
-                                sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_moved_to_trash))
-                            } else {
-                                sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
-                            }
-                            return@launch
-                        }
-                    }
-                    if (!preferencesRepository.hasPromptedManageMedia.first()) {
-                        pendingTrashAfterPrompt = item
-                        setState { copy(showManageMediaGuideDialog = true) }
-                        return@launch
-                    }
-                    launchSystemTrashRequest(item)
-                }
+                setState { copy(pendingTrashItem = item) }
+            }
+
+            MediaViewerIntent.ConfirmTrashCurrentClicked -> {
+                val item = currentState.pendingTrashItem ?: return
+                setState { copy(pendingTrashItem = null) }
+                executeTrashCurrent(item)
+            }
+
+            MediaViewerIntent.DismissTrashConfirmDialog -> {
+                setState { copy(pendingTrashItem = null) }
+            }
+
+            MediaViewerIntent.RestoreCurrentClicked -> {
+                val item = currentState.currentMedia ?: return
+                executeRestoreCurrent(item)
+            }
+
+            MediaViewerIntent.DeleteForeverCurrentClicked -> {
+                val item = currentState.currentMedia ?: return
+                setState { copy(pendingPermanentDeleteItem = item) }
+            }
+
+            MediaViewerIntent.ConfirmPermanentDeleteCurrentClicked -> {
+                val item = currentState.pendingPermanentDeleteItem ?: return
+                setState { copy(pendingPermanentDeleteItem = null) }
+                executeDeleteForeverCurrent(item)
+            }
+
+            MediaViewerIntent.DismissPermanentDeleteDialog -> {
+                setState { copy(pendingPermanentDeleteItem = null) }
             }
 
             is MediaViewerIntent.UndoTrashClicked -> {
@@ -267,35 +275,6 @@ class MediaViewerViewModel(
                             targetId = ids.first(),
                         ),
                     )
-                }
-            }
-
-            MediaViewerIntent.ManageMediaGuideEnableClicked -> {
-                pendingTrashAfterPrompt = null
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
-                }
-                sendEffect(MediaViewerEffect.LaunchManageMediaSettings)
-            }
-
-            MediaViewerIntent.ManageMediaGuideContinueSystemClicked -> {
-                val pending = pendingTrashAfterPrompt
-                pendingTrashAfterPrompt = null
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
-                }
-                if (pending != null) {
-                    launchSystemTrashRequest(pending)
-                }
-            }
-
-            MediaViewerIntent.DismissManageMediaGuideDialog -> {
-                pendingTrashAfterPrompt = null
-                setState { copy(showManageMediaGuideDialog = false) }
-                viewModelScope.launch {
-                    preferencesRepository.setHasPromptedManageMedia(true)
                 }
             }
 
@@ -364,6 +343,105 @@ class MediaViewerViewModel(
             is MediaViewerIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
             }
+        }
+    }
+
+    private fun executeTrashCurrent(item: MediaItem) {
+        viewModelScope.launch {
+            if (SystemMediaRequests.canManageMedia(appContext)) {
+                val ok = withContext(dispatchers.io) {
+                    SystemMediaRequests.tryDirectTrash(
+                        context = appContext,
+                        uris = listOf(item.contentUri.toUri()),
+                        isTrashed = true,
+                    )
+                }
+                if (ok) {
+                    val idx = currentState.items.indexOfFirst { it.id == item.id }
+                    val nextAnchor = currentState.items.getOrNull(idx + 1)
+                        ?: currentState.items.getOrNull(idx - 1)
+                    if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                    if (nextAnchor == null) {
+                        sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_moved_to_trash))
+                    } else {
+                        sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
+                    }
+                    mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
+                    mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    return@launch
+                }
+            }
+            launchSystemTrashRequest(item)
+        }
+    }
+
+    private fun executeRestoreCurrent(item: MediaItem) {
+        viewModelScope.launch {
+            if (SystemMediaRequests.canManageMedia(appContext)) {
+                val ok = withContext(dispatchers.io) {
+                    SystemMediaRequests.tryDirectTrash(
+                        context = appContext,
+                        uris = listOf(item.contentUri.toUri()),
+                        isTrashed = false,
+                    )
+                }
+                if (ok) {
+                    val idx = currentState.items.indexOfFirst { it.id == item.id }
+                    val nextAnchor = currentState.items.getOrNull(idx + 1)
+                        ?: currentState.items.getOrNull(idx - 1)
+                    if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_restored_confirmed, 1))
+                    mediaRepository.applyTrashedState(listOf(item.id), isTrashed = false)
+                    mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    return@launch
+                }
+            }
+            val sender = SystemMediaRequests.createTrashIntentSender(
+                context = appContext,
+                uris = listOf(item.contentUri.toUri()),
+                isTrashed = false,
+            ) ?: return@launch
+            sendEffect(
+                MediaViewerEffect.LaunchSystemIntentSender(
+                    intentSender = sender,
+                    action = ViewerWriteAction.RESTORE,
+                    targetId = item.id,
+                ),
+            )
+        }
+    }
+
+    private fun executeDeleteForeverCurrent(item: MediaItem) {
+        viewModelScope.launch {
+            if (SystemMediaRequests.canManageMedia(appContext)) {
+                val ok = withContext(dispatchers.io) {
+                    SystemMediaRequests.tryDirectDelete(
+                        context = appContext,
+                        uris = listOf(item.contentUri.toUri()),
+                    )
+                }
+                if (ok) {
+                    val idx = currentState.items.indexOfFirst { it.id == item.id }
+                    val nextAnchor = currentState.items.getOrNull(idx + 1)
+                        ?: currentState.items.getOrNull(idx - 1)
+                    if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, 1))
+                    mediaRepository.removeDeletedIds(listOf(item.id))
+                    mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    return@launch
+                }
+            }
+            val sender = SystemMediaRequests.createDeleteIntentSender(
+                context = appContext,
+                uris = listOf(item.contentUri.toUri()),
+            ) ?: return@launch
+            sendEffect(
+                MediaViewerEffect.LaunchSystemIntentSender(
+                    intentSender = sender,
+                    action = ViewerWriteAction.DELETE_FOREVER,
+                    targetId = item.id,
+                ),
+            )
         }
     }
 
@@ -468,14 +546,14 @@ class MediaViewerViewModel(
             return
         }
         viewModelScope.launch {
-            val (nextAnchorId, effect) = MediaViewerHelpers.applySystemWriteResult(
+            val nextAnchorId = MediaViewerHelpers.applySystemWriteResult(
                 action = intent.action,
                 targetId = intent.targetId,
                 currentItems = currentState.items,
                 mediaRepository = mediaRepository,
+                onEmitEffect = ::sendEffect,
             )
             if (nextAnchorId != null) lastAnchorId = nextAnchorId
-            if (effect != null) sendEffect(effect)
         }
     }
 }

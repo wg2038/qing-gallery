@@ -3,18 +3,12 @@
     <string name="app_name">晴相簿</string>
 
     <!-- Palettes -->
-    <string name="palette_qing_sky">晴空藍</string>
     <string name="palette_warm_sun">暖陽琥珀</string>
-    <string name="palette_jade_mist">青翠竹影</string>
     <string name="palette_sakura_cloud">暮霞櫻粉</string>
-    <string name="palette_iris_violet">星夜鳶尾</string>
     <string name="palette_monochrome_ink">水墨素影</string>
-    <string name="palette_coral_sunset">珊瑚落日</string>
     <string name="palette_teal_lagoon">青碧瀉湖</string>
     <string name="palette_matcha_moss">抹茶青苔</string>
-    <string name="palette_glacier_cyan">冰川晴青</string>
     <string name="palette_plum_dusk">暮梅紫韻</string>
-    <string name="palette_warm_sand">暖沙米棕</string>
 
     <!-- Navigation tabs -->
     <string name="nav_photos">照片</string>
@@ -68,6 +62,7 @@
     <string name="selection_count">已選 %1$d 項</string>
     <string name="selection_select_all">全選</string>
     <string name="selection_clear">取消選取</string>
+    <string name="action_select">選取</string>
     <string name="action_share">分享</string>
     <string name="action_favorite">收藏</string>
     <string name="action_unfavorite">取消收藏</string>
@@ -111,14 +106,14 @@
     <string name="delete_forever_title_multiple">永久刪除 %1$d 項？</string>
     <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中徹底移除。</string>
     <string name="delete_forever_confirm">永久刪除</string>
-    <string name="settings_manage_media_title">媒體管理權限</string>
-    <string name="settings_manage_media_desc">免系統彈窗刪除與收藏</string>
-    <string name="settings_manage_media_on">已開啟</string>
-    <string name="settings_manage_media_off">未開啟</string>
-    <string name="manage_media_guide_title">媒體管理權限</string>
-    <string name="manage_media_guide_desc">開啟媒體管理權限後，刪除與收藏無需反覆彈出系統確認框</string>
-    <string name="manage_media_guide_enable">前往開啟</string>
-    <string name="manage_media_guide_continue">繼續使用系統確認</string>
+    <string name="move_to_trash_title">移至垃圾桶</string>
+    <string name="move_to_trash_confirm">移至垃圾桶</string>
+    <plurals name="move_to_trash_desc_days">
+        <item quantity="other">將把選取的 %1$d 項移至垃圾桶，內容將在垃圾桶保留 %2$d 天後自動清理。</item>
+    </plurals>
+    <plurals name="move_to_trash_desc_keep">
+        <item quantity="other">將把選取的 %1$d 項移至垃圾桶，您可隨時在垃圾桶中還原。</item>
+    </plurals>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夾</string>
@@ -159,26 +154,14 @@
 
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">設定</string>
-    <string name="settings_section_appearance">外觀與 M3E 主題</string>
-    <string name="settings_section_browsing">網格與瀏覽習慣</string>
-    <string name="settings_default_density">預設時間軸網格密度</string>
-    <string name="settings_section_playback">影片播放設定</string>
+    <string name="settings_section_appearance">外觀與主題</string>
+    <string name="settings_section_playback">影片播放</string>
     <string name="settings_video_muted">預設靜音播放影片</string>
     <string name="settings_video_autoplay">滑動至影片時自動播放</string>
-    <string name="settings_section_library">媒體庫與本機 AI</string>
-    <string name="settings_section_privacy">隱私與安全</string>
+    <string name="settings_section_privacy">隱私與圖庫</string>
     <string name="settings_manage_hidden">隱藏資料夾管理</string>
     <string name="settings_manage_hidden_desc">已隱藏 %1$d 個資料夾（不產生 .nomedia）</string>
-    <string name="settings_rescan_media">重新掃描本機媒體</string>
-    <string name="settings_rescan_desc">增量同步 MediaStore 媒體庫</string>
-    <string name="settings_rescan_action">重新掃描</string>
-    <string name="settings_section_storage">儲存與垃圾桶</string>
-    <string name="settings_image_cache">縮圖與解碼快取</string>
-    <string name="settings_clear_cache">清除快取</string>
-    <string name="settings_cache_cleared">快取已清除</string>
-    <string name="settings_rescan_done">媒體庫同步完成（共 %1$d 項）</string>
     <string name="settings_about_tagline" formatted="false">100% 本機離線 · 零追蹤 · MIT 開源</string>
-    <string name="settings_about_version">版本 %1$s</string>
 
     <!-- Shell & Theme -->
     <string name="action_settings">設定</string>
@@ -203,15 +186,7 @@
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
     <string name="settings_trash_retention">垃圾桶自動清空週期</string>
-    <string name="settings_stack_similar">智慧摺疊相似連拍照片</string>
     <string name="settings_strip_exif_share">分享前預設清除位置與相機中繼資料</string>
-
-    <string name="photo_stack_sheet_title">連拍堆疊（共 %1$d 張）</string>
-    <string name="photo_stack_keeping">保留</string>
-    <string name="photo_stack_mark_keep">設為保留</string>
-    <string name="photo_stack_best_pick">最佳瞬間</string>
-    <string name="photo_stack_open_viewer">看圖瀏覽</string>
-    <string name="photo_stack_trash_others">清理其餘 %1$d 張</string>
 
     <string name="viewer_motion_badge">動態</string>
     <string name="viewer_copy_image">複製圖片</string>
@@ -368,7 +343,6 @@
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">關於</string>
-    <string name="about_entry_subtitle">作者資訊、更新日誌、GitHub 提交歷史與檢查更新</string>
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub 主頁</string>
     <string name="about_x_profile">X (Twitter)</string>

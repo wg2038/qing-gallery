@@ -42,7 +42,6 @@ class SystemMediaRequestsTest {
         assertFalse(SystemMediaRequests.tryDirectTrash(context, listOf(sampleUri), isTrashed = true))
         assertFalse(SystemMediaRequests.tryDirectFavorite(context, listOf(sampleUri), isFavorite = true))
         assertFalse(SystemMediaRequests.tryDirectDelete(context, listOf(sampleUri)))
-        assertFalse(UserGallerySettings().hasPromptedManageMedia)
     }
 
     @Test

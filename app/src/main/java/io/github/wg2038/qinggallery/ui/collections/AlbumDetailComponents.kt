@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,6 +98,7 @@ fun TrashRetentionBanner(
 fun TrashActionBar(
     onRestoreClick: () -> Unit,
     onDeleteForeverClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Surface(
         shape = QingShapeTokens.FloatingNavBar,
@@ -112,12 +114,14 @@ fun TrashActionBar(
                 icon = QingIcons.Restore,
                 label = stringResource(R.string.trash_restore_action),
                 tint = MaterialTheme.colorScheme.primary,
+                enabled = enabled,
                 onClick = onRestoreClick,
             )
             DetailActionPill(
                 icon = QingIcons.DeleteForever,
                 label = stringResource(R.string.trash_delete_forever_action),
                 tint = MaterialTheme.colorScheme.error,
+                enabled = enabled,
                 onClick = onDeleteForeverClick,
             )
         }
@@ -130,11 +134,13 @@ fun DetailActionPill(
     label: String,
     tint: Color,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = Modifier
+            .alpha(if (enabled) 1f else 0.42f)
             .clip(QingShapeTokens.ThumbnailChip)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),

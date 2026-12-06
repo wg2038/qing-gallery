@@ -68,7 +68,8 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
-import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
+import io.github.wg2038.qinggallery.ui.components.MoveToTrashConfirmDialog
+import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
@@ -79,6 +80,7 @@ import io.github.wg2038.qinggallery.ui.viewer.components.HeroViewerTransitionSta
 import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
+import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTrashBottomCapsule
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperApplyResult
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperPreviewOverlay
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperSetter
@@ -473,7 +475,8 @@ fun MediaViewerScreen(
         enabled = !state.showExifSheet &&
             !state.showShareSheet &&
             !state.showPinSetupForVault &&
-            !state.showManageMediaGuideDialog &&
+            state.pendingTrashItem == null &&
+            state.pendingPermanentDeleteItem == null &&
             state.wallpaperPreviewItem == null &&
             !heroState.isClosing,
     ) { progressFlow ->
@@ -604,9 +607,6 @@ fun MediaViewerScreen(
                             viewModel.onIntent(MediaViewerIntent.UndoTrashClicked(effect.items))
                         }
                     }
-                }
-                MediaViewerEffect.LaunchManageMediaSettings -> {
-                    SystemMediaRequests.launchManageMediaSettings(context)
                 }
                 is MediaViewerEffect.ShowMessage -> {
                     val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
@@ -779,6 +779,7 @@ fun MediaViewerScreen(
                         isMotionPhoto = state.isCurrentMotionPhoto,
                         isMotionPlaying = state.isMotionPlaying,
                         isImage = current?.mediaType == MediaType.IMAGE,
+                        showOverflowMenu = !state.isTrashViewer,
                         onBackClick = { requestHeroDismiss(trigger = null) },
                         onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
                         onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
@@ -801,16 +802,25 @@ fun MediaViewerScreen(
                 val current = state.currentMedia
                 if (current != null) {
                     QingDarkOverlayTheme {
-                        ViewerBottomActionCapsule(
-                            isFavorite = current.isFavorite,
-                            isImage = current.mediaType == MediaType.IMAGE,
-                            onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
-                            onFavoriteClick = {
-                                viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
-                            },
-                            onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
-                            onEditClick = { onEditMedia(current.id, current.mediaType) },
-                        )
+                        if (state.isTrashViewer) {
+                            ViewerTrashBottomCapsule(
+                                onRestoreClick = { viewModel.onIntent(MediaViewerIntent.RestoreCurrentClicked) },
+                                onDeleteForeverClick = {
+                                    viewModel.onIntent(MediaViewerIntent.DeleteForeverCurrentClicked)
+                                },
+                            )
+                        } else {
+                            ViewerBottomActionCapsule(
+                                isFavorite = current.isFavorite,
+                                isImage = current.mediaType == MediaType.IMAGE,
+                                onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
+                                onFavoriteClick = {
+                                    viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
+                                },
+                                onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
+                                onEditClick = { onEditMedia(current.id, current.mediaType) },
+                            )
+                        }
                     }
                 }
             }
@@ -945,13 +955,20 @@ fun MediaViewerScreen(
         )
     }
 
-    if (state.showManageMediaGuideDialog) {
-        ManageMediaPromptDialog(
-            onEnableClick = { viewModel.onIntent(MediaViewerIntent.ManageMediaGuideEnableClicked) },
-            onContinueSystemClick = {
-                viewModel.onIntent(MediaViewerIntent.ManageMediaGuideContinueSystemClicked)
-            },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissManageMediaGuideDialog) },
+    state.pendingTrashItem?.let { item ->
+        MoveToTrashConfirmDialog(
+            items = listOf(item),
+            retentionDays = state.trashRetentionDays,
+            onConfirm = { viewModel.onIntent(MediaViewerIntent.ConfirmTrashCurrentClicked) },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissTrashConfirmDialog) },
+        )
+    }
+
+    state.pendingPermanentDeleteItem?.let { item ->
+        PermanentDeleteConfirmDialog(
+            items = listOf(item),
+            onConfirm = { viewModel.onIntent(MediaViewerIntent.ConfirmPermanentDeleteCurrentClicked) },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissPermanentDeleteDialog) },
         )
     }
 }
