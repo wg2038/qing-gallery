@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -137,12 +136,6 @@ fun MediaViewerScreen(
                 controller?.isAppearanceLightNavigationBars = prevNavLight
             }
         }
-    }
-
-    // Only intercept system back when the EXIF sheet is open; normal fullscreen viewing
-    // delegates directly to NavHost's native predictive back SeekableTransitionState.
-    BackHandler(enabled = state.showExifSheet) {
-        viewModel.onIntent(MediaViewerIntent.CloseExifSheet)
     }
 
     LaunchedEffect(viewModel) {

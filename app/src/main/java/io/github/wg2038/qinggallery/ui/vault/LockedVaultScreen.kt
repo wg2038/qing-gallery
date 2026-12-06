@@ -1,6 +1,10 @@
 package io.github.wg2038.qinggallery.ui.vault
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,8 +40,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,9 +56,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
+import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.ui.collections.DetailActionPill
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
@@ -120,9 +128,10 @@ fun LockedVaultScreen(
         viewModel.onIntent(LockedVaultIntent.ClearSelectionClicked)
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (state.isUnlocked && state.isSelectionMode) {
@@ -268,6 +277,45 @@ fun LockedVaultScreen(
         }
     }
 
+        val previewVisible = state.previewItem != null
+        val previewVisibilityState = remember { MutableTransitionState(false) }
+        previewVisibilityState.targetState = previewVisible
+        var lastPreviewItem by remember { mutableStateOf<VaultMediaItem?>(null) }
+
+        LaunchedEffect(
+            state.previewItem,
+            previewVisibilityState.currentState,
+            previewVisibilityState.targetState,
+        ) {
+            val active = state.previewItem
+            if (active != null) {
+                lastPreviewItem = active
+            } else if (!previewVisibilityState.currentState && !previewVisibilityState.targetState) {
+                lastPreviewItem = null
+            }
+        }
+
+        AnimatedVisibility(
+            visibleState = previewVisibilityState,
+            enter = fadeIn(QingMotionTokens.effectsFast()),
+            exit = fadeOut(QingMotionTokens.effectsFast()),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val previewItem = state.previewItem ?: lastPreviewItem
+            if (previewItem != null) {
+                VaultMediaPreviewDialog(
+                    item = previewItem,
+                    vaultRepository = vaultRepository,
+                    keyProvider = keyProvider,
+                    isPreviewActive = previewVisible,
+                    onRestoreClick = { viewModel.onIntent(LockedVaultIntent.RestoreSingle(previewItem)) },
+                    onDeleteClick = { viewModel.onIntent(LockedVaultIntent.DeleteSingle(previewItem)) },
+                    onDismiss = { viewModel.onIntent(LockedVaultIntent.ClosePreview) },
+                )
+            }
+        }
+    }
+
     if (state.showPinSetupDialog) {
         PinSetupDialog(
             isChangingExisting = state.hasPin,
@@ -302,17 +350,6 @@ fun LockedVaultScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
-    }
-
-    state.previewItem?.let { item ->
-        VaultMediaPreviewDialog(
-            item = item,
-            vaultRepository = vaultRepository,
-            keyProvider = keyProvider,
-            onRestoreClick = { viewModel.onIntent(LockedVaultIntent.RestoreSingle(item)) },
-            onDeleteClick = { viewModel.onIntent(LockedVaultIntent.DeleteSingle(item)) },
-            onDismiss = { viewModel.onIntent(LockedVaultIntent.ClosePreview) },
         )
     }
 }

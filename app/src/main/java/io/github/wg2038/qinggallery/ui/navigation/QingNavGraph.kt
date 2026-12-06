@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -23,7 +22,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import kotlin.math.roundToInt
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
@@ -248,7 +246,7 @@ fun QingNavGraph(
                     ) + fadeOut(QingMotionTokens.navForwardFade())
                 },
                 popEnterTransition = { navPredictivePopEnterTransition() },
-                popExitTransition = { viewerPredictivePopExitTransition() },
+                popExitTransition = { navPredictivePopExitTransition() },
             ) { backStackEntry ->
                 val mediaId = backStackEntry.arguments?.getLong(QingRoute.VIEWER_ARG_ID) ?: -1L
                 val scope = backStackEntry.arguments?.getString(QingRoute.VIEWER_ARG_SCOPE) ?: "timeline"
@@ -294,24 +292,14 @@ fun QingNavGraph(
 
 private fun navPredictivePopEnterTransition(): EnterTransition =
     scaleIn(
-        initialScale = 0.95f,
+        initialScale = 0.92f,
         transformOrigin = TransformOrigin.Center,
         animationSpec = QingMotionTokens.navPredictiveSpatial(),
-    ) + fadeIn(QingMotionTokens.navPredictiveFadeIn())
+    ) + fadeIn(animationSpec = QingMotionTokens.navPredictiveFadeIn())
 
 private fun navPredictivePopExitTransition(): ExitTransition =
     scaleOut(
-        targetScale = 0.88f,
+        targetScale = 0.94f,
         transformOrigin = TransformOrigin.Center,
         animationSpec = QingMotionTokens.navPredictiveSpatial(),
-    ) + fadeOut(QingMotionTokens.navPredictiveFadeOut()) +
-        slideOutHorizontally(animationSpec = QingMotionTokens.navPredictiveSpatial()) { fullWidth ->
-            (fullWidth * 0.05f).roundToInt()
-        }
-
-private fun viewerPredictivePopExitTransition(): ExitTransition =
-    scaleOut(
-        targetScale = 0.85f,
-        transformOrigin = TransformOrigin.Center,
-        animationSpec = QingMotionTokens.navPredictiveSpatial(),
-    ) + fadeOut(QingMotionTokens.navPredictiveFadeOut())
+    ) + fadeOut(animationSpec = QingMotionTokens.navPredictiveFadeOut())

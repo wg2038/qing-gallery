@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.core.designsystem.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -22,14 +23,12 @@ object QingMotionTokens {
     const val NAV_FORWARD_SPATIAL_MS = 260
     const val NAV_FORWARD_FADE_MS = 200
     const val NAV_PREDICTIVE_DURATION_MS = 260
-    const val NAV_PREDICTIVE_FADE_OUT_MS = 220
+    const val NAV_PREDICTIVE_FADE_OUT_MS = 90
+    const val NAV_PREDICTIVE_FADE_IN_DELAY_MS = 30
     const val NAV_PREDICTIVE_FADE_IN_MS = 200
 
-    /** Smooth decelerating easing tailored for NavHost SeekableTransitionState predictive back progress. */
-    val NavPredictiveScaleEasing: Easing = FastOutSlowInEasing
-
-    /** Linear fade-out curve keeping alpha directly proportional to finger drag progress. */
-    val NavPredictiveFadeEasing: Easing = LinearEasing
+    /** SystemUI standard easing curve for fullscreen surface predictive back transitions. */
+    val NavPredictiveEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
     /** Tween spatial spec for forward screen transitions. */
     fun <T> navForwardSpatial(): TweenSpec<T> = tween(
@@ -43,22 +42,24 @@ object QingMotionTokens {
         easing = LinearOutSlowInEasing,
     )
 
-    /** Tween spatial spec for NavHost SeekableTransitionState predictive back scaling/translation. */
+    /** Tween spatial spec for NavHost SeekableTransitionState predictive back scaling. */
     fun <T> navPredictiveSpatial(): TweenSpec<T> = tween(
         durationMillis = NAV_PREDICTIVE_DURATION_MS,
-        easing = NavPredictiveScaleEasing,
+        easing = NavPredictiveEasing,
     )
 
-    /** Tween fade-out spec for predictive back exiting surfaces. */
-    fun <T> navPredictiveFadeOut(): TweenSpec<T> = tween(
+    /** Fast linear fade-out in the early drag phase (~35%) so the destination preview is never blocked. */
+    fun navPredictiveFadeOut(): TweenSpec<Float> = tween(
         durationMillis = NAV_PREDICTIVE_FADE_OUT_MS,
-        easing = NavPredictiveFadeEasing,
+        delayMillis = 0,
+        easing = LinearEasing,
     )
 
-    /** Tween fade-in spec for predictive back underlying pages. */
-    fun <T> navPredictiveFadeIn(): TweenSpec<T> = tween(
+    /** Early overlapping fade-in (~11% drag start) for destination preview without any transparent gap. */
+    fun navPredictiveFadeIn(): TweenSpec<Float> = tween(
         durationMillis = NAV_PREDICTIVE_FADE_IN_MS,
-        easing = NavPredictiveScaleEasing,
+        delayMillis = NAV_PREDICTIVE_FADE_IN_DELAY_MS,
+        easing = NavPredictiveEasing,
     )
 
     /** Snappy, zero-overshoot spatial spring for grid columns, bars, and sheet snaps. */

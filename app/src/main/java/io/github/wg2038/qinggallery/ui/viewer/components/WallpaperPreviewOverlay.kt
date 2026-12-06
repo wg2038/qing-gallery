@@ -144,10 +144,7 @@ fun WallpaperPreviewOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .qingPredictiveBackCard(backState)
-                .background(
-                    Color(0xFF121317).copy(alpha = (backState.progress * 4f).coerceIn(0f, 0.95f)),
-                ),
+                .qingPredictiveBackCard(backState),
         ) {
         Row(
             modifier = Modifier

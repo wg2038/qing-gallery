@@ -3,11 +3,14 @@ package io.github.wg2038.qinggallery.core.designsystem.component
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -17,12 +20,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
- * Pure M3E predictive back card geometry values derived from progress (`0f..1f`) and swipe edge.
+ * Pure predictive back card geometry values derived from decelerated progress (`0f..1f`) and swipe edge.
  */
 internal data class QingPredictiveBackTransform(
+    val easedProgress: Float,
     val scale: Float,
     val shiftDirection: Float,
     val cornerRadiusDp: Float,
@@ -30,49 +38,101 @@ internal data class QingPredictiveBackTransform(
 )
 
 internal object QingPredictiveBackDefaults {
-    const val MIN_CARD_SCALE = 0.88f
+    val StandardDecelerateEasing: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
+
+    const val MIN_CARD_SCALE = 0.90f
     const val MAX_CORNER_RADIUS_DP = 28f
-    const val MAX_HORIZONTAL_SHIFT_DP = 20f
+    const val CARD_MARGIN_DP = 8f
     const val BACKDROP_FADE_FACTOR = 0.45f
+
+    private const val CORNER_STEP_DP = 0.25f
+    private const val VERTICAL_DRAG_RANGE_FRACTION = 0.4f
+
+    private val CachedCornerShapes: Array<RoundedCornerShape> = Array(
+        size = (MAX_CORNER_RADIUS_DP / CORNER_STEP_DP).toInt() + 1,
+    ) { index ->
+        RoundedCornerShape((index * CORNER_STEP_DP).dp)
+    }
+
+    fun computeMaxShiftPx(screenSizePx: Float, marginPx: Float): Float =
+        ((screenSizePx / 20f) - marginPx).coerceAtLeast(0f)
 
     fun computeTransform(progress: Float, swipeEdge: Int): QingPredictiveBackTransform {
         val clamped = progress.coerceIn(0f, 1f)
-        val scale = 1f - clamped * (1f - MIN_CARD_SCALE)
+        val eased = StandardDecelerateEasing.transform(clamped)
+        val scale = 1f - eased * (1f - MIN_CARD_SCALE)
         val direction = when (swipeEdge) {
             BackEventCompat.EDGE_LEFT -> 1f
             BackEventCompat.EDGE_RIGHT -> -1f
             else -> 0f
         }
         return QingPredictiveBackTransform(
+            easedProgress = eased,
             scale = scale,
             shiftDirection = direction,
-            cornerRadiusDp = clamped * MAX_CORNER_RADIUS_DP,
-            backdropAlphaMultiplier = (1f - clamped * BACKDROP_FADE_FACTOR).coerceIn(0f, 1f),
+            cornerRadiusDp = eased * MAX_CORNER_RADIUS_DP,
+            backdropAlphaMultiplier = (1f - eased * BACKDROP_FADE_FACTOR).coerceIn(0f, 1f),
         )
+    }
+
+    fun computeVerticalShiftPx(
+        deltaY: Float,
+        containerHeightPx: Float,
+        maxShiftY: Float,
+    ): Float {
+        if (containerHeightPx <= 0f || maxShiftY <= 0f || deltaY == 0f) return 0f
+        val normalized = (deltaY / (containerHeightPx * VERTICAL_DRAG_RANGE_FRACTION)).coerceIn(-1f, 1f)
+        val eased = StandardDecelerateEasing.transform(abs(normalized)) * sign(normalized)
+        return (eased * maxShiftY).coerceIn(-maxShiftY, maxShiftY)
+    }
+
+    fun cachedRoundedShape(cornerRadiusDp: Float): RoundedCornerShape {
+        val index = (cornerRadiusDp / CORNER_STEP_DP)
+            .roundToInt()
+            .coerceIn(0, CachedCornerShapes.lastIndex)
+        return CachedCornerShapes[index]
     }
 }
 
 /**
- * Coordinates M3E predictive back drag progress, swipe edge direction, and spring cancellation recovery
- * for fullscreen overlay cards.
+ * Coordinates predictive back drag progress, swipe edge direction, vertical finger delta,
+ * and spring cancellation recovery for fullscreen overlay cards.
  */
 @Stable
 class QingPredictiveBackState internal constructor() {
     internal val progressAnimatable = Animatable(0f)
+    internal val verticalDeltaAnimatable = Animatable(0f)
 
     var swipeEdge by mutableIntStateOf(BackEventCompat.EDGE_LEFT)
+        internal set
+
+    var initialTouchY: Float? by mutableStateOf(null)
+        internal set
+
+    var touchY: Float? by mutableStateOf(null)
         internal set
 
     val progress: Float
         get() = progressAnimatable.value.coerceIn(0f, 1f)
 
+    internal val verticalDelta: Float
+        get() = verticalDeltaAnimatable.value
+
     fun backdropAlpha(baseAlpha: Float = 1f): Float =
         (baseAlpha * QingPredictiveBackDefaults.computeTransform(progress, swipeEdge).backdropAlphaMultiplier)
             .coerceIn(0f, 1f)
 
-    internal suspend fun updateProgress(rawProgress: Float, edge: Int) {
-        swipeEdge = edge
-        progressAnimatable.snapTo(rawProgress.coerceIn(0f, 1f))
+    internal fun beginGesture() {
+        initialTouchY = null
+        touchY = null
+    }
+
+    internal suspend fun onBackEvent(event: BackEventCompat) {
+        swipeEdge = event.swipeEdge
+        val anchorY = initialTouchY ?: event.touchY.also { initialTouchY = it }
+        touchY = event.touchY
+        progressAnimatable.snapTo(event.progress.coerceIn(0f, 1f))
+        verticalDeltaAnimatable.snapTo(event.touchY - anchorY)
     }
 
     internal suspend fun animateToComplete() {
@@ -83,20 +143,35 @@ class QingPredictiveBackState internal constructor() {
     }
 
     internal suspend fun animateReset() {
-        progressAnimatable.animateTo(
-            targetValue = 0f,
-            animationSpec = QingMotionTokens.spatialNoBouncy(),
-        )
+        coroutineScope {
+            launch {
+                progressAnimatable.animateTo(
+                    targetValue = 0f,
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                )
+            }
+            launch {
+                verticalDeltaAnimatable.animateTo(
+                    targetValue = 0f,
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                )
+            }
+        }
+        initialTouchY = null
+        touchY = null
     }
 
     internal suspend fun snapReset() {
+        initialTouchY = null
+        touchY = null
         progressAnimatable.snapTo(0f)
+        verticalDeltaAnimatable.snapTo(0f)
     }
 }
 
 /**
- * Registers a [PredictiveBackHandler] driving [QingPredictiveBackState] with M3E card scaling
- * during finger drag and `QingMotionTokens.spatialNoBouncy()` snap-back on gesture cancellation.
+ * Registers a [PredictiveBackHandler] driving [QingPredictiveBackState] with official predictive back
+ * deceleration scaling/translation during finger drag and `QingMotionTokens.spatialNoBouncy()` recovery on cancel.
  */
 @Composable
 fun rememberQingPredictiveBackState(
@@ -108,9 +183,10 @@ fun rememberQingPredictiveBackState(
     val latestOnBackCompleted by rememberUpdatedState(onBackCompleted)
 
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
+        state.beginGesture()
         try {
             progressFlow.collect { event ->
-                state.updateProgress(event.progress, event.swipeEdge)
+                state.onBackEvent(event)
             }
             latestOnBackCompleted()
         } catch (cancelled: CancellationException) {
@@ -125,22 +201,33 @@ fun rememberQingPredictiveBackState(
 }
 
 /**
- * Applies M3E predictive back card scale, opposite-edge horizontal shift, and dynamic corner clipping.
+ * Applies adaptive predictive back card scale (`100% -> 90%`), opposite-edge X shift (`(w / 20) - 8dp`),
+ * vertical Y follow (`(h / 20) - 8dp`), and zero-allocation cached corner clipping.
  */
 fun Modifier.qingPredictiveBackCard(state: QingPredictiveBackState): Modifier =
     graphicsLayer {
         val p = state.progress
         if (p > 0f) {
             val transform = QingPredictiveBackDefaults.computeTransform(p, state.swipeEdge)
+            val marginPx = QingPredictiveBackDefaults.CARD_MARGIN_DP.dp.toPx()
+            val maxShiftX = QingPredictiveBackDefaults.computeMaxShiftPx(size.width, marginPx)
+            val maxShiftY = QingPredictiveBackDefaults.computeMaxShiftPx(size.height, marginPx)
+
             scaleX = transform.scale
             scaleY = transform.scale
-            translationX = transform.shiftDirection * p * QingPredictiveBackDefaults.MAX_HORIZONTAL_SHIFT_DP.dp.toPx()
-            shape = RoundedCornerShape(transform.cornerRadiusDp.dp)
+            translationX = transform.shiftDirection * transform.easedProgress * maxShiftX
+            translationY = QingPredictiveBackDefaults.computeVerticalShiftPx(
+                deltaY = state.verticalDelta,
+                containerHeightPx = size.height,
+                maxShiftY = maxShiftY,
+            )
+            shape = QingPredictiveBackDefaults.cachedRoundedShape(transform.cornerRadiusDp)
             clip = true
         } else {
             scaleX = 1f
             scaleY = 1f
             translationX = 0f
+            translationY = 0f
             clip = false
         }
     }

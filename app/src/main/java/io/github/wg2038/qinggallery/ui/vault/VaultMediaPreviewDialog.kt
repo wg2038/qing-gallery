@@ -1,11 +1,14 @@
 package io.github.wg2038.qinggallery.ui.vault
 
+import android.app.Activity
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,17 +42,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
@@ -74,7 +77,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 
 /**
- * Fullscreen zero-disk-trace preview dialog for Locked Folder items:
+ * Fullscreen zero-disk-trace preview overlay for Locked Folder items:
  * decrypts images strictly into memory and streams encrypted videos via [VaultVideoDataSource].
  */
 @OptIn(UnstableApi::class)
@@ -86,42 +89,61 @@ fun VaultMediaPreviewDialog(
     onRestoreClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPreviewActive: Boolean = true,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        val backState = rememberQingPredictiveBackState(
-            enabled = true,
-            onBackCompleted = onDismiss,
-        )
+    val view = LocalView.current
+    val backState = rememberQingPredictiveBackState(
+        enabled = isPreviewActive,
+        onBackCompleted = onDismiss,
+    )
 
+    if (!view.isInEditMode && isPreviewActive) {
+        DisposableEffect(Unit) {
+            val window = (view.context as? Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            val prevStatusLight = controller?.isAppearanceLightStatusBars ?: false
+            val prevNavLight = controller?.isAppearanceLightNavigationBars ?: false
+            controller?.isAppearanceLightStatusBars = false
+            controller?.isAppearanceLightNavigationBars = false
+            onDispose {
+                controller?.isAppearanceLightStatusBars = prevStatusLight
+                controller?.isAppearanceLightNavigationBars = prevNavLight
+            }
+        }
+    }
+
+    LaunchedEffect(isPreviewActive) {
+        if (isPreviewActive) {
+            backState.snapReset()
+        } else if (backState.progress > 0f) {
+            backState.animateToComplete()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = backState.backdropAlpha(baseAlpha = 1f)))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = backState.backdropAlpha(baseAlpha = 1f))),
+                .qingPredictiveBackCard(backState)
+                .background(Color.Black),
         ) {
-            val cardSurfaceColor = if (backState.progress > 0f) {
-                lerp(
-                    Color.Black,
-                    Color(0xFF121317),
-                    (backState.progress * 3f).coerceIn(0f, 1f),
-                )
-            } else {
-                Color.Black
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .qingPredictiveBackCard(backState)
-                    .background(cardSurfaceColor),
-            ) {
             if (item.mediaType == MediaType.VIDEO) {
                 VaultEncryptedVideoPlayer(
                     item = item,
+                    isActive = isPreviewActive,
                     vaultRepository = vaultRepository,
                     keyProvider = keyProvider,
                 )
@@ -191,7 +213,6 @@ fun VaultMediaPreviewDialog(
                     Text(stringResource(R.string.trash_delete_forever_action))
                 }
             }
-        }
         }
     }
 }
@@ -280,6 +301,7 @@ private fun VaultMemoryImagePreview(
 @Composable
 private fun VaultEncryptedVideoPlayer(
     item: VaultMediaItem,
+    isActive: Boolean,
     vaultRepository: LockedVaultRepository,
     keyProvider: KeystoreVaultKeyProvider,
 ) {
@@ -294,6 +316,10 @@ private fun VaultEncryptedVideoPlayer(
             prepare()
             playWhenReady = true
         }
+    }
+
+    LaunchedEffect(exoPlayer, isActive) {
+        exoPlayer.playWhenReady = isActive
     }
 
     DisposableEffect(exoPlayer) {
