@@ -53,7 +53,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
         val appCtx = LocalContext.current.applicationContext
-        val vm = remember(mediaId) {
+        val vm = qingViewModel(key = "image_editor_$mediaId") {
             ImageEditorViewModel(
                 initialMediaId = mediaId,
                 appContext = appCtx,
@@ -74,7 +74,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
         val appCtx = LocalContext.current.applicationContext
-        val vm = remember(mediaId) {
+        val vm = qingViewModel(key = "video_editor_$mediaId") {
             VideoEditorViewModel(
                 initialMediaId = mediaId,
                 appContext = appCtx,
@@ -96,7 +96,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         val rawIds = entry.arguments?.getString("ids").orEmpty()
         val parsedIds = remember(rawIds) { parseIdList(rawIds) }
         val appCtx = LocalContext.current.applicationContext
-        val vm = remember(rawIds) {
+        val vm = qingViewModel(key = "collage_$rawIds") {
             CollageViewModel(
                 initialSelectedIds = parsedIds,
                 appContext = appCtx,
@@ -118,7 +118,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         val rawIds = entry.arguments?.getString("ids").orEmpty()
         val parsedIds = remember(rawIds) { parseIdList(rawIds) }
         val appCtx = LocalContext.current.applicationContext
-        val vm = remember(rawIds) {
+        val vm = qingViewModel(key = "long_stitch_$rawIds") {
             LongStitchViewModel(
                 initialSelectedIds = parsedIds,
                 appContext = appCtx,
@@ -135,7 +135,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
 
     composable(QingToolboxRoute.DUPLICATE_CLEANER) {
         val appCtx = LocalContext.current.applicationContext
-        val vm = remember {
+        val vm = qingViewModel(key = QingToolboxRoute.DUPLICATE_CLEANER) {
             DuplicateCleanerViewModel(
                 appContext = appCtx,
                 mediaRepository = appContainer.mediaRepository,
@@ -152,7 +152,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     }
 
     composable(QingToolboxRoute.PEOPLE_DIRECTORY) {
-        val vm = remember {
+        val vm = qingViewModel(key = QingToolboxRoute.PEOPLE_DIRECTORY) {
             PeopleDirectoryViewModel(aiRepository = appContainer.aiRepository)
         }
         PeopleDirectoryScreen(

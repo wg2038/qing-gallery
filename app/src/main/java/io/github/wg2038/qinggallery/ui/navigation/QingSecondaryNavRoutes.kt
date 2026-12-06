@@ -2,7 +2,6 @@ package io.github.wg2038.qinggallery.ui.navigation
 
 import android.content.Context
 import android.content.res.Resources
-import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -29,10 +28,11 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     resources: Resources,
 ) {
     composable(QingRoute.SEARCH) {
-        val searchViewModel = remember {
+        val searchViewModel = qingViewModel(key = QingRoute.SEARCH) {
             SearchViewModel(
                 mediaRepository = appContainer.mediaRepository,
                 aiRepository = appContainer.aiRepository,
+                preferencesRepository = appContainer.preferencesRepository,
                 dispatchers = appContainer.dispatchers,
             )
         }
@@ -61,7 +61,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.SETTINGS) {
-        val settingsViewModel = remember {
+        val settingsViewModel = qingViewModel(key = QingRoute.SETTINGS) {
             SettingsViewModel(
                 appContext = appContext,
                 mediaRepository = appContainer.mediaRepository,
@@ -80,7 +80,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.ABOUT) {
-        val aboutViewModel = remember {
+        val aboutViewModel = qingViewModel(key = QingRoute.ABOUT) {
             AboutViewModel(
                 updateChecker = appContainer.updateChecker,
                 updateManager = appContainer.updateManager,
@@ -94,7 +94,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.UPDATE_LOG) {
-        val updateLogViewModel = remember {
+        val updateLogViewModel = qingViewModel(key = QingRoute.UPDATE_LOG) {
             UpdateLogViewModel(updateChecker = appContainer.updateChecker)
         }
         UpdateLogScreen(
@@ -104,7 +104,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.LOCKED_VAULT) {
-        val vaultViewModel = remember {
+        val vaultViewModel = qingViewModel(key = QingRoute.LOCKED_VAULT) {
             LockedVaultViewModel(
                 appContext = appContext,
                 vaultRepository = appContainer.lockedVaultRepository,
@@ -122,7 +122,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
 
     composable(QingRoute.PLACES_MAP) {
         val placesFallback = resources.getString(R.string.map_unknown_city)
-        val placesViewModel = remember {
+        val placesViewModel = qingViewModel(key = QingRoute.PLACES_MAP) {
             PlacesMapViewModel(
                 appContext = appContext,
                 mediaRepository = appContainer.mediaRepository,

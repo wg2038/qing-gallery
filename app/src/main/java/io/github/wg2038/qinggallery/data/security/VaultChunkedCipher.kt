@@ -1,6 +1,8 @@
 package io.github.wg2038.qinggallery.data.security
 
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
@@ -44,26 +46,81 @@ object VaultChunkedCipher {
         plaintextLengthHint: Long? = null,
         chunkSize: Int = DEFAULT_CHUNK_SIZE,
     ): Long {
-        val baseNonce = ByteArray(NONCE_SIZE).also { SecureRandom().nextBytes(it) }
-        val plainBytes = if (plaintextLengthHint == null) input.readBytes() else null
-
-        if (plainBytes != null) {
-            writeHeader(output, baseNonce, chunkSize, plainBytes.size.toLong())
-            var offset = 0
-            var chunkIndex = 0
-            while (offset < plainBytes.size) {
-                val len = minOf(chunkSize, plainBytes.size - offset)
-                val encrypted = sealChunk(plainBytes, offset, len, key, baseNonce, chunkIndex)
-                output.write(encrypted)
-                offset += len
-                chunkIndex++
-            }
-            return plainBytes.size.toLong()
+        require(chunkSize in 1024..(1024 * 1024)) { "Invalid chunk size $chunkSize" }
+        if (plaintextLengthHint != null) {
+            require(plaintextLengthHint >= 0L) { "Negative plaintextLengthHint: $plaintextLengthHint" }
+        } else if (output !is FileOutputStream) {
+            throw IllegalArgumentException(
+                "plaintextLengthHint is required for non-seekable OutputStream; use encryptStreamToFile instead",
+            )
         }
 
-        // Known length streaming path (zero large-buffer allocation)
-        val expectedTotal = plaintextLengthHint ?: 0L
-        writeHeader(output, baseNonce, chunkSize, expectedTotal)
+        val baseNonce = ByteArray(NONCE_SIZE).also { SecureRandom().nextBytes(it) }
+        val headerTotal = plaintextLengthHint ?: 0L
+        output.write(encodeHeader(baseNonce, chunkSize, headerTotal))
+
+        val totalWritten = streamEncryptedChunks(input, key, baseNonce, chunkSize) { encrypted ->
+            output.write(encrypted)
+        }
+
+        if (plaintextLengthHint == null) {
+            val fos = output as FileOutputStream
+            fos.flush()
+            val channel = fos.channel
+            val endPos = channel.position()
+            channel.position(0L)
+            val patched = ByteBuffer.wrap(encodeHeader(baseNonce, chunkSize, totalWritten))
+            while (patched.hasRemaining()) {
+                channel.write(patched)
+            }
+            channel.position(endPos)
+        } else if (totalWritten != plaintextLengthHint) {
+            throw IllegalStateException(
+                "Plaintext length mismatch: expected $plaintextLengthHint, actual $totalWritten",
+            )
+        }
+        return totalWritten
+    }
+
+    /**
+     * Streams [input] into [destFile] in [chunkSize]-byte AES-GCM chunks without reading the entire
+     * payload into memory or trusting potentially stale length hints, then rewinds to offset 0 to
+     * record the exact encrypted [totalWritten] byte count in the QVG1 header.
+     */
+    fun encryptStreamToFile(
+        input: InputStream,
+        destFile: File,
+        key: SecretKey,
+        chunkSize: Int = DEFAULT_CHUNK_SIZE,
+    ): Long {
+        require(chunkSize in 1024..(1024 * 1024)) { "Invalid chunk size $chunkSize" }
+        val baseNonce = ByteArray(NONCE_SIZE).also { SecureRandom().nextBytes(it) }
+        return try {
+            var totalWritten = 0L
+            RandomAccessFile(destFile, "rw").use { raf ->
+                raf.setLength(0L)
+                raf.seek(0L)
+                raf.write(encodeHeader(baseNonce, chunkSize, 0L))
+                totalWritten = streamEncryptedChunks(input, key, baseNonce, chunkSize) { encrypted ->
+                    raf.write(encrypted)
+                }
+                raf.seek(0L)
+                raf.write(encodeHeader(baseNonce, chunkSize, totalWritten))
+            }
+            totalWritten
+        } catch (t: Throwable) {
+            runCatching { destFile.delete() }
+            throw t
+        }
+    }
+
+    private inline fun streamEncryptedChunks(
+        input: InputStream,
+        key: SecretKey,
+        baseNonce: ByteArray,
+        chunkSize: Int,
+        writeEncryptedChunk: (ByteArray) -> Unit,
+    ): Long {
         val buffer = ByteArray(chunkSize)
         var totalWritten = 0L
         var chunkIndex = 0
@@ -71,7 +128,7 @@ object VaultChunkedCipher {
             val read = readFullChunk(input, buffer)
             if (read <= 0) break
             val encrypted = sealChunk(buffer, 0, read, key, baseNonce, chunkIndex)
-            output.write(encrypted)
+            writeEncryptedChunk(encrypted)
             totalWritten += read
             chunkIndex++
         }
@@ -163,20 +220,16 @@ object VaultChunkedCipher {
         return available
     }
 
-    private fun writeHeader(
-        output: OutputStream,
+    private fun encodeHeader(
         baseNonce: ByteArray,
         chunkSize: Int,
         plaintextLength: Long,
-    ) {
-        val header = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.BIG_ENDIAN).apply {
-            put(MAGIC)
-            put(baseNonce)
-            putInt(chunkSize)
-            putLong(plaintextLength)
-        }.array()
-        output.write(header)
-    }
+    ): ByteArray = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.BIG_ENDIAN).apply {
+        put(MAGIC)
+        put(baseNonce)
+        putInt(chunkSize)
+        putLong(plaintextLength)
+    }.array()
 
     internal fun parseHeader(bytes: ByteArray, offset: Int): VaultHeader {
         for (i in MAGIC.indices) {

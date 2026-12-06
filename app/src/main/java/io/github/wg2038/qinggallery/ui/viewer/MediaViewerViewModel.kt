@@ -154,7 +154,20 @@ class MediaViewerViewModel(
                         stripMetadata = strip,
                         dispatchers = dispatchers,
                     )
-                    sendEffect(MediaViewerEffect.LaunchShareChooser(item, uri))
+                    if (uri != null) {
+                        val shareItem = if (
+                            strip &&
+                            uri.lastPathSegment?.endsWith(".jpg", ignoreCase = true) == true &&
+                            !item.mimeType.equals("image/jpeg", ignoreCase = true)
+                        ) {
+                            item.copy(mimeType = "image/jpeg")
+                        } else {
+                            item
+                        }
+                        sendEffect(MediaViewerEffect.LaunchShareChooser(shareItem, uri))
+                    } else {
+                        sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
+                    }
                 }
             }
 

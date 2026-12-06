@@ -16,14 +16,14 @@ import javax.crypto.spec.SecretKeySpec
  * Hardware/OS-backed key provider generating a 256-bit Data Encryption Key (DEK) sealed
  * with an AndroidKeyStore AES-GCM master key (`qing_vault_master_key`).
  */
-class KeystoreVaultKeyProvider(
+open class KeystoreVaultKeyProvider(
     private val context: Context,
 ) {
     private val lock = Any()
     @Volatile
     private var cachedDek: SecretKey? = null
 
-    fun getOrCreateVaultKey(): SecretKey {
+    open fun getOrCreateVaultKey(): SecretKey {
         cachedDek?.let { return it }
         synchronized(lock) {
             cachedDek?.let { return it }

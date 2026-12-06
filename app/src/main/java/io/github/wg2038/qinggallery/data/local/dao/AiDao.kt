@@ -13,6 +13,14 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.local.entity.OcrTextEntity
 import kotlinx.coroutines.flow.Flow
 
+data class FaceCoverProjection(
+    val id: Long,
+    val mediaId: Long,
+    val clusterId: Long?,
+    val qualityScore: Float,
+    val thumbPath: String?,
+)
+
 @Dao
 interface AiDao {
 
@@ -94,6 +102,24 @@ interface AiDao {
     @Query("SELECT * FROM face_detections WHERE embeddingBlob IS NOT NULL")
     suspend fun getEmbeddedFaceDetections(): List<FaceDetectionEntity>
 
+    @Query("SELECT id, mediaId, clusterId, qualityScore, thumbPath FROM face_detections")
+    suspend fun getAllFaceCovers(): List<FaceCoverProjection>
+
+    @Query(
+        """
+        SELECT id, mediaId, clusterId, qualityScore, thumbPath
+        FROM face_detections
+        WHERE clusterId = :clusterId OR id = :coverFaceId
+        """,
+    )
+    suspend fun getFaceCoversForCluster(clusterId: Long, coverFaceId: Long?): List<FaceCoverProjection>
+
+    @Query("SELECT id, mediaId, clusterId, qualityScore, thumbPath FROM face_detections WHERE clusterId IN (:clusterIds)")
+    suspend fun getFaceCoversByClusterIds(clusterIds: List<Long>): List<FaceCoverProjection>
+
+    @Query("SELECT id, mediaId, clusterId, qualityScore, thumbPath FROM face_detections WHERE mediaId IN (:mediaIds)")
+    suspend fun getFaceCoversByMediaIds(mediaIds: List<Long>): List<FaceCoverProjection>
+
     @Query("DELETE FROM face_detections WHERE mediaId = :mediaId")
     suspend fun deleteFacesForMedia(mediaId: Long)
 
@@ -106,14 +132,23 @@ interface AiDao {
     @Query("UPDATE face_detections SET clusterId = :clusterId WHERE id = :faceId")
     suspend fun assignFaceCluster(faceId: Long, clusterId: Long?)
 
+    @Query("UPDATE face_detections SET clusterId = :clusterId WHERE id IN (:faceIds)")
+    suspend fun assignFacesToCluster(clusterId: Long, faceIds: List<Long>)
+
     @Query("SELECT * FROM face_clusters ORDER BY (label IS NULL) ASC, faceCount DESC, updatedAtMillis DESC")
     fun observeAllClusters(): Flow<List<FaceClusterEntity>>
+
+    @Query("SELECT * FROM face_clusters WHERE clusterId = :clusterId LIMIT 1")
+    suspend fun getClusterById(clusterId: Long): FaceClusterEntity?
 
     @Query("SELECT * FROM face_clusters")
     suspend fun getAllClustersSnapshot(): List<FaceClusterEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCluster(cluster: FaceClusterEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertClusters(clusters: List<FaceClusterEntity>): List<Long>
 
     @Upsert
     suspend fun upsertClusters(clusters: List<FaceClusterEntity>)
@@ -154,6 +189,59 @@ interface AiDao {
 
     @Query("SELECT COUNT(DISTINCT mediaId) FROM face_media_scan WHERE scanStatus IN (1, 2)")
     fun observeDetectedFaceMediaCount(): Flow<Int>
+
+    @Transaction
+    suspend fun applyReclusterResult(
+        clusterIdsToDelete: List<Long>,
+        clustersToUpdate: List<FaceClusterEntity>,
+        lockedAssignments: Map<Long, List<Long>>,
+        newClusters: List<Pair<FaceClusterEntity, List<Long>>>,
+    ) {
+        clusterIdsToDelete.chunked(400).forEach { chunk ->
+            deleteClustersByIds(chunk)
+        }
+        if (clustersToUpdate.isNotEmpty()) {
+            upsertClusters(clustersToUpdate)
+        }
+        lockedAssignments.forEach { (clusterId, faceIds) ->
+            faceIds.chunked(400).forEach { chunk ->
+                assignFacesToCluster(clusterId, chunk)
+            }
+        }
+        if (newClusters.isNotEmpty()) {
+            val insertedIds = insertClusters(newClusters.map { it.first })
+            insertedIds.forEachIndexed { index, newClusterId ->
+                newClusters[index].second.chunked(400).forEach { chunk ->
+                    assignFacesToCluster(newClusterId, chunk)
+                }
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun mergeClusters(
+        sourceClusterIds: List<Long>,
+        targetClusterId: Long,
+        updatedAt: Long,
+    ) {
+        sourceClusterIds.chunked(400).forEach { chunk ->
+            reassignClusterFaces(chunk, targetClusterId)
+            deleteClustersByIds(chunk)
+        }
+        val targetFaces = getFaceCoversForCluster(targetClusterId, null)
+        val existing = getClusterById(targetClusterId) ?: return
+        val bestFace = targetFaces.maxByOrNull { it.qualityScore }
+        upsertClusters(
+            listOf(
+                existing.copy(
+                    coverFaceId = bestFace?.id ?: existing.coverFaceId,
+                    faceCount = targetFaces.size,
+                    isManualLocked = true,
+                    updatedAtMillis = updatedAt,
+                ),
+            ),
+        )
+    }
 
     @Transaction
     suspend fun purgeMediaIds(mediaIds: List<Long>) {

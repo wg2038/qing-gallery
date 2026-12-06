@@ -71,7 +71,7 @@ fun QingNavGraph(
             popExitTransition = { fadeOut(QingMotionTokens.effectsDefault()) },
         ) {
             composable(QingRoute.ONBOARDING) {
-                val viewModel = remember {
+                val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
                     PermissionOnboardingViewModel(
                         initialSnapshot = MediaPermissionChecker.readSnapshot(context),
                     )
@@ -90,7 +90,7 @@ fun QingNavGraph(
             }
 
             composable(QingRoute.MAIN) {
-                val photosViewModel = remember {
+                val photosViewModel = qingViewModel(key = "${QingRoute.MAIN}_photos") {
                     PhotosViewModel(
                         appContext = context.applicationContext,
                         mediaRepository = appContainer.mediaRepository,
@@ -99,7 +99,7 @@ fun QingNavGraph(
                         dispatchers = appContainer.dispatchers,
                     )
                 }
-                val collectionsViewModel = remember {
+                val collectionsViewModel = qingViewModel(key = "${QingRoute.MAIN}_collections") {
                     CollectionsViewModel(
                         mediaRepository = appContainer.mediaRepository,
                         preferencesRepository = appContainer.preferencesRepository,
@@ -169,7 +169,9 @@ fun QingNavGraph(
                     CollectionTarget.BUCKET -> "bucket_$bucketId"
                     else -> target.name
                 }
-                val detailViewModel = remember(target, bucketId) {
+                val detailViewModel = qingViewModel(
+                    key = "album_detail_${target.name}_${bucketId}_$title",
+                ) {
                     AlbumDetailViewModel(
                         target = target,
                         bucketId = bucketId,
@@ -219,7 +221,9 @@ fun QingNavGraph(
             ) { backStackEntry ->
                 val mediaId = backStackEntry.arguments?.getLong(QingRoute.VIEWER_ARG_ID) ?: -1L
                 val scope = backStackEntry.arguments?.getString(QingRoute.VIEWER_ARG_SCOPE) ?: "timeline"
-                val viewerViewModel = remember(mediaId, scope) {
+                val viewerViewModel = qingViewModel(
+                    key = "media_viewer_${mediaId}_$scope",
+                ) {
                     MediaViewerViewModel(
                         initialMediaId = mediaId,
                         sourceScope = scope,

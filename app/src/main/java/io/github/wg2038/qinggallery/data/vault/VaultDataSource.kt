@@ -44,26 +44,42 @@ class VaultVideoDataSource(
 
         val secretKey = keyProvider.getOrCreateVaultKey()
         val openedRaf = RandomAccessFile(blobFile, "r")
-        val vaultHeader = VaultChunkedCipher.readHeader(openedRaf)
+        try {
+            val vaultHeader = VaultChunkedCipher.readHeader(openedRaf)
 
-        if (dataSpec.position > vaultHeader.plaintextLength) {
-            openedRaf.close()
-            throw IOException("Seek position beyond plaintext length")
-        }
+            if (dataSpec.position < 0L || dataSpec.position > vaultHeader.plaintextLength) {
+                throw IOException(
+                    "Seek position ${dataSpec.position} out of bounds [0, ${vaultHeader.plaintextLength}]",
+                )
+            }
+            if (dataSpec.length != C.LENGTH_UNSET.toLong() && dataSpec.length < 0L) {
+                throw IOException("Invalid negative DataSpec length: ${dataSpec.length}")
+            }
 
-        currentUri = uri
-        raf = openedRaf
-        header = vaultHeader
-        key = secretKey
-        readPosition = dataSpec.position
-        bytesRemaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
-            dataSpec.length
-        } else {
-            vaultHeader.plaintextLength - dataSpec.position
+            val remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+                minOf(dataSpec.length, vaultHeader.plaintextLength - dataSpec.position)
+            } else {
+                vaultHeader.plaintextLength - dataSpec.position
+            }
+
+            currentUri = uri
+            raf = openedRaf
+            header = vaultHeader
+            key = secretKey
+            readPosition = dataSpec.position
+            bytesRemaining = remaining
+            opened = true
+            transferStarted(dataSpec)
+            return bytesRemaining
+        } catch (t: Throwable) {
+            currentUri = null
+            raf = null
+            header = null
+            key = null
+            opened = false
+            runCatching { openedRaf.close() }.onFailure { t.addSuppressed(it) }
+            throw if (t is IOException) t else IOException("Failed to open encrypted vault media", t)
         }
-        opened = true
-        transferStarted(dataSpec)
-        return bytesRemaining
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {

@@ -7,6 +7,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -76,6 +77,144 @@ class VaultChunkedCipherTest {
                     plain.copyOfRange(sliceStart, sliceStart + sliceLen),
                     dest,
                 )
+            }
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `encryptStreamToFile streams without lengthHint and supports decryptBytes and random readAt`() {
+        val key = testKey()
+        val chunkSize = 4096
+        val plain = ByteArray(chunkSize * 4 + 193) { idx -> ((idx * 73 + 7) and 0xFF).toByte() }
+        val tempFile = File.createTempFile("qvault_stream_file_", ".qvault")
+        try {
+            val written = VaultChunkedCipher.encryptStreamToFile(
+                input = plain.inputStream(),
+                destFile = tempFile,
+                key = key,
+                chunkSize = chunkSize,
+            )
+            assertEquals(plain.size.toLong(), written)
+
+            val fullDecrypted = VaultChunkedCipher.decryptBytes(tempFile.readBytes(), key)
+            assertArrayEquals(plain, fullDecrypted)
+
+            RandomAccessFile(tempFile, "r").use { raf ->
+                val header = VaultChunkedCipher.readHeader(raf)
+                assertEquals(plain.size.toLong(), header.plaintextLength)
+                assertEquals(chunkSize, header.chunkSize)
+
+                val offsets = listOf(0, 17, chunkSize - 1, chunkSize * 2 + 5, plain.size - 100)
+                for (offset in offsets) {
+                    val len = minOf(350, plain.size - offset)
+                    val buf = ByteArray(len)
+                    val read = VaultChunkedCipher.readAt(
+                        raf = raf,
+                        header = header,
+                        key = key,
+                        position = offset.toLong(),
+                        destBuffer = buf,
+                        destOffset = 0,
+                        length = len,
+                    )
+                    assertEquals(len, read)
+                    assertArrayEquals(plain.copyOfRange(offset, offset + len), buf)
+                }
+            }
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `encryptStream without lengthHint patches FileOutputStream header and rejects non-seekable OutputStream`() {
+        val key = testKey()
+        val plain = ByteArray(5000) { idx -> (idx and 0xFF).toByte() }
+        val tempFile = File.createTempFile("qvault_fos_no_hint_", ".qvault")
+        try {
+            val written = FileOutputStream(tempFile).use { fos ->
+                VaultChunkedCipher.encryptStream(
+                    input = plain.inputStream(),
+                    output = fos,
+                    key = key,
+                    plaintextLengthHint = null,
+                    chunkSize = 2048,
+                )
+            }
+            assertEquals(plain.size.toLong(), written)
+            assertArrayEquals(plain, VaultChunkedCipher.decryptBytes(tempFile.readBytes(), key))
+        } finally {
+            tempFile.delete()
+        }
+
+        var rejectedNonSeekable = false
+        try {
+            VaultChunkedCipher.encryptStream(
+                input = plain.inputStream(),
+                output = ByteArrayOutputStream(),
+                key = key,
+                plaintextLengthHint = null,
+            )
+        } catch (_: IllegalArgumentException) {
+            rejectedNonSeekable = true
+        }
+        assertTrue(rejectedNonSeekable)
+    }
+
+    @Test
+    fun `encryptStream fails when actual stream length mismatches plaintextLengthHint`() {
+        val key = testKey()
+        val payload = ByteArray(2500) { 0x2A }
+
+        var shorterFailed = false
+        try {
+            VaultChunkedCipher.encryptStream(
+                input = payload.inputStream(),
+                output = ByteArrayOutputStream(),
+                key = key,
+                plaintextLengthHint = 4096L,
+                chunkSize = 1024,
+            )
+        } catch (_: IllegalStateException) {
+            shorterFailed = true
+        }
+        assertTrue(shorterFailed)
+
+        var longerFailed = false
+        try {
+            VaultChunkedCipher.encryptStream(
+                input = payload.inputStream(),
+                output = ByteArrayOutputStream(),
+                key = key,
+                plaintextLengthHint = 1024L,
+                chunkSize = 1024,
+            )
+        } catch (_: IllegalStateException) {
+            longerFailed = true
+        }
+        assertTrue(longerFailed)
+    }
+
+    @Test
+    fun `empty stream encrypts cleanly and returns EOF on readAt`() {
+        val key = testKey()
+        val tempFile = File.createTempFile("qvault_empty_", ".qvault")
+        try {
+            val written = VaultChunkedCipher.encryptStreamToFile(
+                input = ByteArray(0).inputStream(),
+                destFile = tempFile,
+                key = key,
+            )
+            assertEquals(0L, written)
+            assertEquals(VaultChunkedCipher.HEADER_SIZE.toLong(), tempFile.length())
+            assertArrayEquals(ByteArray(0), VaultChunkedCipher.decryptBytes(tempFile.readBytes(), key))
+
+            RandomAccessFile(tempFile, "r").use { raf ->
+                val header = VaultChunkedCipher.readHeader(raf)
+                assertEquals(0L, header.plaintextLength)
+                assertEquals(-1, VaultChunkedCipher.readAt(raf, header, key, 0L, ByteArray(16), 0, 16))
             }
         } finally {
             tempFile.delete()

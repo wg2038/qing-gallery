@@ -17,6 +17,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.UUID
 
@@ -70,35 +72,37 @@ class LockedVaultRepositoryImpl(
                 val thumbFile = getEncryptedThumbFile(vaultId)
                 val uri = item.contentUri.toUri()
 
-                val lengthHint = runCatching {
-                    resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                        afd.length.takeIf { it > 0L }
-                    }
-                }.getOrNull() ?: item.sizeBytes.takeIf { it > 0L }
-
-                val encryptedOk = runCatching {
+                val totalWritten = try {
                     resolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(blobFile).use { output ->
-                            VaultChunkedCipher.encryptStream(
-                                input = input,
-                                output = output,
-                                key = key,
-                                plaintextLengthHint = lengthHint,
-                            )
-                        }
+                        VaultChunkedCipher.encryptStreamToFile(
+                            input = input,
+                            destFile = blobFile,
+                            key = key,
+                        )
                     }
-                    blobFile.exists() && blobFile.length() > VaultChunkedCipher.HEADER_SIZE
-                }.getOrDefault(false)
+                } catch (ce: CancellationException) {
+                    blobFile.delete()
+                    throw ce
+                } catch (_: Throwable) {
+                    null
+                }
 
-                if (!encryptedOk) {
+                if (totalWritten == null || totalWritten <= 0L ||
+                    !blobFile.exists() || blobFile.length() <= VaultChunkedCipher.HEADER_SIZE
+                ) {
                     blobFile.delete()
                     continue
                 }
 
                 val thumbBytes = createThumbnailBytes(item)
                 if (thumbBytes != null && thumbBytes.isNotEmpty()) {
-                    runCatching {
+                    try {
                         thumbFile.writeBytes(VaultChunkedCipher.encryptBytes(thumbBytes, key))
+                    } catch (ce: CancellationException) {
+                        thumbFile.delete()
+                        throw ce
+                    } catch (_: Throwable) {
+                        thumbFile.delete()
                     }
                 }
 
@@ -108,7 +112,7 @@ class LockedVaultRepositoryImpl(
                         displayName = item.displayName,
                         mimeType = item.mimeType,
                         mediaType = item.mediaType,
-                        sizeBytes = item.sizeBytes,
+                        sizeBytes = totalWritten,
                         width = item.width,
                         height = item.height,
                         durationMillis = item.durationMillis,
@@ -164,10 +168,12 @@ class LockedVaultRepositoryImpl(
                 }
 
                 val destUri = resolver.insert(collection, values) ?: continue
-                val ok = runCatching {
+                val ok = try {
                     RandomAccessFile(blobFile, "r").use { raf ->
                         val header = VaultChunkedCipher.readHeader(raf)
-                        resolver.openOutputStream(destUri)?.use { out ->
+                        val out = resolver.openOutputStream(destUri)
+                            ?: throw IOException("Failed to open output stream for $destUri")
+                        out.use { stream ->
                             val buffer = ByteArray(VaultChunkedCipher.DEFAULT_CHUNK_SIZE)
                             var pos = 0L
                             while (pos < header.plaintextLength) {
@@ -181,16 +187,23 @@ class LockedVaultRepositoryImpl(
                                     length = buffer.size,
                                 )
                                 if (read <= 0) break
-                                out.write(buffer, 0, read)
+                                stream.write(buffer, 0, read)
                                 pos += read
                             }
+                            check(pos == header.plaintextLength) {
+                                "Restored length mismatch: expected ${header.plaintextLength}, wrote $pos"
+                            }
+                            stream.flush()
                         }
                     }
                     values.clear()
                     values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                     resolver.update(destUri, values, null, null)
                     true
-                }.getOrElse {
+                } catch (ce: CancellationException) {
+                    runCatching { resolver.delete(destUri, null, null) }
+                    throw ce
+                } catch (_: Throwable) {
                     runCatching { resolver.delete(destUri, null, null) }
                     false
                 }
@@ -226,16 +239,20 @@ class LockedVaultRepositoryImpl(
         withContext(dispatchers.io) {
             val file = getEncryptedThumbFile(vaultId)
             if (!file.exists()) return@withContext null
-            runCatching {
+            try {
                 VaultChunkedCipher.decryptBytes(file.readBytes(), keyProvider.getOrCreateVaultKey())
-            }.getOrNull()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
         }
 
     override suspend fun decryptMediaBytes(vaultId: String): ByteArray? =
         withContext(dispatchers.io) {
             val file = getEncryptedBlobFile(vaultId)
             if (!file.exists()) return@withContext null
-            runCatching {
+            try {
                 val key = keyProvider.getOrCreateVaultKey()
                 RandomAccessFile(file, "r").use { raf ->
                     val header = VaultChunkedCipher.readHeader(raf)
@@ -254,9 +271,16 @@ class LockedVaultRepositoryImpl(
                         if (read <= 0) break
                         pos += read
                     }
+                    check(pos == header.plaintextLength) {
+                        "Decrypted length mismatch: expected ${header.plaintextLength}, read $pos"
+                    }
                     out
                 }
-            }.getOrNull()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
         }
 
     override fun getEncryptedBlobFile(vaultId: String): File = File(blobsDir, "$vaultId.qvault")
@@ -280,8 +304,35 @@ class LockedVaultRepositoryImpl(
         val raw = VaultManifestCodec.encode(items)
         val encrypted = VaultChunkedCipher.encryptBytes(raw, keyProvider.getOrCreateVaultKey())
         val tmp = File(vaultRoot, "vault_index.qidx.tmp")
-        tmp.writeBytes(encrypted)
-        tmp.renameTo(manifestFile)
+        FileOutputStream(tmp).use { fos ->
+            fos.write(encrypted)
+            fos.flush()
+            fos.fd.sync()
+        }
+        if (!tmp.renameTo(manifestFile)) {
+            val backup = File(vaultRoot, "vault_index.qidx.bak")
+            if (backup.exists()) backup.delete()
+            val movedAside = !manifestFile.exists() || manifestFile.renameTo(backup)
+            if (movedAside && tmp.renameTo(manifestFile)) {
+                backup.delete()
+            } else {
+                if (movedAside && backup.exists() && !manifestFile.exists()) {
+                    backup.renameTo(manifestFile)
+                }
+                try {
+                    FileOutputStream(manifestFile).use { fos ->
+                        fos.write(encrypted)
+                        fos.flush()
+                        fos.fd.sync()
+                    }
+                    tmp.delete()
+                    backup.delete()
+                } catch (t: Throwable) {
+                    tmp.delete()
+                    throw IOException("Failed to commit vault manifest to ${manifestFile.absolutePath}", t)
+                }
+            }
+        }
     }
 
     private fun createThumbnailBytes(item: MediaItem): ByteArray? = runCatching {

@@ -6,6 +6,7 @@ import io.github.wg2038.qinggallery.data.ai.FaceModelManager
 import io.github.wg2038.qinggallery.data.ai.LocalFaceEngine
 import io.github.wg2038.qinggallery.data.ai.LocalOcrEngine
 import io.github.wg2038.qinggallery.data.local.dao.AiDao
+import io.github.wg2038.qinggallery.data.local.dao.FaceCoverProjection
 import io.github.wg2038.qinggallery.data.local.entity.FaceClusterEntity
 import io.github.wg2038.qinggallery.data.local.entity.FaceDetectionEntity
 import io.github.wg2038.qinggallery.data.local.entity.FaceMediaScanEntity
@@ -21,15 +22,17 @@ import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.ClusterableFace
 import io.github.wg2038.qinggallery.domain.usecase.FaceAlignmentMath
 import io.github.wg2038.qinggallery.domain.usecase.FaceClusteringUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AiRepositoryImpl(
     private val aiDao: AiDao,
     private val preferencesRepository: PreferencesRepository,
@@ -49,36 +52,43 @@ class AiRepositoryImpl(
         aiDao.observeAllNonEmptyOcrTexts().map { list -> list.map(OcrTextEntity::toDomain) }
 
     override fun observeVisiblePeople(): Flow<List<PersonCluster>> =
-        combine(
-            aiDao.observeAllClusters(),
-            aiDao.observeAllClusters().map { aiDao.getAllFaceDetections() },
-        ) { clusters, detections ->
-            val facesById = detections.associateBy { it.id }
-            clusters
-                .filter { !it.isHidden && (it.faceCount >= 2 || !it.label.isNullOrBlank()) }
-                .map { c ->
-                    val coverFace = c.coverFaceId?.let { facesById[it] }
-                        ?: detections.firstOrNull { it.clusterId == c.clusterId }
-                    PersonCluster(
-                        clusterId = c.clusterId,
-                        name = c.label,
-                        faceCount = c.faceCount,
-                        coverFaceThumbPath = coverFace?.thumbPath,
-                        coverMediaId = coverFace?.mediaId,
-                        isHidden = c.isHidden,
-                    )
+        aiDao.observeAllClusters().mapLatest { clusters ->
+            val visible = clusters.filter {
+                !it.isHidden && (it.faceCount >= 2 || !it.label.isNullOrBlank())
+            }
+            if (visible.isEmpty()) return@mapLatest emptyList()
+            val covers = aiDao.getAllFaceCovers()
+            val facesById = covers.associateBy { it.id }
+            val firstByCluster = HashMap<Long, FaceCoverProjection>()
+            for (face in covers) {
+                val cid = face.clusterId ?: continue
+                if (!firstByCluster.containsKey(cid)) {
+                    firstByCluster[cid] = face
                 }
+            }
+            visible.map { c ->
+                val coverFace = c.coverFaceId?.let { facesById[it] }
+                    ?: firstByCluster[c.clusterId]
+                PersonCluster(
+                    clusterId = c.clusterId,
+                    name = c.label,
+                    faceCount = c.faceCount,
+                    coverFaceThumbPath = coverFace?.thumbPath,
+                    coverMediaId = coverFace?.mediaId,
+                    isHidden = c.isHidden,
+                )
+            }
         }
 
     override fun observePersonMedia(clusterId: Long): Flow<List<MediaItem>> =
         aiDao.observeMediaForPerson(clusterId).map { list -> list.map(MediaEntity::toDomain) }
 
     override fun observePersonCluster(clusterId: Long): Flow<PersonCluster?> =
-        aiDao.observeAllClusters().map { clusters ->
-            val target = clusters.firstOrNull { it.clusterId == clusterId } ?: return@map null
-            val allFaces = aiDao.getAllFaceDetections()
-            val cover = target.coverFaceId?.let { id -> allFaces.firstOrNull { it.id == id } }
-                ?: allFaces.firstOrNull { it.clusterId == clusterId }
+        aiDao.observeAllClusters().mapLatest { clusters ->
+            val target = clusters.firstOrNull { it.clusterId == clusterId } ?: return@mapLatest null
+            val faces = aiDao.getFaceCoversForCluster(clusterId, target.coverFaceId)
+            val cover = target.coverFaceId?.let { id -> faces.firstOrNull { it.id == id } }
+                ?: faces.firstOrNull { it.clusterId == clusterId }
             PersonCluster(
                 clusterId = target.clusterId,
                 name = target.label,
@@ -110,10 +120,10 @@ class AiRepositoryImpl(
         val matchingIds = clusters.filter { cluster ->
             val lbl = cluster.label?.trim()?.lowercase() ?: return@filter false
             !cluster.isHidden && lbl.contains(clean)
-        }.map { it.clusterId }.toSet()
+        }.map { it.clusterId }
         if (matchingIds.isEmpty()) return@withContext emptyList()
-        aiDao.getAllFaceDetections()
-            .filter { it.clusterId in matchingIds }
+        matchingIds.chunked(400)
+            .flatMap { chunk -> aiDao.getFaceCoversByClusterIds(chunk) }
             .map { it.mediaId }
             .distinct()
     }
@@ -254,8 +264,19 @@ class AiRepositoryImpl(
         clusterMutex.withLock {
             val allClusters = aiDao.getAllClustersSnapshot()
             val lockedIds = allClusters.filter { it.isManualLocked }.map { it.clusterId }.toSet()
+            val unlockedToDelete = allClusters.filter { !it.isManualLocked }.map { it.clusterId }
             val embeddedFaces = aiDao.getEmbeddedFaceDetections()
-            if (embeddedFaces.isEmpty()) return@withLock
+            if (embeddedFaces.isEmpty()) {
+                if (unlockedToDelete.isNotEmpty()) {
+                    aiDao.applyReclusterResult(
+                        clusterIdsToDelete = unlockedToDelete,
+                        clustersToUpdate = emptyList(),
+                        lockedAssignments = emptyMap(),
+                        newClusters = emptyList(),
+                    )
+                }
+                return@withLock
+            }
 
             val clusterables = embeddedFaces.mapNotNull { f ->
                 val vec = f.embeddingBlob?.let { FaceAlignmentMath.unpackFloatEmbedding(it) } ?: return@mapNotNull null
@@ -270,28 +291,25 @@ class AiRepositoryImpl(
             }
 
             val proposed = FaceClusteringUseCase.clusterFaces(clusterables)
-            val unlockedToDelete = allClusters.filter { !it.isManualLocked }.map { it.clusterId }
-            if (unlockedToDelete.isNotEmpty()) {
-                aiDao.deleteClustersByIds(unlockedToDelete)
-            }
             val now = System.currentTimeMillis()
             val lockedById = allClusters.associateBy { it.clusterId }
+            val clustersToUpdate = ArrayList<FaceClusterEntity>()
+            val lockedAssignments = LinkedHashMap<Long, List<Long>>()
+            val newClusters = ArrayList<Pair<FaceClusterEntity, List<Long>>>()
 
             for (group in proposed) {
-                val targetClusterId = if (group.existingLockedClusterId != null && group.existingLockedClusterId in lockedById) {
-                    val existing = lockedById[group.existingLockedClusterId]!!
-                    aiDao.upsertClusters(
-                        listOf(
-                            existing.copy(
-                                coverFaceId = group.bestCoverFaceId,
-                                faceCount = group.memberFaceIds.size,
-                                updatedAtMillis = now,
-                            ),
+                val existing = group.existingLockedClusterId?.let { lockedById[it] }
+                if (existing != null) {
+                    clustersToUpdate.add(
+                        existing.copy(
+                            coverFaceId = group.bestCoverFaceId,
+                            faceCount = group.memberFaceIds.size,
+                            updatedAtMillis = now,
                         ),
                     )
-                    existing.clusterId
+                    lockedAssignments[existing.clusterId] = group.memberFaceIds
                 } else {
-                    aiDao.insertCluster(
+                    newClusters.add(
                         FaceClusterEntity(
                             label = null,
                             coverFaceId = group.bestCoverFaceId,
@@ -299,13 +317,17 @@ class AiRepositoryImpl(
                             isManualLocked = false,
                             isHidden = false,
                             updatedAtMillis = now,
-                        ),
+                        ) to group.memberFaceIds,
                     )
                 }
-                for (faceId in group.memberFaceIds) {
-                    aiDao.assignFaceCluster(faceId, targetClusterId)
-                }
             }
+
+            aiDao.applyReclusterResult(
+                clusterIdsToDelete = unlockedToDelete,
+                clustersToUpdate = clustersToUpdate,
+                lockedAssignments = lockedAssignments,
+                newClusters = newClusters,
+            )
         }
     }
 
@@ -317,23 +339,11 @@ class AiRepositoryImpl(
         val sources = sourceClusterIds.filter { it != targetClusterId }.distinct()
         if (sources.isEmpty()) return@withContext
         clusterMutex.withLock {
-            aiDao.reassignClusterFaces(sources, targetClusterId)
-            aiDao.deleteClustersByIds(sources)
-            val allDetections = aiDao.getAllFaceDetections().filter { it.clusterId == targetClusterId }
-            val existing = aiDao.getAllClustersSnapshot().firstOrNull { it.clusterId == targetClusterId }
-            if (existing != null) {
-                val bestFace = allDetections.maxByOrNull { it.qualityScore }
-                aiDao.upsertClusters(
-                    listOf(
-                        existing.copy(
-                            coverFaceId = bestFace?.id ?: existing.coverFaceId,
-                            faceCount = allDetections.size,
-                            isManualLocked = true,
-                            updatedAtMillis = System.currentTimeMillis(),
-                        ),
-                    ),
-                )
-            }
+            aiDao.mergeClusters(
+                sourceClusterIds = sources,
+                targetClusterId = targetClusterId,
+                updatedAt = System.currentTimeMillis(),
+            )
         }
     }
 
@@ -359,8 +369,10 @@ class AiRepositoryImpl(
 
     override suspend fun purgeMediaIds(mediaIds: List<Long>) = withContext(dispatchers.io) {
         if (mediaIds.isEmpty()) return@withContext
-        val allFaces = aiDao.getAllFaceDetections().filter { it.mediaId in mediaIds }
-        allFaces.forEach { faceEngine.deleteThumbFile(it.thumbPath) }
+        val doomedFaces = mediaIds.chunked(400).flatMap { chunk ->
+            aiDao.getFaceCoversByMediaIds(chunk)
+        }
+        doomedFaces.forEach { faceEngine.deleteThumbFile(it.thumbPath) }
         aiDao.purgeMediaIds(mediaIds)
         reclusterAllFaces()
     }
@@ -368,7 +380,7 @@ class AiRepositoryImpl(
     override suspend fun resetAllAiIndexes() = withContext(dispatchers.io) {
         aiDao.clearAllOcrTexts()
         aiDao.clearAllClusters()
-        val faces = aiDao.getAllFaceDetections()
+        val faces = aiDao.getAllFaceCovers()
         faces.forEach { faceEngine.deleteThumbFile(it.thumbPath) }
         aiDao.clearAllFaceDetections()
         aiDao.clearAllFaceScans()

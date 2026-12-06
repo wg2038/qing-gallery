@@ -12,13 +12,18 @@ import coil3.decode.Decoder
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import coil3.size.Dimension
-import okio.buffer
-import java.io.ByteArrayInputStream
+import kotlinx.coroutines.CancellationException
+import okio.BufferedSource
+import okio.FileSystem
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * Coil decoder supporting DNG and camera RAW files (`cr2`, `nef`, `arw`, `raf`, `orf`, `rw2`).
- * Prefers Android 13+ native [ImageDecoder] for DNG, and falls back to the embedded EXIF preview
- * thumbnail when decoding proprietary RAW containers so thumbnails and viewer previews remain crisp.
+ * Prefers Android 13+ native [ImageDecoder] from a local [File] (zero large heap buffer) for DNG,
+ * and falls back to the embedded EXIF preview thumbnail or sampled decode when decoding
+ * proprietary RAW containers so thumbnails and viewer previews remain crisp without OOM.
  */
 class RawImageDecoder(
     private val result: SourceFetchResult,
@@ -26,20 +31,15 @@ class RawImageDecoder(
 ) : Decoder {
 
     override suspend fun decode(): DecodeResult? {
-        val bytes = result.source.source().use { it.readByteArray() }
-        if (bytes.isEmpty()) return null
-
         val targetWidth = (options.size.width as? Dimension.Pixels)?.px ?: 2048
         val targetHeight = (options.size.height as? Dimension.Pixels)?.px ?: 2048
 
-        val decodedBitmap = runCatching {
-            val src = ImageDecoder.createSource(bytes)
-            ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val sample = calculateSample(info.size.width, info.size.height, targetWidth, targetHeight)
-                if (sample > 1) decoder.setTargetSampleSize(sample)
-            }
-        }.getOrNull() ?: decodeExifThumbnailOrSampled(bytes, targetWidth, targetHeight) ?: return null
+        val localFile = resolveLocalFile()
+        val decodedBitmap = if (localFile != null) {
+            decodeFromFile(localFile, targetWidth, targetHeight)
+        } else {
+            decodeFromStreamFallback(targetWidth, targetHeight)
+        } ?: return null
 
         return DecodeResult(
             image = decodedBitmap.asImage(),
@@ -47,28 +47,122 @@ class RawImageDecoder(
         )
     }
 
-    private fun decodeExifThumbnailOrSampled(
-        bytes: ByteArray,
+    private fun resolveLocalFile(): File? {
+        val direct = result.source.fileOrNull()?.toFile()?.takeIf { it.exists() && it.length() > 0L }
+        if (direct != null) return direct
+        if (result.source.fileSystem != FileSystem.SYSTEM) return null
+        val materialized = try {
+            result.source.file()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+        return materialized?.toFile()?.takeIf { it.exists() && it.length() > 0L }
+    }
+
+    private fun decodeFromFile(
+        file: File,
         targetW: Int,
         targetH: Int,
     ): Bitmap? {
-        val exifThumb = runCatching {
-            ByteArrayInputStream(bytes).use { stream ->
-                val exif = ExifInterface(stream)
-                val thumb = exif.thumbnailBitmap ?: return@use null
-                applyExifOrientation(thumb, exif.rotationDegrees)
+        val nativeDecoded = try {
+            val src = ImageDecoder.createSource(file)
+            ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val sample = calculateSample(info.size.width, info.size.height, targetW, targetH)
+                if (sample > 1) decoder.setTargetSampleSize(sample)
             }
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+        if (nativeDecoded != null) return nativeDecoded
+
+        val (exifThumb, exifRotation) = extractExifThumbOrRotation { ExifInterface(file) }
         if (exifThumb != null) return exifThumb
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply {
             inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight, targetW, targetH)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+        return applyExifOrientation(decoded, exifRotation)
+    }
+
+    private fun decodeFromStreamFallback(
+        targetW: Int,
+        targetH: Int,
+    ): Bitmap? = result.source.source().use { buffered ->
+        if (buffered.exhausted()) return@use null
+
+        val (exifThumb, exifRotation) = buffered.peek().inputStream().use { stream ->
+            extractExifThumbOrRotation { ExifInterface(stream) }
+        }
+        if (exifThumb != null) return@use exifThumb
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        buffered.peek().inputStream().use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight, targetW, targetH)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = buffered.inputStream().use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+            if (decoded != null) {
+                return@use applyExifOrientation(decoded, exifRotation)
+            }
+        }
+
+        // Bounded ImageDecoder ByteBuffer fallback only for small non-file streams.
+        val boundedBytes = readBoundedBytes(buffered, MAX_STREAM_FALLBACK_BYTES) ?: return@use null
+        try {
+            val src = ImageDecoder.createSource(ByteBuffer.wrap(boundedBytes))
+            ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val sample = calculateSample(info.size.width, info.size.height, targetW, targetH)
+                if (sample > 1) decoder.setTargetSampleSize(sample)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private inline fun extractExifThumbOrRotation(
+        createExif: () -> ExifInterface,
+    ): Pair<Bitmap?, Int> = try {
+        val exif = createExif()
+        val rotation = exif.rotationDegrees
+        val thumb = exif.thumbnailBitmap?.let { applyExifOrientation(it, rotation) }
+        thumb to rotation
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        null to 0
+    }
+
+    private fun readBoundedBytes(source: BufferedSource, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = source.read(buf, 0, buf.size)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return if (total == 0) null else out.toByteArray()
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
@@ -104,5 +198,9 @@ class RawImageDecoder(
         private companion object {
             val RAW_EXTS = listOf("dng", "raw", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef")
         }
+    }
+
+    private companion object {
+        const val MAX_STREAM_FALLBACK_BYTES = 16 * 1024 * 1024
     }
 }
