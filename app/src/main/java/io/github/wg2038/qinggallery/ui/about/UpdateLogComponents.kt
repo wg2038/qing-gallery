@@ -113,7 +113,7 @@ internal fun UpdateLogGradientHeaderCard(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
         ) {
             Surface(
                 modifier = Modifier.size(52.dp),
