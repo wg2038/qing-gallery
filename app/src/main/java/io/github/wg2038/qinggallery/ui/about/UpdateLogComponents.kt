@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -112,11 +111,12 @@ internal fun UpdateLogGradientHeaderCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         ) {
             Surface(
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(52.dp),
                 shape = QingExpressiveShapes.cloverEmblem(),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -125,33 +125,18 @@ internal fun UpdateLogGradientHeaderCard(
                     Icon(
                         imageVector = QingIcons.NewReleases,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = stringResource(R.string.brand_name_en),
-                style = MaterialTheme.typography.titleMedium.emphasized(),
+                style = MaterialTheme.typography.headlineSmall.emphasized(),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                shape = QingShapeTokens.Pill,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
         }
     }
 }

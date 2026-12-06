@@ -88,7 +88,9 @@ fun UpdateLogScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "header_gradient_card") {
-                    UpdateLogGradientHeaderCard()
+                    UpdateLogGradientHeaderCard(
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                 }
 
                 item(key = "tab_selector") {
