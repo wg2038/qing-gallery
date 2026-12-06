@@ -20,6 +20,12 @@ class AppLockManager(
     private val _isAppLocked = MutableStateFlow(false)
     val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
 
+    private val _isLockStateReady = MutableStateFlow(false)
+    val isLockStateReady: StateFlow<Boolean> = _isLockStateReady.asStateFlow()
+
+    private val _privacySettings = MutableStateFlow(PrivacySettings())
+    val privacySettings: StateFlow<PrivacySettings> = _privacySettings.asStateFlow()
+
     private var latestSettings = PrivacySettings()
     private var backgroundedAtElapsedMs: Long? = null
     private var initializedInitialLock = false
@@ -28,11 +34,13 @@ class AppLockManager(
         scope.launch {
             securityStore.privacySettings.collect { settings ->
                 latestSettings = settings
+                _privacySettings.value = settings
                 if (!initializedInitialLock) {
                     initializedInitialLock = true
                     if (settings.appLockEnabled && settings.hasPin) {
                         _isAppLocked.value = true
                     }
+                    _isLockStateReady.value = true
                 }
                 if (!settings.appLockEnabled || !settings.hasPin) {
                     _isAppLocked.value = false

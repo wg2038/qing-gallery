@@ -35,6 +35,20 @@ import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
+private val DensityLabels = mapOf(
+    GridDensityMode.STANDARD_3 to R.string.timeline_density_3,
+    GridDensityMode.COMPACT_4 to R.string.timeline_density_4,
+    GridDensityMode.MONTHLY_5 to R.string.timeline_density_5,
+)
+
+private val RetentionLabels = mapOf(
+    15 to R.string.trash_retention_15d,
+    30 to R.string.trash_retention_30d,
+    60 to R.string.trash_retention_60d,
+)
+
+private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+
 /**
  * Pure Material 3 Expressive Settings screen featuring collapsible LargeTopAppBar,
  * segmented `surfaceContainer` card groups, morphing connected button groups, and circular swatches.
@@ -97,42 +111,41 @@ fun SettingsScreen(
     ) { innerPadding ->
         LazyColumn(
             contentPadding = edgeToEdgeListPadding(innerPadding, top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
             item(key = "section_appearance") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_appearance))
-            }
-
-            item(key = "group_appearance") {
-                SettingsAppearanceGroup(
-                    theme = state.settings.themeConfig,
-                    selectedLanguage = currentLanguage,
-                    onDynamicColorChanged = { viewModel.onIntent(SettingsIntent.DynamicColorChanged(it)) },
-                    onThemeModeChanged = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(it)) },
-                    onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
-                    onAmoledChanged = { viewModel.onIntent(SettingsIntent.AmoledChanged(it)) },
-                    onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
-                    onLanguageSelected = { targetLang ->
-                        if (targetLang != currentLanguage) {
-                            QingAppLanguage.apply(context, targetLang)
-                        }
-                    },
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_appearance),
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
 
+            settingsAppearanceGroupItems(
+                theme = state.settings.themeConfig,
+                selectedLanguage = currentLanguage,
+                onDynamicColorChanged = { viewModel.onIntent(SettingsIntent.DynamicColorChanged(it)) },
+                onThemeModeChanged = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(it)) },
+                onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
+                onAmoledChanged = { viewModel.onIntent(SettingsIntent.AmoledChanged(it)) },
+                onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
+                onLanguageSelected = { targetLang ->
+                    if (targetLang != currentLanguage) {
+                        QingAppLanguage.apply(context, targetLang)
+                    }
+                },
+            )
+
             item(key = "section_browsing") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_browsing))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_browsing),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_browsing") {
-                val densityLabels = mapOf(
-                    GridDensityMode.STANDARD_3 to R.string.timeline_density_3,
-                    GridDensityMode.COMPACT_4 to R.string.timeline_density_4,
-                    GridDensityMode.MONTHLY_5 to R.string.timeline_density_5,
-                )
                 SettingsSegmentedGroup {
                     item { shape ->
                         SettingsChoiceCard(
@@ -142,7 +155,7 @@ fun SettingsScreen(
                             options = GridDensityMode.entries,
                             selectedOption = state.settings.gridDensityMode,
                             onOptionSelected = { viewModel.onIntent(SettingsIntent.GridDensitySelected(it)) },
-                            labelOf = { density -> stringResource(densityLabels.getValue(density)) },
+                            labelOf = { density -> stringResource(DensityLabels.getValue(density)) },
                         )
                     }
                     item { shape ->
@@ -167,7 +180,10 @@ fun SettingsScreen(
             }
 
             item(key = "section_playback") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_playback))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_playback),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_playback") {
@@ -194,7 +210,10 @@ fun SettingsScreen(
             }
 
             item(key = "section_privacy") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_privacy))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_privacy),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_privacy") {
@@ -212,7 +231,10 @@ fun SettingsScreen(
             }
 
             item(key = "section_library") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_library))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_library),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_library") {
@@ -242,15 +264,13 @@ fun SettingsScreen(
             }
 
             item(key = "section_storage") {
-                SettingsSectionHeader(stringResource(R.string.settings_section_storage))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.settings_section_storage),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_storage") {
-                val retentionLabels = mapOf(
-                    15 to R.string.trash_retention_15d,
-                    30 to R.string.trash_retention_30d,
-                    60 to R.string.trash_retention_60d,
-                )
                 SettingsSegmentedGroup {
                     item { shape ->
                         SettingsChoiceCard(
@@ -260,7 +280,7 @@ fun SettingsScreen(
                             options = listOf(15, 30, 60),
                             selectedOption = normalizeTrashRetentionOption(state.settings.trashRetentionDays),
                             onOptionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
-                            labelOf = { days -> stringResource(retentionLabels.getValue(days)) },
+                            labelOf = { days -> stringResource(RetentionLabels.getValue(days)) },
                         )
                     }
                     item { shape ->
@@ -278,7 +298,10 @@ fun SettingsScreen(
             }
 
             item(key = "section_about") {
-                SettingsSectionHeader(stringResource(R.string.about_title))
+                SettingsSectionHeader(
+                    text = stringResource(R.string.about_title),
+                    modifier = SectionSpacingModifier,
+                )
             }
 
             item(key = "group_about") {

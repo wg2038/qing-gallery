@@ -1,20 +1,28 @@
 package io.github.wg2038.qinggallery
 
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingGalleryTheme
-import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.ui.navigation.QingNavGraph
 import io.github.wg2038.qinggallery.ui.security.AppLockOverlay
+
+internal fun shouldAllowFirstDraw(
+    isThemeLoaded: Boolean,
+    isLockReady: Boolean,
+    timeoutReached: Boolean,
+): Boolean = (isThemeLoaded && isLockReady) || timeoutReached
 
 class MainActivity : FragmentActivity() {
 
@@ -25,6 +33,39 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         appContainer = (application as QingGalleryApp).container
+
+        val startupTimeoutReached = mutableStateOf(false)
+        val contentView: View = findViewById(android.R.id.content)
+        val timeoutRunnable = Runnable {
+            startupTimeoutReached.value = true
+            contentView.invalidate()
+        }
+        val preDrawListener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val allowDraw = shouldAllowFirstDraw(
+                    isThemeLoaded = appContainer.isThemeConfigLoaded.value,
+                    isLockReady = appContainer.appLockManager.isLockStateReady.value,
+                    timeoutReached = startupTimeoutReached.value,
+                )
+                if (allowDraw) {
+                    contentView.removeCallbacks(timeoutRunnable)
+                    if (contentView.viewTreeObserver.isAlive) {
+                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                    }
+                    return true
+                }
+                return false
+            }
+        }
+        val initiallyReady = shouldAllowFirstDraw(
+            isThemeLoaded = appContainer.isThemeConfigLoaded.value,
+            isLockReady = appContainer.appLockManager.isLockStateReady.value,
+            timeoutReached = false,
+        )
+        if (!initiallyReady) {
+            contentView.postDelayed(timeoutRunnable, STARTUP_GATE_TIMEOUT_MS)
+            contentView.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+        }
 
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
@@ -39,6 +80,13 @@ class MainActivity : FragmentActivity() {
                         appContainer.appLockManager.onAppForegrounded()
                     }
 
+                    Lifecycle.Event.ON_DESTROY -> {
+                        contentView.removeCallbacks(timeoutRunnable)
+                        if (contentView.viewTreeObserver.isAlive) {
+                            contentView.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+                        }
+                    }
+
                     else -> Unit
                 }
             },
@@ -46,9 +94,15 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val themeConfig by appContainer.themeConfig.collectAsStateWithLifecycle()
-            val privacySettings by appContainer.securityPreferencesStore.privacySettings
-                .collectAsStateWithLifecycle(initialValue = PrivacySettings())
+            val isThemeLoaded by appContainer.isThemeConfigLoaded.collectAsStateWithLifecycle()
+            val isLockReady by appContainer.appLockManager.isLockStateReady.collectAsStateWithLifecycle()
+            val privacySettings by appContainer.appLockManager.privacySettings.collectAsStateWithLifecycle()
             val isAppLocked by appContainer.appLockManager.isAppLocked.collectAsStateWithLifecycle()
+            val timedOut by startupTimeoutReached
+
+            if (!shouldAllowFirstDraw(isThemeLoaded, isLockReady, timedOut)) {
+                return@setContent
+            }
 
             QingGalleryTheme(config = themeConfig) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -67,5 +121,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    internal companion object {
+        internal const val STARTUP_GATE_TIMEOUT_MS = 300L
     }
 }

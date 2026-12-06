@@ -16,6 +16,7 @@ import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.core.designsystem.theme.prewarmPrimaryFonts
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
@@ -45,11 +46,13 @@ import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.crash.CrashRecoveryActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.PrintWriter
@@ -113,11 +116,22 @@ class QingAppContainer(
         )
     }
 
-    val themeConfig: StateFlow<QingThemeConfig> = preferencesRepository.themeConfig.stateIn(
-        scope = appScope,
-        started = SharingStarted.Eagerly,
-        initialValue = QingThemeConfig(),
-    )
+    private val _themeConfig = MutableStateFlow(QingThemeConfig())
+    val themeConfig: StateFlow<QingThemeConfig> = _themeConfig.asStateFlow()
+
+    private val _isThemeConfigLoaded = MutableStateFlow(false)
+    val isThemeConfigLoaded: StateFlow<Boolean> = _isThemeConfigLoaded.asStateFlow()
+
+    init {
+        appScope.launch {
+            preferencesRepository.themeConfig.collect { config ->
+                _themeConfig.value = config
+                _isThemeConfigLoaded.value = true
+            }
+        }
+        // Start initial AppLock DataStore collection immediately alongside theme config.
+        appLockManager
+    }
 
     fun updateThemeConfig(config: QingThemeConfig) {
         appScope.launch {
@@ -125,11 +139,52 @@ class QingAppContainer(
         }
     }
 
+    fun prewarmFontsAsync() {
+        appScope.launch(dispatchers.io) {
+            prewarmPrimaryFonts(appContext)
+        }
+    }
+
+    fun scheduleDeferredStartupWork() {
+        appScope.launch(dispatchers.io) {
+            delay(DEFERRED_STARTUP_WORK_DELAY_MS)
+            runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
+            runStartupWorkSafely { MediaHashWorker.enqueueIncremental(appContext) }
+            runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
+            runStartupWorkSafely {
+                val workManager = WorkManager.getInstance(appContext)
+                workManager.cancelUniqueWork(LEGACY_UPDATE_CHECK_WORK_NAME)
+                workManager.cancelUniqueWork(LEGACY_AI_INDEXER_WORK_NAME)
+            }
+            cleanupLegacyAiArtifacts()
+        }
+    }
+
     fun cleanupLegacyAiArtifactsAsync() {
         appScope.launch(dispatchers.io) {
-            runCatching { File(appContext.filesDir, "ai_models").deleteRecursively() }
-            runCatching { File(appContext.filesDir, "face_thumbs").deleteRecursively() }
+            cleanupLegacyAiArtifacts()
         }
+    }
+
+    private fun cleanupLegacyAiArtifacts() {
+        runCatching { File(appContext.filesDir, "ai_models").deleteRecursively() }
+        runCatching { File(appContext.filesDir, "face_thumbs").deleteRecursively() }
+    }
+
+    private inline fun runStartupWorkSafely(block: () -> Unit) {
+        try {
+            block()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Best-effort deferred maintenance should never terminate process startup.
+        }
+    }
+
+    private companion object {
+        const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
+        const val LEGACY_UPDATE_CHECK_WORK_NAME = "qing_periodic_update_check"
+        const val LEGACY_AI_INDEXER_WORK_NAME = "qing_local_ai_indexer"
     }
 }
 
@@ -143,13 +198,8 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         if (isCrashProcess()) return
         installCrashRecoveryHandler()
         container = QingAppContainer(this)
-        TrashCleanupWorker.schedulePeriodic(this)
-        MediaHashWorker.enqueueIncremental(this)
-        ReverseGeocodeWorker.enqueueIncremental(this)
-        val workManager = WorkManager.getInstance(this)
-        workManager.cancelUniqueWork("qing_periodic_update_check")
-        workManager.cancelUniqueWork("qing_local_ai_indexer")
-        container.cleanupLegacyAiArtifactsAsync()
+        container.prewarmFontsAsync()
+        container.scheduleDeferredStartupWork()
     }
 
     private fun isCrashProcess(): Boolean {

@@ -29,11 +29,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -43,8 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import com.materialkolor.rememberDynamicColorScheme
+import com.materialkolor.dynamicColorScheme
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
@@ -52,12 +54,14 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import java.util.concurrent.ConcurrentHashMap
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,12 +94,15 @@ fun SettingsTopBar(
 }
 
 @Composable
-fun SettingsSectionHeader(text: String) {
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge.emphasized(),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 6.dp, top = 8.dp),
+        modifier = modifier.padding(start = 6.dp, top = 8.dp),
     )
 }
 
@@ -199,6 +206,58 @@ fun SettingsActionRow(
     }
 }
 
+@Immutable
+internal data class PaletteSwatchColors(
+    val primary: Color,
+    val primaryContainer: Color,
+    val surfaceContainerHighest: Color,
+    val onPrimary: Color,
+)
+
+internal object PaletteSwatchColorCache {
+    private val cache = ConcurrentHashMap<Triple<QingSeedPalette, Boolean, Boolean>, PaletteSwatchColors>()
+
+    fun get(
+        palette: QingSeedPalette,
+        isDark: Boolean,
+        amoled: Boolean,
+    ): PaletteSwatchColors {
+        val effectiveAmoled = amoled && isDark
+        val key = Triple(palette, isDark, effectiveAmoled)
+        return cache.computeIfAbsent(key) {
+            val baseScheme = dynamicColorScheme(
+                seedColor = palette.seedColor,
+                isDark = isDark,
+                isAmoled = effectiveAmoled,
+                style = palette.paletteStyle,
+            )
+            val scheme = if (effectiveAmoled) {
+                QingAmoledPalette.apply(baseScheme)
+            } else {
+                baseScheme
+            }
+            PaletteSwatchColors(
+                primary = scheme.primary,
+                primaryContainer = scheme.primaryContainer,
+                surfaceContainerHighest = scheme.surfaceContainerHighest,
+                onPrimary = scheme.onPrimary,
+            )
+        }
+    }
+
+    internal fun size(): Int = cache.size
+
+    internal fun clearForTest() {
+        cache.clear()
+    }
+}
+
+internal fun resolvePaletteSwatchShape(morphProgress: Float): Shape = when {
+    morphProgress <= 0.001f -> CircleShape
+    morphProgress >= 0.999f -> QingExpressiveShapes.CookieNineShape
+    else -> MorphPolygonShape(QingExpressiveShapes.PaletteSwatchMorph, morphProgress)
+}
+
 @Composable
 fun SettingsPaletteSwatch(
     palette: QingSeedPalette,
@@ -207,16 +266,11 @@ fun SettingsPaletteSwatch(
 ) {
     val isDark = LocalQingIsDarkTheme.current
     val amoled = LocalQingThemeConfig.current.amoledPureBlack && isDark
-    val swatchScheme = rememberDynamicColorScheme(
-        seedColor = palette.seedColor,
-        isDark = isDark,
-        isAmoled = amoled,
-        style = palette.paletteStyle,
-    )
-    val morph = remember {
-        Morph(
-            start = QingExpressiveShapes.SoftCirclePolygon,
-            end = QingExpressiveShapes.CookieNinePolygon,
+    val swatchColors = remember(palette, isDark, amoled) {
+        PaletteSwatchColorCache.get(
+            palette = palette,
+            isDark = isDark,
+            amoled = amoled,
         )
     }
     val morphProgress by animateFloatAsState(
@@ -229,7 +283,7 @@ fun SettingsPaletteSwatch(
         animationSpec = QingTheme.motion.defaultSpatialSpec(),
         label = "palette_scale",
     )
-    val shape = remember(morphProgress) { MorphPolygonShape(morph, morphProgress) }
+    val shape = remember(morphProgress) { resolvePaletteSwatchShape(morphProgress) }
     val ringColor = if (selected) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -262,19 +316,19 @@ fun SettingsPaletteSwatch(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawArc(
-                    color = swatchScheme.primary,
+                    color = swatchColors.primary,
                     startAngle = 180f,
                     sweepAngle = 180f,
                     useCenter = true,
                 )
                 drawArc(
-                    color = swatchScheme.primaryContainer,
+                    color = swatchColors.primaryContainer,
                     startAngle = 90f,
                     sweepAngle = 90f,
                     useCenter = true,
                 )
                 drawArc(
-                    color = swatchScheme.surfaceContainerHighest,
+                    color = swatchColors.surfaceContainerHighest,
                     startAngle = 0f,
                     sweepAngle = 90f,
                     useCenter = true,
@@ -284,8 +338,8 @@ fun SettingsPaletteSwatch(
                 Surface(
                     modifier = Modifier.size(20.dp),
                     shape = CircleShape,
-                    color = swatchScheme.primary,
-                    contentColor = swatchScheme.onPrimary,
+                    color = swatchColors.primary,
+                    contentColor = swatchColors.onPrimary,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

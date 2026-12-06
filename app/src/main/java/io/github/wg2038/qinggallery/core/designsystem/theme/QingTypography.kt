@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
  */
 fun buildQingTypography(
     useSystemFont: Boolean,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    @Suppress("UNUSED_PARAMETER") isDark: Boolean = false,
 ): Typography {
     val primaryFamily = if (useSystemFont) FontFamily.SansSerif else GoogleSansFlexFontFamily
 

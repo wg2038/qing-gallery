@@ -56,6 +56,9 @@ class QingTypographyAndFontAxisTest {
         val customTypo = buildQingTypography(useSystemFont = false, isDark = false)
         assertNotEquals(FontFamily.SansSerif, customTypo.headlineLarge.fontFamily)
 
+        val systemDefaultArgTypo = buildQingTypography(useSystemFont = true)
+        assertEquals(FontFamily.SansSerif, systemDefaultArgTypo.headlineLarge.fontFamily)
+
         val systemTypo = buildQingTypography(useSystemFont = true, isDark = true)
         assertEquals(FontFamily.SansSerif, systemTypo.headlineLarge.fontFamily)
         assertEquals(FontFamily.SansSerif, systemTypo.bodyMedium.fontFamily)
@@ -91,7 +94,7 @@ class QingTypographyAndFontAxisTest {
             assertEquals(expectedWeights, listFamily.fonts.map { it.weight })
             listFamily.fonts.forEach { font ->
                 val variableFont = font as QingVariableFont
-                assertEquals(FontLoadingStrategy.Blocking, variableFont.loadingStrategy)
+                assertEquals(FontLoadingStrategy.Async, variableFont.loadingStrategy)
                 assertTrue(variableFont.axisString.contains("'wght' ${variableFont.weight.weight}"))
             }
         }

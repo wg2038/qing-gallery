@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -69,8 +69,15 @@ enum class QingAppLanguage(
     }
 }
 
-@Composable
-internal fun SettingsAppearanceGroup(
+private val ThemeModeLabels = mapOf(
+    QingThemeMode.SYSTEM to R.string.theme_mode_system,
+    QingThemeMode.LIGHT to R.string.theme_mode_light,
+    QingThemeMode.DARK to R.string.theme_mode_dark,
+)
+
+private const val APPEARANCE_GROUP_COUNT = 6
+
+internal fun LazyListScope.settingsAppearanceGroupItems(
     theme: QingThemeConfig,
     selectedLanguage: QingAppLanguage,
     onDynamicColorChanged: (Boolean) -> Unit,
@@ -80,108 +87,101 @@ internal fun SettingsAppearanceGroup(
     onUseSystemFontChanged: (Boolean) -> Unit,
     onLanguageSelected: (QingAppLanguage) -> Unit,
 ) {
-    val themeModeLabels = mapOf(
-        QingThemeMode.SYSTEM to R.string.theme_mode_system,
-        QingThemeMode.LIGHT to R.string.theme_mode_light,
-        QingThemeMode.DARK to R.string.theme_mode_dark,
-    )
+    item(key = "appearance_dynamic_color", contentType = "settings_switch") {
+        SettingsSwitchCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(0, APPEARANCE_GROUP_COUNT)),
+            icon = QingIcons.Sparkle,
+            title = stringResource(R.string.theme_dynamic_color),
+            checked = theme.useDynamicColor,
+            onCheckedChange = onDynamicColorChanged,
+        )
+    }
 
-    SettingsSegmentedGroup {
-        item { shape ->
-            SettingsSwitchCard(
-                shape = shape,
-                icon = QingIcons.Sparkle,
-                title = stringResource(R.string.theme_dynamic_color),
-                checked = theme.useDynamicColor,
-                onCheckedChange = onDynamicColorChanged,
-            )
-        }
+    item(key = "appearance_theme_mode", contentType = "settings_choice") {
+        SettingsChoiceCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(1, APPEARANCE_GROUP_COUNT)),
+            icon = QingIcons.ThemeAuto,
+            title = stringResource(R.string.settings_theme_mode),
+            options = QingThemeMode.entries,
+            selectedOption = theme.themeMode,
+            onOptionSelected = onThemeModeChanged,
+            labelOf = { mode -> stringResource(ThemeModeLabels.getValue(mode)) },
+        )
+    }
 
-        item { shape ->
-            SettingsChoiceCard(
-                shape = shape,
-                icon = QingIcons.ThemeAuto,
-                title = stringResource(R.string.settings_theme_mode),
-                options = QingThemeMode.entries,
-                selectedOption = theme.themeMode,
-                onOptionSelected = onThemeModeChanged,
-                labelOf = { mode -> stringResource(themeModeLabels.getValue(mode)) },
-            )
-        }
-
-        item { shape ->
-            val swatchListState = rememberLazyListState()
-            LaunchedEffect(Unit) {
-                if (!theme.useDynamicColor) {
-                    val idx = QingSeedPalette.entries.indexOf(theme.palette)
-                    if (idx > 3) {
-                        swatchListState.scrollToItem(idx)
-                    }
-                }
+    item(key = "appearance_palette", contentType = "settings_palette") {
+        val initialSwatchIndex = remember {
+            if (!theme.useDynamicColor) {
+                QingSeedPalette.entries.indexOf(theme.palette).takeIf { it > 3 } ?: 0
+            } else {
+                0
             }
-            SettingsSegmentedCard(shape = shape) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+        }
+        val swatchListState = rememberLazyListState(initialFirstVisibleItemIndex = initialSwatchIndex)
+        SettingsSegmentedCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(2, APPEARANCE_GROUP_COUNT)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingsItemHeader(
+                    icon = QingIcons.Palette,
+                    title = stringResource(R.string.settings_palette_theme),
+                    modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding),
+                )
+                LazyRow(
+                    state = swatchListState,
+                    contentPadding = PaddingValues(horizontal = SettingsItemHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SettingsItemHeader(
-                        icon = QingIcons.Palette,
-                        title = stringResource(R.string.settings_palette_theme),
-                        modifier = Modifier.padding(horizontal = SettingsItemHorizontalPadding),
-                    )
-                    LazyRow(
-                        state = swatchListState,
-                        contentPadding = PaddingValues(horizontal = SettingsItemHorizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(
-                            items = QingSeedPalette.entries,
-                            key = { it.name },
-                        ) { palette ->
-                            val selected = !theme.useDynamicColor && theme.palette == palette
-                            SettingsPaletteSwatch(
-                                palette = palette,
-                                selected = selected,
-                                onClick = { onPaletteSelected(palette) },
-                            )
-                        }
+                    items(
+                        items = QingSeedPalette.entries,
+                        key = { it.name },
+                    ) { palette ->
+                        val selected = !theme.useDynamicColor && theme.palette == palette
+                        SettingsPaletteSwatch(
+                            palette = palette,
+                            selected = selected,
+                            onClick = { onPaletteSelected(palette) },
+                        )
                     }
                 }
             }
         }
+    }
 
-        item { shape ->
-            SettingsSwitchCard(
-                shape = shape,
-                icon = QingIcons.Amoled,
-                title = stringResource(R.string.theme_amoled_black),
-                checked = theme.amoledPureBlack,
-                onCheckedChange = onAmoledChanged,
-            )
-        }
+    item(key = "appearance_amoled", contentType = "settings_switch") {
+        SettingsSwitchCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(3, APPEARANCE_GROUP_COUNT)),
+            icon = QingIcons.Amoled,
+            title = stringResource(R.string.theme_amoled_black),
+            checked = theme.amoledPureBlack,
+            onCheckedChange = onAmoledChanged,
+        )
+    }
 
-        item { shape ->
-            SettingsSwitchCard(
-                shape = shape,
-                icon = QingIcons.FontText,
-                title = stringResource(R.string.theme_use_system_font),
-                checked = theme.useSystemFont,
-                onCheckedChange = onUseSystemFontChanged,
-            )
-        }
+    item(key = "appearance_system_font", contentType = "settings_switch") {
+        SettingsSwitchCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(4, APPEARANCE_GROUP_COUNT)),
+            icon = QingIcons.FontText,
+            title = stringResource(R.string.theme_use_system_font),
+            checked = theme.useSystemFont,
+            onCheckedChange = onUseSystemFontChanged,
+        )
+    }
 
-        item { shape ->
-            SettingsChoiceCard(
-                shape = shape,
-                icon = QingIcons.Globe,
-                title = stringResource(R.string.settings_language),
-                options = QingAppLanguage.entries,
-                selectedOption = selectedLanguage,
-                onOptionSelected = onLanguageSelected,
-                labelOf = { language -> stringResource(language.labelRes) },
-            )
-        }
+    item(key = "appearance_language", contentType = "settings_choice") {
+        SettingsChoiceCard(
+            shape = segmentedItemShape(resolveSegmentedPosition(5, APPEARANCE_GROUP_COUNT)),
+            icon = QingIcons.Globe,
+            title = stringResource(R.string.settings_language),
+            options = QingAppLanguage.entries,
+            selectedOption = selectedLanguage,
+            onOptionSelected = onLanguageSelected,
+            labelOf = { language -> stringResource(language.labelRes) },
+        )
     }
 }

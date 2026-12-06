@@ -18,6 +18,8 @@ import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -44,10 +46,25 @@ class PhotosViewModel(
 
     private var cachedMediaItems: List<MediaItem> = emptyList()
     private var pendingTrashAfterPrompt: List<MediaItem> = emptyList()
+    private val initialSnapshotHasMedia = CompletableDeferred<Boolean>()
 
     init {
         observeTimelineAndPreferences()
-        onIntent(PhotosIntent.SyncRequested)
+        launchInitialSync()
+    }
+
+    private fun launchInitialSync() {
+        viewModelScope.launch {
+            if (initialSnapshotHasMedia.await()) {
+                delay(INITIAL_SYNC_DELAY_MS)
+            }
+            performSync()
+        }
+    }
+
+    private suspend fun performSync() {
+        mediaRepository.syncWithMediaStore(forceFullScan = false)
+        MediaHashWorker.enqueueIncremental(appContext)
     }
 
     private fun observeTimelineAndPreferences() {
@@ -83,6 +100,9 @@ class PhotosViewModel(
             }
                 .flowOn(dispatchers.default)
                 .collect { bundle ->
+                    if (!initialSnapshotHasMedia.isCompleted) {
+                        initialSnapshotHasMedia.complete(bundle.validIds.isNotEmpty())
+                    }
                     setState {
                         copy(
                             isInitialLoading = false,
@@ -109,8 +129,7 @@ class PhotosViewModel(
         when (intent) {
             PhotosIntent.SyncRequested -> {
                 viewModelScope.launch {
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    MediaHashWorker.enqueueIncremental(appContext)
+                    performSync()
                 }
             }
 
@@ -436,5 +455,9 @@ class PhotosViewModel(
             }
             mediaRepository.syncWithMediaStore(forceFullScan = false)
         }
+    }
+
+    internal companion object {
+        internal const val INITIAL_SYNC_DELAY_MS = 400L
     }
 }

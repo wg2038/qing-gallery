@@ -70,8 +70,8 @@ fun QingGalleryTheme(
         }
     }
 
-    val typography = remember(config.useSystemFont, isDark) {
-        buildQingTypography(useSystemFont = config.useSystemFont, isDark = isDark)
+    val typography = remember(config.useSystemFont) {
+        buildQingTypography(useSystemFont = config.useSystemFont)
     }
 
     CompositionLocalProvider(

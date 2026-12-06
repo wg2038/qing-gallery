@@ -17,7 +17,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import io.github.wg2038.qinggallery.R
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.text.font.FontListFontFamily
 
 /**
  * Pure-Kotlin clamped variable font axis descriptor for Material 3 Expressive typography.
@@ -96,7 +101,7 @@ internal class QingVariableFont(
     @param:FontRes val cjkFallbackResId: Int? = null,
     val cjkAxisString: String = "",
 ) : AndroidFont(
-    loadingStrategy = FontLoadingStrategy.Blocking,
+    loadingStrategy = FontLoadingStrategy.Async,
     typefaceLoader = QingVariableTypefaceLoader,
     variationSettings = variationSettings,
 ) {
@@ -124,14 +129,33 @@ internal class QingVariableFont(
 
 internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
 
-    override fun loadBlocking(context: Context, font: AndroidFont): Typeface? {
-        val qingFont = font as? QingVariableFont ?: return null
-        return runCatching { buildPlatformFallbackTypeface(context, qingFont) }
-            .getOrElse { loadLegacyFallbackTypeface(context, qingFont) }
+    private val typefaceCache = ConcurrentHashMap<QingVariableFont, Typeface>()
+
+    internal fun cachedCountForTest(): Int = typefaceCache.size
+
+    internal fun getCachedForTest(font: QingVariableFont): Typeface? = typefaceCache[font]
+
+    internal fun clearCacheForTest() {
+        typefaceCache.clear()
     }
 
-    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? =
-        loadBlocking(context, font)
+    override fun loadBlocking(context: Context, font: AndroidFont): Typeface? {
+        val qingFont = font as? QingVariableFont ?: return null
+        typefaceCache[qingFont]?.let { return it }
+        return typefaceCache.computeIfAbsent(qingFont) {
+            runCatching { buildPlatformFallbackTypeface(context, qingFont) }
+                .getOrElse { loadLegacyFallbackTypeface(context, qingFont) }
+        }
+    }
+
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? {
+        val qingFont = font as? QingVariableFont ?: return null
+        typefaceCache[qingFont]?.let { return it }
+        val appContext = context.applicationContext ?: context
+        return withContext(Dispatchers.IO) {
+            loadBlocking(appContext, qingFont)
+        }
+    }
 
     private fun buildPlatformFallbackTypeface(context: Context, qingFont: QingVariableFont): Typeface {
         val slant = PlatformFontStyle.FONT_SLANT_UPRIGHT
@@ -164,7 +188,7 @@ internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
             .build()
     }
 
-    private fun loadLegacyFallbackTypeface(context: Context, qingFont: QingVariableFont): Typeface? {
+    private fun loadLegacyFallbackTypeface(context: Context, qingFont: QingVariableFont): Typeface {
         val base = runCatching { ResourcesCompat.getFont(context, qingFont.resId) }.getOrNull()
             ?: Typeface.SANS_SERIF
         return Typeface.create(base, qingFont.weight.weight, false)
@@ -237,6 +261,31 @@ val GoogleSansFlexFontFamily: FontFamily by lazy {
  */
 val PlusJakartaFontFamily: FontFamily by lazy {
     buildUnifiedVariableFontFamily(latinResId = R.font.plus_jakarta_sans)
+}
+
+/**
+ * Prewarms frequently used variable font weights (`400`, `500`, `600`) on [Dispatchers.IO] so the
+ * initial Compose frame hits [QingVariableTypefaceLoader]'s in-memory cache instead of blocking
+ * on TTF parsing during first draw.
+ */
+internal suspend fun prewarmPrimaryFonts(context: Context) {
+    val appContext = context.applicationContext ?: context
+    val listFamily = GoogleSansFlexFontFamily as? FontListFontFamily ?: return
+    val warmupWeights = setOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold)
+    withContext(Dispatchers.IO) {
+        for (font in listFamily.fonts) {
+            val androidFont = font as? AndroidFont ?: continue
+            if (androidFont.weight in warmupWeights) {
+                try {
+                    QingVariableTypefaceLoader.awaitLoad(appContext, androidFont)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    // Best-effort font warmup; Compose retries lazily via FontFamily.Resolver if needed.
+                }
+            }
+        }
+    }
 }
 
 /**

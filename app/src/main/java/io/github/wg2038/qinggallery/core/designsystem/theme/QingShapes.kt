@@ -4,10 +4,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -52,14 +53,14 @@ class RoundedPolygonShape(
     polygon: RoundedPolygon,
     private val rotationDegrees: Float = 0f,
 ) : Shape {
-    private val normalizedPolygon = polygon.normalized()
+    private val normalizedCubics = polygon.normalized().cubics
 
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val path = cubicsToPath(normalizedPolygon.cubics, size, rotationDegrees)
+        val path = cubicsToPath(normalizedCubics, size, rotationDegrees)
         return Outline.Generic(path)
     }
 }
@@ -82,6 +83,32 @@ class MorphPolygonShape(
     }
 }
 
+internal fun transformCubicX(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+    cosTheta: Float,
+    sinTheta: Float,
+): Float {
+    val sx = (x - 0.5f) * width
+    val sy = (y - 0.5f) * height
+    return sx * cosTheta - sy * sinTheta + width * 0.5f
+}
+
+internal fun transformCubicY(
+    x: Float,
+    y: Float,
+    width: Float,
+    height: Float,
+    cosTheta: Float,
+    sinTheta: Float,
+): Float {
+    val sx = (x - 0.5f) * width
+    val sy = (y - 0.5f) * height
+    return sx * sinTheta + sy * cosTheta + height * 0.5f
+}
+
 internal fun cubicsToPath(
     cubics: List<Cubic>,
     size: Size,
@@ -90,29 +117,48 @@ internal fun cubicsToPath(
     val path = Path()
     if (cubics.isEmpty()) return path
 
+    val width = size.width
+    val height = size.height
+
+    if (rotationDegrees == 0f) {
+        val first = cubics.first()
+        path.moveTo(first.anchor0X * width, first.anchor0Y * height)
+        for (i in cubics.indices) {
+            val cubic = cubics[i]
+            path.cubicTo(
+                cubic.control0X * width,
+                cubic.control0Y * height,
+                cubic.control1X * width,
+                cubic.control1Y * height,
+                cubic.anchor1X * width,
+                cubic.anchor1Y * height,
+            )
+        }
+        path.close()
+        return path
+    }
+
+    val radians = Math.toRadians(rotationDegrees.toDouble())
+    val cosTheta = cos(radians).toFloat()
+    val sinTheta = sin(radians).toFloat()
+
     val first = cubics.first()
-    path.moveTo(first.anchor0X, first.anchor0Y)
-    for (cubic in cubics) {
+    path.moveTo(
+        transformCubicX(first.anchor0X, first.anchor0Y, width, height, cosTheta, sinTheta),
+        transformCubicY(first.anchor0X, first.anchor0Y, width, height, cosTheta, sinTheta),
+    )
+    for (i in cubics.indices) {
+        val cubic = cubics[i]
         path.cubicTo(
-            cubic.control0X,
-            cubic.control0Y,
-            cubic.control1X,
-            cubic.control1Y,
-            cubic.anchor1X,
-            cubic.anchor1Y,
+            transformCubicX(cubic.control0X, cubic.control0Y, width, height, cosTheta, sinTheta),
+            transformCubicY(cubic.control0X, cubic.control0Y, width, height, cosTheta, sinTheta),
+            transformCubicX(cubic.control1X, cubic.control1Y, width, height, cosTheta, sinTheta),
+            transformCubicY(cubic.control1X, cubic.control1Y, width, height, cosTheta, sinTheta),
+            transformCubicX(cubic.anchor1X, cubic.anchor1Y, width, height, cosTheta, sinTheta),
+            transformCubicY(cubic.anchor1X, cubic.anchor1Y, width, height, cosTheta, sinTheta),
         )
     }
     path.close()
-
-    val matrix = Matrix().apply {
-        translate(x = size.width / 2f, y = size.height / 2f)
-        if (rotationDegrees != 0f) {
-            rotateZ(rotationDegrees)
-        }
-        scale(x = size.width, y = size.height)
-        translate(x = -0.5f, y = -0.5f)
-    }
-    path.transform(matrix)
     return path
 }
 
@@ -170,17 +216,36 @@ object QingExpressiveShapes {
         ).normalized()
     }
 
-    fun sunnyBadge(): Shape = RoundedPolygonShape(SunnyPolygon)
+    val SunnyBadgeShape: Shape by lazy { RoundedPolygonShape(SunnyPolygon) }
 
-    fun cloverEmblem(): Shape = RoundedPolygonShape(CloverFourPolygon, rotationDegrees = 45f)
+    val CloverEmblemShape: Shape by lazy { RoundedPolygonShape(CloverFourPolygon, rotationDegrees = 45f) }
 
-    fun cookieNine(): Shape = RoundedPolygonShape(CookieNinePolygon)
+    val CookieNineShape: Shape by lazy { RoundedPolygonShape(CookieNinePolygon) }
 
-    fun gem(): Shape = RoundedPolygonShape(GemPolygon, rotationDegrees = 15f)
+    val GemShape: Shape by lazy { RoundedPolygonShape(GemPolygon, rotationDegrees = 15f) }
 
-    fun diamond(): Shape = RoundedPolygonShape(DiamondPolygon)
+    val DiamondShape: Shape by lazy { RoundedPolygonShape(DiamondPolygon) }
 
-    fun softCircle(): Shape = RoundedPolygonShape(SoftCirclePolygon)
+    val SoftCircleShape: Shape by lazy { RoundedPolygonShape(SoftCirclePolygon) }
+
+    val PaletteSwatchMorph: Morph by lazy {
+        Morph(
+            start = SoftCirclePolygon,
+            end = CookieNinePolygon,
+        )
+    }
+
+    fun sunnyBadge(): Shape = SunnyBadgeShape
+
+    fun cloverEmblem(): Shape = CloverEmblemShape
+
+    fun cookieNine(): Shape = CookieNineShape
+
+    fun gem(): Shape = GemShape
+
+    fun diamond(): Shape = DiamondShape
+
+    fun softCircle(): Shape = SoftCircleShape
 
     fun polygonAndRotation(style: AlbumCoverShape): Pair<RoundedPolygon, Float> = when (style) {
         AlbumCoverShape.ROUNDED_RECT -> RoundedRectPolygon to 45f

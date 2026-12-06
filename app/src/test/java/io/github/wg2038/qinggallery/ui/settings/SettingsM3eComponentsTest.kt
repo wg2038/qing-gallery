@@ -1,8 +1,15 @@
 package io.github.wg2038.qinggallery.ui.settings
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsM3eComponentsTest {
@@ -53,5 +60,49 @@ class SettingsM3eComponentsTest {
         assertEquals(30, normalizeTrashRetentionOption(0))
         assertEquals(30, normalizeTrashRetentionOption(30))
         assertEquals(60, normalizeTrashRetentionOption(60))
+    }
+
+    @Test
+    fun `palette swatch color cache computes once per mode and normalizes amoled in light mode`() {
+        PaletteSwatchColorCache.clearForTest()
+
+        val first = PaletteSwatchColorCache.get(
+            palette = QingSeedPalette.QingSky,
+            isDark = false,
+            amoled = false,
+        )
+        val second = PaletteSwatchColorCache.get(
+            palette = QingSeedPalette.QingSky,
+            isDark = false,
+            amoled = false,
+        )
+        assertSame(first, second)
+        assertEquals(1, PaletteSwatchColorCache.size())
+
+        // Light mode with amoled = true must reuse the same effective non-AMOLED light key.
+        val lightWithAmoledFlag = PaletteSwatchColorCache.get(
+            palette = QingSeedPalette.QingSky,
+            isDark = false,
+            amoled = true,
+        )
+        assertSame(first, lightWithAmoledFlag)
+        assertEquals(1, PaletteSwatchColorCache.size())
+
+        val darkAmoled = PaletteSwatchColorCache.get(
+            palette = QingSeedPalette.QingSky,
+            isDark = true,
+            amoled = true,
+        )
+        assertEquals(2, PaletteSwatchColorCache.size())
+        assertEquals(QingAmoledPalette.ContainerHighest, darkAmoled.surfaceContainerHighest)
+    }
+
+    @Test
+    fun `palette swatch shape uses circle and cached cookie nine fast paths at resting endpoints`() {
+        assertSame(CircleShape, resolvePaletteSwatchShape(0f))
+        assertSame(CircleShape, resolvePaletteSwatchShape(0.001f))
+        assertSame(QingExpressiveShapes.CookieNineShape, resolvePaletteSwatchShape(0.999f))
+        assertSame(QingExpressiveShapes.CookieNineShape, resolvePaletteSwatchShape(1f))
+        assertTrue(resolvePaletteSwatchShape(0.5f) is MorphPolygonShape)
     }
 }

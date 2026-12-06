@@ -1,0 +1,61 @@
+package io.github.wg2038.qinggallery
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.data.security.AppLockManager
+import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class StartupReadinessAndAppLockTest {
+
+    @Test
+    fun `shouldAllowFirstDraw gates on theme and lock readiness unless timed out`() {
+        assertFalse(shouldAllowFirstDraw(isThemeLoaded = false, isLockReady = false, timeoutReached = false))
+        assertFalse(shouldAllowFirstDraw(isThemeLoaded = true, isLockReady = false, timeoutReached = false))
+        assertFalse(shouldAllowFirstDraw(isThemeLoaded = false, isLockReady = true, timeoutReached = false))
+        assertTrue(shouldAllowFirstDraw(isThemeLoaded = true, isLockReady = true, timeoutReached = false))
+        assertTrue(shouldAllowFirstDraw(isThemeLoaded = false, isLockReady = false, timeoutReached = true))
+    }
+
+    @Test
+    fun `appLockManager marks ready and locks atomically when pin and lock are enabled`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = SecurityPreferencesStore(context)
+        assertTrue(store.saveNewPin("1234"))
+        store.setAppLockEnabled(true)
+
+        val manager = AppLockManager(store, backgroundScope)
+        val ready = manager.isLockStateReady.first { it }
+
+        assertTrue(ready)
+        assertTrue(manager.isAppLocked.value)
+        assertTrue(manager.privacySettings.value.appLockEnabled)
+        assertTrue(manager.privacySettings.value.hasPin)
+    }
+
+    @Test
+    fun `appLockManager marks ready and remains unlocked when lock is disabled`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = SecurityPreferencesStore(context)
+        store.setAppLockEnabled(false)
+        val manager = AppLockManager(store, backgroundScope)
+
+        val ready = manager.isLockStateReady.first { it }
+
+        assertTrue(ready)
+        assertFalse(manager.isAppLocked.value)
+        assertEquals(false, manager.privacySettings.value.appLockEnabled)
+    }
+}
