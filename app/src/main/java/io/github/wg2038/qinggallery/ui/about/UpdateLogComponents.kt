@@ -1,7 +1,8 @@
 package io.github.wg2038.qinggallery.ui.about
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +17,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,21 +35,66 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import kotlinx.coroutines.delay
 
+internal data class UpdateLogTabCorners(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomStart: Dp,
+    val bottomEnd: Dp,
+)
+
+internal fun resolveUpdateLogTabTargetCorners(
+    index: Int,
+    count: Int,
+    selected: Boolean,
+    outerRadius: Dp = 22.dp,
+    innerRadius: Dp = 8.dp,
+    selectedRadius: Dp = 22.dp,
+): UpdateLogTabCorners {
+    if (selected || count <= 1) {
+        val radius = if (selected) selectedRadius else outerRadius
+        return UpdateLogTabCorners(radius, radius, radius, radius)
+    }
+    return when (index) {
+        0 -> UpdateLogTabCorners(
+            topStart = outerRadius,
+            topEnd = innerRadius,
+            bottomStart = outerRadius,
+            bottomEnd = innerRadius,
+        )
+        count - 1 -> UpdateLogTabCorners(
+            topStart = innerRadius,
+            topEnd = outerRadius,
+            bottomStart = innerRadius,
+            bottomEnd = outerRadius,
+        )
+        else -> UpdateLogTabCorners(innerRadius, innerRadius, innerRadius, innerRadius)
+    }
+}
+
 @Composable
-internal fun UpdateLogGradientHeaderCard() {
+internal fun UpdateLogGradientHeaderCard(
+    modifier: Modifier = Modifier,
+) {
     val brush = Brush.linearGradient(
         colors = listOf(
             MaterialTheme.colorScheme.primaryContainer,
@@ -55,17 +104,19 @@ internal fun UpdateLogGradientHeaderCard() {
     Surface(
         shape = QingShapeTokens.HeroMemoryCard,
         color = Color.Transparent,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(QingShapeTokens.HeroMemoryCard)
             .background(brush),
     ) {
         Row(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(44.dp),
                 shape = QingExpressiveShapes.cloverEmblem(),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -74,26 +125,125 @@ internal fun UpdateLogGradientHeaderCard() {
                     Icon(
                         imageVector = QingIcons.NewReleases,
                         contentDescription = null,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
             Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.brand_name_en),
+                style = MaterialTheme.typography.titleMedium.emphasized(),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
+                shape = QingShapeTokens.Pill,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
                 Text(
-                    text = stringResource(R.string.brand_name_en),
-                    style = MaterialTheme.typography.titleMedium.emphasized(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
-                Text(
-                    text = stringResource(
-                        R.string.updatelog_hero_desc,
-                        QingRepoConfig.GITHUB_OWNER,
-                        QingRepoConfig.GITHUB_REPO,
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UpdateLogTabSelector(
+    selectedTab: UpdateLogTab,
+    onTabSelected: (UpdateLogTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = remember {
+        listOf(
+            UpdateLogTab.MILESTONES to R.string.updatelog_tab_milestones,
+            UpdateLogTab.COMMITS to R.string.updatelog_tab_commits,
+        )
+    }
+    val spatialSpec = QingTheme.motion.defaultSpatialSpec<Dp>()
+    val effectsSpec = QingTheme.motion.defaultEffectsSpec<Color>()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        tabs.forEachIndexed { idx, (tab, labelRes) ->
+            val isSelected = selectedTab == tab
+            val targets = resolveUpdateLogTabTargetCorners(
+                index = idx,
+                count = tabs.size,
+                selected = isSelected,
+            )
+            val topStart by animateDpAsState(targets.topStart, spatialSpec, label = "updatelog_tab_ts")
+            val topEnd by animateDpAsState(targets.topEnd, spatialSpec, label = "updatelog_tab_te")
+            val bottomStart by animateDpAsState(targets.bottomStart, spatialSpec, label = "updatelog_tab_bs")
+            val bottomEnd by animateDpAsState(targets.bottomEnd, spatialSpec, label = "updatelog_tab_be")
+
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = effectsSpec,
+                label = "updatelog_tab_container",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = effectsSpec,
+                label = "updatelog_tab_content",
+            )
+
+            val shape = RoundedCornerShape(
+                topStart = topStart.coerceAtLeast(0.dp),
+                topEnd = topEnd.coerceAtLeast(0.dp),
+                bottomEnd = bottomEnd.coerceAtLeast(0.dp),
+                bottomStart = bottomStart.coerceAtLeast(0.dp),
+            )
+
+            Surface(
+                shape = shape,
+                color = containerColor,
+                contentColor = contentColor,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .semantics { selected = isSelected }
+                    .qingSpringPress(
+                        role = Role.Tab,
+                        onClick = { onTabSelected(tab) },
                     ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                )
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = if (isSelected) {
+                            MaterialTheme.typography.labelLarge.emphasized()
+                        } else {
+                            MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

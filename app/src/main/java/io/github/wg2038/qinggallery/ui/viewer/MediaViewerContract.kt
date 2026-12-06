@@ -16,6 +16,7 @@ enum class ViewerWriteAction {
     FAVORITE,
     UNFAVORITE,
     TRASH,
+    RESTORE,
 }
 
 /**
@@ -41,6 +42,7 @@ data class MediaViewerUiState(
     val showShareSheet: Boolean = false,
     val showPinSetupForVault: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
+    val showManageMediaGuideDialog: Boolean = false,
 ) : UiState {
     val currentMedia: MediaItem?
         get() = items.getOrNull(currentIndex)
@@ -64,6 +66,10 @@ sealed interface MediaViewerIntent : UiIntent {
     data object CloseShareSheet : MediaViewerIntent
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
+    data class UndoTrashClicked(val items: List<MediaItem>) : MediaViewerIntent
+    data object ManageMediaGuideEnableClicked : MediaViewerIntent
+    data object ManageMediaGuideContinueSystemClicked : MediaViewerIntent
+    data object DismissManageMediaGuideDialog : MediaViewerIntent
     data object SetWallpaperClicked : MediaViewerIntent
     data object CloseWallpaperPreview : MediaViewerIntent
     data object ToggleMotionPlayback : MediaViewerIntent
@@ -103,6 +109,8 @@ sealed interface MediaViewerEffect : UiEffect {
         val pending: PendingVaultMove,
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
+    data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : MediaViewerEffect
+    data object LaunchManageMediaSettings : MediaViewerEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,
         val arg: Int? = null,

@@ -66,6 +66,8 @@ data class AlbumDetailUiState(
     val items: List<MediaItem> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val showPinSetupForVault: Boolean = false,
+    val pendingPermanentDeleteItems: List<MediaItem> = emptyList(),
+    val showManageMediaGuideDialog: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -78,10 +80,16 @@ sealed interface AlbumDetailIntent : UiIntent {
     data object ShareSelectedClicked : AlbumDetailIntent
     data object FavoriteSelectedClicked : AlbumDetailIntent
     data object TrashSelectedClicked : AlbumDetailIntent
+    data class UndoTrash(val items: List<MediaItem>) : AlbumDetailIntent
     data object RestoreSelectedClicked : AlbumDetailIntent
     data object DeleteSelectedForeverClicked : AlbumDetailIntent
     data object EmptyTrashClicked : AlbumDetailIntent
     data object CleanExpiredTrashClicked : AlbumDetailIntent
+    data object ConfirmPermanentDelete : AlbumDetailIntent
+    data object DismissPermanentDeleteDialog : AlbumDetailIntent
+    data object ManageMediaGuideEnableClicked : AlbumDetailIntent
+    data object ManageMediaGuideContinueSystemClicked : AlbumDetailIntent
+    data object DismissManageMediaGuideDialog : AlbumDetailIntent
     data object MoveSelectedToVaultClicked : AlbumDetailIntent
     data class PinConfiguredForVault(val pin: String) : AlbumDetailIntent
     data object DismissVaultPinSetup : AlbumDetailIntent
@@ -108,6 +116,8 @@ sealed interface AlbumDetailEffect : UiEffect {
         val intentSender: IntentSender,
         val pending: PendingVaultMove,
     ) : AlbumDetailEffect
+    data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : AlbumDetailEffect
+    data object LaunchManageMediaSettings : AlbumDetailEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,
         val arg: Int? = null,

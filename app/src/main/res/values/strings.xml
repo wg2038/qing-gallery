@@ -108,8 +108,23 @@
     <string name="badge_raw" translatable="false">RAW</string>
     <string name="badge_ultra_hdr" translatable="false">Ultra HDR</string>
     <string name="msg_trash_confirmed">Moved %1$d item(s) to Trash</string>
+    <string name="msg_moved_to_trash">Moved to Trash</string>
+    <string name="action_undo">Undo</string>
     <string name="msg_favorite_confirmed">Updated favorite status</string>
     <string name="msg_system_action_cancelled">Action cancelled</string>
+    <string name="delete_forever_title_photo">Permanently delete this photo?</string>
+    <string name="delete_forever_title_video">Permanently delete this video?</string>
+    <string name="delete_forever_title_multiple">Permanently delete %1$d items?</string>
+    <string name="delete_forever_desc">This cannot be undone. These items will be permanently removed from your device.</string>
+    <string name="delete_forever_confirm">Delete forever</string>
+    <string name="settings_manage_media_title">Media management</string>
+    <string name="settings_manage_media_desc">Trash &amp; favorite without system prompts</string>
+    <string name="settings_manage_media_on">Enabled</string>
+    <string name="settings_manage_media_off">Off</string>
+    <string name="manage_media_guide_title">Media management</string>
+    <string name="manage_media_guide_desc">Enable media management so deleting and favoriting no longer show repeated system confirmation dialogs.</string>
+    <string name="manage_media_guide_enable">Enable now</string>
+    <string name="manage_media_guide_continue">Continue with system prompts</string>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">Favorites</string>
@@ -521,7 +536,7 @@
     <string name="updatelog_refresh">Refresh</string>
     <string name="updatelog_cached_banner">Showing locally cached GitHub history (offline fallback)</string>
     <string name="updatelog_error_banner">Could not reach GitHub API (%1$s)</string>
-    <string name="updatelog_commits_empty">No commits cached yet. Connect to the network and tap Refresh.</string>
+    <string name="updatelog_commits_empty">No commits cached yet. Connect to the network and pull down to refresh.</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">Engineering Milestones</string>
 

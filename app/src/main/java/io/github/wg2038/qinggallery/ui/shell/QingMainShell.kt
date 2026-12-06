@@ -24,8 +24,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +65,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.albums.AlbumsTabScreen
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
+import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosScreen
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
@@ -208,7 +210,7 @@ fun QingMainShell(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { QingM3eSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AnimatedContent(
                 targetState = inSelectionMode,
@@ -341,6 +343,19 @@ fun QingMainShell(
                                 coroutineScope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(msg)
+                                }
+                            },
+                            onShowUndoSnackbar = { message, actionLabel, onUndo ->
+                                coroutineScope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = message,
+                                        actionLabel = actionLabel,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        onUndo()
+                                    }
                                 }
                             },
                             onOpenMediaViewer = { mediaId ->

@@ -52,6 +52,7 @@ import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
+import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.PhotoStackSheet
@@ -81,6 +82,7 @@ fun PhotosScreen(
     onOpenMediaViewer: (Long) -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    onShowUndoSnackbar: (message: String, actionLabel: String, onUndo: () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -173,6 +175,17 @@ fun PhotosScreen(
                 is PhotosEffect.LaunchVaultDeleteIntentSender -> {
                     pendingVaultMove = effect.pending
                     vaultDeleteLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                }
+                is PhotosEffect.ShowTrashUndoSnackbar -> {
+                    onShowUndoSnackbar(
+                        resources.getString(R.string.msg_moved_to_trash),
+                        resources.getString(R.string.action_undo),
+                    ) {
+                        viewModel.onIntent(PhotosIntent.UndoTrash(effect.items))
+                    }
+                }
+                PhotosEffect.LaunchManageMediaSettings -> {
+                    SystemMediaRequests.launchManageMediaSettings(context)
                 }
                 is PhotosEffect.ShowMessage -> {
                     val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
@@ -365,6 +378,16 @@ fun PhotosScreen(
             isChangingExisting = false,
             onPinConfirmed = { pin -> viewModel.onIntent(PhotosIntent.PinConfiguredForVault(pin)) },
             onDismiss = { viewModel.onIntent(PhotosIntent.DismissVaultPinSetup) },
+        )
+    }
+
+    if (state.showManageMediaGuideDialog) {
+        ManageMediaPromptDialog(
+            onEnableClick = { viewModel.onIntent(PhotosIntent.ManageMediaGuideEnableClicked) },
+            onContinueSystemClick = {
+                viewModel.onIntent(PhotosIntent.ManageMediaGuideContinueSystemClicked)
+            },
+            onDismiss = { viewModel.onIntent(PhotosIntent.DismissManageMediaGuideDialog) },
         )
     }
 }

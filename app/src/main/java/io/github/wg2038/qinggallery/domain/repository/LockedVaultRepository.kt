@@ -16,6 +16,8 @@ interface LockedVaultRepository {
 
     suspend fun stageEncryptMedia(items: List<MediaItem>): List<VaultMediaItem>
 
+    suspend fun stageEncryptMediaDetailed(items: List<MediaItem>): List<Pair<MediaItem, VaultMediaItem>>
+
     suspend fun rollbackStaged(vaultIds: List<String>)
 
     suspend fun restoreToPublicGallery(items: List<VaultMediaItem>): Int

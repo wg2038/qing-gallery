@@ -19,8 +19,10 @@ import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -41,6 +43,7 @@ class PhotosViewModel(
 ) {
 
     private var cachedMediaItems: List<MediaItem> = emptyList()
+    private var pendingTrashAfterPrompt: List<MediaItem> = emptyList()
 
     init {
         observeTimelineAndPreferences()
@@ -175,37 +178,96 @@ class PhotosViewModel(
                 val targetFavorite = !allAlreadyFavorite
                 val uris = selectedItems.map { it.contentUri.toUri() }
                 val ids = selectedItems.map { it.id }
-                val sender = SystemMediaRequests.createFavoriteIntentSender(
-                    context = appContext,
-                    uris = uris,
-                    isFavorite = targetFavorite,
-                ) ?: return
-                sendEffect(
-                    PhotosEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = if (targetFavorite) MediaActionType.FAVORITE else MediaActionType.UNFAVORITE,
-                        targetIds = ids,
-                    ),
-                )
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectFavorite(appContext, uris, isFavorite = targetFavorite)
+                        }
+                        if (ok) {
+                            mediaRepository.applyFavoriteState(ids, isFavorite = targetFavorite)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createFavoriteIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isFavorite = targetFavorite,
+                    ) ?: return@launch
+                    sendEffect(
+                        PhotosEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = if (targetFavorite) MediaActionType.FAVORITE else MediaActionType.UNFAVORITE,
+                            targetIds = ids,
+                        ),
+                    )
+                }
             }
 
             PhotosIntent.TrashSelectedClicked -> {
                 val selectedItems = selectedMediaItems()
                 if (selectedItems.isEmpty()) return
-                val uris = selectedItems.map { it.contentUri.toUri() }
-                val ids = selectedItems.map { it.id }
-                val sender = SystemMediaRequests.createTrashIntentSender(
-                    context = appContext,
-                    uris = uris,
-                    isTrashed = true,
-                ) ?: return
-                sendEffect(
-                    PhotosEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = MediaActionType.TRASH,
-                        targetIds = ids,
-                    ),
-                )
+                performTrash(selectedItems)
+            }
+
+            is PhotosIntent.UndoTrash -> {
+                val items = intent.items
+                if (items.isEmpty()) return
+                val uris = items.map { it.contentUri.toUri() }
+                val ids = items.map { it.id }
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = false)
+                        }
+                        if (ok) {
+                            mediaRepository.applyTrashedState(ids, isTrashed = false)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createTrashIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isTrashed = false,
+                    ) ?: return@launch
+                    sendEffect(
+                        PhotosEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = MediaActionType.RESTORE,
+                            targetIds = ids,
+                        ),
+                    )
+                }
+            }
+
+            PhotosIntent.ManageMediaGuideEnableClicked -> {
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                sendEffect(PhotosEffect.LaunchManageMediaSettings)
+            }
+
+            PhotosIntent.ManageMediaGuideContinueSystemClicked -> {
+                val pending = pendingTrashAfterPrompt
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                if (pending.isNotEmpty()) {
+                    launchSystemTrashRequest(pending)
+                }
+            }
+
+            PhotosIntent.DismissManageMediaGuideDialog -> {
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
             }
 
             PhotosIntent.ClosePhotoStack -> setState { copy(activePhotoStack = null) }
@@ -218,20 +280,7 @@ class PhotosViewModel(
             is PhotosIntent.TrashStackItems -> {
                 if (intent.items.isEmpty()) return
                 setState { copy(activePhotoStack = null) }
-                val uris = intent.items.map { it.contentUri.toUri() }
-                val ids = intent.items.map { it.id }
-                val sender = SystemMediaRequests.createTrashIntentSender(
-                    context = appContext,
-                    uris = uris,
-                    isTrashed = true,
-                ) ?: return
-                sendEffect(
-                    PhotosEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = MediaActionType.TRASH,
-                        targetIds = ids,
-                    ),
-                )
+                performTrash(intent.items)
             }
 
             PhotosIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
@@ -265,6 +314,48 @@ class PhotosViewModel(
         }
     }
 
+    private fun performTrash(items: List<MediaItem>) {
+        val uris = items.map { it.contentUri.toUri() }
+        val ids = items.map { it.id }
+        viewModelScope.launch {
+            if (SystemMediaRequests.canManageMedia(appContext)) {
+                val ok = withContext(dispatchers.io) {
+                    SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = true)
+                }
+                if (ok) {
+                    mediaRepository.applyTrashedState(ids, isTrashed = true)
+                    setState { copy(selectedIds = emptySet()) }
+                    mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    sendEffect(PhotosEffect.ShowTrashUndoSnackbar(items))
+                    return@launch
+                }
+            }
+            if (!preferencesRepository.hasPromptedManageMedia.first()) {
+                pendingTrashAfterPrompt = items
+                setState { copy(showManageMediaGuideDialog = true) }
+                return@launch
+            }
+            launchSystemTrashRequest(items)
+        }
+    }
+
+    private fun launchSystemTrashRequest(items: List<MediaItem>) {
+        val uris = items.map { it.contentUri.toUri() }
+        val ids = items.map { it.id }
+        val sender = SystemMediaRequests.createTrashIntentSender(
+            context = appContext,
+            uris = uris,
+            isTrashed = true,
+        ) ?: return
+        sendEffect(
+            PhotosEffect.LaunchSystemIntentSender(
+                intentSender = sender,
+                action = MediaActionType.TRASH,
+                targetIds = ids,
+            ),
+        )
+    }
+
     private fun startMoveSelectedToVault() {
         val selectedItems = selectedMediaItems()
         if (selectedItems.isEmpty()) return
@@ -272,6 +363,10 @@ class PhotosViewModel(
             when (val res = vaultMoveCoordinator.prepareMove(selectedItems)) {
                 VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
                 VaultMovePrepResult.Failed -> sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.CompletedDirectly -> {
+                    setState { copy(selectedIds = emptySet()) }
+                    sendEffect(PhotosEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount))
+                }
                 is VaultMovePrepResult.Ready -> sendEffect(
                     PhotosEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
                 )
@@ -324,6 +419,16 @@ class PhotosViewModel(
                     sendEffect(
                         PhotosEffect.ShowMessage(
                             messageRes = R.string.msg_trash_confirmed,
+                            arg = intent.targetIds.size,
+                        ),
+                    )
+                }
+
+                MediaActionType.RESTORE -> {
+                    mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
+                    sendEffect(
+                        PhotosEffect.ShowMessage(
+                            messageRes = R.string.msg_restored_confirmed,
                             arg = intent.targetIds.size,
                         ),
                     )

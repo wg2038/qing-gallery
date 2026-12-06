@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,8 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
+import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
+import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
@@ -173,6 +176,22 @@ fun MediaViewerScreen(
                 is MediaViewerEffect.CopyToClipboard -> {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText(effect.label, effect.text))
+                }
+                is MediaViewerEffect.ShowTrashUndoSnackbar -> {
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.msg_moved_to_trash),
+                            actionLabel = resources.getString(R.string.action_undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.onIntent(MediaViewerIntent.UndoTrashClicked(effect.items))
+                        }
+                    }
+                }
+                MediaViewerEffect.LaunchManageMediaSettings -> {
+                    SystemMediaRequests.launchManageMediaSettings(context)
                 }
                 is MediaViewerEffect.ShowMessage -> {
                     val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
@@ -364,7 +383,7 @@ fun MediaViewerScreen(
         }
 
         QingDarkOverlayTheme {
-            SnackbarHost(
+            QingM3eSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -408,6 +427,16 @@ fun MediaViewerScreen(
             isChangingExisting = false,
             onPinConfirmed = { pin -> viewModel.onIntent(MediaViewerIntent.PinConfiguredForVault(pin)) },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissVaultPinSetup) },
+        )
+    }
+
+    if (state.showManageMediaGuideDialog) {
+        ManageMediaPromptDialog(
+            onEnableClick = { viewModel.onIntent(MediaViewerIntent.ManageMediaGuideEnableClicked) },
+            onContinueSystemClick = {
+                viewModel.onIntent(MediaViewerIntent.ManageMediaGuideContinueSystemClicked)
+            },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissManageMediaGuideDialog) },
         )
     }
 }

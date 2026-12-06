@@ -1,0 +1,42 @@
+package io.github.wg2038.qinggallery.ui.about
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class UpdateLogComponentsTest {
+
+    @Test
+    fun `unselected tab buttons use 22dp outer and 8dp inner corners`() {
+        assertEquals(
+            UpdateLogTabCorners(
+                topStart = 22.dp,
+                topEnd = 8.dp,
+                bottomStart = 22.dp,
+                bottomEnd = 8.dp,
+            ),
+            resolveUpdateLogTabTargetCorners(index = 0, count = 2, selected = false),
+        )
+        assertEquals(
+            UpdateLogTabCorners(
+                topStart = 8.dp,
+                topEnd = 22.dp,
+                bottomStart = 8.dp,
+                bottomEnd = 22.dp,
+            ),
+            resolveUpdateLogTabTargetCorners(index = 1, count = 2, selected = false),
+        )
+    }
+
+    @Test
+    fun `selected tab button morphs inner corners to 22dp full capsule`() {
+        val fullCapsule = UpdateLogTabCorners(
+            topStart = 22.dp,
+            topEnd = 22.dp,
+            bottomStart = 22.dp,
+            bottomEnd = 22.dp,
+        )
+        assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 0, count = 2, selected = true))
+        assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 1, count = 2, selected = true))
+    }
+}

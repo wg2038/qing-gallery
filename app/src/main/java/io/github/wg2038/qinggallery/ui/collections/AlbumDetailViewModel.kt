@@ -16,8 +16,10 @@ import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * ViewModel backing [AlbumDetailScreen] for device folders, smart collections,
@@ -39,6 +41,8 @@ class AlbumDetailViewModel(
         isTrash = target == CollectionTarget.QUICK_TRASH,
     ),
 ) {
+
+    private var pendingTrashAfterPrompt: List<MediaItem> = emptyList()
 
     init {
         observeCollectionItems()
@@ -133,52 +137,123 @@ class AlbumDetailViewModel(
                 val selected = selectedItems()
                 if (selected.isEmpty()) return
                 val targetFav = !selected.all { it.isFavorite }
-                val sender = SystemMediaRequests.createFavoriteIntentSender(
-                    context = appContext,
-                    uris = selected.map { it.contentUri.toUri() },
-                    isFavorite = targetFav,
-                ) ?: return
-                sendEffect(
-                    AlbumDetailEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = if (targetFav) DetailWriteAction.FAVORITE else DetailWriteAction.UNFAVORITE,
-                        targetIds = selected.map { it.id },
-                    ),
-                )
+                val uris = selected.map { it.contentUri.toUri() }
+                val ids = selected.map { it.id }
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectFavorite(appContext, uris, isFavorite = targetFav)
+                        }
+                        if (ok) {
+                            mediaRepository.applyFavoriteState(ids, isFavorite = targetFav)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createFavoriteIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isFavorite = targetFav,
+                    ) ?: return@launch
+                    sendEffect(
+                        AlbumDetailEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = if (targetFav) DetailWriteAction.FAVORITE else DetailWriteAction.UNFAVORITE,
+                            targetIds = ids,
+                        ),
+                    )
+                }
             }
 
             AlbumDetailIntent.TrashSelectedClicked -> {
                 val selected = selectedItems()
                 if (selected.isEmpty()) return
-                val sender = SystemMediaRequests.createTrashIntentSender(
-                    context = appContext,
-                    uris = selected.map { it.contentUri.toUri() },
-                    isTrashed = true,
-                ) ?: return
-                sendEffect(
-                    AlbumDetailEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = DetailWriteAction.TRASH,
-                        targetIds = selected.map { it.id },
-                    ),
-                )
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val uris = selected.map { it.contentUri.toUri() }
+                        val ids = selected.map { it.id }
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = true)
+                        }
+                        if (ok) {
+                            mediaRepository.applyTrashedState(ids, isTrashed = true)
+                            setState { copy(selectedIds = emptySet()) }
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(selected))
+                            return@launch
+                        }
+                    }
+                    if (!preferencesRepository.hasPromptedManageMedia.first()) {
+                        pendingTrashAfterPrompt = selected
+                        setState { copy(showManageMediaGuideDialog = true) }
+                        return@launch
+                    }
+                    launchSystemTrashRequest(selected)
+                }
+            }
+
+            is AlbumDetailIntent.UndoTrash -> {
+                val items = intent.items
+                if (items.isEmpty()) return
+                val uris = items.map { it.contentUri.toUri() }
+                val ids = items.map { it.id }
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = false)
+                        }
+                        if (ok) {
+                            mediaRepository.applyTrashedState(ids, isTrashed = false)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createTrashIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isTrashed = false,
+                    ) ?: return@launch
+                    sendEffect(
+                        AlbumDetailEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = DetailWriteAction.RESTORE,
+                            targetIds = ids,
+                        ),
+                    )
+                }
             }
 
             AlbumDetailIntent.RestoreSelectedClicked -> {
                 val selected = selectedItems()
                 if (selected.isEmpty()) return
-                val sender = SystemMediaRequests.createTrashIntentSender(
-                    context = appContext,
-                    uris = selected.map { it.contentUri.toUri() },
-                    isTrashed = false,
-                ) ?: return
-                sendEffect(
-                    AlbumDetailEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = DetailWriteAction.RESTORE,
-                        targetIds = selected.map { it.id },
-                    ),
-                )
+                val uris = selected.map { it.contentUri.toUri() }
+                val ids = selected.map { it.id }
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = false)
+                        }
+                        if (ok) {
+                            mediaRepository.applyTrashedState(ids, isTrashed = false)
+                            setState { copy(selectedIds = emptySet()) }
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_restored_confirmed, ids.size))
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createTrashIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isTrashed = false,
+                    ) ?: return@launch
+                    sendEffect(
+                        AlbumDetailEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = DetailWriteAction.RESTORE,
+                            targetIds = ids,
+                        ),
+                    )
+                }
             }
 
             AlbumDetailIntent.DeleteSelectedForeverClicked -> {
@@ -193,6 +268,62 @@ class AlbumDetailViewModel(
                 val expiredSet = currentState.expiredTrashIds.toSet()
                 val expiredItems = currentState.items.filter { it.id in expiredSet }
                 launchPermanentDelete(expiredItems)
+            }
+
+            AlbumDetailIntent.ConfirmPermanentDelete -> {
+                val items = currentState.pendingPermanentDeleteItems
+                setState { copy(pendingPermanentDeleteItems = emptyList()) }
+                if (items.isEmpty()) return
+                val uris = items.map { it.contentUri.toUri() }
+                val ids = items.map { it.id }
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectDelete(appContext, uris)
+                        }
+                        if (ok) {
+                            mediaRepository.removeDeletedIds(ids)
+                            setState { copy(selectedIds = emptySet()) }
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, ids.size))
+                            return@launch
+                        }
+                    }
+                    launchSystemDeleteRequest(items)
+                }
+            }
+
+            AlbumDetailIntent.DismissPermanentDeleteDialog -> {
+                setState { copy(pendingPermanentDeleteItems = emptyList()) }
+            }
+
+            AlbumDetailIntent.ManageMediaGuideEnableClicked -> {
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                sendEffect(AlbumDetailEffect.LaunchManageMediaSettings)
+            }
+
+            AlbumDetailIntent.ManageMediaGuideContinueSystemClicked -> {
+                val pending = pendingTrashAfterPrompt
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                if (pending.isNotEmpty()) {
+                    launchSystemTrashRequest(pending)
+                }
+            }
+
+            AlbumDetailIntent.DismissManageMediaGuideDialog -> {
+                pendingTrashAfterPrompt = emptyList()
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
             }
 
             AlbumDetailIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
@@ -224,6 +355,21 @@ class AlbumDetailViewModel(
         }
     }
 
+    private fun launchSystemTrashRequest(items: List<MediaItem>) {
+        val sender = SystemMediaRequests.createTrashIntentSender(
+            context = appContext,
+            uris = items.map { it.contentUri.toUri() },
+            isTrashed = true,
+        ) ?: return
+        sendEffect(
+            AlbumDetailEffect.LaunchSystemIntentSender(
+                intentSender = sender,
+                action = DetailWriteAction.TRASH,
+                targetIds = items.map { it.id },
+            ),
+        )
+    }
+
     private fun startMoveSelectedToVault() {
         val selected = selectedItems()
         if (selected.isEmpty()) return
@@ -231,6 +377,10 @@ class AlbumDetailViewModel(
             when (val res = vaultMoveCoordinator.prepareMove(selected)) {
                 VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
                 VaultMovePrepResult.Failed -> sendEffect(AlbumDetailEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.CompletedDirectly -> {
+                    setState { copy(selectedIds = emptySet()) }
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount))
+                }
                 is VaultMovePrepResult.Ready -> sendEffect(
                     AlbumDetailEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
                 )
@@ -240,6 +390,14 @@ class AlbumDetailViewModel(
 
     private fun launchPermanentDelete(items: List<MediaItem>) {
         if (items.isEmpty()) return
+        if (SystemMediaRequests.canManageMedia(appContext)) {
+            setState { copy(pendingPermanentDeleteItems = items) }
+            return
+        }
+        launchSystemDeleteRequest(items)
+    }
+
+    private fun launchSystemDeleteRequest(items: List<MediaItem>) {
         val sender = SystemMediaRequests.createDeleteIntentSender(
             context = appContext,
             uris = items.map { it.contentUri.toUri() },

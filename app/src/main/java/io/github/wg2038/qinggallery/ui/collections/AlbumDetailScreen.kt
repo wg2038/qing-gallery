@@ -36,8 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +66,9 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.DocumentCategory
 import io.github.wg2038.qinggallery.domain.repository.AiRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.ui.components.ManageMediaPromptDialog
+import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
+import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
@@ -170,6 +174,24 @@ fun AlbumDetailScreen(
                     )
                 }
 
+                is AlbumDetailEffect.ShowTrashUndoSnackbar -> {
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.msg_moved_to_trash),
+                            actionLabel = resources.getString(R.string.action_undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.onIntent(AlbumDetailIntent.UndoTrash(effect.items))
+                        }
+                    }
+                }
+
+                AlbumDetailEffect.LaunchManageMediaSettings -> {
+                    SystemMediaRequests.launchManageMediaSettings(context)
+                }
+
                 is AlbumDetailEffect.ShowMessage -> {
                     val msg = if (effect.arg != null) {
                         resources.getString(effect.messageRes, effect.arg)
@@ -188,7 +210,7 @@ fun AlbumDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { QingM3eSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (state.isSelectionMode) {
                 SelectionTopBar(
@@ -357,6 +379,24 @@ fun AlbumDetailScreen(
             isChangingExisting = false,
             onPinConfirmed = { pin -> viewModel.onIntent(AlbumDetailIntent.PinConfiguredForVault(pin)) },
             onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissVaultPinSetup) },
+        )
+    }
+
+    if (state.pendingPermanentDeleteItems.isNotEmpty()) {
+        PermanentDeleteConfirmDialog(
+            items = state.pendingPermanentDeleteItems,
+            onConfirm = { viewModel.onIntent(AlbumDetailIntent.ConfirmPermanentDelete) },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissPermanentDeleteDialog) },
+        )
+    }
+
+    if (state.showManageMediaGuideDialog) {
+        ManageMediaPromptDialog(
+            onEnableClick = { viewModel.onIntent(AlbumDetailIntent.ManageMediaGuideEnableClicked) },
+            onContinueSystemClick = {
+                viewModel.onIntent(AlbumDetailIntent.ManageMediaGuideContinueSystemClicked)
+            },
+            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissManageMediaGuideDialog) },
         )
     }
 }

@@ -21,6 +21,7 @@ data class SettingsUiState(
     val showHiddenSheet: Boolean = false,
     val showPinSetupDialog: Boolean = false,
     val pendingEnableAppLockAfterPin: Boolean = false,
+    val canManageMedia: Boolean = false,
 ) : UiState
 
 sealed interface SettingsIntent : UiIntent {
@@ -49,6 +50,7 @@ sealed interface SettingsIntent : UiIntent {
     data object CloseHiddenSheet : SettingsIntent
     data object RescanMediaClicked : SettingsIntent
     data object ClearCacheClicked : SettingsIntent
+    data object RefreshManageMediaPermission : SettingsIntent
 }
 
 sealed interface SettingsEffect : UiEffect {

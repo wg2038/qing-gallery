@@ -1,20 +1,109 @@
 package io.github.wg2038.qinggallery.data.mediastore
 
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 
 /**
- * System-standard MediaStore write request and share builders for Android 13+ (API 33+).
- * Avoids broad `MANAGE_EXTERNAL_STORAGE` by delegating destructive/mutation actions to Android OS prompts.
+ * MediaStore write/manage helpers for Android 13+ (API 33+):
+ * supports silent `MANAGE_MEDIA` direct writes (called strictly off the main thread) with
+ * seamless fallback to OS confirmation `IntentSender` prompts when ungranted or denied.
  */
 object SystemMediaRequests {
+
+    fun canManageMedia(context: Context): Boolean =
+        runCatching { MediaStore.canManageMedia(context) }.getOrDefault(false)
+
+    fun createManageMediaSettingsIntent(context: Context): Intent = Intent(
+        android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
+        "package:${context.packageName}".toUri(),
+    )
+
+    fun launchManageMediaSettings(context: Context) {
+        runCatching {
+            context.startActivity(createManageMediaSettingsIntent(context))
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        "package:${context.packageName}".toUri(),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun tryDirectTrash(
+        context: Context,
+        uris: List<Uri>,
+        isTrashed: Boolean,
+    ): Boolean {
+        if (uris.isEmpty() || !canManageMedia(context)) return false
+        return tryDirectUpdateFlag(
+            resolver = context.contentResolver,
+            uris = uris,
+            column = MediaStore.MediaColumns.IS_TRASHED,
+            value = if (isTrashed) 1 else 0,
+        )
+    }
+
+    fun tryDirectFavorite(
+        context: Context,
+        uris: List<Uri>,
+        isFavorite: Boolean,
+    ): Boolean {
+        if (uris.isEmpty() || !canManageMedia(context)) return false
+        return tryDirectUpdateFlag(
+            resolver = context.contentResolver,
+            uris = uris,
+            column = MediaStore.MediaColumns.IS_FAVORITE,
+            value = if (isFavorite) 1 else 0,
+        )
+    }
+
+    fun tryDirectDelete(
+        context: Context,
+        uris: List<Uri>,
+    ): Boolean {
+        if (uris.isEmpty() || !canManageMedia(context)) return false
+        return tryDirectDeleteRows(context.contentResolver, uris)
+    }
+
+    internal fun tryDirectUpdateFlag(
+        resolver: android.content.ContentResolver,
+        uris: List<Uri>,
+        column: String,
+        value: Int,
+    ): Boolean {
+        if (uris.isEmpty()) return false
+        val values = ContentValues().apply { put(column, value) }
+        return uris.all { uri ->
+            runCatching {
+                resolver.update(uri, values, null as Bundle?) > 0
+            }.getOrDefault(false)
+        }
+    }
+
+    internal fun tryDirectDeleteRows(
+        resolver: android.content.ContentResolver,
+        uris: List<Uri>,
+    ): Boolean {
+        if (uris.isEmpty()) return false
+        return uris.all { uri ->
+            runCatching {
+                resolver.delete(uri, null, null) > 0
+            }.getOrDefault(false)
+        }
+    }
 
     fun createTrashIntentSender(
         context: Context,

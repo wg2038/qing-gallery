@@ -76,6 +76,7 @@ interface PreferencesRepository {
     val onlineMapTilesEnabled: Flow<Boolean>
     val localAiIndexingEnabled: Flow<Boolean>
     val aiRequireCharging: Flow<Boolean>
+    val hasPromptedManageMedia: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
@@ -90,4 +91,5 @@ interface PreferencesRepository {
     suspend fun setOnlineMapTilesEnabled(enabled: Boolean)
     suspend fun setLocalAiIndexingEnabled(enabled: Boolean)
     suspend fun setAiRequireCharging(requireCharging: Boolean)
+    suspend fun setHasPromptedManageMedia(prompted: Boolean)
 }

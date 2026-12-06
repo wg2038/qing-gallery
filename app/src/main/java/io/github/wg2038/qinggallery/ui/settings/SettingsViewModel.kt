@@ -6,6 +6,7 @@ import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
@@ -31,6 +32,7 @@ class SettingsViewModel(
         observeSettingsAndHiddenAlbums()
         observePrivacySettings()
         refreshCacheSize()
+        refreshManageMediaPermission()
     }
 
     private fun observePrivacySettings() {
@@ -200,7 +202,13 @@ class SettingsViewModel(
                     sendEffect(SettingsEffect.ShowMessage(R.string.settings_cache_cleared))
                 }
             }
+
+            SettingsIntent.RefreshManageMediaPermission -> refreshManageMediaPermission()
         }
+    }
+
+    private fun refreshManageMediaPermission() {
+        setState { copy(canManageMedia = SystemMediaRequests.canManageMedia(appContext)) }
     }
 
     private fun updateTheme(

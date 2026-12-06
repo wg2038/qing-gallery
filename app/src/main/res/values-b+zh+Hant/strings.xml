@@ -105,8 +105,23 @@
     <string name="wallpaper_applying">正在套用桌布…</string>
     <string name="wallpaper_reset_crop">重設</string>
     <string name="msg_trash_confirmed">已將 %1$d 項移至垃圾桶</string>
+    <string name="msg_moved_to_trash">已移至垃圾桶</string>
+    <string name="action_undo">復原</string>
     <string name="msg_favorite_confirmed">已更新收藏狀態</string>
     <string name="msg_system_action_cancelled">已取消系統操作</string>
+    <string name="delete_forever_title_photo">永久刪除這張照片？</string>
+    <string name="delete_forever_title_video">永久刪除這段影片？</string>
+    <string name="delete_forever_title_multiple">永久刪除 %1$d 項？</string>
+    <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中徹底移除。</string>
+    <string name="delete_forever_confirm">永久刪除</string>
+    <string name="settings_manage_media_title">媒體管理權限</string>
+    <string name="settings_manage_media_desc">免系統彈窗刪除與收藏</string>
+    <string name="settings_manage_media_on">已開啟</string>
+    <string name="settings_manage_media_off">未開啟</string>
+    <string name="manage_media_guide_title">媒體管理權限</string>
+    <string name="manage_media_guide_desc">開啟媒體管理權限後，刪除與收藏無需反覆彈出系統確認框</string>
+    <string name="manage_media_guide_enable">前往開啟</string>
+    <string name="manage_media_guide_continue">繼續使用系統確認</string>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夾</string>
@@ -511,7 +526,7 @@
     <string name="updatelog_refresh">重新整理</string>
     <string name="updatelog_cached_banner">目前離線或未直連 GitHub，正在顯示本機快取記錄</string>
     <string name="updatelog_error_banner">擷取 GitHub 介面失敗（%1$s）</string>
-    <string name="updatelog_commits_empty">尚無已快取的提交記錄，請連線後點選右上角重新整理。</string>
+    <string name="updatelog_commits_empty">尚無已快取的提交記錄，請連線後下拉重新整理。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">工程里程碑歷史</string>
 

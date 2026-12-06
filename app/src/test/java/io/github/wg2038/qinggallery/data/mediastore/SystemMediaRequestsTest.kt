@@ -1,0 +1,136 @@
+package io.github.wg2038.qinggallery.data.mediastore
+
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SystemMediaRequestsTest {
+
+    @Test
+    fun `manage media settings intent targets ACTION_REQUEST_MANAGE_MEDIA for package`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val intent = SystemMediaRequests.createManageMediaSettingsIntent(context)
+        assertEquals(Settings.ACTION_REQUEST_MANAGE_MEDIA, intent.action)
+        assertEquals("package:${context.packageName}", intent.dataString)
+    }
+
+    @Test
+    fun `direct write helpers return false when MANAGE_MEDIA is ungranted`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val sampleUri = "content://media/external/images/media/101".toUri()
+
+        assertFalse(SystemMediaRequests.tryDirectTrash(context, listOf(sampleUri), isTrashed = true))
+        assertFalse(SystemMediaRequests.tryDirectFavorite(context, listOf(sampleUri), isFavorite = true))
+        assertFalse(SystemMediaRequests.tryDirectDelete(context, listOf(sampleUri)))
+        assertFalse(UserGallerySettings().hasPromptedManageMedia)
+    }
+
+    @Test
+    fun `direct update and delete helpers return false on SecurityException and true when all succeed`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val okUri = "content://test.qing.media/items/1".toUri()
+        val throwingUri = "content://test.qing.media/items/fail".toUri()
+        val recordedColumns = mutableListOf<Pair<String, Int>>()
+
+        val fakeProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+            ): Int {
+                if (uri == throwingUri) throw SecurityException("denied")
+                if (values?.containsKey(MediaStore.MediaColumns.IS_TRASHED) == true) {
+                    recordedColumns += MediaStore.MediaColumns.IS_TRASHED to
+                        values.getAsInteger(MediaStore.MediaColumns.IS_TRASHED)
+                }
+                if (values?.containsKey(MediaStore.MediaColumns.IS_FAVORITE) == true) {
+                    recordedColumns += MediaStore.MediaColumns.IS_FAVORITE to
+                        values.getAsInteger(MediaStore.MediaColumns.IS_FAVORITE)
+                }
+                return 1
+            }
+
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+                if (uri == throwingUri) throw SecurityException("denied")
+                return 1
+            }
+        }
+        fakeProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "test.qing.media"
+                packageName = context.packageName
+                name = "FakeMediaProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("test.qing.media", fakeProvider)
+
+        assertTrue(
+            SystemMediaRequests.tryDirectUpdateFlag(
+                resolver = context.contentResolver,
+                uris = listOf(okUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 1,
+            ),
+        )
+        assertTrue(
+            SystemMediaRequests.tryDirectUpdateFlag(
+                resolver = context.contentResolver,
+                uris = listOf(okUri),
+                column = MediaStore.MediaColumns.IS_FAVORITE,
+                value = 1,
+            ),
+        )
+        assertEquals(
+            listOf(
+                MediaStore.MediaColumns.IS_TRASHED to 1,
+                MediaStore.MediaColumns.IS_FAVORITE to 1,
+            ),
+            recordedColumns,
+        )
+
+        assertFalse(
+            SystemMediaRequests.tryDirectUpdateFlag(
+                resolver = context.contentResolver,
+                uris = listOf(okUri, throwingUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 1,
+            ),
+        )
+        assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
+        assertFalse(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri, throwingUri)))
+    }
+}

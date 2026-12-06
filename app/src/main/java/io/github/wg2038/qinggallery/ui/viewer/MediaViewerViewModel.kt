@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * MVI ViewModel managing fullscreen media paging, Motion Photos, privacy-stripped sharing,
@@ -44,6 +45,7 @@ class MediaViewerViewModel(
     private var exifJob: Job? = null
     private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
+    private var pendingTrashAfterPrompt: MediaItem? = null
 
     init {
         loadPreferences()
@@ -161,34 +163,127 @@ class MediaViewerViewModel(
             MediaViewerIntent.ToggleFavoriteCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
                 val targetFav = !item.isFavorite
-                val sender = SystemMediaRequests.createFavoriteIntentSender(
-                    context = appContext,
-                    uris = listOf(item.contentUri.toUri()),
-                    isFavorite = targetFav,
-                ) ?: return
-                sendEffect(
-                    MediaViewerEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = if (targetFav) ViewerWriteAction.FAVORITE else ViewerWriteAction.UNFAVORITE,
-                        targetId = item.id,
-                    ),
-                )
+                val uris = listOf(item.contentUri.toUri())
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectFavorite(appContext, uris, isFavorite = targetFav)
+                        }
+                        if (ok) {
+                            mediaRepository.applyFavoriteState(listOf(item.id), isFavorite = targetFav)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createFavoriteIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isFavorite = targetFav,
+                    ) ?: return@launch
+                    sendEffect(
+                        MediaViewerEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = if (targetFav) ViewerWriteAction.FAVORITE else ViewerWriteAction.UNFAVORITE,
+                            targetId = item.id,
+                        ),
+                    )
+                }
             }
 
             MediaViewerIntent.TrashCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                val sender = SystemMediaRequests.createTrashIntentSender(
-                    context = appContext,
-                    uris = listOf(item.contentUri.toUri()),
-                    isTrashed = true,
-                ) ?: return
-                sendEffect(
-                    MediaViewerEffect.LaunchSystemIntentSender(
-                        intentSender = sender,
-                        action = ViewerWriteAction.TRASH,
-                        targetId = item.id,
-                    ),
-                )
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(
+                                context = appContext,
+                                uris = listOf(item.contentUri.toUri()),
+                                isTrashed = true,
+                            )
+                        }
+                        if (ok) {
+                            val idx = currentState.items.indexOfFirst { it.id == item.id }
+                            val nextAnchor = currentState.items.getOrNull(idx + 1)
+                                ?: currentState.items.getOrNull(idx - 1)
+                            if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                            mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            if (nextAnchor == null) {
+                                sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_moved_to_trash))
+                            } else {
+                                sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
+                            }
+                            return@launch
+                        }
+                    }
+                    if (!preferencesRepository.hasPromptedManageMedia.first()) {
+                        pendingTrashAfterPrompt = item
+                        setState { copy(showManageMediaGuideDialog = true) }
+                        return@launch
+                    }
+                    launchSystemTrashRequest(item)
+                }
+            }
+
+            is MediaViewerIntent.UndoTrashClicked -> {
+                val items = intent.items
+                if (items.isEmpty()) return
+                val ids = items.map { it.id }
+                val uris = items.map { it.contentUri.toUri() }
+                lastAnchorId = ids.first()
+                viewModelScope.launch {
+                    if (SystemMediaRequests.canManageMedia(appContext)) {
+                        val ok = withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = false)
+                        }
+                        if (ok) {
+                            mediaRepository.applyTrashedState(ids, isTrashed = false)
+                            mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            return@launch
+                        }
+                    }
+                    val sender = SystemMediaRequests.createTrashIntentSender(
+                        context = appContext,
+                        uris = uris,
+                        isTrashed = false,
+                    ) ?: return@launch
+                    sendEffect(
+                        MediaViewerEffect.LaunchSystemIntentSender(
+                            intentSender = sender,
+                            action = ViewerWriteAction.RESTORE,
+                            targetId = ids.first(),
+                        ),
+                    )
+                }
+            }
+
+            MediaViewerIntent.ManageMediaGuideEnableClicked -> {
+                pendingTrashAfterPrompt = null
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                sendEffect(MediaViewerEffect.LaunchManageMediaSettings)
+            }
+
+            MediaViewerIntent.ManageMediaGuideContinueSystemClicked -> {
+                val pending = pendingTrashAfterPrompt
+                pendingTrashAfterPrompt = null
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
+                if (pending != null) {
+                    launchSystemTrashRequest(pending)
+                }
+            }
+
+            MediaViewerIntent.DismissManageMediaGuideDialog -> {
+                pendingTrashAfterPrompt = null
+                setState { copy(showManageMediaGuideDialog = false) }
+                viewModelScope.launch {
+                    preferencesRepository.setHasPromptedManageMedia(true)
+                }
             }
 
             MediaViewerIntent.SetWallpaperClicked -> {
@@ -259,12 +354,30 @@ class MediaViewerViewModel(
         }
     }
 
+    private fun launchSystemTrashRequest(item: MediaItem) {
+        val sender = SystemMediaRequests.createTrashIntentSender(
+            context = appContext,
+            uris = listOf(item.contentUri.toUri()),
+            isTrashed = true,
+        ) ?: return
+        sendEffect(
+            MediaViewerEffect.LaunchSystemIntentSender(
+                intentSender = sender,
+                action = ViewerWriteAction.TRASH,
+                targetId = item.id,
+            ),
+        )
+    }
+
     private fun startMoveCurrentToVault() {
         val item = currentState.currentMedia ?: return
         viewModelScope.launch {
             when (val res = vaultMoveCoordinator.prepareMove(listOf(item))) {
                 VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
                 VaultMovePrepResult.Failed -> sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
+                is VaultMovePrepResult.CompletedDirectly -> sendEffect(
+                    MediaViewerEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount),
+                )
                 is VaultMovePrepResult.Ready -> sendEffect(
                     MediaViewerEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
                 )

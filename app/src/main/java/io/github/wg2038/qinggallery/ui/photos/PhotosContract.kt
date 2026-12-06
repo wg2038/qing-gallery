@@ -27,6 +27,7 @@ enum class MediaActionType {
     FAVORITE,
     UNFAVORITE,
     TRASH,
+    RESTORE,
 }
 
 data class ActivePhotoStack(
@@ -46,6 +47,7 @@ data class PhotosUiState(
     val selectedIds: Set<Long> = emptySet(),
     val activePhotoStack: ActivePhotoStack? = null,
     val showPinSetupForVault: Boolean = false,
+    val showManageMediaGuideDialog: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
         get() = selectedIds.isNotEmpty()
@@ -72,6 +74,10 @@ sealed interface PhotosIntent : UiIntent {
     data object ShareSelectedClicked : PhotosIntent
     data object FavoriteSelectedClicked : PhotosIntent
     data object TrashSelectedClicked : PhotosIntent
+    data class UndoTrash(val items: List<MediaItem>) : PhotosIntent
+    data object ManageMediaGuideEnableClicked : PhotosIntent
+    data object ManageMediaGuideContinueSystemClicked : PhotosIntent
+    data object DismissManageMediaGuideDialog : PhotosIntent
     data object MoveSelectedToVaultClicked : PhotosIntent
     data class PinConfiguredForVault(val pin: String) : PhotosIntent
     data object DismissVaultPinSetup : PhotosIntent
@@ -104,6 +110,8 @@ sealed interface PhotosEffect : UiEffect {
         val intentSender: IntentSender,
         val pending: PendingVaultMove,
     ) : PhotosEffect
+    data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : PhotosEffect
+    data object LaunchManageMediaSettings : PhotosEffect
     data class ShowMessage(
         @param:StringRes val messageRes: Int,
         val arg: Int? = null,

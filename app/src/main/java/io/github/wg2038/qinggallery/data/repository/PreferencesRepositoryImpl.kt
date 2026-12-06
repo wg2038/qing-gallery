@@ -61,6 +61,7 @@ class PreferencesRepositoryImpl(
             onlineMapTilesEnabled = prefs[KEY_ONLINE_MAP_TILES] ?: true,
             localAiIndexingEnabled = prefs[KEY_LOCAL_AI_ENABLED] ?: true,
             aiRequireCharging = prefs[KEY_AI_REQUIRE_CHARGING] ?: false,
+            hasPromptedManageMedia = prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] ?: false,
         )
     }
 
@@ -76,6 +77,7 @@ class PreferencesRepositoryImpl(
     override val onlineMapTilesEnabled: Flow<Boolean> = settings.map { it.onlineMapTilesEnabled }
     override val localAiIndexingEnabled: Flow<Boolean> = settings.map { it.localAiIndexingEnabled }
     override val aiRequireCharging: Flow<Boolean> = settings.map { it.aiRequireCharging }
+    override val hasPromptedManageMedia: Flow<Boolean> = settings.map { it.hasPromptedManageMedia }
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
         dataStore.edit { prefs ->
@@ -155,6 +157,12 @@ class PreferencesRepositoryImpl(
         }
     }
 
+    override suspend fun setHasPromptedManageMedia(prompted: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HAS_PROMPTED_MANAGE_MEDIA] = prompted
+        }
+    }
+
     private suspend fun updateIdSet(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
@@ -185,5 +193,6 @@ class PreferencesRepositoryImpl(
         val KEY_ONLINE_MAP_TILES = booleanPreferencesKey("online_map_tiles_enabled")
         val KEY_LOCAL_AI_ENABLED = booleanPreferencesKey("local_ai_indexing_enabled")
         val KEY_AI_REQUIRE_CHARGING = booleanPreferencesKey("ai_require_charging")
+        val KEY_HAS_PROMPTED_MANAGE_MEDIA = booleanPreferencesKey("has_prompted_manage_media")
     }
 }

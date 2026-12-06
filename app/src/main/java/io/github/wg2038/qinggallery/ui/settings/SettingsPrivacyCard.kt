@@ -1,8 +1,10 @@
 package io.github.wg2038.qinggallery.ui.settings
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.domain.model.AppLockTimeout
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
@@ -11,6 +13,8 @@ import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 internal fun SettingsPrivacyGroup(
     privacy: PrivacySettings,
     canUseBiometric: Boolean,
+    canManageMedia: Boolean,
+    onManageMediaClick: () -> Unit,
     onAppLockToggle: (Boolean) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onTimeoutSelected: (AppLockTimeout) -> Unit,
@@ -25,6 +29,34 @@ internal fun SettingsPrivacyGroup(
     )
 
     SettingsSegmentedGroup {
+        item { shape ->
+            SettingsActionCard(
+                shape = shape,
+                icon = QingIcons.Verified,
+                title = stringResource(R.string.settings_manage_media_title),
+                subtitle = stringResource(R.string.settings_manage_media_desc),
+                trailing = {
+                    QingExpressivePill(
+                        text = stringResource(
+                            if (canManageMedia) R.string.settings_manage_media_on
+                            else R.string.settings_manage_media_off,
+                        ),
+                        containerColor = if (canManageMedia) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (canManageMedia) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                },
+                onClick = onManageMediaClick,
+            )
+        }
+
         item { shape ->
             SettingsSwitchCard(
                 shape = shape,

@@ -54,11 +54,14 @@ class LockedVaultRepositoryImpl(
     }
 
     override suspend fun stageEncryptMedia(items: List<MediaItem>): List<VaultMediaItem> =
+        stageEncryptMediaDetailed(items).map { it.second }
+
+    override suspend fun stageEncryptMediaDetailed(items: List<MediaItem>): List<Pair<MediaItem, VaultMediaItem>> =
         withContext(dispatchers.io) {
             if (items.isEmpty()) return@withContext emptyList()
             val key = keyProvider.getOrCreateVaultKey()
             val resolver = context.contentResolver
-            val staged = mutableListOf<VaultMediaItem>()
+            val stagedEntries = mutableListOf<Pair<MediaItem, VaultMediaItem>>()
             val now = System.currentTimeMillis()
 
             for (item in items) {
@@ -99,8 +102,8 @@ class LockedVaultRepositoryImpl(
                     }
                 }
 
-                staged.add(
-                    VaultMediaItem(
+                stagedEntries.add(
+                    item to VaultMediaItem(
                         id = vaultId,
                         displayName = item.displayName,
                         mimeType = item.mimeType,
@@ -115,15 +118,15 @@ class LockedVaultRepositoryImpl(
                 )
             }
 
-            if (staged.isNotEmpty()) {
+            if (stagedEntries.isNotEmpty()) {
                 mutex.withLock {
                     val current = readManifestLocked().toMutableList()
-                    current.addAll(0, staged)
+                    current.addAll(0, stagedEntries.map { it.second })
                     writeManifestLocked(current)
                     _items.value = current
                 }
             }
-            staged
+            stagedEntries
         }
 
     override suspend fun rollbackStaged(vaultIds: List<String>) {

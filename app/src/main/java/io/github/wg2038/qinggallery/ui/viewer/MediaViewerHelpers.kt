@@ -74,6 +74,11 @@ internal object MediaViewerHelpers {
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = true)
                 if (nextAnchor == null) MediaViewerEffect.CloseViewer else null
             }
+
+            ViewerWriteAction.RESTORE -> {
+                mediaRepository.applyTrashedState(listOf(targetId), isTrashed = false)
+                null
+            }
         }
         mediaRepository.syncWithMediaStore(forceFullScan = false)
         return nextAnchorId to effect

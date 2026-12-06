@@ -105,8 +105,23 @@
     <string name="wallpaper_applying">正在应用壁纸…</string>
     <string name="wallpaper_reset_crop">重置</string>
     <string name="msg_trash_confirmed">已将 %1$d 项移入回收站</string>
+    <string name="msg_moved_to_trash">已移入回收站</string>
+    <string name="action_undo">撤销</string>
     <string name="msg_favorite_confirmed">已更新收藏状态</string>
     <string name="msg_system_action_cancelled">已取消系统操作</string>
+    <string name="delete_forever_title_photo">永久删除这张照片？</string>
+    <string name="delete_forever_title_video">永久删除这段视频？</string>
+    <string name="delete_forever_title_multiple">永久删除 %1$d 项？</string>
+    <string name="delete_forever_desc">此操作无法恢复，文件将从设备中彻底移除。</string>
+    <string name="delete_forever_confirm">永久删除</string>
+    <string name="settings_manage_media_title">媒体管理权限</string>
+    <string name="settings_manage_media_desc">免系统弹窗删除与收藏</string>
+    <string name="settings_manage_media_on">已开启</string>
+    <string name="settings_manage_media_off">未开启</string>
+    <string name="manage_media_guide_title">媒体管理权限</string>
+    <string name="manage_media_guide_desc">开启媒体管理权限后，删除和收藏无需反复弹出系统确认框</string>
+    <string name="manage_media_guide_enable">前往开启</string>
+    <string name="manage_media_guide_continue">继续使用系统确认</string>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夹</string>
@@ -511,7 +526,7 @@
     <string name="updatelog_refresh">刷新</string>
     <string name="updatelog_cached_banner">当前离线或未直连 GitHub，正在展示本地缓存记录</string>
     <string name="updatelog_error_banner">拉取 GitHub 接口失败（%1$s）</string>
-    <string name="updatelog_commits_empty">暂无已缓存的提交记录，请联网后点击右上角刷新。</string>
+    <string name="updatelog_commits_empty">暂无已缓存的提交记录，请联网后下拉刷新。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">工程里程碑历史</string>
 
