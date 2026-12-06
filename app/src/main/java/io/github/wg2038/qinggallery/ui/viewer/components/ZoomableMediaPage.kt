@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.activity.BackEventCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,10 +11,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +23,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,27 +41,181 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.DragDismissMath
 import io.github.wg2038.qinggallery.domain.usecase.ExifSwipeMath
+import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
+import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsRect
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
+
+data class HeroDismissTrigger(
+    val translationX: Float,
+    val translationY: Float,
+    val scale: Float,
+    val cornerRadiusDp: Float,
+    val dragProgress: Float,
+    val velocityX: Float,
+    val velocityY: Float,
+    val mediaWidth: Float,
+    val mediaHeight: Float,
+)
+
+@Stable
+class ActivePageHeroSource {
+    var mediaId: Long = -1L
+    var translationX: Float = 0f
+    var translationY: Float = 0f
+    var scale: Float = 1f
+    var cornerRadiusDp: Float = 0f
+    var dragProgress: Float = 0f
+    var mediaWidth: Float = 0f
+    var mediaHeight: Float = 0f
+}
+
+@Stable
+class HeroViewerTransitionState {
+    var isClosing by mutableStateOf(false)
+    var isFadingOutWithoutBounds by mutableStateOf(false)
+    var enterReady by mutableStateOf(false)
+    var isEnterAnimating by mutableStateOf(true)
+    var hasSourceBounds by mutableStateOf(false)
+    var localSourceRect by mutableStateOf<Rect?>(null)
+
+    val enterProgress = Animatable(0f)
+
+    val predictiveBackProgress = Animatable(0f)
+    var predictiveBackSwipeEdge by mutableIntStateOf(BackEventCompat.EDGE_LEFT)
+    val predictiveBackVerticalDelta = Animatable(0f)
+
+    val closingTx = Animatable(0f)
+    val closingTy = Animatable(0f)
+    val closingScale = Animatable(1f)
+    val closingClipRect = Animatable(Rect.Zero, Rect.VectorConverter)
+    val closingCornerDp = Animatable(0f)
+    val closingAlpha = Animatable(1f)
+    val closingBackdropAlpha = Animatable(1f)
+}
+
+private data class ResolvedInteractivePose(
+    val localScale: Float,
+    val localTx: Float,
+    val localTy: Float,
+    val localCornerDp: Float,
+    val dragProgress: Float,
+    val finalScale: Float,
+    val finalTx: Float,
+    val finalTy: Float,
+    val finalCornerDp: Float,
+)
+
+private fun computeInteractivePose(
+    density: Density,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    effectiveScale: Float,
+    effectivePanOffset: Offset,
+    dismissOffset: Offset,
+    dismissThresholdPx: Float,
+    isActivePage: Boolean,
+    heroTransition: HeroViewerTransitionState?,
+): ResolvedInteractivePose {
+    val dismissVisuals = DragDismissMath.visualsForOffset(dismissOffset.y, dismissThresholdPx)
+    val localScale = effectiveScale * dismissVisuals.contentScale
+    val localTx = effectivePanOffset.x + dismissOffset.x
+    val localTy = effectivePanOffset.y + dismissOffset.y
+
+    val pb = if (isActivePage) heroTransition?.predictiveBackProgress?.value ?: 0f else 0f
+    val pbTransform = if (pb > 0f && heroTransition != null) {
+        QingPredictiveBackDefaults.computeTransform(pb, heroTransition.predictiveBackSwipeEdge)
+    } else {
+        null
+    }
+    val marginPx = with(density) { QingPredictiveBackDefaults.CARD_MARGIN_DP.dp.toPx() }
+    val pbTx = if (pbTransform != null) {
+        pbTransform.shiftDirection * pbTransform.easedProgress *
+            QingPredictiveBackDefaults.computeMaxShiftPx(viewportWidth, marginPx)
+    } else {
+        0f
+    }
+    val pbTy = if (pbTransform != null && heroTransition != null) {
+        QingPredictiveBackDefaults.computeVerticalShiftPx(
+            deltaY = heroTransition.predictiveBackVerticalDelta.value,
+            containerHeightPx = viewportHeight,
+            maxShiftY = QingPredictiveBackDefaults.computeMaxShiftPx(viewportHeight, marginPx),
+        )
+    } else {
+        0f
+    }
+    val pbScale = pbTransform?.scale ?: 1f
+    val finalScale = localScale * pbScale
+    val finalTx = localTx * pbScale + pbTx
+    val finalTy = localTy * pbScale + pbTy
+    val finalCornerDp = maxOf(
+        dismissVisuals.cornerRadiusDp,
+        pbTransform?.cornerRadiusDp ?: 0f,
+    )
+    return ResolvedInteractivePose(
+        localScale = localScale,
+        localTx = localTx,
+        localTy = localTy,
+        localCornerDp = dismissVisuals.cornerRadiusDp,
+        dragProgress = dismissVisuals.progress,
+        finalScale = finalScale,
+        finalTx = finalTx,
+        finalTy = finalTy,
+        finalCornerDp = finalCornerDp,
+    )
+}
+
+private data class HeroClipShape(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val cornerRadiusPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline = Outline.Rounded(
+        RoundRect(
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
+            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+        ),
+    )
+}
+
+internal fun HeroBoundsRect.toComposeRect(): Rect = Rect(left, top, right, bottom)
+
+internal fun Rect.toHeroRect(): HeroBoundsRect = HeroBoundsRect(left, top, right, bottom)
 
 /**
  * Conflict-free media page container combining:
  * - Double-tap focus zoom & reset
  * - Two-finger pinch zoom
  * - Zoomed pan with automatic boundary handoff to parent `HorizontalPager`
- * - Vertical drag-to-dismiss with real-time scale & corner interpolation
+ * - Vertical drag-to-dismiss with real-time scale, corner interpolation, and Hero Return handoff
  * - Upward swipe gesture to open the EXIF Info Sheet
  * - Embedded Media3 ExoPlayer when inspecting videos
  */
@@ -77,17 +240,45 @@ fun ZoomableMediaPage(
     onMotionLongPressStart: () -> Unit = {},
     onMotionLongPressEnd: () -> Unit = {},
     onMotionPlaybackFinished: () -> Unit = {},
+    heroTransition: HeroViewerTransitionState? = null,
+    activePageHeroSource: ActivePageHeroSource? = null,
+    onCommitHeroDismiss: ((HeroDismissTrigger) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
+    val cachedThumb = remember(media.id, media.dateModifiedSeconds) {
+        val memoryCache = SingletonImageLoader.get(context).memoryCache
+        val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
+        val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
+        val entry360 = memoryCache?.get(MemoryCache.Key(key360))
+        if (entry360 != null) {
+            key360 to entry360.image
+        } else {
+            val entry240 = memoryCache?.get(MemoryCache.Key(key240))
+            if (entry240 != null) key240 to entry240.image else key360 to null
+        }
+    }
+
     var viewportW by remember { mutableIntStateOf(1) }
     var viewportH by remember { mutableIntStateOf(1) }
+    var resolvedMediaW by remember(media.id) {
+        mutableFloatStateOf(
+            cachedThumb.second?.width?.takeIf { it > 0 }?.toFloat()
+                ?: media.width.takeIf { it > 0 }?.toFloat()
+                ?: 0f,
+        )
+    }
+    var resolvedMediaH by remember(media.id) {
+        mutableFloatStateOf(
+            cachedThumb.second?.height?.takeIf { it > 0 }?.toFloat()
+                ?: media.height.takeIf { it > 0 }?.toFloat()
+                ?: 0f,
+        )
+    }
     var transform by remember(media.id) { mutableStateOf(ViewerTransform()) }
-    var dismissOffset by remember(media.id) { mutableStateOf(Offset.Zero) }
-    var isDraggingDismiss by remember(media.id) { mutableStateOf(false) }
-    var isDraggingUpExif by remember(media.id) { mutableStateOf(false) }
+    var isDismissCommitted by remember(media.id) { mutableStateOf(false) }
 
     val animScale = remember(media.id) { Animatable(1f) }
     val animOffset = remember(media.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -100,18 +291,101 @@ fun ZoomableMediaPage(
     val latestToggleChrome by rememberUpdatedState(onToggleChrome)
     val latestDismissProgress by rememberUpdatedState(onDragDismissProgress)
     val latestDismiss by rememberUpdatedState(onDismiss)
+    val latestCommitHeroDismiss by rememberUpdatedState(onCommitHeroDismiss)
     val latestOpenExif by rememberUpdatedState(onOpenExifSheet)
     val latestMotionStart by rememberUpdatedState(onMotionLongPressStart)
     val latestMotionEnd by rememberUpdatedState(onMotionLongPressEnd)
     val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
 
-    // Reset zoom smoothly if user swipes to another page
+    val isClosing = heroTransition?.isClosing == true || isDismissCommitted
+
+    val reportDismissProgress: (Float) -> Unit = { offsetY ->
+        val progress = DragDismissMath.visualsForOffset(offsetY, dismissThresholdPx).progress
+        latestDismissProgress(progress)
+    }
+
+    fun snapDismissTo(offset: Offset) {
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            animDismiss.snapTo(offset)
+        }
+        reportDismissProgress(offset.y)
+    }
+
+    fun springBackDismiss(startOffset: Offset) {
+        if (animDismiss.value == Offset.Zero && startOffset == Offset.Zero) {
+            reportDismissProgress(0f)
+            return
+        }
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (animDismiss.value != startOffset) {
+                animDismiss.snapTo(startOffset)
+            }
+            animDismiss.animateTo(
+                targetValue = Offset.Zero,
+                animationSpec = QingMotionTokens.spatialExpressive(),
+            ) {
+                reportDismissProgress(value.y)
+            }
+            reportDismissProgress(0f)
+        }
+    }
+
+    fun finishEarlyEnterIfNeeded() {
+        if (heroTransition != null && heroTransition.isEnterAnimating && !heroTransition.isClosing) {
+            coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                heroTransition.enterProgress.snapTo(1f)
+            }
+            heroTransition.isEnterAnimating = false
+        }
+    }
+
+    fun commitHeroDismiss(finalOffset: Offset, velocity: androidx.compose.ui.unit.Velocity) {
+        isDismissCommitted = true
+        val visuals = DragDismissMath.visualsForOffset(finalOffset.y, dismissThresholdPx)
+        val currentScale = (if (animScale.isRunning) animScale.value else transform.scale) * visuals.contentScale
+        val currentPan = if (animOffset.isRunning) animOffset.value else Offset(transform.offsetX, transform.offsetY)
+        val commitHandler = latestCommitHeroDismiss
+        if (commitHandler != null) {
+            commitHandler(
+                HeroDismissTrigger(
+                    translationX = currentPan.x + finalOffset.x,
+                    translationY = currentPan.y + finalOffset.y,
+                    scale = currentScale,
+                    cornerRadiusDp = visuals.cornerRadiusDp,
+                    dragProgress = visuals.progress,
+                    velocityX = velocity.x,
+                    velocityY = velocity.y,
+                    mediaWidth = resolvedMediaW,
+                    mediaHeight = resolvedMediaH,
+                ),
+            )
+        } else {
+            latestDismiss()
+        }
+    }
+
+    LaunchedEffect(isClosing) {
+        if (isClosing && motionHoldActive) {
+            motionHoldActive = false
+            latestMotionEnd()
+        }
+    }
+
+    // Reset zoom and uncommitted vertical displacement if user swipes to another page
     LaunchedEffect(isActivePage) {
-        if (!isActivePage && transform.isZoomed) {
-            transform = ViewerTransform()
-            animScale.snapTo(1f)
-            animOffset.snapTo(Offset.Zero)
+        if (!isActivePage && !isClosing) {
+            if (transform.isZoomed) {
+                transform = ViewerTransform()
+                animScale.snapTo(1f)
+                animOffset.snapTo(Offset.Zero)
+            }
+            if (animDismiss.value != Offset.Zero) {
+                animDismiss.animateTo(
+                    targetValue = Offset.Zero,
+                    animationSpec = QingMotionTokens.spatialExpressive(),
+                )
+            }
         }
     }
 
@@ -120,12 +394,6 @@ fun ZoomableMediaPage(
         animOffset.value
     } else {
         Offset(transform.offsetX, transform.offsetY)
-    }
-    val currentDismissOffset = if (isDraggingDismiss || isDraggingUpExif) dismissOffset else animDismiss.value
-    val dismissVisuals = DragDismissMath.visualsForOffset(currentDismissOffset.y, dismissThresholdPx)
-
-    LaunchedEffect(dismissVisuals.progress) {
-        latestDismissProgress(dismissVisuals.progress)
     }
 
     Box(
@@ -138,6 +406,7 @@ fun ZoomableMediaPage(
             .pointerInput(media.id, media.mediaType) {
                 detectTapGestures(
                     onPress = {
+                        if (isClosing) return@detectTapGestures
                         try {
                             tryAwaitRelease()
                         } finally {
@@ -148,13 +417,21 @@ fun ZoomableMediaPage(
                         }
                     },
                     onLongPress = {
+                        if (isClosing) return@detectTapGestures
                         if (latestMotionPhoto && !transform.isZoomed && media.mediaType == MediaType.IMAGE) {
+                            finishEarlyEnterIfNeeded()
                             motionHoldActive = true
                             latestMotionStart()
                         }
                     },
-                    onTap = { latestToggleChrome() },
+                    onTap = {
+                        if (!isClosing) {
+                            latestToggleChrome()
+                        }
+                    },
                     onDoubleTap = { tapOffset ->
+                        if (isClosing) return@detectTapGestures
+                        finishEarlyEnterIfNeeded()
                         if (media.mediaType == MediaType.VIDEO) {
                             latestToggleChrome()
                             return@detectTapGestures
@@ -185,26 +462,42 @@ fun ZoomableMediaPage(
             }
             .pointerInput(media.id, media.mediaType) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    val velocityTracker = VelocityTracker()
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    if (isClosing) return@awaitEachGesture
+
+                    if (animDismiss.isRunning) {
+                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            animDismiss.stop()
+                        }
+                    }
+
+                    val velocityTracker = VelocityTracker().apply {
+                        addPosition(firstDown.uptimeMillis, firstDown.position)
+                    }
                     val activeTouchSlop = viewConfiguration.touchSlop
                     var totalDx = 0f
                     var totalDy = 0f
-                    var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up
+                    var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up, -1=horizontal/pinch
                     var exifTriggered = false
+                    var trackedDismissOffset = animDismiss.value
 
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Main)
+                        if (isClosing) break
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
 
-                        if (pressed.size >= 2 && media.mediaType == MediaType.IMAGE) {
-                            if (isDraggingDismiss || isDraggingUpExif) {
-                                isDraggingDismiss = false
-                                isDraggingUpExif = false
-                                dismissOffset = Offset.Zero
-                                verticalGestureMode = -1
+                        val enterBlocking = heroTransition != null &&
+                            heroTransition.isEnterAnimating &&
+                            heroTransition.enterProgress.value < 0.85f
+
+                        if (pressed.size >= 2 && media.mediaType == MediaType.IMAGE && !enterBlocking) {
+                            finishEarlyEnterIfNeeded()
+                            if (verticalGestureMode == 1 || verticalGestureMode == 2) {
+                                springBackDismiss(trackedDismissOffset)
                             }
+                            verticalGestureMode = -1
+                            trackedDismissOffset = Offset.Zero
                             // Multi-touch pinch zoom
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
@@ -250,10 +543,15 @@ fun ZoomableMediaPage(
                                     change.consume()
                                 }
                             } else {
+                                if (verticalGestureMode == 0 && (change.isConsumed || enterBlocking)) {
+                                    if (change.isConsumed) verticalGestureMode = -1
+                                }
                                 totalDx += delta.x
                                 totalDy += delta.y
 
+                                var enteredModeThisEvent = false
                                 if (verticalGestureMode == 0 &&
+                                    !enterBlocking &&
                                     (abs(totalDy) > activeTouchSlop || abs(totalDx) > activeTouchSlop)
                                 ) {
                                     verticalGestureMode = when {
@@ -261,27 +559,39 @@ fun ZoomableMediaPage(
                                         totalDy < -activeTouchSlop && abs(totalDy) > abs(totalDx) * 1.15f -> 2
                                         else -> -1 // horizontal -> let HorizontalPager take over
                                     }
+                                    enteredModeThisEvent = verticalGestureMode == 1 || verticalGestureMode == 2
+                                    if (enteredModeThisEvent) {
+                                        finishEarlyEnterIfNeeded()
+                                    }
                                 }
 
                                 when (verticalGestureMode) {
                                     1 -> {
-                                        isDraggingDismiss = true
-                                        dismissOffset = Offset(
-                                            x = dismissOffset.x + delta.x * 0.65f,
-                                            y = (dismissOffset.y + delta.y).coerceAtLeast(0f),
+                                        val baseOffset = if (enteredModeThisEvent) {
+                                            val current = animDismiss.value
+                                            Offset(current.x, current.y.coerceAtLeast(0f))
+                                        } else {
+                                            trackedDismissOffset
+                                        }
+                                        val nextOffset = Offset(
+                                            x = baseOffset.x + delta.x * 0.65f,
+                                            y = (baseOffset.y + delta.y).coerceAtLeast(0f),
                                         )
+                                        trackedDismissOffset = nextOffset
+                                        snapDismissTo(nextOffset)
                                         change.consume()
                                     }
 
                                     2 -> {
-                                        isDraggingUpExif = true
-                                        dismissOffset = Offset(
+                                        val nextOffset = Offset(
                                             x = 0f,
                                             y = ExifSwipeMath.dampedLiftOffsetY(
                                                 rawDragY = totalDy,
                                                 maxLiftPx = exifLiftMaxPx,
                                             ),
                                         )
+                                        trackedDismissOffset = nextOffset
+                                        snapDismissTo(nextOffset)
                                         change.consume()
                                         if (!exifTriggered && -totalDy > exifSwipeThresholdPx) {
                                             exifTriggered = true
@@ -293,99 +603,271 @@ fun ZoomableMediaPage(
                         }
                     } while (event.changes.any { it.pressed })
 
-                    if (isDraggingDismiss) {
-                        val velocityY = velocityTracker.calculateVelocity().y
-                        val finalOffset = dismissOffset
-                        isDraggingDismiss = false
-                        if (DragDismissMath.shouldDismiss(finalOffset.y, velocityY, dismissThresholdPx)) {
-                            latestDismiss()
-                        } else {
-                            dismissOffset = Offset.Zero
-                            coroutineScope.launch {
-                                animDismiss.snapTo(finalOffset)
-                                animDismiss.animateTo(
-                                    Offset.Zero,
-                                    QingMotionTokens.spatialExpressive(),
-                                )
+                    if (isClosing) return@awaitEachGesture
+
+                    when (verticalGestureMode) {
+                        1 -> {
+                            val velocity = velocityTracker.calculateVelocity()
+                            val finalOffset = trackedDismissOffset
+                            if (DragDismissMath.shouldDismiss(finalOffset.y, velocity.y, dismissThresholdPx)) {
+                                commitHeroDismiss(finalOffset, velocity)
+                            } else {
+                                springBackDismiss(finalOffset)
                             }
                         }
-                    } else if (isDraggingUpExif) {
-                        val velocityY = velocityTracker.calculateVelocity().y
-                        val finalOffset = dismissOffset
-                        isDraggingUpExif = false
-                        dismissOffset = Offset.Zero
-                        if (!exifTriggered &&
-                            ExifSwipeMath.shouldOpenExif(
-                                dragOffsetY = totalDy,
-                                velocityY = velocityY,
-                                thresholdPx = exifSwipeThresholdPx,
-                            )
-                        ) {
-                            exifTriggered = true
-                            latestOpenExif()
-                        }
-                        coroutineScope.launch {
-                            animDismiss.snapTo(finalOffset)
-                            animDismiss.animateTo(
-                                Offset.Zero,
-                                QingMotionTokens.spatialExpressive(),
-                            )
+
+                        2 -> {
+                            val velocityY = velocityTracker.calculateVelocity().y
+                            val finalOffset = trackedDismissOffset
+                            if (!exifTriggered &&
+                                ExifSwipeMath.shouldOpenExif(
+                                    dragOffsetY = totalDy,
+                                    velocityY = velocityY,
+                                    thresholdPx = exifSwipeThresholdPx,
+                                )
+                            ) {
+                                exifTriggered = true
+                                latestOpenExif()
+                            }
+                            springBackDismiss(finalOffset)
                         }
                     }
                 }
             },
     ) {
+        val outerClipModifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val heroClosing = heroTransition?.isClosing == true && isActivePage
+                val heroEntering = heroTransition != null &&
+                    (heroTransition.isEnterAnimating || !heroTransition.enterReady) &&
+                    isActivePage &&
+                    !heroClosing
+
+                when {
+                    heroClosing -> {
+                        val rect = heroTransition.closingClipRect.value
+                        val radiusPx = heroTransition.closingCornerDp.value.coerceAtLeast(0f).dp.toPx()
+                        if (rect.width > 0.5f && rect.height > 0.5f) {
+                            shape = HeroClipShape(rect.left, rect.top, rect.right, rect.bottom, radiusPx)
+                            clip = true
+                        } else {
+                            clip = false
+                        }
+                    }
+
+                    heroEntering -> {
+                        val src = heroTransition.localSourceRect
+                        if (heroTransition.hasSourceBounds && src != null) {
+                            val p = heroTransition.enterProgress.value
+                            val fitted = HeroBoundsMath.computeFittedBounds(
+                                viewportWidth = size.width,
+                                viewportHeight = size.height,
+                                mediaWidth = resolvedMediaW,
+                                mediaHeight = resolvedMediaH,
+                            ).toComposeRect()
+                            val clipRect = lerp(src, fitted, p)
+                            val cornerPx = lerp(4.dp.toPx(), 0f, p.coerceIn(0f, 1f))
+                            if (clipRect.width > 0.5f && clipRect.height > 0.5f) {
+                                shape = HeroClipShape(
+                                    left = clipRect.left,
+                                    top = clipRect.top,
+                                    right = clipRect.right,
+                                    bottom = clipRect.bottom,
+                                    cornerRadiusPx = cornerPx,
+                                )
+                                clip = true
+                            } else {
+                                clip = false
+                            }
+                        } else {
+                            clip = false
+                        }
+                    }
+
+                    else -> {
+                        val pose = computeInteractivePose(
+                            density = this,
+                            viewportWidth = size.width,
+                            viewportHeight = size.height,
+                            effectiveScale = effectiveScale,
+                            effectivePanOffset = effectivePanOffset,
+                            dismissOffset = animDismiss.value,
+                            dismissThresholdPx = dismissThresholdPx,
+                            isActivePage = isActivePage,
+                            heroTransition = heroTransition,
+                        )
+
+                        if (pose.finalCornerDp > 0.1f) {
+                            val fitted = HeroBoundsMath.computeFittedBounds(
+                                viewportWidth = size.width,
+                                viewportHeight = size.height,
+                                mediaWidth = resolvedMediaW,
+                                mediaHeight = resolvedMediaH,
+                            )
+                            val clipRect = HeroBoundsMath.computeCurrentScreenClipRect(
+                                fittedBounds = fitted,
+                                viewportWidth = size.width,
+                                viewportHeight = size.height,
+                                scale = pose.finalScale,
+                                translationX = pose.finalTx,
+                                translationY = pose.finalTy,
+                            )
+                            shape = HeroClipShape(
+                                left = clipRect.left,
+                                top = clipRect.top,
+                                right = clipRect.right,
+                                bottom = clipRect.bottom,
+                                cornerRadiusPx = pose.finalCornerDp.dp.toPx(),
+                            )
+                            clip = true
+                        } else {
+                            clip = false
+                        }
+                    }
+                }
+            }
+
         val pageModifier = Modifier
             .fillMaxSize()
             .then(sharedElementModifier)
             .graphicsLayer {
-                val combinedScale = effectiveScale * dismissVisuals.contentScale
-                scaleX = combinedScale
-                scaleY = combinedScale
-                translationX = effectivePanOffset.x + currentDismissOffset.x
-                translationY = effectivePanOffset.y + currentDismissOffset.y
-            }
-            .clip(RoundedCornerShape(dismissVisuals.cornerRadiusDp.dp))
+                val heroClosing = heroTransition?.isClosing == true && isActivePage
+                val heroEntering = heroTransition != null &&
+                    (heroTransition.isEnterAnimating || !heroTransition.enterReady) &&
+                    isActivePage &&
+                    !heroClosing
 
-        if (media.mediaType == MediaType.VIDEO) {
-            ViewerVideoPlayer(
-                media = media,
-                isActivePage = isActivePage,
-                isMuted = isMuted,
-                autoPlay = autoPlayVideo,
-                showControls = showChrome,
-                onToggleMute = onToggleMute,
-                modifier = pageModifier,
-            )
-        } else {
-            Box(modifier = pageModifier) {
-                AsyncImage(
-                    model = remember(media.id, media.dateModifiedSeconds, media.contentUri) {
-                        ImageRequest.Builder(context)
-                            .data(media.contentUri)
-                            .placeholderMemoryCacheKey("ms_thumb_${media.id}_${media.dateModifiedSeconds}_360")
-                            .crossfade(120)
-                            .build()
-                    },
-                    contentDescription = media.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isActivePage && !(isMotionPlaying && motionPreviewFile != null)) {
-                    TiledRegionImageLayer(
-                        media = media,
-                        transform = transform,
-                        viewportWidth = viewportW,
-                        viewportHeight = viewportH,
-                    )
+                when {
+                    heroClosing -> {
+                        scaleX = heroTransition.closingScale.value
+                        scaleY = heroTransition.closingScale.value
+                        translationX = heroTransition.closingTx.value
+                        translationY = heroTransition.closingTy.value
+                        alpha = heroTransition.closingAlpha.value
+                    }
+
+                    heroEntering -> {
+                        val src = heroTransition.localSourceRect
+                        val p = heroTransition.enterProgress.value
+                        if (heroTransition.hasSourceBounds && src != null) {
+                            val fitted = HeroBoundsMath.computeFittedBounds(
+                                viewportWidth = size.width,
+                                viewportHeight = size.height,
+                                mediaWidth = resolvedMediaW,
+                                mediaHeight = resolvedMediaH,
+                            )
+                            val target = HeroBoundsMath.computeTargetTransform(
+                                fittedBounds = fitted,
+                                viewportWidth = size.width,
+                                viewportHeight = size.height,
+                                targetRect = src.toHeroRect(),
+                            )
+                            val s = lerp(target.scale, 1f, p)
+                            scaleX = s
+                            scaleY = s
+                            translationX = lerp(target.translationX, 0f, p)
+                            translationY = lerp(target.translationY, 0f, p)
+                            alpha = 1f
+                        } else {
+                            val s = lerp(0.94f, 1f, p)
+                            scaleX = s
+                            scaleY = s
+                            translationX = 0f
+                            translationY = 0f
+                            alpha = p.coerceIn(0f, 1f)
+                        }
+                    }
+
+                    else -> {
+                        val pose = computeInteractivePose(
+                            density = this,
+                            viewportWidth = size.width,
+                            viewportHeight = size.height,
+                            effectiveScale = effectiveScale,
+                            effectivePanOffset = effectivePanOffset,
+                            dismissOffset = animDismiss.value,
+                            dismissThresholdPx = dismissThresholdPx,
+                            isActivePage = isActivePage,
+                            heroTransition = heroTransition,
+                        )
+
+                        scaleX = pose.finalScale
+                        scaleY = pose.finalScale
+                        translationX = pose.finalTx
+                        translationY = pose.finalTy
+                        alpha = 1f
+
+                        if (isActivePage && activePageHeroSource != null) {
+                            activePageHeroSource.mediaId = media.id
+                            activePageHeroSource.translationX = pose.localTx
+                            activePageHeroSource.translationY = pose.localTy
+                            activePageHeroSource.scale = pose.localScale
+                            activePageHeroSource.cornerRadiusDp = pose.localCornerDp
+                            activePageHeroSource.dragProgress = pose.dragProgress
+                            activePageHeroSource.mediaWidth = resolvedMediaW
+                            activePageHeroSource.mediaHeight = resolvedMediaH
+                        }
+                    }
                 }
-                if (isActivePage && isMotionPlaying && motionPreviewFile != null) {
-                    MotionPhotoVideoOverlay(
-                        videoFile = motionPreviewFile,
-                        isMuted = isMuted,
-                        loopWhilePlaying = motionLoop,
-                        onPlaybackEnded = onMotionPlaybackFinished,
+            }
+
+        Box(modifier = outerClipModifier) {
+            if (media.mediaType == MediaType.VIDEO) {
+                ViewerVideoPlayer(
+                    media = media,
+                    isActivePage = isActivePage,
+                    isMuted = isMuted,
+                    autoPlay = autoPlayVideo,
+                    showControls = showChrome,
+                    onToggleMute = onToggleMute,
+                    isClosing = isClosing,
+                    preferThumbnailSurface = isClosing && heroTransition?.isFadingOutWithoutBounds == true,
+                    onVideoSizeResolved = { w, h ->
+                        if (w > 0f && h > 0f) {
+                            resolvedMediaW = w
+                            resolvedMediaH = h
+                        }
+                    },
+                    modifier = pageModifier,
+                )
+            } else {
+                Box(modifier = pageModifier) {
+                    AsyncImage(
+                        model = remember(media.id, media.dateModifiedSeconds, media.contentUri, cachedThumb.first) {
+                            ImageRequest.Builder(context)
+                                .data(media.contentUri)
+                                .placeholderMemoryCacheKey(cachedThumb.first)
+                                .crossfade(120)
+                                .build()
+                        },
+                        contentDescription = media.displayName,
+                        contentScale = ContentScale.Fit,
+                        onSuccess = { success ->
+                            val intrinsic = success.painter.intrinsicSize
+                            if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
+                                resolvedMediaW = intrinsic.width
+                                resolvedMediaH = intrinsic.height
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    if (isActivePage && !isClosing && !(isMotionPlaying && motionPreviewFile != null)) {
+                        TiledRegionImageLayer(
+                            media = media,
+                            transform = transform,
+                            viewportWidth = viewportW,
+                            viewportHeight = viewportH,
+                        )
+                    }
+                    if (isActivePage && !isClosing && isMotionPlaying && motionPreviewFile != null) {
+                        MotionPhotoVideoOverlay(
+                            videoFile = motionPreviewFile,
+                            isMuted = isMuted,
+                            loopWhilePlaying = motionLoop,
+                            onPlaybackEnded = onMotionPlaybackFinished,
+                        )
+                    }
                 }
             }
         }

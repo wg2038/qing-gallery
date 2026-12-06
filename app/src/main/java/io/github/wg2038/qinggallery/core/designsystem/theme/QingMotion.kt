@@ -106,6 +106,12 @@ object QingMotionTokens {
         stiffness = Spring.StiffnessMediumLow,
     )
 
+    /** Generic shared-element spring matching [SharedBoundsSpring] physics (`0.86f`, `StiffnessMediumLow`). */
+    fun <T> sharedBoundsSpring(): FiniteAnimationSpec<T> = spring(
+        dampingRatio = 0.86f,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+
     /** Offset spring for bottom bars & drag-to-dismiss settle. */
     val OffsetExpressiveSpring: FiniteAnimationSpec<IntOffset> = spring(
         dampingRatio = Spring.DampingRatioLowBouncy,

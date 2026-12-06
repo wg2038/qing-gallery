@@ -173,4 +173,76 @@ class ViewerGestureMathTest {
         assertEquals(4096, reqW)
         assertEquals(4096, reqH)
     }
+
+    @Test
+    fun `hero bounds math aligns landscape and portrait fit bounds cleanly to square grid tiles`() {
+        // Landscape 4:3 on 1080x2400 viewport -> fitted size 1080x810 centered at (540, 1200)
+        val landscapeFit = HeroBoundsMath.computeFittedBounds(
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 4000f,
+            mediaHeight = 3000f,
+        )
+        assertEquals(1080f, landscapeFit.width, 0.01f)
+        assertEquals(810f, landscapeFit.height, 0.01f)
+        assertEquals(0f, landscapeFit.left, 0.01f)
+        assertEquals(795f, landscapeFit.top, 0.01f)
+
+        val tileRect = HeroBoundsRect(left = 360f, top = 400f, right = 720f, bottom = 760f) // 360x360
+        val landscapeTarget = HeroBoundsMath.computeTargetTransform(
+            fittedBounds = landscapeFit,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            targetRect = tileRect,
+        )
+        // Cover scale must match height (360 / 810) so scaled width covers 360 cleanly
+        assertEquals(360f / 810f, landscapeTarget.scale, 0.001f)
+        assertEquals(0f, landscapeTarget.translationX, 0.01f)
+        assertEquals(580f - 1200f, landscapeTarget.translationY, 0.01f)
+
+        // Portrait 9:16 on 1080x2400 viewport -> fitted size 1080x1920 centered at (540, 1200)
+        val portraitFit = HeroBoundsMath.computeFittedBounds(
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 1080f,
+            mediaHeight = 1920f,
+        )
+        assertEquals(1080f, portraitFit.width, 0.01f)
+        assertEquals(1920f, portraitFit.height, 0.01f)
+        val portraitTarget = HeroBoundsMath.computeTargetTransform(
+            fittedBounds = portraitFit,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            targetRect = tileRect,
+        )
+        // Cover scale must match width (360 / 1080)
+        assertEquals(360f / 1080f, portraitTarget.scale, 0.001f)
+
+        // Screen clip rect preserves dragged full bounds when scale <= 1.02f and clamps to viewport when zoomed
+        val draggedClip = HeroBoundsMath.computeCurrentScreenClipRect(
+            fittedBounds = landscapeFit,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            scale = 0.72f,
+            translationX = 40f,
+            translationY = 300f,
+        )
+        assertEquals(1080f * 0.72f, draggedClip.width, 0.01f)
+        assertEquals(810f * 0.72f, draggedClip.height, 0.01f)
+        assertEquals(580f, draggedClip.centerX, 0.01f)
+        assertEquals(1500f, draggedClip.centerY, 0.01f)
+
+        val zoomedClip = HeroBoundsMath.computeCurrentScreenClipRect(
+            fittedBounds = portraitFit,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            scale = 2.5f,
+            translationX = 0f,
+            translationY = 0f,
+        )
+        assertEquals(0f, zoomedClip.left, 0.01f)
+        assertEquals(0f, zoomedClip.top, 0.01f)
+        assertEquals(1080f, zoomedClip.right, 0.01f)
+        assertEquals(2400f, zoomedClip.bottom, 0.01f)
+    }
 }

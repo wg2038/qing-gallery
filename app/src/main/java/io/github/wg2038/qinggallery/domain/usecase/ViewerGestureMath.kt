@@ -343,3 +343,119 @@ object WallpaperCropMath {
         return reqW to reqH
     }
 }
+
+/**
+ * Pure screen-space rectangle used for Hero shared-bounds geometry calculations.
+ */
+data class HeroBoundsRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    val width: Float get() = (right - left).coerceAtLeast(0f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0f)
+    val centerX: Float get() = (left + right) / 2f
+    val centerY: Float get() = (top + bottom) / 2f
+}
+
+/**
+ * Target center-offset and uniform cover scale aligning a fitted fullscreen media item
+ * with a thumbnail tile in the underlying grid.
+ */
+data class HeroTargetTransform(
+    val scale: Float,
+    val translationX: Float,
+    val translationY: Float,
+)
+
+/**
+ * Deterministic hero shared-bounds geometry math bridging `ContentScale.Fit` fullscreen media
+ * and `ContentScale.Crop` square grid thumbnails without aspect distortion.
+ */
+object HeroBoundsMath {
+
+    fun computeFittedBounds(
+        viewportWidth: Float,
+        viewportHeight: Float,
+        mediaWidth: Float,
+        mediaHeight: Float,
+    ): HeroBoundsRect {
+        val safeVw = viewportWidth.coerceAtLeast(1f)
+        val safeVh = viewportHeight.coerceAtLeast(1f)
+        val imgAspect = if (mediaWidth > 0f && mediaHeight > 0f) {
+            mediaWidth / mediaHeight
+        } else {
+            1f
+        }
+        val viewAspect = safeVw / safeVh
+        val fitW: Float
+        val fitH: Float
+        if (imgAspect > viewAspect) {
+            fitW = safeVw
+            fitH = safeVw / imgAspect
+        } else {
+            fitH = safeVh
+            fitW = safeVh * imgAspect
+        }
+        val left = (safeVw - fitW) / 2f
+        val top = (safeVh - fitH) / 2f
+        return HeroBoundsRect(
+            left = left,
+            top = top,
+            right = left + fitW,
+            bottom = top + fitH,
+        )
+    }
+
+    fun computeTargetTransform(
+        fittedBounds: HeroBoundsRect,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        targetRect: HeroBoundsRect,
+    ): HeroTargetTransform {
+        val safeFitW = fittedBounds.width.coerceAtLeast(1f)
+        val safeFitH = fittedBounds.height.coerceAtLeast(1f)
+        val targetScale = maxOf(
+            targetRect.width / safeFitW,
+            targetRect.height / safeFitH,
+        ).coerceAtLeast(0.01f)
+        return HeroTargetTransform(
+            scale = targetScale,
+            translationX = targetRect.centerX - viewportWidth / 2f,
+            translationY = targetRect.centerY - viewportHeight / 2f,
+        )
+    }
+
+    fun computeCurrentScreenClipRect(
+        fittedBounds: HeroBoundsRect,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        scale: Float,
+        translationX: Float,
+        translationY: Float,
+    ): HeroBoundsRect {
+        val centerX = viewportWidth / 2f + translationX
+        val centerY = viewportHeight / 2f + translationY
+        val halfW = (fittedBounds.width * scale) / 2f
+        val halfH = (fittedBounds.height * scale) / 2f
+        val raw = HeroBoundsRect(
+            left = centerX - halfW,
+            top = centerY - halfH,
+            right = centerX + halfW,
+            bottom = centerY + halfH,
+        )
+        if (scale <= 1.02f) {
+            return raw
+        }
+        val clampedLeft = raw.left.coerceIn(0f, viewportWidth)
+        val clampedTop = raw.top.coerceIn(0f, viewportHeight)
+        val clampedRight = raw.right.coerceIn(clampedLeft, viewportWidth)
+        val clampedBottom = raw.bottom.coerceIn(clampedTop, viewportHeight)
+        return if (clampedRight - clampedLeft >= 1f && clampedBottom - clampedTop >= 1f) {
+            HeroBoundsRect(clampedLeft, clampedTop, clampedRight, clampedBottom)
+        } else {
+            HeroBoundsRect(0f, 0f, viewportWidth, viewportHeight)
+        }
+    }
+}

@@ -47,6 +47,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import java.util.Locale
 
 private val BadgeScrimColor = Color(0x8A000000)
@@ -136,6 +137,7 @@ fun MediaGridTile(
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .registerViewerThumbnailBounds(media.id)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick),
     ) {

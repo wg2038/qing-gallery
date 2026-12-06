@@ -26,6 +26,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     appContainer: QingAppContainer,
     appContext: Context,
     resources: Resources,
+    onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
 ) {
     composable(QingRoute.SEARCH) {
         val searchViewModel = qingViewModel(key = QingRoute.SEARCH) {
@@ -39,7 +40,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             viewModel = searchViewModel,
             onNavigateBack = { navController.popBackStack() },
             onOpenMediaViewer = { mediaId ->
-                navController.navigate(QingRoute.viewer(mediaId, "all"))
+                onOpenMediaViewer(mediaId, "all")
             },
             onOpenCategory = { type ->
                 val title = resources.getString(quickCollectionTitleRes(type))
@@ -129,7 +130,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             viewModel = placesViewModel,
             onNavigateBack = { navController.popBackStack() },
             onOpenMediaViewer = { mediaId ->
-                navController.navigate(QingRoute.viewer(mediaId, "all"))
+                onOpenMediaViewer(mediaId, "all")
             },
         )
     }

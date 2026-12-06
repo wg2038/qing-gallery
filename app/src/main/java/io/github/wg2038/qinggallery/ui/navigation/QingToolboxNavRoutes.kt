@@ -40,6 +40,7 @@ object QingToolboxRoute {
 fun NavGraphBuilder.addCreationToolboxRoutes(
     navController: NavHostController,
     appContainer: QingAppContainer,
+    onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
 ) {
     composable(
         route = QingToolboxRoute.IMAGE_EDITOR_PATTERN,
@@ -140,7 +141,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
             viewModel = vm,
             onNavigateBack = { navController.popBackStack() },
             onOpenMediaViewer = { mediaId ->
-                navController.navigate(QingRoute.viewer(mediaId, "all"))
+                onOpenMediaViewer(mediaId, "all")
             },
         )
     }

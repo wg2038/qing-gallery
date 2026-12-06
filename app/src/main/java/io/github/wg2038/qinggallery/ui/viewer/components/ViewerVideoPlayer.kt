@@ -51,11 +51,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -63,6 +66,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
@@ -83,16 +87,41 @@ fun ViewerVideoPlayer(
     showControls: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
+    isClosing: Boolean = false,
+    preferThumbnailSurface: Boolean = false,
+    onVideoSizeResolved: (Float, Float) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val thumbCacheKey = remember(media.id, media.dateModifiedSeconds) {
+        val memoryCache = SingletonImageLoader.get(context).memoryCache
+        val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
+        val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
+        when {
+            memoryCache?.get(MemoryCache.Key(key360)) != null -> key360
+            memoryCache?.get(MemoryCache.Key(key240)) != null -> key240
+            else -> key360
+        }
+    }
 
     if (!isActivePage) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(media.contentUri)
-                    .build(),
+                model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
+                    ImageRequest.Builder(context)
+                        .data(
+                            MediaThumbnailModel(
+                                mediaId = media.id,
+                                contentUri = media.contentUri,
+                                mediaType = media.mediaType,
+                                dateModifiedSeconds = media.dateModifiedSeconds,
+                                targetPx = 360,
+                            ),
+                        )
+                        .memoryCacheKey(thumbCacheKey)
+                        .placeholderMemoryCacheKey(thumbCacheKey)
+                        .build()
+                },
                 contentDescription = media.displayName,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
@@ -116,6 +145,7 @@ fun ViewerVideoPlayer(
     }
 
     var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
+    var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
     var durationMs by remember(media.id) { mutableLongStateOf(media.durationMillis.coerceAtLeast(1L)) }
     var positionMs by remember(media.id) { mutableLongStateOf(0L) }
     var isScrubbing by remember(media.id) { mutableStateOf(false) }
@@ -131,6 +161,12 @@ fun ViewerVideoPlayer(
         }
     }
 
+    LaunchedEffect(isClosing) {
+        if (isClosing) {
+            exoPlayer.pause()
+        }
+    }
+
     LaunchedEffect(isMuted) {
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
@@ -143,6 +179,19 @@ fun ViewerVideoPlayer(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onRenderedFirstFrame() {
+                hasRenderedFirstFrame = true
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    onVideoSizeResolved(
+                        videoSize.width * videoSize.pixelWidthHeightRatio,
+                        videoSize.height.toFloat(),
+                    )
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -181,27 +230,52 @@ fun ViewerVideoPlayer(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = exoPlayer
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    isClickable = false
-                    isFocusable = false
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            },
-            update = { view ->
-                if (view.player !== exoPlayer) {
-                    view.player = exoPlayer
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (!preferThumbnailSurface) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        isClickable = false
+                        isFocusable = false
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                update = { view ->
+                    if (view.player !== exoPlayer) {
+                        view.player = exoPlayer
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (!hasRenderedFirstFrame || preferThumbnailSurface) {
+            AsyncImage(
+                model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
+                    ImageRequest.Builder(context)
+                        .data(
+                            MediaThumbnailModel(
+                                mediaId = media.id,
+                                contentUri = media.contentUri,
+                                mediaType = media.mediaType,
+                                dateModifiedSeconds = media.dateModifiedSeconds,
+                                targetPx = 360,
+                            ),
+                        )
+                        .memoryCacheKey(thumbCacheKey)
+                        .placeholderMemoryCacheKey(thumbCacheKey)
+                        .build()
+                },
+                contentDescription = media.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         AnimatedVisibility(
             visible = showControls,

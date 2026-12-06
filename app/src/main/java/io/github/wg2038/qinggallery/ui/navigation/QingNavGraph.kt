@@ -6,16 +6,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -36,12 +47,22 @@ import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.shell.QingMainShell
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
+import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
+import io.github.wg2038.qinggallery.ui.viewer.ViewerSharedBoundsRegistry
+
+private data class ViewerOverlaySession(
+    val sessionId: Long,
+    val mediaId: Long,
+    val scope: String,
+)
 
 /**
  * Root navigation graph using zero-overhead M3E container-scale & fade transitions
- * instead of global `SharedTransitionLayout` lookahead passes on large media grids.
+ * for pages and a top-level transparent overlay for [MediaViewerScreen] backed by
+ * [ViewerSharedBoundsRegistry] so underlying media grids remain mounted without
+ * global `SharedTransitionLayout` lookahead passes.
  */
 @Composable
 fun QingNavGraph(
@@ -54,15 +75,38 @@ fun QingNavGraph(
     val navController = rememberNavController()
     val latestOnAtRootChanged by rememberUpdatedState(onAtRootDestinationChanged)
 
+    val boundsRegistry = remember { ViewerSharedBoundsRegistry() }
+    var viewerSession by remember { mutableStateOf<ViewerOverlaySession?>(null) }
+    var nextSessionId by remember { mutableLongStateOf(1L) }
+    var navAtRoot by remember { mutableStateOf(true) }
+
+    SideEffect {
+        boundsRegistry.isViewerActive = viewerSession != null
+    }
+
+    val openViewer: (Long, String) -> Unit = { mediaId, scope ->
+        if (viewerSession == null) {
+            viewerSession = ViewerOverlaySession(
+                sessionId = nextSessionId++,
+                mediaId = mediaId,
+                scope = scope,
+            )
+        }
+    }
+
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
-            latestOnAtRootChanged(controller.previousBackStackEntry == null)
+            navAtRoot = controller.previousBackStackEntry == null
         }
         navController.addOnDestinationChangedListener(listener)
-        latestOnAtRootChanged(navController.previousBackStackEntry == null)
+        navAtRoot = navController.previousBackStackEntry == null
         onDispose {
             navController.removeOnDestinationChangedListener(listener)
         }
+    }
+
+    LaunchedEffect(navAtRoot, viewerSession) {
+        latestOnAtRootChanged(navAtRoot && viewerSession == null)
     }
 
     val vaultMoveCoordinator = remember(appContainer) {
@@ -80,163 +124,19 @@ fun QingNavGraph(
 
     CompositionLocalProvider(
         LocalScrollThrottleController provides appContainer.scrollThrottleController,
+        LocalViewerBoundsRegistry provides boundsRegistry,
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = modifier,
-            enterTransition = {
-                scaleIn(
-                    initialScale = 0.96f,
-                    transformOrigin = TransformOrigin.Center,
-                    animationSpec = QingMotionTokens.navForwardSpatial(),
-                ) + fadeIn(QingMotionTokens.navForwardFade())
-            },
-            exitTransition = {
-                scaleOut(
-                    targetScale = 0.96f,
-                    transformOrigin = TransformOrigin.Center,
-                    animationSpec = QingMotionTokens.navForwardSpatial(),
-                ) + fadeOut(QingMotionTokens.navForwardFade())
-            },
-            popEnterTransition = { navPredictivePopEnterTransition() },
-            popExitTransition = { navPredictivePopExitTransition() },
-        ) {
-            composable(QingRoute.ONBOARDING) {
-                val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
-                    PermissionOnboardingViewModel(
-                        initialSnapshot = MediaPermissionChecker.readSnapshot(context),
-                    )
-                }
-                PermissionOnboardingScreen(
-                    viewModel = viewModel,
-                    onNavigateToGallery = {
-                        if (navController.currentDestination?.route == QingRoute.ONBOARDING) {
-                            navController.navigate(QingRoute.MAIN) {
-                                popUpTo(QingRoute.ONBOARDING) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    },
-                )
-            }
-
-            composable(QingRoute.MAIN) {
-                val photosViewModel = qingViewModel(key = "${QingRoute.MAIN}_photos") {
-                    PhotosViewModel(
-                        appContext = context.applicationContext,
-                        mediaRepository = appContainer.mediaRepository,
-                        preferencesRepository = appContainer.preferencesRepository,
-                        vaultMoveCoordinator = vaultMoveCoordinator,
-                        dispatchers = appContainer.dispatchers,
-                    )
-                }
-                val collectionsViewModel = qingViewModel(key = "${QingRoute.MAIN}_collections") {
-                    CollectionsViewModel(
-                        mediaRepository = appContainer.mediaRepository,
-                        preferencesRepository = appContainer.preferencesRepository,
-                        dispatchers = appContainer.dispatchers,
-                    )
-                }
-                QingMainShell(
-                    photosViewModel = photosViewModel,
-                    collectionsViewModel = collectionsViewModel,
-                    onOpenMediaViewer = { mediaId, scope ->
-                        navController.navigate(QingRoute.viewer(mediaId, scope))
-                    },
-                    onOpenQuickCollection = { type ->
-                        val title = resources.getString(quickCollectionTitleRes(type))
-                        navController.navigate(
-                            QingRoute.collectionDetail(
-                                target = CollectionTarget.fromQuickType(type),
-                                bucketId = -1L,
-                                title = title,
-                            ),
-                        )
-                    },
-                    onOpenAlbumBucket = { bucket ->
-                        navController.navigate(
-                            QingRoute.collectionDetail(
-                                target = CollectionTarget.BUCKET,
-                                bucketId = bucket.bucketId,
-                                title = bucket.bucketName,
-                            ),
-                        )
-                    },
-                    onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
-                    onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-                    onOpenImageEditor = { mediaId ->
-                        navController.navigate(QingToolboxRoute.imageEditor(mediaId))
-                    },
-                    onOpenVideoEditor = { mediaId ->
-                        navController.navigate(QingToolboxRoute.videoEditor(mediaId))
-                    },
-                    onOpenCollage = { ids -> navController.navigate(QingToolboxRoute.collage(ids)) },
-                    onOpenLongStitch = { ids -> navController.navigate(QingToolboxRoute.stitch(ids)) },
-                    onOpenCleaner = { navController.navigate(QingToolboxRoute.DUPLICATE_CLEANER) },
-                    onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
-                    onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
-                )
-            }
-
-            composable(
-                route = QingRoute.DETAIL_PATTERN,
-                arguments = listOf(
-                    navArgument(QingRoute.DETAIL_ARG_TARGET) { type = NavType.StringType },
-                    navArgument(QingRoute.DETAIL_ARG_BUCKET) { type = NavType.LongType },
-                    navArgument(QingRoute.DETAIL_ARG_TITLE) {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    },
-                ),
-            ) { entry ->
-                val targetName = entry.arguments?.getString(QingRoute.DETAIL_ARG_TARGET)
-                    ?: CollectionTarget.BUCKET.name
-                val target = CollectionTarget.entries.firstOrNull { it.name == targetName }
-                    ?: CollectionTarget.BUCKET
-                val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
-                val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
-                val viewerScope = when (target) {
-                    CollectionTarget.BUCKET -> "bucket_$bucketId"
-                    else -> target.name
-                }
-                val detailViewModel = qingViewModel(
-                    key = "album_detail_${target.name}_${bucketId}_$title",
-                ) {
-                    AlbumDetailViewModel(
-                        target = target,
-                        bucketId = bucketId,
-                        initialTitle = title,
-                        appContext = context.applicationContext,
-                        mediaRepository = appContainer.mediaRepository,
-                        preferencesRepository = appContainer.preferencesRepository,
-                        vaultMoveCoordinator = vaultMoveCoordinator,
-                        dispatchers = appContainer.dispatchers,
-                    )
-                }
-                AlbumDetailScreen(
-                    viewModel = detailViewModel,
-                    onNavigateBack = { navController.popBackStack() },
-                    onOpenViewer = { mediaId ->
-                        navController.navigate(QingRoute.viewer(mediaId, viewerScope))
-                    },
-                )
-            }
-
-            composable(
-                route = QingRoute.VIEWER_PATTERN,
-                arguments = listOf(
-                    navArgument(QingRoute.VIEWER_ARG_ID) { type = NavType.LongType },
-                    navArgument(QingRoute.VIEWER_ARG_SCOPE) {
-                        type = NavType.StringType
-                        defaultValue = "timeline"
-                    },
-                ),
+        Box(modifier = modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     scaleIn(
-                        initialScale = 0.92f,
-                        animationSpec = QingMotionTokens.spatialNoBouncy(),
-                    ) + fadeIn(QingMotionTokens.effectsFast())
+                        initialScale = 0.96f,
+                        transformOrigin = TransformOrigin.Center,
+                        animationSpec = QingMotionTokens.navForwardSpatial(),
+                    ) + fadeIn(QingMotionTokens.navForwardFade())
                 },
                 exitTransition = {
                     scaleOut(
@@ -247,45 +147,192 @@ fun QingNavGraph(
                 },
                 popEnterTransition = { navPredictivePopEnterTransition() },
                 popExitTransition = { navPredictivePopExitTransition() },
-            ) { backStackEntry ->
-                val mediaId = backStackEntry.arguments?.getLong(QingRoute.VIEWER_ARG_ID) ?: -1L
-                val scope = backStackEntry.arguments?.getString(QingRoute.VIEWER_ARG_SCOPE) ?: "timeline"
-                val viewerViewModel = qingViewModel(
-                    key = "media_viewer_${mediaId}_$scope",
-                ) {
-                    MediaViewerViewModel(
-                        initialMediaId = mediaId,
-                        sourceScope = scope,
-                        appContext = context.applicationContext,
-                        mediaRepository = appContainer.mediaRepository,
-                        preferencesRepository = appContainer.preferencesRepository,
-                        exifResolver = appContainer.exifResolver,
-                        motionPhotoExtractor = appContainer.motionPhotoExtractor,
-                        vaultMoveCoordinator = vaultMoveCoordinator,
-                        dispatchers = appContainer.dispatchers,
+            ) {
+                composable(QingRoute.ONBOARDING) {
+                    val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
+                        PermissionOnboardingViewModel(
+                            initialSnapshot = MediaPermissionChecker.readSnapshot(context),
+                        )
+                    }
+                    PermissionOnboardingScreen(
+                        viewModel = viewModel,
+                        onNavigateToGallery = {
+                            if (navController.currentDestination?.route == QingRoute.ONBOARDING) {
+                                navController.navigate(QingRoute.MAIN) {
+                                    popUpTo(QingRoute.ONBOARDING) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
                     )
                 }
-                MediaViewerScreen(
-                    viewModel = viewerViewModel,
-                    onNavigateBack = { navController.popBackStack() },
-                    onEditMedia = { targetId, mediaType ->
-                        if (mediaType == MediaType.VIDEO) {
-                            navController.navigate(QingToolboxRoute.videoEditor(targetId))
-                        } else {
-                            navController.navigate(QingToolboxRoute.imageEditor(targetId))
-                        }
-                    },
+
+                composable(QingRoute.MAIN) {
+                    val photosViewModel = qingViewModel(key = "${QingRoute.MAIN}_photos") {
+                        PhotosViewModel(
+                            appContext = context.applicationContext,
+                            mediaRepository = appContainer.mediaRepository,
+                            preferencesRepository = appContainer.preferencesRepository,
+                            vaultMoveCoordinator = vaultMoveCoordinator,
+                            dispatchers = appContainer.dispatchers,
+                        )
+                    }
+                    val collectionsViewModel = qingViewModel(key = "${QingRoute.MAIN}_collections") {
+                        CollectionsViewModel(
+                            mediaRepository = appContainer.mediaRepository,
+                            preferencesRepository = appContainer.preferencesRepository,
+                            dispatchers = appContainer.dispatchers,
+                        )
+                    }
+                    QingMainShell(
+                        photosViewModel = photosViewModel,
+                        collectionsViewModel = collectionsViewModel,
+                        onOpenMediaViewer = { mediaId, scope ->
+                            openViewer(mediaId, scope)
+                        },
+                        onOpenQuickCollection = { type ->
+                            val title = resources.getString(quickCollectionTitleRes(type))
+                            navController.navigate(
+                                QingRoute.collectionDetail(
+                                    target = CollectionTarget.fromQuickType(type),
+                                    bucketId = -1L,
+                                    title = title,
+                                ),
+                            )
+                        },
+                        onOpenAlbumBucket = { bucket ->
+                            navController.navigate(
+                                QingRoute.collectionDetail(
+                                    target = CollectionTarget.BUCKET,
+                                    bucketId = bucket.bucketId,
+                                    title = bucket.bucketName,
+                                ),
+                            )
+                        },
+                        onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
+                        onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
+                        onOpenImageEditor = { mediaId ->
+                            navController.navigate(QingToolboxRoute.imageEditor(mediaId))
+                        },
+                        onOpenVideoEditor = { mediaId ->
+                            navController.navigate(QingToolboxRoute.videoEditor(mediaId))
+                        },
+                        onOpenCollage = { ids -> navController.navigate(QingToolboxRoute.collage(ids)) },
+                        onOpenLongStitch = { ids -> navController.navigate(QingToolboxRoute.stitch(ids)) },
+                        onOpenCleaner = { navController.navigate(QingToolboxRoute.DUPLICATE_CLEANER) },
+                        onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
+                        onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
+                    )
+                }
+
+                composable(
+                    route = QingRoute.DETAIL_PATTERN,
+                    arguments = listOf(
+                        navArgument(QingRoute.DETAIL_ARG_TARGET) { type = NavType.StringType },
+                        navArgument(QingRoute.DETAIL_ARG_BUCKET) { type = NavType.LongType },
+                        navArgument(QingRoute.DETAIL_ARG_TITLE) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    val targetName = entry.arguments?.getString(QingRoute.DETAIL_ARG_TARGET)
+                        ?: CollectionTarget.BUCKET.name
+                    val target = CollectionTarget.entries.firstOrNull { it.name == targetName }
+                        ?: CollectionTarget.BUCKET
+                    val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
+                    val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
+                    val viewerScope = when (target) {
+                        CollectionTarget.BUCKET -> "bucket_$bucketId"
+                        else -> target.name
+                    }
+                    val detailViewModel = qingViewModel(
+                        key = "album_detail_${target.name}_${bucketId}_$title",
+                    ) {
+                        AlbumDetailViewModel(
+                            target = target,
+                            bucketId = bucketId,
+                            initialTitle = title,
+                            appContext = context.applicationContext,
+                            mediaRepository = appContainer.mediaRepository,
+                            preferencesRepository = appContainer.preferencesRepository,
+                            vaultMoveCoordinator = vaultMoveCoordinator,
+                            dispatchers = appContainer.dispatchers,
+                        )
+                    }
+                    AlbumDetailScreen(
+                        viewModel = detailViewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenViewer = { mediaId ->
+                            openViewer(mediaId, viewerScope)
+                        },
+                    )
+                }
+
+                addSecondaryDestinationRoutes(
+                    navController = navController,
+                    appContainer = appContainer,
+                    appContext = context.applicationContext,
+                    resources = resources,
+                    onOpenMediaViewer = openViewer,
+                )
+
+                addCreationToolboxRoutes(
+                    navController = navController,
+                    appContainer = appContainer,
+                    onOpenMediaViewer = openViewer,
                 )
             }
 
-            addSecondaryDestinationRoutes(
-                navController = navController,
-                appContainer = appContainer,
-                appContext = context.applicationContext,
-                resources = resources,
-            )
-
-            addCreationToolboxRoutes(navController = navController, appContainer = appContainer)
+            viewerSession?.let { session ->
+                key(session.sessionId) {
+                    val viewerStoreOwner = remember {
+                        object : ViewModelStoreOwner {
+                            override val viewModelStore = ViewModelStore()
+                        }
+                    }
+                    DisposableEffect(viewerStoreOwner) {
+                        onDispose {
+                            viewerStoreOwner.viewModelStore.clear()
+                            boundsRegistry.hiddenMediaId = null
+                        }
+                    }
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
+                        val viewerViewModel = qingViewModel(
+                            key = "media_viewer_${session.sessionId}",
+                        ) {
+                            MediaViewerViewModel(
+                                initialMediaId = session.mediaId,
+                                sourceScope = session.scope,
+                                appContext = context.applicationContext,
+                                mediaRepository = appContainer.mediaRepository,
+                                preferencesRepository = appContainer.preferencesRepository,
+                                exifResolver = appContainer.exifResolver,
+                                motionPhotoExtractor = appContainer.motionPhotoExtractor,
+                                vaultMoveCoordinator = vaultMoveCoordinator,
+                                dispatchers = appContainer.dispatchers,
+                            )
+                        }
+                        MediaViewerScreen(
+                            viewModel = viewerViewModel,
+                            onNavigateBack = {
+                                boundsRegistry.hiddenMediaId = null
+                                viewerSession = null
+                            },
+                            onEditMedia = { targetId, mediaType ->
+                                boundsRegistry.hiddenMediaId = null
+                                viewerSession = null
+                                if (mediaType == MediaType.VIDEO) {
+                                    navController.navigate(QingToolboxRoute.videoEditor(targetId))
+                                } else {
+                                    navController.navigate(QingToolboxRoute.imageEditor(targetId))
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
         }
     }
 }

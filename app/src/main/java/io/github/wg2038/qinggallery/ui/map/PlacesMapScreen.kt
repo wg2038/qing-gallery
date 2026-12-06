@@ -51,6 +51,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
+import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -310,7 +311,8 @@ fun PlacesMapScreen(
     }
 
     val activePreview = uiState.activePreview
-    if (activePreview != null) {
+    val isViewerActive = LocalViewerBoundsRegistry.current?.isViewerActive == true
+    if (activePreview != null && !isViewerActive) {
         PlacePreviewBottomSheet(
             preview = activePreview,
             onDismiss = { viewModel.onIntent(PlacesMapIntent.DismissPreview) },

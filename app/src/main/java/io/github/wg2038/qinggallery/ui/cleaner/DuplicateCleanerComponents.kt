@@ -45,6 +45,7 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.DuplicateGroup
 import io.github.wg2038.qinggallery.domain.usecase.DuplicateGroupKind
+import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 
 @Composable
 internal fun DuplicateGroupCard(
@@ -114,6 +115,7 @@ internal fun DuplicatePhotoTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .registerViewerThumbnailBounds(item.id)
                 .clip(QingShapeTokens.ThumbnailChip)
                 .then(
                     if (isSelectedForTrash) {
