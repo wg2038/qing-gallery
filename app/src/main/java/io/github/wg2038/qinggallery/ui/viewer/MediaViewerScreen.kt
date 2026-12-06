@@ -88,6 +88,7 @@ import io.github.wg2038.qinggallery.ui.viewer.components.toHeroRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -321,39 +322,39 @@ fun MediaViewerScreen(
                         launch {
                             heroState.closingTx.animateTo(
                                 targetValue = target.translationX,
-                                animationSpec = QingMotionTokens.sharedBoundsSpring(),
+                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
                                 initialVelocity = velX,
                             )
                         }
                         launch {
                             heroState.closingTy.animateTo(
                                 targetValue = target.translationY,
-                                animationSpec = QingMotionTokens.sharedBoundsSpring(),
+                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
                                 initialVelocity = velY,
                             )
                         }
                         launch {
                             heroState.closingScale.animateTo(
                                 targetValue = target.scale,
-                                animationSpec = QingMotionTokens.sharedBoundsSpring(),
+                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 0.01f),
                             )
                         }
                         launch {
                             heroState.closingClipRect.animateTo(
                                 targetValue = targetLocalRect,
-                                animationSpec = QingMotionTokens.SharedBoundsSpring,
+                                animationSpec = QingMotionTokens.HeroReturnRectSpring,
                             )
                         }
                         launch {
                             heroState.closingCornerDp.animateTo(
                                 targetValue = 0f,
-                                animationSpec = QingMotionTokens.sharedBoundsSpring(),
+                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
                             )
                         }
                         launch {
                             heroState.closingBackdropAlpha.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 190, easing = LinearOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
                             )
                         }
                     }
@@ -421,8 +422,10 @@ fun MediaViewerScreen(
                     }
                 }
             } finally {
-                boundsRegistry?.hiddenMediaId = null
-                onNavigateBack()
+                if (isActive) {
+                    boundsRegistry?.hiddenMediaId = null
+                    onNavigateBack()
+                }
             }
         }
     }
@@ -456,7 +459,9 @@ fun MediaViewerScreen(
 
     DisposableEffect(boundsRegistry) {
         onDispose {
-            boundsRegistry?.hiddenMediaId = null
+            if (boundsRegistry?.isViewerActive != true) {
+                boundsRegistry?.hiddenMediaId = null
+            }
         }
     }
 
@@ -657,15 +662,21 @@ fun MediaViewerScreen(
                     drawRect(Color.Black.copy(alpha = alpha))
                 }
             }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                }
-            },
+            .then(
+                if (!heroState.isClosing) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                event.changes.forEach { it.consume() }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (canRenderContent) {
             val pagerState = rememberPagerState(
@@ -741,63 +752,66 @@ fun MediaViewerScreen(
                     },
                     heroTransition = heroState,
                     activePageHeroSource = activePageHeroSource,
+                    isClosing = heroState.isClosing,
                 )
             }
         }
 
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsFast()),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            val current = state.currentMedia
-            val dateText = remember(current?.effectiveDateMillis, activeLocale) {
-                current?.let {
-                    ExifFormatter.formatCompactDateTime(
-                        epochMillis = it.effectiveDateMillis,
-                        locale = activeLocale,
-                    )
-                }.orEmpty()
-            }
-            QingDarkOverlayTheme {
-                ViewerTopOverlayBar(
-                    dateText = dateText,
-                    isMotionPhoto = state.isCurrentMotionPhoto,
-                    isMotionPlaying = state.isMotionPlaying,
-                    isImage = current?.mediaType == MediaType.IMAGE,
-                    onBackClick = { requestHeroDismiss(trigger = null) },
-                    onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
-                    onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
-                    onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
-                    onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
-                    onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = chromeVisible && state.currentMedia != null,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsFast()),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        ) {
-            val current = state.currentMedia
-            if (current != null) {
+        if (!heroState.isClosing) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(QingMotionTokens.effectsFast()),
+                exit = fadeOut(QingMotionTokens.effectsFast()),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                val current = state.currentMedia
+                val dateText = remember(current?.effectiveDateMillis, activeLocale) {
+                    current?.let {
+                        ExifFormatter.formatCompactDateTime(
+                            epochMillis = it.effectiveDateMillis,
+                            locale = activeLocale,
+                        )
+                    }.orEmpty()
+                }
                 QingDarkOverlayTheme {
-                    ViewerBottomActionCapsule(
-                        isFavorite = current.isFavorite,
-                        isImage = current.mediaType == MediaType.IMAGE,
-                        onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
-                        onFavoriteClick = {
-                            viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
-                        },
-                        onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
-                        onEditClick = { onEditMedia(current.id, current.mediaType) },
+                    ViewerTopOverlayBar(
+                        dateText = dateText,
+                        isMotionPhoto = state.isCurrentMotionPhoto,
+                        isMotionPlaying = state.isMotionPlaying,
+                        isImage = current?.mediaType == MediaType.IMAGE,
+                        onBackClick = { requestHeroDismiss(trigger = null) },
+                        onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
+                        onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
+                        onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
+                        onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
+                        onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
                     )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = chromeVisible && state.currentMedia != null,
+                enter = fadeIn(QingMotionTokens.effectsFast()),
+                exit = fadeOut(QingMotionTokens.effectsFast()),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            ) {
+                val current = state.currentMedia
+                if (current != null) {
+                    QingDarkOverlayTheme {
+                        ViewerBottomActionCapsule(
+                            isFavorite = current.isFavorite,
+                            isImage = current.mediaType == MediaType.IMAGE,
+                            onShareClick = { viewModel.onIntent(MediaViewerIntent.ShareCurrentClicked) },
+                            onFavoriteClick = {
+                                viewModel.onIntent(MediaViewerIntent.ToggleFavoriteCurrentClicked)
+                            },
+                            onTrashClick = { viewModel.onIntent(MediaViewerIntent.TrashCurrentClicked) },
+                            onEditClick = { onEditMedia(current.id, current.mediaType) },
+                        )
+                    }
                 }
             }
         }
@@ -884,18 +898,20 @@ fun MediaViewerScreen(
             }
         }
 
-        QingDarkOverlayTheme {
-            QingM3eSnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = if (chromeVisible && state.wallpaperPreviewItem == null) 88.dp else 18.dp,
-                    ),
-            )
+        if (!heroState.isClosing) {
+            QingDarkOverlayTheme {
+                QingM3eSnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = if (chromeVisible && state.wallpaperPreviewItem == null) 88.dp else 18.dp,
+                        ),
+                )
+            }
         }
     }
 

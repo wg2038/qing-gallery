@@ -85,13 +85,12 @@ fun QingNavGraph(
     }
 
     val openViewer: (Long, String) -> Unit = { mediaId, scope ->
-        if (viewerSession == null) {
-            viewerSession = ViewerOverlaySession(
-                sessionId = nextSessionId++,
-                mediaId = mediaId,
-                scope = scope,
-            )
-        }
+        boundsRegistry.hiddenMediaId = mediaId
+        viewerSession = ViewerOverlaySession(
+            sessionId = nextSessionId++,
+            mediaId = mediaId,
+            scope = scope,
+        )
     }
 
     DisposableEffect(navController) {
@@ -291,10 +290,12 @@ fun QingNavGraph(
                             override val viewModelStore = ViewModelStore()
                         }
                     }
-                    DisposableEffect(viewerStoreOwner) {
+                    DisposableEffect(viewerStoreOwner, session.sessionId) {
                         onDispose {
                             viewerStoreOwner.viewModelStore.clear()
-                            boundsRegistry.hiddenMediaId = null
+                            if (viewerSession == null || viewerSession?.sessionId == session.sessionId) {
+                                boundsRegistry.hiddenMediaId = null
+                            }
                         }
                     }
                     CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
@@ -316,12 +317,16 @@ fun QingNavGraph(
                         MediaViewerScreen(
                             viewModel = viewerViewModel,
                             onNavigateBack = {
-                                boundsRegistry.hiddenMediaId = null
-                                viewerSession = null
+                                if (viewerSession?.sessionId == session.sessionId) {
+                                    boundsRegistry.hiddenMediaId = null
+                                    viewerSession = null
+                                }
                             },
                             onEditMedia = { targetId, mediaType ->
-                                boundsRegistry.hiddenMediaId = null
-                                viewerSession = null
+                                if (viewerSession?.sessionId == session.sessionId) {
+                                    boundsRegistry.hiddenMediaId = null
+                                    viewerSession = null
+                                }
                                 if (mediaType == MediaType.VIDEO) {
                                     navController.navigate(QingToolboxRoute.videoEditor(targetId))
                                 } else {

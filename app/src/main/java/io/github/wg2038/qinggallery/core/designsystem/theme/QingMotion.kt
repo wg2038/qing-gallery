@@ -112,6 +112,20 @@ object QingMotionTokens {
         stiffness = Spring.StiffnessMediumLow,
     )
 
+    /** Snappy, nearly critically damped hero return float spring with explicit convergence threshold. */
+    fun heroReturnFloatSpring(visibilityThreshold: Float = 0.01f): FiniteAnimationSpec<Float> = spring(
+        dampingRatio = 0.90f,
+        stiffness = Spring.StiffnessMedium,
+        visibilityThreshold = visibilityThreshold,
+    )
+
+    /** Snappy hero return rect spring with 2px convergence threshold to eliminate invisible settling tail. */
+    val HeroReturnRectSpring: FiniteAnimationSpec<Rect> = spring(
+        dampingRatio = 0.90f,
+        stiffness = Spring.StiffnessMedium,
+        visibilityThreshold = Rect(2f, 2f, 2f, 2f),
+    )
+
     /** Offset spring for bottom bars & drag-to-dismiss settle. */
     val OffsetExpressiveSpring: FiniteAnimationSpec<IntOffset> = spring(
         dampingRatio = Spring.DampingRatioLowBouncy,
