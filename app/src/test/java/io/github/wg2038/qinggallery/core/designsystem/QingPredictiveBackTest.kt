@@ -114,6 +114,28 @@ class QingPredictiveBackTest {
     }
 
     @Test
+    fun `route scrim grows monotonically with drag progress and never exceeds its cap`() {
+        assertEquals(0f, QingPredictiveBackDefaults.computeRouteScrimAlpha(0f), 1e-4f)
+        assertEquals(0f, QingPredictiveBackDefaults.computeRouteScrimAlpha(-0.4f), 1e-4f)
+
+        val mid = QingPredictiveBackDefaults.computeRouteScrimAlpha(0.5f)
+        assertTrue(mid > 0f)
+        assertTrue(mid < QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA)
+
+        assertEquals(
+            QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA,
+            QingPredictiveBackDefaults.computeRouteScrimAlpha(1f),
+            1e-4f,
+        )
+        assertEquals(
+            QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA,
+            QingPredictiveBackDefaults.computeRouteScrimAlpha(2.5f),
+            1e-4f,
+        )
+        assertTrue(QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA in 0.2f..0.4f)
+    }
+
+    @Test
     fun `max shift formula enforces 8dp margin and non-negative floor with clamped vertical shift and cached shapes`() {
         val marginPx = 24f // e.g., 8dp at xxhdpi (3.0 density)
         assertEquals(30f, QingPredictiveBackDefaults.computeMaxShiftPx(1080f, marginPx), 1e-4f)

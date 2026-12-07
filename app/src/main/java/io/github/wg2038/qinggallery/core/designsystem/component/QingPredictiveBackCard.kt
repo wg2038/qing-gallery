@@ -5,7 +5,11 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -15,11 +19,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -44,6 +52,9 @@ internal object QingPredictiveBackDefaults {
     const val MAX_CORNER_RADIUS_DP = 28f
     const val CARD_MARGIN_DP = 8f
     const val BACKDROP_FADE_FACTOR = 0.45f
+
+    /** Peak darkness of the scrim revealed behind a shrinking secondary route card. */
+    const val ROUTE_SCRIM_MAX_ALPHA = 0.32f
 
     private const val CORNER_STEP_DP = 0.25f
     private const val VERTICAL_DRAG_RANGE_FRACTION = 0.4f
@@ -92,6 +103,14 @@ internal object QingPredictiveBackDefaults {
             .coerceIn(0, CachedCornerShapes.lastIndex)
         return CachedCornerShapes[index]
     }
+
+    /**
+     * Allocation-free scrim alpha for the background uncovered behind a shrinking route card:
+     * grows with drag progress so the revealed layer reads as a soft M3E dim, never a hard cut.
+     */
+    fun computeRouteScrimAlpha(progress: Float): Float =
+        (StandardDecelerateEasing.transform(progress.coerceIn(0f, 1f)) * ROUTE_SCRIM_MAX_ALPHA)
+            .coerceIn(0f, ROUTE_SCRIM_MAX_ALPHA)
 }
 
 /**
@@ -231,3 +250,74 @@ fun Modifier.qingPredictiveBackCard(state: QingPredictiveBackState): Modifier =
             clip = false
         }
     }
+
+/**
+ * Unified M3E predictive back container for every secondary `NavHost` destination.
+ *
+ * While the system back gesture is dragging, the whole route shrinks with a real-time
+ * `0.dp -> 28.dp` corner clip while a soft scrim is revealed behind it. Releasing early restores
+ * the card with `QingMotionTokens.spatialNoBouncy()`, and committing (gesture or in-page back
+ * button) hands control back to [onNavigateBack] exactly once.
+ *
+ * [content] receives the container-owned `navigateBack` so top-bar back buttons and predictive
+ * back share the same card-out choreography instead of stacking a second NavHost transition.
+ */
+@Composable
+fun QingPredictiveBackRouteContainer(
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable (navigateBack: () -> Unit) -> Unit,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var isExiting by remember { mutableStateOf(false) }
+
+    // Declared before the handler so the gesture and in-page back buttons share one exit path.
+    var finishRoute: (Boolean) -> Unit = { }
+
+    val backState = rememberQingPredictiveBackState(
+        enabled = enabled && !isExiting,
+        onBackCompleted = { finishRoute(false) },
+    )
+
+    finishRoute = { animateCard ->
+        if (!isExiting) {
+            isExiting = true
+            coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                if (animateCard) {
+                    backState.animateToComplete()
+                }
+                onNavigateBack()
+                // Reached only when the caller stayed on this route (scope survived the pop), so a
+                // failed navigation never leaves the card stuck at 90% scale under the scrim.
+                withFrameNanos { }
+                backState.animateReset()
+                isExiting = false
+            }
+        }
+    }
+
+    val navigateBack: () -> Unit = { finishRoute(true) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Scrim sits in its own layer so progress only invalidates the draw phase.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val alpha = QingPredictiveBackDefaults.computeRouteScrimAlpha(backState.progress)
+                    if (alpha > 0.001f) {
+                        drawRect(Color.Black.copy(alpha = alpha))
+                    }
+                },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .qingPredictiveBackCard(backState)
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            content(navigateBack)
+        }
+    }
+}

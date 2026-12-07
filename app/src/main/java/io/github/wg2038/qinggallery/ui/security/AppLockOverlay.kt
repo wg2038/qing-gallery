@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,9 +27,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Delay after the last digit so the filled dots finish their spring before verification starts. */
+private const val PIN_AUTO_SUBMIT_DELAY_MS = 100L
 
 /**
  * Fullscreen M3E privacy shield guarding the entire application when App Lock is engaged.
@@ -52,6 +57,8 @@ fun AppLockOverlay(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var lockoutUntilMillis by remember { mutableLongStateOf(0L) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    var isVerifying by remember { mutableStateOf(false) }
 
     // The lock screen sits above possibly sensitive content: never let it reach screenshots
     // or the Recents snapshot.
@@ -104,6 +111,55 @@ fun AppLockOverlay(
         }
     }
 
+    val submitPin: () -> Unit = {
+        val lockedOut = lockoutSecondsLeft > 0
+        if (!lockedOut && !isVerifying && pin.length >= PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
+            isVerifying = true
+            coroutineScope.launch {
+                try {
+                    when (val result = onVerifyPin(pin)) {
+                        is PinVerificationResult.Success -> Unit
+
+                        is PinVerificationResult.LockedOut -> {
+                            pin = ""
+                            shakeTrigger++
+                            lockoutUntilMillis = System.currentTimeMillis() + result.retryAfterMillis
+                            nowMillis = System.currentTimeMillis()
+                        }
+
+                        is PinVerificationResult.WrongPin -> {
+                            pin = ""
+                            shakeTrigger++
+                            val remaining = result.remainingAttemptsBeforeDelay
+                            errorMessage = if (remaining in 1..2) {
+                                resources.getQuantityString(
+                                    R.plurals.security_pin_attempts_left,
+                                    remaining,
+                                    remaining,
+                                )
+                            } else {
+                                resources.getString(R.string.security_pin_wrong)
+                            }
+                        }
+                    }
+                } finally {
+                    isVerifying = false
+                }
+            }
+        }
+    }
+
+    // Four digits fully entered: verify automatically once the dots settle, matching PinSetupDialog.
+    LaunchedEffect(pin, lockoutSecondsLeft, isVerifying) {
+        if (lockoutSecondsLeft == 0 &&
+            !isVerifying &&
+            pin.length >= PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH
+        ) {
+            delay(PIN_AUTO_SUBMIT_DELAY_MS)
+            submitPin()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -113,6 +169,8 @@ fun AppLockOverlay(
                     awaitFirstDown(requireUnconsumed = false)
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Main)
+                        // Consume every change so no touch ever leaks to the unlocked UI beneath.
+                        event.changes.forEach { it.consume() }
                     } while (event.changes.any { it.pressed })
                 }
             }
@@ -126,40 +184,16 @@ fun AppLockOverlay(
             pin = pin,
             errorMessage = displayedError,
             showBiometricButton = canBiometric,
+            // The 4th digit auto-verifies, so the redundant unlock button stays hidden.
+            showActionButton = false,
+            shakeTrigger = shakeTrigger,
             onPinChange = { next ->
                 if (lockoutSecondsLeft == 0) {
                     pin = next
                     errorMessage = null
                 }
             },
-            onSubmitPin = {
-                if (lockoutSecondsLeft == 0) {
-                    coroutineScope.launch {
-                        when (val result = onVerifyPin(pin)) {
-                            is PinVerificationResult.Success -> Unit
-                            is PinVerificationResult.LockedOut -> {
-                                pin = ""
-                                lockoutUntilMillis = System.currentTimeMillis() + result.retryAfterMillis
-                                nowMillis = System.currentTimeMillis()
-                            }
-
-                            is PinVerificationResult.WrongPin -> {
-                                pin = ""
-                                val remaining = result.remainingAttemptsBeforeDelay
-                                errorMessage = if (remaining in 1..2) {
-                                    resources.getQuantityString(
-                                        R.plurals.security_pin_attempts_left,
-                                        remaining,
-                                        remaining,
-                                    )
-                                } else {
-                                    resources.getString(R.string.security_pin_wrong)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
+            onSubmitPin = submitPin,
             onBiometricClick = launchBiometric,
         )
     }

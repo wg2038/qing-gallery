@@ -67,34 +67,47 @@ class LockedVaultViewModel(
 
             LockedVaultIntent.SubmitPinClicked -> {
                 val pin = currentState.pinInput
+                // Guard against double submits from the auto-verify delay while a check is in flight.
+                if (pin.isBlank() || currentState.isVerifyingPin) return
+                setState { copy(isVerifyingPin = true) }
                 viewModelScope.launch {
-                    when (val result = securityStore.verifyPin(pin)) {
-                        is PinVerificationResult.Success -> unlockVault()
+                    try {
+                        when (val result = securityStore.verifyPin(pin)) {
+                            is PinVerificationResult.Success -> unlockVault()
 
-                        is PinVerificationResult.LockedOut -> setState {
-                            copy(
-                                pinInput = "",
-                                pinError = appContext.getString(
-                                    R.string.security_pin_locked_out,
-                                    ((result.retryAfterMillis + 999L) / 1000L).toInt(),
-                                ),
-                            )
+                            is PinVerificationResult.LockedOut -> setState {
+                                copy(
+                                    isVerifyingPin = false,
+                                    pinInput = "",
+                                    pinErrorShakeTrigger = pinErrorShakeTrigger + 1,
+                                    pinError = appContext.getString(
+                                        R.string.security_pin_locked_out,
+                                        ((result.retryAfterMillis + 999L) / 1000L).toInt(),
+                                    ),
+                                )
+                            }
+
+                            is PinVerificationResult.WrongPin -> setState {
+                                val remaining = result.remainingAttemptsBeforeDelay
+                                copy(
+                                    isVerifyingPin = false,
+                                    pinInput = "",
+                                    pinErrorShakeTrigger = pinErrorShakeTrigger + 1,
+                                    pinError = if (remaining in 1..2) {
+                                        appContext.resources.getQuantityString(
+                                            R.plurals.security_pin_attempts_left,
+                                            remaining,
+                                            remaining,
+                                        )
+                                    } else {
+                                        appContext.getString(R.string.security_pin_wrong)
+                                    },
+                                )
+                            }
                         }
-
-                        is PinVerificationResult.WrongPin -> setState {
-                            val remaining = result.remainingAttemptsBeforeDelay
-                            copy(
-                                pinInput = "",
-                                pinError = if (remaining in 1..2) {
-                                    appContext.resources.getQuantityString(
-                                        R.plurals.security_pin_attempts_left,
-                                        remaining,
-                                        remaining,
-                                    )
-                                } else {
-                                    appContext.getString(R.string.security_pin_wrong)
-                                },
-                            )
+                    } finally {
+                        if (currentState.isVerifyingPin) {
+                            setState { copy(isVerifyingPin = false) }
                         }
                     }
                 }
@@ -175,6 +188,7 @@ class LockedVaultViewModel(
                         previewItem = null,
                         pinInput = "",
                         pinError = null,
+                        isVerifyingPin = false,
                     )
                 }
             }
@@ -188,6 +202,7 @@ class LockedVaultViewModel(
                 isLoading = true,
                 pinInput = "",
                 pinError = null,
+                isVerifyingPin = false,
             )
         }
         viewModelScope.launch {

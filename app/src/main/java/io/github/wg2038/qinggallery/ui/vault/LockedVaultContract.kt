@@ -18,6 +18,10 @@ data class LockedVaultUiState(
     val showDeleteConfirmDialog: Boolean = false,
     val pinInput: String = "",
     val pinError: String? = null,
+    /** True while a PIN verification round-trip is in flight (guards duplicate auto-submits). */
+    val isVerifyingPin: Boolean = false,
+    /** Monotonic counter incremented on every failed PIN attempt to drive the dots shake. */
+    val pinErrorShakeTrigger: Int = 0,
 ) : UiState {
     val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }

@@ -37,6 +37,10 @@ private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
  * 2. Video Playback (2 items)
  * 3. Privacy & Library (EXIF strip, App Lock, conditional Biometric/Timeout, PIN, Safe Folder, Hidden, Trash Retention)
  * 4. About (minimal single-row entry)
+ *
+ * The route host wraps this screen in `QingPredictiveBackRouteContainer`, so [onNavigateBack] runs the
+ * shared M3E card-out choreography (scale to 90% + 28dp corner + scrim) for both the top bar button
+ * and the system predictive back gesture.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorScreen
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorViewModel
@@ -42,11 +43,13 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        ImageEditorScreen(
-            viewModel = vm,
-            onNavigateBack = { navController.popBackStack() },
-            onSavedExit = { navController.popBackStack() },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            ImageEditorScreen(
+                viewModel = vm,
+                onNavigateBack = navigateBack,
+                onSavedExit = navigateBack,
+            )
+        }
     }
 
     composable(
@@ -63,11 +66,13 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        VideoEditorScreen(
-            viewModel = vm,
-            onNavigateBack = { navController.popBackStack() },
-            onExportedExit = { navController.popBackStack() },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            VideoEditorScreen(
+                viewModel = vm,
+                onNavigateBack = navigateBack,
+                onExportedExit = navigateBack,
+            )
+        }
     }
 }
 

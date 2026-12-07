@@ -17,6 +17,11 @@ object PinCredentialHelper {
     private const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
     const val MIN_PIN_LENGTH = 4
+
+    /**
+     * Longest PIN accepted by [verifyPin] / [isValidPinFormat] for legacy 5–6 digit credentials.
+     * The UI always renders and captures exactly [REQUIRED_SETUP_PIN_LENGTH] digits.
+     */
     const val MAX_PIN_LENGTH = 6
     const val REQUIRED_SETUP_PIN_LENGTH = 4
 
@@ -28,6 +33,7 @@ object PinCredentialHelper {
     fun isValidPinFormat(pin: String): Boolean =
         pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }
 
+    /** Every PIN written by the current UI is exactly 4 digits. */
     fun isValidSetupPinFormat(pin: String): Boolean =
         pin.length == REQUIRED_SETUP_PIN_LENGTH && pin.all { it.isDigit() }
 

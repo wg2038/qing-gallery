@@ -2,11 +2,14 @@ package io.github.wg2038.qinggallery.ui.navigation
 
 import android.content.Context
 import android.content.res.Resources
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.ui.about.AboutScreen
 import io.github.wg2038.qinggallery.ui.about.AboutViewModel
 import io.github.wg2038.qinggallery.ui.about.LicensesScreen
@@ -37,24 +40,26 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        SearchRouteScreen(
-            viewModel = searchViewModel,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenMediaViewer = { mediaId ->
-                onOpenMediaViewer(mediaId, "all")
-            },
-            onOpenCategory = { type ->
-                val title = resources.getString(quickCollectionTitleRes(type))
-                navController.navigate(
-                    QingRoute.collectionDetail(
-                        target = CollectionTarget.fromQuickType(type),
-                        bucketId = -1L,
-                        title = title,
-                    ),
-                )
-            },
-            onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            SearchRouteScreen(
+                viewModel = searchViewModel,
+                onNavigateBack = navigateBack,
+                onOpenMediaViewer = { mediaId ->
+                    onOpenMediaViewer(mediaId, "all")
+                },
+                onOpenCategory = { type ->
+                    val title = resources.getString(quickCollectionTitleRes(type))
+                    navController.navigate(
+                        QingRoute.collectionDetail(
+                            target = CollectionTarget.fromQuickType(type),
+                            bucketId = -1L,
+                            title = title,
+                        ),
+                    )
+                },
+                onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
+            )
+        }
     }
 
     composable(QingRoute.SETTINGS) {
@@ -69,12 +74,14 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 initialPrivacySettings = appContainer.appLockManager.privacySettings.value,
             )
         }
-        SettingsScreen(
-            viewModel = settingsViewModel,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
-            onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            SettingsScreen(
+                viewModel = settingsViewModel,
+                onNavigateBack = navigateBack,
+                onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
+                onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
+            )
+        }
     }
 
     composable(QingRoute.ABOUT) {
@@ -85,18 +92,20 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
-        AboutScreen(
-            viewModel = aboutViewModel,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenUpdateLog = { navController.navigate(QingRoute.UPDATE_LOG) },
-            onOpenLicenses = { navController.navigate(QingRoute.LICENSES) },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            AboutScreen(
+                viewModel = aboutViewModel,
+                onNavigateBack = navigateBack,
+                onOpenUpdateLog = { navController.navigate(QingRoute.UPDATE_LOG) },
+                onOpenLicenses = { navController.navigate(QingRoute.LICENSES) },
+            )
+        }
     }
 
     composable(QingRoute.LICENSES) {
-        LicensesScreen(
-            onNavigateBack = { navController.popBackStack() },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            LicensesScreen(onNavigateBack = navigateBack)
+        }
     }
 
     composable(QingRoute.UPDATE_LOG) {
@@ -106,10 +115,12 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
-        UpdateLogScreen(
-            viewModel = updateLogViewModel,
-            onNavigateBack = { navController.popBackStack() },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            UpdateLogScreen(
+                viewModel = updateLogViewModel,
+                onNavigateBack = navigateBack,
+            )
+        }
     }
 
     composable(QingRoute.LOCKED_VAULT) {
@@ -121,12 +132,22 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 securityStore = appContainer.securityPreferencesStore,
             )
         }
-        LockedVaultScreen(
-            viewModel = vaultViewModel,
-            vaultRepository = appContainer.lockedVaultRepository,
-            keyProvider = appContainer.keystoreVaultKeyProvider,
+        val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
+        QingPredictiveBackRouteContainer(
+            // Selection mode and the PIN / delete / preview overlays keep their own back handling.
+            enabled = !vaultState.isSelectionMode &&
+                !vaultState.showPinSetupDialog &&
+                !vaultState.showDeleteConfirmDialog &&
+                vaultState.previewItem == null,
             onNavigateBack = { navController.popBackStack() },
-        )
+        ) { navigateBack ->
+            LockedVaultScreen(
+                viewModel = vaultViewModel,
+                vaultRepository = appContainer.lockedVaultRepository,
+                keyProvider = appContainer.keystoreVaultKeyProvider,
+                onNavigateBack = navigateBack,
+            )
+        }
     }
 
     composable(QingRoute.PLACES_MAP) {
@@ -139,19 +160,21 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        PlacesMapScreen(
-            viewModel = placesViewModel,
-            onNavigateBack = { navController.popBackStack() },
-            onOpenCityMedia = { placeKey, cityTitle ->
-                navController.navigate(
-                    QingRoute.collectionDetail(
-                        target = CollectionTarget.PLACE,
-                        bucketId = -1L,
-                        title = cityTitle,
-                        placeKey = placeKey,
-                    ),
-                )
-            },
-        )
+        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+            PlacesMapScreen(
+                viewModel = placesViewModel,
+                onNavigateBack = navigateBack,
+                onOpenCityMedia = { placeKey, cityTitle ->
+                    navController.navigate(
+                        QingRoute.collectionDetail(
+                            target = CollectionTarget.PLACE,
+                            bucketId = -1L,
+                            title = cityTitle,
+                            placeKey = placeKey,
+                        ),
+                    )
+                },
+            )
+        }
     }
 }

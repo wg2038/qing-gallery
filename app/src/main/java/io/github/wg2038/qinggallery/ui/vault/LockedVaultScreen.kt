@@ -62,6 +62,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
+import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.ui.collections.DetailActionPill
@@ -70,7 +71,11 @@ import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinKeypadPanel
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.security.SecureWindowEffect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Delay after the last digit so the filled dots finish their spring before verification starts. */
+private const val PIN_AUTO_SUBMIT_DELAY_MS = 100L
 
 @Composable
 fun LockedVaultScreen(
@@ -135,6 +140,15 @@ fun LockedVaultScreen(
         viewModel.onIntent(LockedVaultIntent.ClearSelectionClicked)
     }
 
+    // Four digits fully entered: submit automatically after the dots settle (~100ms).
+    LaunchedEffect(state.pinInput, state.isUnlocked, state.isVerifyingPin) {
+        if (state.isUnlocked || state.isVerifyingPin) return@LaunchedEffect
+        if (state.pinInput.length >= PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
+            delay(PIN_AUTO_SUBMIT_DELAY_MS)
+            viewModel.onIntent(LockedVaultIntent.SubmitPinClicked)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -167,14 +181,6 @@ fun LockedVaultScreen(
                         style = MaterialTheme.typography.headlineSmall.emphasized(),
                         modifier = Modifier.weight(1f),
                     )
-                    if (state.isUnlocked) {
-                        IconButton(onClick = { viewModel.onIntent(LockedVaultIntent.LockVaultNow) }) {
-                            Icon(
-                                imageVector = QingIcons.Lock,
-                                contentDescription = stringResource(R.string.vault_lock_now),
-                            )
-                        }
-                    }
                 }
             }
         },
@@ -242,6 +248,9 @@ fun LockedVaultScreen(
                             pin = state.pinInput,
                             errorMessage = state.pinError,
                             showBiometricButton = canBiometric,
+                            // Auto-verify once the 4th digit lands, exactly like PinSetupDialog.
+                            showActionButton = false,
+                            shakeTrigger = state.pinErrorShakeTrigger,
                             onPinChange = { viewModel.onIntent(LockedVaultIntent.PinInputChanged(it)) },
                             onSubmitPin = { viewModel.onIntent(LockedVaultIntent.SubmitPinClicked) },
                             onBiometricClick = promptBiometric,

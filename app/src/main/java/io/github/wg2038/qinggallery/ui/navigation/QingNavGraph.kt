@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -34,6 +35,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
@@ -144,8 +146,8 @@ fun QingNavGraph(
                         animationSpec = QingMotionTokens.navForwardSpatial(),
                     ) + fadeOut(QingMotionTokens.navForwardFade())
                 },
-                popEnterTransition = { navPredictivePopEnterTransition() },
-                popExitTransition = { navPredictivePopExitTransition() },
+                popEnterTransition = { navPopRevealTransition() },
+                popExitTransition = { navPopDismissTransition() },
             ) {
                 composable(
                     route = QingRoute.ONBOARDING,
@@ -275,13 +277,21 @@ fun QingNavGraph(
                             placeKey = placeKey,
                         )
                     }
-                    AlbumDetailScreen(
-                        viewModel = detailViewModel,
+                    val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
+                    QingPredictiveBackRouteContainer(
+                        enabled = !detailState.isSelectionMode &&
+                            detailState.pendingPermanentDeleteItems.isEmpty() &&
+                            !detailState.showPinSetupForVault,
                         onNavigateBack = { navController.popBackStack() },
-                        onOpenViewer = { mediaId ->
-                            openViewer(mediaId, viewerScope)
-                        },
-                    )
+                    ) { navigateBack ->
+                        AlbumDetailScreen(
+                            viewModel = detailViewModel,
+                            onNavigateBack = navigateBack,
+                            onOpenViewer = { mediaId ->
+                                openViewer(mediaId, viewerScope)
+                            },
+                        )
+                    }
                 }
 
                 addSecondaryDestinationRoutes(
@@ -357,16 +367,13 @@ fun QingNavGraph(
     }
 }
 
-private fun navPredictivePopEnterTransition(): EnterTransition =
-    scaleIn(
-        initialScale = 0.92f,
-        transformOrigin = TransformOrigin.Center,
-        animationSpec = QingMotionTokens.navPredictiveSpatial(),
-    ) + fadeIn(animationSpec = QingMotionTokens.navPredictiveFadeIn())
+private fun navPopRevealTransition(): EnterTransition =
+    // The revealed destination is already at rest behind the shrinking card, so it must not run
+    // its own scale/fade (that would double-animate against QingPredictiveBackRouteContainer).
+    EnterTransition.None
 
-private fun navPredictivePopExitTransition(): ExitTransition =
-    scaleOut(
-        targetScale = 0.94f,
-        transformOrigin = TransformOrigin.Center,
-        animationSpec = QingMotionTokens.navPredictiveSpatial(),
-    ) + fadeOut(animationSpec = QingMotionTokens.navPredictiveFadeOut())
+private fun navPopDismissTransition(): ExitTransition =
+    // The outgoing secondary route owns its whole M3E card choreography (scale, 28dp corner,
+    // scrim) inside QingPredictiveBackRouteContainer; a NavHost scaleOut/fadeOut here would
+    // stack a second scale and linearly fade out long before the gesture commits.
+    ExitTransition.None
