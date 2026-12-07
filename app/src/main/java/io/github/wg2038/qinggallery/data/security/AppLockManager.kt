@@ -9,7 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -92,6 +91,4 @@ class AppLockManager(
     fun unlockAppViaBiometric() {
         _isAppLocked.value = false
     }
-
-    suspend fun currentSettingsSnapshot(): PrivacySettings = securityStore.privacySettings.first()
 }

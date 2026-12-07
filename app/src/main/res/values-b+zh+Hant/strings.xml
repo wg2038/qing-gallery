@@ -188,7 +188,6 @@
     <string name="action_lock_short">鎖定</string>
     <string name="action_move_to_vault">移至安全資料夾</string>
     <string name="vault_title">安全資料夾</string>
-    <string name="vault_lock_now">立即鎖定</string>
     <string name="vault_unlock_title">驗證以進入安全資料夾</string>
     <string name="vault_unlock_subtitle">請透過生物辨識或隱私 PIN 碼解鎖加密空間</string>
     <string name="vault_biometric_title">安全資料夾</string>

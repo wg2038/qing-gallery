@@ -8,7 +8,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.provider.Settings
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
@@ -25,14 +24,6 @@ import org.robolectric.shadows.ShadowContentResolver
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SystemMediaRequestsTest {
-
-    @Test
-    fun `manage media settings intent targets ACTION_REQUEST_MANAGE_MEDIA for package`() {
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        val intent = SystemMediaRequests.createManageMediaSettingsIntent(context)
-        assertEquals(Settings.ACTION_REQUEST_MANAGE_MEDIA, intent.action)
-        assertEquals("package:${context.packageName}", intent.dataString)
-    }
 
     @Test
     fun `direct write helpers return false when MANAGE_MEDIA is ungranted`() {

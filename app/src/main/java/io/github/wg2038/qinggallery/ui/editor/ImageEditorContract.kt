@@ -13,7 +13,6 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
-import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
 
 enum class EditorTab {

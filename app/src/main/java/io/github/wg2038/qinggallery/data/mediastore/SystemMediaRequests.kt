@@ -22,26 +22,6 @@ object SystemMediaRequests {
     fun canManageMedia(context: Context): Boolean =
         runCatching { MediaStore.canManageMedia(context) }.getOrDefault(false)
 
-    fun createManageMediaSettingsIntent(context: Context): Intent = Intent(
-        android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
-        "package:${context.packageName}".toUri(),
-    )
-
-    fun launchManageMediaSettings(context: Context) {
-        runCatching {
-            context.startActivity(createManageMediaSettingsIntent(context))
-        }.onFailure {
-            runCatching {
-                context.startActivity(
-                    Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        "package:${context.packageName}".toUri(),
-                    ),
-                )
-            }
-        }
-    }
-
     fun tryDirectTrash(
         context: Context,
         uris: List<Uri>,

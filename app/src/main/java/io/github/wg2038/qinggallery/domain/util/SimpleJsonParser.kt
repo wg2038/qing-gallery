@@ -15,25 +15,6 @@ object SimpleJsonParser {
     @Suppress("UNCHECKED_CAST")
     fun parseArray(rawJson: String): List<Any?> =
         parse(rawJson) as? List<Any?> ?: error("JSON root must be an array")
-
-    fun quoteJson(value: String): String = buildString(value.length + 2) {
-        append('"')
-        for (ch in value) {
-            when (ch) {
-                '\\' -> append("\\\\")
-                '"' -> append("\\\"")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (ch.code < 0x20) {
-                    append("\\u").append(ch.code.toString(16).padStart(4, '0'))
-                } else {
-                    append(ch)
-                }
-            }
-        }
-        append('"')
-    }
 }
 
 private class JsonScanner(private val input: String) {

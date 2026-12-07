@@ -140,12 +140,6 @@ class QingAppContainer(
         appLockManager
     }
 
-    fun updateThemeConfig(config: QingThemeConfig) {
-        appScope.launch {
-            preferencesRepository.setThemeConfig(config)
-        }
-    }
-
     fun prewarmFontsAsync() {
         appScope.launch(dispatchers.io) {
             prewarmPrimaryFonts(appContext)
@@ -172,12 +166,6 @@ class QingAppContainer(
                 workManager.cancelUniqueWork(LEGACY_UPDATE_CHECK_WORK_NAME)
                 workManager.cancelUniqueWork(LEGACY_AI_INDEXER_WORK_NAME)
             }
-            cleanupLegacyAiArtifacts()
-        }
-    }
-
-    fun cleanupLegacyAiArtifactsAsync() {
-        appScope.launch(dispatchers.io) {
             cleanupLegacyAiArtifacts()
         }
     }

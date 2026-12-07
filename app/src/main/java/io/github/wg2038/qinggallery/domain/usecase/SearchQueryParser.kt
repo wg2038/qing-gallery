@@ -29,9 +29,6 @@ data class ParsedSearchQuery(
             !onlyScreenshots &&
             !onlyGifs &&
             textTerms.isEmpty()
-
-    val hasStructuredFiltersOnly: Boolean
-        get() = !isEmpty && textTerms.isEmpty()
 }
 
 data class LocationCluster(

@@ -168,17 +168,6 @@ object QingTextStyles {
         letterSpacing = 0.05.sp,
     )
 
-    fun cardCategoryTitleStyle(
-        useSystemFont: Boolean,
-        @Suppress("UNUSED_PARAMETER") isDark: Boolean,
-    ): TextStyle = TextStyle(
-        fontFamily = googleFamily(useSystemFont),
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.sp,
-    )
-
     fun navCapsuleLabelStyle(
         useSystemFont: Boolean,
         @Suppress("UNUSED_PARAMETER") isDark: Boolean,
@@ -218,20 +207,6 @@ object QingTextStyles {
     @Composable
     @ReadOnlyComposable
     fun timelineDateHeader(): TextStyle = timelineDateHeaderStyle(
-        useSystemFont = LocalQingThemeConfig.current.useSystemFont,
-        isDark = LocalQingIsDarkTheme.current,
-    )
-
-    @Composable
-    @ReadOnlyComposable
-    fun cardCategoryTitle(): TextStyle = cardCategoryTitleStyle(
-        useSystemFont = LocalQingThemeConfig.current.useSystemFont,
-        isDark = LocalQingIsDarkTheme.current,
-    )
-
-    @Composable
-    @ReadOnlyComposable
-    fun navCapsuleLabel(): TextStyle = navCapsuleLabelStyle(
         useSystemFont = LocalQingThemeConfig.current.useSystemFont,
         isDark = LocalQingIsDarkTheme.current,
     )

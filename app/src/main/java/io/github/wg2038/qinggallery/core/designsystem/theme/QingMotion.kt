@@ -108,13 +108,7 @@ object QingMotionTokens {
         stiffness = Spring.StiffnessLow,
     )
 
-    /** Shared-element geometry spring tailored for photo grid <-> fullscreen transitions. */
-    val SharedBoundsSpring: FiniteAnimationSpec<Rect> = spring(
-        dampingRatio = 0.86f,
-        stiffness = Spring.StiffnessMediumLow,
-    )
-
-    /** Generic shared-element spring matching [SharedBoundsSpring] physics (`0.86f`, `StiffnessMediumLow`). */
+    /** Generic shared-element spring matching the `0.86f` / `StiffnessMediumLow` hero physics. */
     fun <T> sharedBoundsSpring(): FiniteAnimationSpec<T> = spring(
         dampingRatio = 0.86f,
         stiffness = Spring.StiffnessMediumLow,

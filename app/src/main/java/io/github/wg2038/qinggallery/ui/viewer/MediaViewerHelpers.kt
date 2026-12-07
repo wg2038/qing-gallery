@@ -6,32 +6,9 @@ import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
 import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
-import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
-import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 
 internal object MediaViewerHelpers {
-
-    fun filterByScope(allItems: List<MediaItem>, scope: String): List<MediaItem> {
-        val aggregator = AlbumAggregationUseCase()
-        return when {
-            scope == "all" -> allItems.filter { !it.isTrashed }
-            scope == "QUICK_FAVORITES" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.FAVORITES)
-            scope == "QUICK_TRASH" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.TRASH)
-            scope == "QUICK_VIDEOS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.VIDEOS)
-            scope == "QUICK_SCREENSHOTS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
-            scope == "QUICK_GIFS" -> aggregator.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
-            scope.startsWith("place_") -> {
-                LocationClusterUseCase.filterByPlaceKey(allItems, scope.removePrefix("place_"))
-            }
-            scope.startsWith("bucket_") -> {
-                val bucketId = scope.removePrefix("bucket_").toLongOrNull()
-                if (bucketId == null) allItems else allItems.filter { !it.isTrashed && it.bucketId == bucketId }
-            }
-            else -> allItems.filter { !it.isTrashed }
-        }
-    }
 
     suspend fun resolveExifAndSyncLocation(
         exifResolver: LocalExifResolver,

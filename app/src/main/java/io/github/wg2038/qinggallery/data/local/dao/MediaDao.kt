@@ -11,7 +11,6 @@ import io.github.wg2038.qinggallery.data.local.entity.AlbumBucketAggregateRow
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.local.entity.MediaGeotagProjection
 import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
-import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import io.github.wg2038.qinggallery.data.local.entity.QuickCollectionSummaryRow
 import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import kotlinx.coroutines.flow.Flow
@@ -196,9 +195,6 @@ interface MediaDao {
         hasHidden: Int,
         hiddenBucketIds: List<Long>,
     ): PagingSource<Int, MediaEntity>
-
-    @Query("SELECT id, dateModifiedSeconds, isFavorite, isTrashed FROM media_items")
-    suspend fun getAllSyncStamps(): List<MediaSyncStamp>
 
     @Query(
         """

@@ -188,7 +188,6 @@
     <string name="action_lock_short">锁定</string>
     <string name="action_move_to_vault">移入安全文件夹</string>
     <string name="vault_title">安全文件夹</string>
-    <string name="vault_lock_now">立即锁定</string>
     <string name="vault_unlock_title">验证以进入安全文件夹</string>
     <string name="vault_unlock_subtitle">请通过生物识别或隐私 PIN 码解锁加密空间</string>
     <string name="vault_biometric_title">安全文件夹</string>

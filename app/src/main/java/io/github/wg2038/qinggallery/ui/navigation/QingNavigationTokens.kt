@@ -16,7 +16,6 @@ object QingRoute {
 
     const val VIEWER_ARG_ID = "mediaId"
     const val VIEWER_ARG_SCOPE = "scope"
-    const val VIEWER_PATTERN = "viewer/{$VIEWER_ARG_ID}?scope={$VIEWER_ARG_SCOPE}"
 
     const val DETAIL_ARG_TARGET = "target"
     const val DETAIL_ARG_BUCKET = "bucketId"
