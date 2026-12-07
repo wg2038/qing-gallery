@@ -1,51 +1,55 @@
 package io.github.wg2038.qinggallery.data.repository
 
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
-import io.github.wg2038.qinggallery.domain.model.MediaItem
 
+/**
+ * Ids requiring a row upsert plus ids that vanished from MediaStore.
+ */
 data class MediaSyncDelta(
-    val upserts: List<MediaItem>,
+    val upsertIds: List<Long>,
     val removedIds: List<Long>,
 ) {
     val hasChanges: Boolean
-        get() = upserts.isNotEmpty() || removedIds.isNotEmpty()
+        get() = upsertIds.isNotEmpty() || removedIds.isNotEmpty()
 }
 
 /**
- * Pure incremental diff calculator comparing a fresh MediaStore snapshot against cached Room stamps.
+ * Pure incremental diff calculator comparing a fresh MediaStore stamp snapshot against
+ * cached Room stamps. Only ids are returned so the caller hydrates changed rows alone.
  */
 object MediaSyncDiffCalculator {
 
     fun calculate(
-        scanned: List<MediaItem>,
+        scannedStamps: List<MediaSyncStamp>,
         existingStamps: List<MediaSyncStamp>,
         forceFullReplace: Boolean = false,
     ): MediaSyncDelta {
-        val stampById = existingStamps.associateBy { it.id }
-        val scannedIds = HashSet<Long>(scanned.size)
-        val upserts = ArrayList<MediaItem>()
+        val existingById = existingStamps.associateBy { it.id }
+        val scannedIds = HashSet<Long>(scannedStamps.size)
+        val upsertIds = ArrayList<Long>()
 
-        for (item in scanned) {
-            scannedIds.add(item.id)
-            val existing = stampById[item.id]
+        for (stamp in scannedStamps) {
+            if (!scannedIds.add(stamp.id)) continue
+            val existing = existingById[stamp.id]
             val changed = forceFullReplace ||
                 existing == null ||
-                existing.dateModifiedSeconds != item.dateModifiedSeconds ||
-                existing.isFavorite != item.isFavorite ||
-                existing.isTrashed != item.isTrashed
+                existing.dateModifiedSeconds != stamp.dateModifiedSeconds ||
+                existing.isFavorite != stamp.isFavorite ||
+                existing.isTrashed != stamp.isTrashed
             if (changed) {
-                upserts.add(item)
+                upsertIds.add(stamp.id)
             }
         }
 
         val removedIds = existingStamps
             .asSequence()
-            .filter { it.id !in scannedIds }
             .map { it.id }
+            .filter { it !in scannedIds }
+            .distinct()
             .toList()
 
         return MediaSyncDelta(
-            upserts = upserts,
+            upsertIds = upsertIds,
             removedIds = removedIds,
         )
     }

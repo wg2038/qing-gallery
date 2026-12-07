@@ -5,54 +5,119 @@ import android.content.ContentUris
 import android.database.Cursor
 import android.os.Bundle
 import android.provider.MediaStore
+import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 
 /**
  * Pure Android 13+ (API 33+) MediaStore scanner querying `MediaStore.Files`
  * for both images and videos (including trashed status for safe Trash management).
+ *
+ * Syncing runs in two phases so a library of tens of thousands of rows is never fully
+ * re-hydrated on every change: [scanStamps] walks a narrow `_ID/DATE_MODIFIED` projection
+ * to detect new, modified and deleted rows, then [scanItems] hydrates only the changed ids.
  */
 class MediaStoreScanner(
     private val contentResolver: ContentResolver,
 ) {
-    fun scanAll(): List<MediaItem> {
-        val collectionUri = MediaStore.Files.getContentUri("external")
-        val items = ArrayList<MediaItem>(256)
+    /**
+     * Cheap full-library pass returning only the fields required to detect changes.
+     */
+    fun scanStamps(): List<MediaSyncStamp> {
+        val stamps = ArrayList<MediaSyncStamp>(256)
+        forEachCursor(STAMP_PROJECTION) { cursor, colIdx ->
+            val id = cursor.safeLong(colIdx.id)
+            if (id > 0L) {
+                stamps.add(
+                    MediaSyncStamp(
+                        id = id,
+                        dateModifiedSeconds = cursor.safeLong(colIdx.dateModified),
+                        isFavorite = cursor.safeInt(colIdx.isFavorite) == 1,
+                        isTrashed = cursor.safeInt(colIdx.isTrashed) == 1,
+                    ),
+                )
+            }
+        }
+        return stamps
+    }
 
-        val primaryCursor = runCatching {
-            contentResolver.query(collectionUri, PROJECTION, buildQueryArgs(includeTrashed = true), null)
-        }.getOrNull()
-
-        val cursorToRead = primaryCursor ?: runCatching {
-            contentResolver.query(collectionUri, PROJECTION, buildQueryArgs(includeTrashed = false), null)
-        }.getOrNull()
-
-        cursorToRead?.use { cursor ->
-            val colIdx = ColumnIndices(cursor)
-            if (colIdx.id < 0 || colIdx.mediaType < 0) return emptyList()
-            while (cursor.moveToNext()) {
-                val item = cursor.toMediaItem(colIdx) ?: continue
-                items.add(item)
+    /**
+     * Hydrates full rows for [ids] only, chunked to keep the SQL selection list bounded.
+     */
+    fun scanItems(ids: Collection<Long>): List<MediaItem> {
+        if (ids.isEmpty()) return emptyList()
+        val items = ArrayList<MediaItem>(ids.size)
+        val distinctIds = ids.asSequence().filter { it > 0L }.distinct().toList()
+        for (chunk in distinctIds.chunked(ID_CHUNK_SIZE)) {
+            forEachCursor(PROJECTION, idFilter = chunk) { cursor, colIdx ->
+                val item = cursor.toMediaItem(colIdx)
+                if (item != null) {
+                    items.add(item)
+                }
             }
         }
         return items
     }
 
-    private fun buildQueryArgs(includeTrashed: Boolean): Bundle = Bundle().apply {
+    private inline fun forEachCursor(
+        projection: Array<String>,
+        idFilter: Collection<Long>? = null,
+        onRow: (Cursor, ColumnIndices) -> Unit,
+    ) {
+        val collectionUri = MediaStore.Files.getContentUri("external")
+
+        val primaryCursor = runCatching {
+            contentResolver.query(
+                collectionUri,
+                projection,
+                buildQueryArgs(includeTrashed = true, ids = idFilter),
+                null,
+            )
+        }.getOrNull()
+
+        val cursorToRead = primaryCursor ?: runCatching {
+            contentResolver.query(
+                collectionUri,
+                projection,
+                buildQueryArgs(includeTrashed = false, ids = idFilter),
+                null,
+            )
+        }.getOrNull()
+
+        cursorToRead?.use { cursor ->
+            val colIdx = ColumnIndices(cursor)
+            if (colIdx.id < 0) return
+            while (cursor.moveToNext()) {
+                onRow(cursor, colIdx)
+            }
+        }
+    }
+
+    private fun buildQueryArgs(
+        includeTrashed: Boolean,
+        ids: Collection<Long>? = null,
+    ): Bundle = Bundle().apply {
         if (includeTrashed) {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
-        putString(
-            ContentResolver.QUERY_ARG_SQL_SELECTION,
+        val selection = StringBuilder(
             "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
         )
-        putStringArray(
-            ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-            arrayOf(
-                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
-                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
-            ),
+        val selectionArgs = mutableListOf(
+            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
         )
+        if (!ids.isNullOrEmpty()) {
+            selection.append(" AND ${MediaStore.MediaColumns._ID} IN (")
+            ids.forEachIndexed { index, id ->
+                if (index > 0) selection.append(',')
+                selection.append('?')
+                selectionArgs.add(id.toString())
+            }
+            selection.append(')')
+        }
+        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection.toString())
+        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs.toTypedArray())
         putString(
             ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
             "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns.DATE_ADDED} DESC",
@@ -130,8 +195,17 @@ class MediaStoreScanner(
         val isTrashed = cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
     }
 
-    private companion object {
-        val PROJECTION = arrayOf(
+    companion object {
+        internal const val ID_CHUNK_SIZE = 400
+
+        internal val STAMP_PROJECTION = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.IS_FAVORITE,
+            MediaStore.MediaColumns.IS_TRASHED,
+        )
+
+        internal val PROJECTION = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.MIME_TYPE,

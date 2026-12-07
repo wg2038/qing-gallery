@@ -202,18 +202,20 @@ class MediaRepositoryImpl(
             syncMutex.withLock {
                 _scanState.update { it.copy(isScanning = true) }
                 try {
-                    val scanned = scanner.scanAll()
                     val preservedFields = mediaDao.getAllPreservedLocalFields()
                     val preservedById = preservedFields.associateBy { it.id }
                     val existingStamps = preservedFields.map { it.toSyncStamp() }
+                    // Narrow projection pass first; full rows are hydrated only for changed ids.
+                    val scannedStamps = scanner.scanStamps()
                     val delta = MediaSyncDiffCalculator.calculate(
-                        scanned = scanned,
+                        scannedStamps = scannedStamps,
                         existingStamps = existingStamps,
                         forceFullReplace = forceFullScan,
                     )
                     if (delta.hasChanges) {
                         val now = System.currentTimeMillis()
-                        val enrichedUpserts = delta.upserts.map { item ->
+                        val upsertItems = scanner.scanItems(delta.upsertIds)
+                        val enrichedUpserts = upsertItems.map { item ->
                             val prev = preservedById[item.id]
                             val resolvedTrashedAt = when {
                                 !item.isTrashed -> null
