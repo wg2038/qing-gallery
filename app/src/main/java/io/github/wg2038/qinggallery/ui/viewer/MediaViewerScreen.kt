@@ -796,6 +796,7 @@ fun MediaViewerScreen(
                     isVideoPlaybackActive = isCurrentVideoPage,
                     isVideoPlayerPending = isVideoPlayerPending,
                     sharedExoPlayer = pageExoPlayer,
+                    isPagerScrolling = { pagerState.isScrollInProgress },
                     isMuted = state.isMuted,
                     autoPlayVideo = state.autoPlayVideo,
                     showChrome = chromeVisible,

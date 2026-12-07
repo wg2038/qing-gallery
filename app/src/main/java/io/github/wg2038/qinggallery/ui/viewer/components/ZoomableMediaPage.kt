@@ -260,6 +260,7 @@ fun ZoomableMediaPage(
     isVideoPlaybackActive: Boolean = isActivePage,
     isVideoPlayerPending: Boolean = false,
     sharedExoPlayer: ExoPlayer? = null,
+    isPagerScrolling: () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -317,6 +318,7 @@ fun ZoomableMediaPage(
     val latestMotionStart by rememberUpdatedState(onMotionLongPressStart)
     val latestMotionEnd by rememberUpdatedState(onMotionLongPressEnd)
     val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
+    val latestIsPagerScrolling by rememberUpdatedState(isPagerScrolling)
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
 
     val effectiveClosing = isClosing || heroTransition?.isClosing == true || isDismissCommitted
@@ -447,6 +449,9 @@ fun ZoomableMediaPage(
 
     val gestureModifier = if (!effectiveClosing) {
         Modifier
+            // Keys stay limited to identity: re-keying a live pointerInput (for example when the
+            // motion photo state resolves) cancels the gesture the user already started, which is
+            // what made a swipe occasionally do nothing. The motion-photo gate lives in the lambda.
             .pointerInput(media.id, media.mediaType) {
                 detectTapGestures(
                     onPress = {
@@ -621,13 +626,13 @@ fun ZoomableMediaPage(
                                     change.consume()
                                 }
                             } else {
-                                if (verticalGestureMode == 0 && change.isConsumed) {
+                                if (verticalGestureMode == 0 &&
+                                    (change.isConsumed || latestIsPagerScrolling())
+                                ) {
                                     verticalGestureMode = -1
                                 }
-                                if (!enterBlocking) {
-                                    totalDx += delta.x
-                                    totalDy += delta.y
-                                }
+                                totalDx += delta.x
+                                totalDy += delta.y
 
                                 var enteredModeThisEvent = false
                                 if (verticalGestureMode == 0 &&
