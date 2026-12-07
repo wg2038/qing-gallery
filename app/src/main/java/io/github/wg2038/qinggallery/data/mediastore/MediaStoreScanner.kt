@@ -22,10 +22,14 @@ class MediaStoreScanner(
 ) {
     /**
      * Cheap full-library pass returning only the fields required to detect changes.
+     *
+     * Returns `null` when MediaStore could not be queried at all: an empty diff would otherwise
+     * look like "every indexed item was deleted" and wipe the local index (trash state, location
+     * labels, hashes) on a transient resolver failure or a revoked grant.
      */
-    fun scanStamps(): List<MediaSyncStamp> {
+    fun scanStamps(): List<MediaSyncStamp>? {
         val stamps = ArrayList<MediaSyncStamp>(256)
-        forEachCursor(STAMP_PROJECTION) { cursor, colIdx ->
+        val read = forEachCursor(STAMP_PROJECTION) { cursor, colIdx ->
             val id = cursor.safeLong(colIdx.id)
             if (id > 0L) {
                 stamps.add(
@@ -38,7 +42,7 @@ class MediaStoreScanner(
                 )
             }
         }
-        return stamps
+        return if (read) stamps else null
     }
 
     /**
@@ -59,11 +63,12 @@ class MediaStoreScanner(
         return items
     }
 
+    /** @return false when neither the trashed-inclusive nor the plain query could be opened. */
     private inline fun forEachCursor(
         projection: Array<String>,
         idFilter: Collection<Long>? = null,
         onRow: (Cursor, ColumnIndices) -> Unit,
-    ) {
+    ): Boolean {
         val collectionUri = MediaStore.Files.getContentUri("external")
 
         val primaryCursor = runCatching {
@@ -82,15 +87,17 @@ class MediaStoreScanner(
                 buildQueryArgs(includeTrashed = false, ids = idFilter),
                 null,
             )
-        }.getOrNull()
+        }.getOrNull() ?: return false
 
-        cursorToRead?.use { cursor ->
+        cursorToRead.use { cursor ->
             val colIdx = ColumnIndices(cursor)
-            if (colIdx.id < 0) return
-            while (cursor.moveToNext()) {
-                onRow(cursor, colIdx)
+            if (colIdx.id >= 0) {
+                while (cursor.moveToNext()) {
+                    onRow(cursor, colIdx)
+                }
             }
         }
+        return true
     }
 
     private fun buildQueryArgs(

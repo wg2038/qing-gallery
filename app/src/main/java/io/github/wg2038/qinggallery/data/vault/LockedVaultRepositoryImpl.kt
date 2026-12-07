@@ -385,7 +385,8 @@ class LockedVaultRepositoryImpl(
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
             var sample = 1
-            while ((bounds.outWidth / (sample * 2)) >= 480 && (bounds.outHeight / (sample * 2)) >= 480) {
+            val longestEdge = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longestEdge / sample > 480) {
                 sample *= 2
             }
             val rot = context.contentResolver.openInputStream(uri)?.use { stream ->

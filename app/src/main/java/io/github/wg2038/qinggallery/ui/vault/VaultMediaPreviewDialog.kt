@@ -236,7 +236,8 @@ private fun VaultMemoryImagePreview(
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
-            while ((bounds.outWidth / (sample * 2)) >= 2048 && (bounds.outHeight / (sample * 2)) >= 2048) {
+            val longestEdge = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longestEdge / sample > 2048) {
                 sample *= 2
             }
             val raw = BitmapFactory.decodeByteArray(

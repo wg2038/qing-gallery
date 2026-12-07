@@ -5,6 +5,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntSize
 
 /**
@@ -22,6 +23,9 @@ private object SharePointerInputElement : ModifierNodeElement<SharePointerInputN
     override fun create(): SharePointerInputNode = SharePointerInputNode()
 
     override fun update(node: SharePointerInputNode) = Unit
+
+    // Stateless singleton modifier: nothing to surface and nothing to read reflectively.
+    override fun InspectorInfo.inspectableProperties() = Unit
 
     override fun equals(other: Any?): Boolean = other === this
 

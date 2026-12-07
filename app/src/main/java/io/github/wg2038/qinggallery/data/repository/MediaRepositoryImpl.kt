@@ -207,7 +207,14 @@ class MediaRepositoryImpl(
                     val preservedById = preservedFields.associateBy { it.id }
                     val existingStamps = preservedFields.map { it.toSyncStamp() }
                     // Narrow projection pass first; full rows are hydrated only for changed ids.
+                    // A failed query must never be diffed as "everything was deleted".
                     val scannedStamps = scanner.scanStamps()
+                    if (scannedStamps == null) {
+                        _scanState.update {
+                            it.copy(isScanning = false, lastError = "MediaStoreUnavailable")
+                        }
+                        return@withLock
+                    }
                     val delta = MediaSyncDiffCalculator.calculate(
                         scannedStamps = scannedStamps,
                         existingStamps = existingStamps,

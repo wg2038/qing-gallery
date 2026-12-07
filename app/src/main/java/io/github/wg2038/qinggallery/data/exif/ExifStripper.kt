@@ -269,7 +269,7 @@ object ExifStripper {
 
     private fun calculateSample(srcW: Int, srcH: Int, maxEdgePx: Int): Int {
         var sample = 1
-        while (max(srcW / (sample * 2), srcH / (sample * 2)) >= maxEdgePx) {
+        while (max(srcW / sample, srcH / sample) > maxEdgePx) {
             sample *= 2
         }
         return sample
@@ -285,42 +285,4 @@ object ExifStripper {
             file.delete()
             null
         }
-
-    suspend fun createClipboardImageUri(
-        context: Context,
-        item: MediaItem,
-        dispatchers: DispatcherProvider,
-    ): Uri? = withContext(dispatchers.io) {
-        val clipDir = File(context.cacheDir, "clipboard_media").apply {
-            mkdirs()
-            listFiles()?.forEach { it.delete() }
-        }
-        val safeName = item.displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val destFile = File(clipDir, "clip_${item.id}_$safeName")
-        val copied = try {
-            context.contentResolver.openInputStream(item.contentUri.toUri())?.use { input ->
-                FileOutputStream(destFile).use { output -> input.copyTo(output) }
-            }
-            destFile.exists() && destFile.length() > 0L
-        } catch (ce: CancellationException) {
-            destFile.delete()
-            throw ce
-        } catch (_: Throwable) {
-            false
-        }
-        if (!copied) {
-            destFile.delete()
-            return@withContext null
-        }
-
-        try {
-            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destFile)
-        } catch (ce: CancellationException) {
-            destFile.delete()
-            throw ce
-        } catch (_: Throwable) {
-            destFile.delete()
-            null
-        }
-    }
 }

@@ -41,9 +41,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -75,6 +75,9 @@ import kotlin.math.abs
 
 /** Full-resolution decode ceiling used for the base viewer layer; tiled zoom takes over past it. */
 private const val MAX_VIEWER_DECODE_PX = 2048
+
+/** Floor used before the window reports its container size, so the first frame never decodes 1px. */
+private const val MIN_VIEWER_DECODE_PX = 512
 
 /** Vertical drag-to-dismiss / EXIF-swipe only wins when it dominates horizontal travel 2:1. */
 private const val VERTICAL_DOMINANCE_RATIO = 2.0f
@@ -325,13 +328,15 @@ fun ZoomableMediaPage(
 
     val effectiveClosing = isClosing || heroTransition?.isClosing == true || isDismissCommitted
 
-    // Screen-bounded base decode: fast page turns no longer decode full-sensor originals.
+    // Window-bounded base decode: fast page turns no longer decode full-sensor originals.
     // Anything sharper is delivered by TiledRegionImageLayer once the user actually zooms.
-    val screenConfiguration = LocalConfiguration.current
-    val baseDecodePx = remember(density, screenConfiguration.screenWidthDp, screenConfiguration.screenHeightDp) {
-        with(density) {
-            maxOf(screenConfiguration.screenWidthDp, screenConfiguration.screenHeightDp).dp.toPx()
-        }.toInt().coerceIn(1, MAX_VIEWER_DECODE_PX)
+    // `LocalWindowInfo` reports pixel container size and skips the unrelated configuration
+    // changes (font scale, theme, ...) that would otherwise invalidate this composition.
+    val windowSize = LocalWindowInfo.current.containerSize
+    val baseDecodePx = remember(windowSize) {
+        val edge = maxOf(windowSize.width, windowSize.height)
+        val requested = if (edge > 0) edge else MIN_VIEWER_DECODE_PX
+        requested.coerceIn(MIN_VIEWER_DECODE_PX, MAX_VIEWER_DECODE_PX)
     }
 
     // One pose computation per frame shared by the clip and transform layers: the derived state
@@ -967,12 +972,16 @@ fun ZoomableMediaPage(
                         ) {
                             val viewerCacheKey =
                                 "viewer_${media.id}_${media.dateModifiedSeconds}_$baseDecodePx"
+                            // The disk cache stores the encoded source, so it must stay keyed by the
+                            // media identity only: rotating the window or changing the decode
+                            // ceiling must not write the original file to disk a second time.
+                            val viewerDiskKey = "viewer_src_${media.id}_${media.dateModifiedSeconds}"
                             ImageRequest.Builder(context)
                                 .data(media.contentUri)
                                 .size(baseDecodePx, baseDecodePx)
                                 .precision(Precision.INEXACT)
                                 .memoryCacheKey(viewerCacheKey)
-                                .diskCacheKey(viewerCacheKey)
+                                .diskCacheKey(viewerDiskKey)
                                 .placeholderMemoryCacheKey(cachedThumb.first)
                                 .crossfade(false)
                                 .build()

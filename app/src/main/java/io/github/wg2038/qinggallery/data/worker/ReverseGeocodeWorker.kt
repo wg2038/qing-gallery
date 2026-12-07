@@ -157,7 +157,13 @@ class ReverseGeocodeWorker(
             if (batch.size >= BATCH_SIZE && (madeProgressOnNewItems || madeReverseProgress)) {
                 enqueueContinuation(applicationContext)
             } else if (stillNeedsReverse) {
-                enqueueConnectedRetry(applicationContext)
+                // A batch made entirely of items whose reverse lookup failed must not schedule
+                // itself forever; the connected retry is bounded so a permanently failing geocoder
+                // (or a network that claims to be connected) cannot spin the worker in a loop.
+                enqueueConnectedRetry(
+                    context = applicationContext,
+                    attempt = inputData.getInt(KEY_RETRY_ATTEMPT, 0) + 1,
+                )
             }
         }
         return Result.success()
@@ -251,6 +257,10 @@ class ReverseGeocodeWorker(
         private const val UNIQUE_WORK_NAME = "qing_reverse_geocode_indexer"
         private const val UNIQUE_CONNECTED_RETRY_NAME = "qing_reverse_geocode_connected_retry"
         private const val KEY_RESET_MISSING_GPS = "reset_missing_gps"
+        private const val KEY_RETRY_ATTEMPT = "retry_attempt"
+
+        /** Upper bound for consecutive network-gated re-runs without any resolved label. */
+        private const val MAX_CONNECTED_RETRIES = 3
         private const val BATCH_SIZE = 120
 
         /** Chunk size for transactional location writes (one Flow invalidation per chunk). */
@@ -283,13 +293,15 @@ class ReverseGeocodeWorker(
             )
         }
 
-        private fun enqueueConnectedRetry(context: Context) {
+        private fun enqueueConnectedRetry(context: Context, attempt: Int) {
             if (!WorkManager.isInitialized()) return
+            if (attempt > MAX_CONNECTED_RETRIES) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
                 .setConstraints(constraints)
+                .setInputData(workDataOf(KEY_RETRY_ATTEMPT to attempt))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_CONNECTED_RETRY_NAME,

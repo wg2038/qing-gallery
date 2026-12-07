@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -291,6 +292,12 @@ class ImageEditorViewModel(
             }
             if (snapshot.strokes.isNotEmpty() && applyCrop) {
                 ImageEditorRenderer.drawMarkupStrokes(Canvas(stage), stage, snapshot.strokes)
+            }
+            // Bitmap rendering is not cancellable mid-flight, so a superseded job must not publish
+            // its stale stage over the newer preview.
+            if (!isActive) {
+                if (stage !== orig) stage.recycle()
+                return@launch
             }
             setState { copy(stageBitmap = stage) }
         }
