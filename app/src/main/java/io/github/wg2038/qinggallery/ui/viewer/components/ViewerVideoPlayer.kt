@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.ui.components.sharePointerInputWithSiblings
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
 
@@ -155,6 +157,7 @@ fun ViewerVideoPlayer(
     }
 
     var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
+    var isEnded by remember(media.id) { mutableStateOf(false) }
     var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
     var videoWidth by remember(media.id) {
         mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.width.toFloat() else 16f)
@@ -166,12 +169,18 @@ fun ViewerVideoPlayer(
 
     val ownsPlayer = sharedExoPlayer == null
     val exoPlayer = remember(media.id, sharedExoPlayer) {
-        (sharedExoPlayer ?: ExoPlayer.Builder(context).build()).apply {
-            repeatMode = Player.REPEAT_MODE_ONE
+        (sharedExoPlayer ?: newGalleryExoPlayer(context)).apply {
             setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
             prepare()
             playWhenReady = autoPlay
         }
+    }
+
+    // Keep the display awake only while pixels are actually moving.
+    val hostView = LocalView.current
+    DisposableEffect(isPlaying) {
+        hostView.keepScreenOn = isPlaying
+        onDispose { hostView.keepScreenOn = false }
     }
 
     LaunchedEffect(isClosing) {
@@ -192,6 +201,10 @@ fun ViewerVideoPlayer(
 
             override fun onRenderedFirstFrame() {
                 hasRenderedFirstFrame = true
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isEnded = playbackState == Player.STATE_ENDED
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -266,14 +279,24 @@ fun ViewerVideoPlayer(
         }
 
         AnimatedVisibility(
-            visible = showControls,
+            visible = showControls || isEnded,
             enter = fadeIn(QingMotionTokens.effectsFast()),
             exit = fadeOut(QingMotionTokens.effectsFast()),
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center),
         ) {
             FilledTonalIconButton(
                 onClick = {
-                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                    if (exoPlayer.isPlaying) {
+                        exoPlayer.pause()
+                    } else {
+                        // Clips no longer loop, so replaying a finished one needs a rewind:
+                        // Player.play() is a no-op once playback reached STATE_ENDED.
+                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                            exoPlayer.seekTo(0L)
+                        }
+                        exoPlayer.play()
+                    }
                 },
                 modifier = Modifier.size(64.dp),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -429,7 +452,9 @@ private fun ViewerVideoControlsOverlay(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sharePointerInputWithSiblings(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

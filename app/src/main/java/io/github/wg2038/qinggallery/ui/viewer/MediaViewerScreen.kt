@@ -72,6 +72,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
+import io.github.wg2038.qinggallery.ui.components.sharePointerInputWithSiblings
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ActivePageHeroSource
@@ -86,6 +87,7 @@ import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperApplyResult
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperPreviewOverlay
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperSetter
 import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
+import io.github.wg2038.qinggallery.ui.viewer.components.newGalleryExoPlayer
 import io.github.wg2038.qinggallery.ui.viewer.components.toComposeRect
 import io.github.wg2038.qinggallery.ui.viewer.components.toHeroRect
 import java.util.Locale
@@ -137,7 +139,7 @@ fun MediaViewerScreen(
     val sharedPlayerHolder = remember(context) {
         object {
             var player: ExoPlayer? = null
-            fun obtain(): ExoPlayer = player ?: ExoPlayer.Builder(context).build().also { player = it }
+            fun obtain(): ExoPlayer = player ?: newGalleryExoPlayer(context).also { player = it }
             fun pauseIfCreated() {
                 player?.pause()
             }
@@ -793,7 +795,9 @@ fun MediaViewerScreen(
                 visible = chromeVisible,
                 enter = fadeIn(QingMotionTokens.effectsFast()),
                 exit = fadeOut(QingMotionTokens.effectsFast()),
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .sharePointerInputWithSiblings(),
             ) {
                 val current = state.currentMedia
                 val dateText = remember(current?.effectiveDateMillis, activeLocale) {
@@ -828,7 +832,8 @@ fun MediaViewerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                    .sharePointerInputWithSiblings(),
             ) {
                 val current = state.currentMedia
                 if (current != null) {
