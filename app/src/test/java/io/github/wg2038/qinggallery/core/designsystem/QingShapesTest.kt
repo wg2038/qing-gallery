@@ -12,7 +12,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.cubicsToPath
 import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicX
 import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicY
-import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
@@ -36,11 +35,6 @@ class QingShapesTest {
 
         polygons.forEach { polygon ->
             assertTrue(polygon.cubics.isNotEmpty())
-        }
-
-        AlbumCoverShape.entries.forEach { style ->
-            val (poly, _) = QingExpressiveShapes.polygonAndRotation(style)
-            assertTrue(poly.cubics.isNotEmpty())
         }
 
         val morph = Morph(

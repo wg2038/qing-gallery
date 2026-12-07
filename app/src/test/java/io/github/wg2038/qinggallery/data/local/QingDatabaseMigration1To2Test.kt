@@ -5,14 +5,12 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
-import io.github.wg2038.qinggallery.data.local.entity.AlbumEntity
-import io.github.wg2038.qinggallery.data.local.entity.AlbumMediaCrossRef
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
-import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,12 +26,12 @@ class QingDatabaseMigration1To2Test {
 
     @get:Rule
     val helper = MigrationTestHelper(
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
+        InstrumentationRegistry.getInstrumentation(),
         QingDatabase::class.java,
     )
 
     @Test
-    fun `migrates v1 to v2 preserving existing media rows and supports custom albums`() = runTest {
+    fun `migrates v1 to v2 preserving media rows and carries the chain up to the latest version`() = runTest {
         helper.createDatabase(testDbName, 1).apply {
             val row = ContentValues().apply {
                 put("id", 42L)
@@ -59,14 +57,20 @@ class QingDatabaseMigration1To2Test {
             close()
         }
 
-        val migratedDb = helper.runMigrationsAndValidate(
+        // Step 1: the historical v1 -> v2 migration still has to produce the v2 schema exactly,
+        // including the album tables that the later v5 -> v6 migration drops again.
+        helper.runMigrationsAndValidate(
             testDbName,
             2,
             true,
             QingMigrations.MIGRATION_1_2,
-        )
-        migratedDb.close()
+        ).use { db ->
+            val tables = db.tableNames()
+            assertTrue("custom_albums" in tables)
+            assertTrue("album_media_cross_ref" in tables)
+        }
 
+        // Step 2: opening with every migration must walk v2 -> v6 and keep the media row intact.
         val roomDb = Room.databaseBuilder(
             ApplicationProvider.getApplicationContext(),
             QingDatabase::class.java,
@@ -81,22 +85,6 @@ class QingDatabaseMigration1To2Test {
             assertEquals(1, allMedia.size)
             assertEquals(42L, allMedia.first().id)
             assertTrue(allMedia.first().isFavorite)
-
-            val customDao = roomDb.customAlbumDao()
-            val albumId = customDao.insertAlbum(
-                AlbumEntity(
-                    name = "Travel",
-                    customCoverMediaId = 42L,
-                    shapeStyle = AlbumCoverShape.CLOVER.name,
-                    isPinned = true,
-                    sortOrder = 0,
-                    createdAtMillis = 1_700_000_000_000L,
-                    updatedAtMillis = 1_700_000_000_000L,
-                ),
-            )
-            customDao.insertCrossRefs(
-                listOf(AlbumMediaCrossRef(albumId = albumId, mediaId = 42L, addedAtMillis = 1_700_000_000_000L)),
-            )
 
             // Verify second media row with dHash & trashedAtMillis works cleanly
             roomDb.mediaDao().upsertAll(
@@ -126,18 +114,19 @@ class QingDatabaseMigration1To2Test {
                 ),
             )
 
-            val summaries = customDao.observeCustomAlbums().first()
-            assertEquals(1, summaries.size)
-            assertEquals("Travel", summaries.first().name)
-            assertEquals(1, summaries.first().itemCount)
-            assertNotNull(summaries.first().coverUri)
-
             val trashed = roomDb.mediaDao().getTrashedMedia()
             assertEquals(1, trashed.size)
             assertEquals(1_700_000_200_000L, trashed.first().trashedAtMillis)
             assertEquals(0x12345678L, trashed.first().dHash)
+
+            val tables = roomDb.openHelper.readableDatabase.tableNames()
+            assertFalse("custom_albums" in tables)
+            assertFalse("album_media_cross_ref" in tables)
+            assertFalse("ocr_texts" in tables)
+            assertFalse("face_detections" in tables)
         } finally {
             roomDb.close()
         }
     }
 }
+

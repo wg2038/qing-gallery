@@ -2,23 +2,6 @@ package io.github.wg2038.qinggallery.domain.model
 
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 
-/**
- * M3E expressive cover shapes supported by expressive polygons.
- */
-enum class AlbumCoverShape {
-    ROUNDED_RECT,
-    CIRCLE,
-    CLOVER,
-    DIAMOND,
-    STAR,
-    ;
-
-    companion object {
-        fun fromStorage(raw: String?): AlbumCoverShape =
-            entries.firstOrNull { it.name == raw } ?: ROUNDED_RECT
-    }
-}
-
 enum class QuickCollectionType {
     FAVORITES,
     TRASH,

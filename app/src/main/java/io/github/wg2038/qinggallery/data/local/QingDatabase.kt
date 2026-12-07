@@ -5,25 +5,19 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
-import io.github.wg2038.qinggallery.data.local.dao.CustomAlbumDao
 import io.github.wg2038.qinggallery.data.local.dao.MediaDao
-import io.github.wg2038.qinggallery.data.local.entity.AlbumEntity
-import io.github.wg2038.qinggallery.data.local.entity.AlbumMediaCrossRef
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 
 @Database(
     entities = [
         MediaEntity::class,
-        AlbumEntity::class,
-        AlbumMediaCrossRef::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class QingDatabase : RoomDatabase() {
 
     abstract fun mediaDao(): MediaDao
-    abstract fun customAlbumDao(): CustomAlbumDao
 
     companion object {
         private const val DATABASE_NAME = "qing_gallery.db"

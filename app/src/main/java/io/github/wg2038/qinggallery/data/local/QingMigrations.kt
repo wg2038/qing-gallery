@@ -67,68 +67,17 @@ object QingMigrations {
         }
     }
 
-    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    /**
+     * Historical v4 offered on-device OCR and face clustering tables. Those features were removed
+     * again in v5, so v3 -> v5 only has to guarantee that no leftover table survives. A v3 install
+     * never had them, hence the idempotent drops.
+     */
+    val MIGRATION_3_5: Migration = object : Migration(3, 5) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `ocr_texts` (
-                    `mediaId` INTEGER NOT NULL,
-                    `recognizedText` TEXT NOT NULL,
-                    `documentCategory` TEXT NOT NULL,
-                    `ocrStatus` INTEGER NOT NULL,
-                    `updatedAtMillis` INTEGER NOT NULL,
-                    PRIMARY KEY(`mediaId`)
-                )
-                """.trimIndent(),
-            )
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ocr_texts_documentCategory` ON `ocr_texts` (`documentCategory`)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_ocr_texts_ocrStatus` ON `ocr_texts` (`ocrStatus`)")
-
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `face_detections` (
-                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                    `mediaId` INTEGER NOT NULL,
-                    `leftNorm` REAL NOT NULL,
-                    `topNorm` REAL NOT NULL,
-                    `rightNorm` REAL NOT NULL,
-                    `bottomNorm` REAL NOT NULL,
-                    `landmarksPacked` TEXT NOT NULL,
-                    `embeddingBlob` BLOB,
-                    `clusterId` INTEGER,
-                    `qualityScore` REAL NOT NULL,
-                    `thumbPath` TEXT
-                )
-                """.trimIndent(),
-            )
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_face_detections_mediaId` ON `face_detections` (`mediaId`)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_face_detections_clusterId` ON `face_detections` (`clusterId`)")
-
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `face_clusters` (
-                    `clusterId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                    `label` TEXT,
-                    `coverFaceId` INTEGER,
-                    `faceCount` INTEGER NOT NULL,
-                    `isManualLocked` INTEGER NOT NULL,
-                    `isHidden` INTEGER NOT NULL,
-                    `updatedAtMillis` INTEGER NOT NULL
-                )
-                """.trimIndent(),
-            )
-
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `face_media_scan` (
-                    `mediaId` INTEGER NOT NULL,
-                    `scanStatus` INTEGER NOT NULL,
-                    `faceCount` INTEGER NOT NULL,
-                    `updatedAtMillis` INTEGER NOT NULL,
-                    PRIMARY KEY(`mediaId`)
-                )
-                """.trimIndent(),
-            )
+            db.execSQL("DROP TABLE IF EXISTS `ocr_texts`")
+            db.execSQL("DROP TABLE IF EXISTS `face_detections`")
+            db.execSQL("DROP TABLE IF EXISTS `face_clusters`")
+            db.execSQL("DROP TABLE IF EXISTS `face_media_scan`")
         }
     }
 
@@ -141,10 +90,23 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v6 removes the unreleased custom-album persistence layer (`custom_albums` + its cross
+     * reference table). No shipping code path ever wrote to those tables, so dropping them cannot
+     * lose user data; child table goes first so the foreign key never dangles.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `album_media_cross_ref`")
+            db.execSQL("DROP TABLE IF EXISTS `custom_albums`")
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
-        MIGRATION_3_4,
+        MIGRATION_3_5,
         MIGRATION_4_5,
+        MIGRATION_5_6,
     )
 }

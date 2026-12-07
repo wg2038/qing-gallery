@@ -18,7 +18,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
-import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
 
 /**
  * Expressive geometry and corner radius tokens used across Qing Gallery surfaces.
@@ -247,19 +246,4 @@ object QingExpressiveShapes {
 
     fun softCircle(): Shape = SoftCircleShape
 
-    fun polygonAndRotation(style: AlbumCoverShape): Pair<RoundedPolygon, Float> = when (style) {
-        AlbumCoverShape.ROUNDED_RECT -> RoundedRectPolygon to 45f
-        AlbumCoverShape.CIRCLE -> SoftCirclePolygon to 0f
-        AlbumCoverShape.CLOVER -> CloverFourPolygon to 45f
-        AlbumCoverShape.DIAMOND -> DiamondPolygon to 0f
-        AlbumCoverShape.STAR -> SunnyPolygon to 0f
-    }
-
-    fun shapeForAlbumCover(style: AlbumCoverShape): Shape = when (style) {
-        AlbumCoverShape.ROUNDED_RECT -> QingShapeTokens.AlbumCard
-        AlbumCoverShape.CIRCLE -> CircleShape
-        AlbumCoverShape.CLOVER -> cloverEmblem()
-        AlbumCoverShape.DIAMOND -> diamond()
-        AlbumCoverShape.STAR -> sunnyBadge()
-    }
 }

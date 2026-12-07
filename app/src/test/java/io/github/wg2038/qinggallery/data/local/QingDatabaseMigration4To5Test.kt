@@ -5,11 +5,11 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
-import io.github.wg2038.qinggallery.domain.model.AlbumCoverShape
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +29,7 @@ class QingDatabaseMigration4To5Test {
     )
 
     @Test
-    fun `migrates v4 to v5 dropping AI tables while preserving media_items and custom_albums`() = runTest {
+    fun `migrates v4 to v5 dropping AI tables and keeps media_items through v6`() = runTest {
         helper.createDatabase(testDbName, 4).apply {
             insert(
                 "media_items",
@@ -63,7 +63,7 @@ class QingDatabaseMigration4To5Test {
                     put("id", 5L)
                     put("name", "Favorites 2026")
                     put("customCoverMediaId", 301L)
-                    put("shapeStyle", AlbumCoverShape.DIAMOND.name)
+                    put("shapeStyle", "DIAMOND")
                     put("isPinned", 1)
                     put("sortOrder", 0)
                     put("createdAtMillis", 1_730_000_000_000L)
@@ -148,6 +148,13 @@ class QingDatabaseMigration4To5Test {
             assertFalse("face_detections" in remainingTables)
             assertFalse("face_clusters" in remainingTables)
             assertFalse("face_media_scan" in remainingTables)
+            // v5 still carries the custom album tables (they are only dropped by v5 -> v6).
+            assertTrue("custom_albums" in remainingTables)
+            assertTrue("album_media_cross_ref" in remainingTables)
+            db.query("SELECT COUNT(*) FROM custom_albums").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(1, cursor.getInt(0))
+            }
         }
 
         val roomDb = Room.databaseBuilder(
@@ -165,10 +172,17 @@ class QingDatabaseMigration4To5Test {
             assertEquals(listOf(301L), media.map { it.id })
             assertEquals("IMG_0301.jpg", media.first().displayName)
 
-            val albums = roomDb.customAlbumDao().observeCustomAlbums().first()
-            assertEquals(1, albums.size)
-            assertEquals("Favorites 2026", albums.first().name)
-            assertEquals(1, albums.first().itemCount)
+            val tables = roomDb.openHelper.readableDatabase.query(
+                "SELECT name FROM sqlite_master WHERE type='table'",
+            ).use { cursor ->
+                buildSet {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let(::add)
+                    }
+                }
+            }
+            assertFalse("custom_albums" in tables)
+            assertFalse("album_media_cross_ref" in tables)
         } finally {
             roomDb.close()
         }
