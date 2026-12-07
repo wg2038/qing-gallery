@@ -5,11 +5,17 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.wg2038.qinggallery.domain.model.AppLockTimeout
+import io.github.wg2038.qinggallery.domain.model.PinAttemptState
+import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
+import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -19,6 +25,9 @@ private val Context.securityDataStore: DataStore<Preferences> by preferencesData
 
 /**
  * Isolated security & credential preferences store. Never included in JSON config exports.
+ *
+ * [verifyPin] is the single choke point for PIN checks (App Lock and the Locked Folder both use
+ * it) so the brute-force throttle cannot be bypassed through a secondary entry point.
  */
 class SecurityPreferencesStore(
     context: Context,
@@ -37,21 +46,71 @@ class SecurityPreferencesStore(
         )
     }
 
+    val pinAttemptState: Flow<PinAttemptState> = dataStore.data
+        .map { prefs ->
+            PinAttemptState(
+                failedAttempts = prefs[KEY_PIN_FAILED_ATTEMPTS] ?: 0,
+                lockoutUntilMillis = prefs[KEY_PIN_LOCKOUT_UNTIL] ?: 0L,
+            )
+        }
+        .distinctUntilChanged()
+
     suspend fun saveNewPin(pin: String): Boolean {
         if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return false
         val hashed = PinCredentialHelper.hashPin(pin)
         dataStore.edit { prefs ->
             prefs[KEY_PIN_SALT] = hashed.saltBase64
             prefs[KEY_PIN_HASH] = hashed.hashBase64
+            // A freshly chosen PIN starts with a clean throttle slate.
+            prefs[KEY_PIN_FAILED_ATTEMPTS] = 0
+            prefs[KEY_PIN_LOCKOUT_UNTIL] = 0L
         }
         return true
     }
 
-    suspend fun verifyPin(pin: String): Boolean {
+    /**
+     * Verifies [pin] against the stored credential while enforcing the failure throttle.
+     */
+    suspend fun verifyPin(
+        pin: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): PinVerificationResult {
         val prefs = dataStore.data.first()
         val salt = prefs[KEY_PIN_SALT].orEmpty()
         val hash = prefs[KEY_PIN_HASH].orEmpty()
-        return PinCredentialHelper.verifyPin(pin, salt, hash)
+        val attemptState = PinAttemptState(
+            failedAttempts = prefs[KEY_PIN_FAILED_ATTEMPTS] ?: 0,
+            lockoutUntilMillis = prefs[KEY_PIN_LOCKOUT_UNTIL] ?: 0L,
+        )
+
+        val remainingLockout = PinAttemptPolicy.remainingLockoutMillis(attemptState, nowMillis)
+        if (remainingLockout > 0L) {
+            return PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
+        }
+
+        if (PinCredentialHelper.verifyPin(pin, salt, hash)) {
+            if (attemptState.failedAttempts != 0 || attemptState.lockoutUntilMillis != 0L) {
+                dataStore.edit { editable ->
+                    editable[KEY_PIN_FAILED_ATTEMPTS] = 0
+                    editable[KEY_PIN_LOCKOUT_UNTIL] = 0L
+                }
+            }
+            return PinVerificationResult.Success
+        }
+
+        val nextState = PinAttemptPolicy.registerFailure(attemptState, nowMillis)
+        dataStore.edit { editable ->
+            editable[KEY_PIN_FAILED_ATTEMPTS] = nextState.failedAttempts
+            editable[KEY_PIN_LOCKOUT_UNTIL] = nextState.lockoutUntilMillis
+        }
+        val nextLockout = PinAttemptPolicy.remainingLockoutMillis(nextState, nowMillis)
+        return if (nextLockout > 0L) {
+            PinVerificationResult.LockedOut(retryAfterMillis = nextLockout)
+        } else {
+            PinVerificationResult.WrongPin(
+                remainingAttemptsBeforeDelay = PinAttemptPolicy.attemptsBeforeDelay(nextState),
+            )
+        }
     }
 
     suspend fun setBiometricEnabled(enabled: Boolean) {
@@ -69,6 +128,8 @@ class SecurityPreferencesStore(
     private companion object {
         val KEY_PIN_SALT = stringPreferencesKey("pin_salt")
         val KEY_PIN_HASH = stringPreferencesKey("pin_hash")
+        val KEY_PIN_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
+        val KEY_PIN_LOCKOUT_UNTIL = longPreferencesKey("pin_lockout_until_millis")
         val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_APP_LOCK_TIMEOUT = stringPreferencesKey("app_lock_timeout")

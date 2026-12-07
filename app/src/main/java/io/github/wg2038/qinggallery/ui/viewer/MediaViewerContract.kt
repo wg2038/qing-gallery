@@ -2,7 +2,7 @@ package io.github.wg2038.qinggallery.ui.viewer
 
 import android.content.IntentSender
 import android.net.Uri
-import androidx.annotation.StringRes
+import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
@@ -117,7 +117,9 @@ sealed interface MediaViewerEffect : UiEffect {
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : MediaViewerEffect
     data class ShowMessage(
-        @param:StringRes val messageRes: Int,
+        @param:AnyRes val messageRes: Int,
         val arg: Int? = null,
+        /** Set when [messageRes] points at a `<plurals>` resource and [arg] is its quantity. */
+        val isPlural: Boolean = false,
     ) : MediaViewerEffect
 }

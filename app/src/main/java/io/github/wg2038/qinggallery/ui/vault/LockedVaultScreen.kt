@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -59,6 +60,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
 import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
@@ -67,6 +69,7 @@ import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinKeypadPanel
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import io.github.wg2038.qinggallery.ui.security.SecureWindowEffect
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,6 +90,10 @@ fun LockedVaultScreen(
     val canBiometric = remember(state.biometricEnabled, state.hasPin, context) {
         state.hasPin && state.biometricEnabled && BiometricAuthHelper.canUseBiometric(context)
     }
+
+    // Vault contents stay out of screenshots, screen recordings and Recents thumbnails for the
+    // whole time the Locked Folder is on screen, including the PIN gate and media preview.
+    SecureWindowEffect()
 
     val promptBiometric = {
         if (canBiometric && activity != null) {
@@ -110,11 +117,11 @@ fun LockedVaultScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is LockedVaultEffect.ShowMessage -> {
-                    val msg = if (effect.arg != null) {
-                        resources.getString(effect.messageRes, effect.arg)
-                    } else {
-                        resources.getString(effect.messageRes)
-                    }
+                    val msg = resources.resolveUiMessage(
+                        resId = effect.messageRes,
+                        arg = effect.arg,
+                        isPlural = effect.isPlural,
+                    )
                     coroutineScope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(msg)
@@ -334,7 +341,11 @@ fun LockedVaultScreen(
                 )
             },
             text = {
-                Text(stringResource(R.string.vault_delete_confirm_desc, state.selectedIds.size))
+                Text(pluralStringResource(
+                    R.plurals.vault_delete_confirm_desc,
+                    state.selectedIds.size,
+                    state.selectedIds.size,
+                ))
             },
             confirmButton = {
                 Button(

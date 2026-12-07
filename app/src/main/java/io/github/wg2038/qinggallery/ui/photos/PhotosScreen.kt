@@ -48,6 +48,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBan
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
@@ -252,8 +253,11 @@ fun PhotosScreen(
                     }
                 }
                 is PhotosEffect.ShowMessage -> {
-                    val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
-                        ?: resources.getString(effect.messageRes)
+                    val msg = resources.resolveUiMessage(
+                        resId = effect.messageRes,
+                        arg = effect.arg,
+                        isPlural = effect.isPlural,
+                    )
                     onShowMessage(msg)
                 }
             }

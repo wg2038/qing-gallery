@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
@@ -43,8 +44,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onOpenLockedVault: () -> Unit,
-    onOpenAbout: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenAbout: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -55,11 +56,11 @@ fun SettingsScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is SettingsEffect.ShowMessage -> {
-                    val msg = if (effect.arg != null) {
-                        resources.getString(effect.messageRes, effect.arg)
-                    } else {
-                        resources.getString(effect.messageRes)
-                    }
+                    val msg = resources.resolveUiMessage(
+                        resId = effect.messageRes,
+                        arg = effect.arg,
+                        isPlural = effect.isPlural,
+                    )
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }

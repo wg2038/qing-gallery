@@ -1,6 +1,6 @@
 package io.github.wg2038.qinggallery.ui.settings
 
-import androidx.annotation.StringRes
+import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
@@ -43,7 +43,9 @@ sealed interface SettingsIntent : UiIntent {
 
 sealed interface SettingsEffect : UiEffect {
     data class ShowMessage(
-        @param:StringRes val messageRes: Int,
+        @param:AnyRes val messageRes: Int,
         val arg: Int? = null,
+        /** Set when [messageRes] points at a `<plurals>` resource and [arg] is its quantity. */
+        val isPlural: Boolean = false,
     ) : SettingsEffect
 }

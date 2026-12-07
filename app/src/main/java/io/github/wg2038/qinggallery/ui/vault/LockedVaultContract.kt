@@ -1,6 +1,6 @@
 package io.github.wg2038.qinggallery.ui.vault
 
-import androidx.annotation.StringRes
+import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
@@ -45,7 +45,9 @@ sealed interface LockedVaultIntent : UiIntent {
 
 sealed interface LockedVaultEffect : UiEffect {
     data class ShowMessage(
-        @param:StringRes val messageRes: Int,
+        @param:AnyRes val messageRes: Int,
         val arg: Int? = null,
+        /** Set when [messageRes] points at a `<plurals>` resource and [arg] is its quantity. */
+        val isPlural: Boolean = false,
     ) : LockedVaultEffect
 }

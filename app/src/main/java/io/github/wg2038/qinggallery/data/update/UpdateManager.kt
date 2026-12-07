@@ -2,6 +2,8 @@ package io.github.wg2038.qinggallery.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -53,7 +55,6 @@ class UpdateManager(
 ) {
     private val appContext = context.applicationContext
     private val updatesDir: File = File(appContext.cacheDir, "updates").apply { mkdirs() }
-
     fun canInstallUnknownPackages(): Boolean =
         appContext.packageManager.canRequestPackageInstalls()
 
@@ -99,6 +100,11 @@ class UpdateManager(
             if (!verifyApkMagicHeader(tempFile)) {
                 tempFile.delete()
                 emit(UpdateInstallState.Error("Invalid APK archive header"))
+                return@flow
+            }
+            if (!verifyApkSigner(tempFile)) {
+                tempFile.delete()
+                emit(UpdateInstallState.Error("APK signature does not match the installed app"))
                 return@flow
             }
             val expectedSha = asset.sha256Digest
@@ -156,8 +162,11 @@ class UpdateManager(
                             while (true) {
                                 val n = input.read(buf)
                                 if (n < 0) break
-                                output.write(buf, 0, n)
                                 downloaded += n
+                                if (downloaded > MAX_APK_BYTES) {
+                                    error("APK download exceeded the ${MAX_APK_BYTES} byte limit")
+                                }
+                                output.write(buf, 0, n)
                                 val now = System.currentTimeMillis()
                                 if (now - lastEmit >= 120L || downloaded == total) {
                                     lastEmit = now
@@ -189,6 +198,43 @@ class UpdateManager(
         }.getOrDefault(false)
     }
 
+    /**
+     * Confirms the downloaded archive is the same package signed by the same certificate set as
+     * the installed app, so a tampered or foreign APK is rejected before the system installer runs.
+     */
+    private fun verifyApkSigner(file: File): Boolean {
+        val packageManager = appContext.packageManager
+        val archiveInfo = runCatching {
+            packageManager.getPackageArchiveInfo(
+                file.absolutePath,
+                PackageManager.GET_SIGNING_CERTIFICATES,
+            )
+        }.getOrNull() ?: return false
+
+        if (archiveInfo.packageName != appContext.packageName) return false
+
+        val archiveSigners = archiveInfo.signingInfo
+            ?.apkContentsSigners
+            ?.map(::signerSha256)
+            ?.toSet()
+            .orEmpty()
+        if (archiveSigners.isEmpty()) return false
+
+        val installedSigners = runCatching {
+            packageManager.getPackageInfo(
+                appContext.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES,
+            ).signingInfo?.apkContentsSigners?.map(::signerSha256)?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
+
+        return installedSigners.isNotEmpty() && installedSigners == archiveSigners
+    }
+
+    private fun signerSha256(signature: Signature): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(signature.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
     private fun computeSha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(16 * 1024)
@@ -200,5 +246,9 @@ class UpdateManager(
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        const val MAX_APK_BYTES = 512L * 1024L * 1024L
     }
 }

@@ -94,14 +94,18 @@
     <string name="wallpaper_preview_hint">雙指縮放或拖曳調整構圖</string>
     <string name="wallpaper_applying">正在套用桌布…</string>
     <string name="wallpaper_reset_crop">重設</string>
-    <string name="msg_trash_confirmed">已將 %1$d 項移至垃圾桶</string>
+    <plurals name="msg_trash_confirmed">
+        <item quantity="other">已將 %1$d 項移至垃圾桶</item>
+    </plurals>
     <string name="msg_moved_to_trash">已移至垃圾桶</string>
     <string name="action_undo">復原</string>
     <string name="msg_favorite_confirmed">已更新收藏狀態</string>
     <string name="msg_system_action_cancelled">已取消系統操作</string>
     <string name="delete_forever_title_photo">永久刪除這張照片？</string>
     <string name="delete_forever_title_video">永久刪除這段影片？</string>
-    <string name="delete_forever_title_multiple">永久刪除 %1$d 項？</string>
+    <plurals name="delete_forever_title_multiple">
+        <item quantity="other">徹底刪除 %1$d 項內容？</item>
+    </plurals>
     <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中徹底移除。</string>
     <string name="delete_forever_confirm">永久刪除</string>
     <string name="move_to_trash_title">移至垃圾桶</string>
@@ -121,7 +125,9 @@
     <string name="collection_gifs">動圖</string>
     <string name="albums_more_privacy_title">更多與隱私</string>
     <string name="collections_albums_title">裝置上的相簿</string>
-    <string name="album_grid_columns_label">%1$d欄</string>
+    <plurals name="album_grid_columns_label">
+        <item quantity="other">%1$d 欄</item>
+    </plurals>
     <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
     <string name="collections_hidden_folders">已隱藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
@@ -130,14 +136,20 @@
     <string name="album_unpin">取消置頂</string>
     <string name="album_hide">從時間軸隱藏</string>
     <string name="album_unhide">恢復顯示</string>
-    <string name="album_items_count">%1$d 項</string>
+    <plurals name="album_items_count">
+        <item quantity="other">%1$d 項</item>
+    </plurals>
     <string name="trash_empty_action">清空垃圾桶</string>
     <string name="trash_restore_action">還原</string>
     <string name="trash_delete_forever_action">永久刪除</string>
     <string name="trash_empty_state">垃圾桶為空</string>
     <string name="collection_empty_state">此合集尚無內容</string>
-    <string name="msg_restored_confirmed">已還原 %1$d 項</string>
-    <string name="msg_deleted_forever_confirmed">已永久刪除 %1$d 項</string>
+    <plurals name="msg_restored_confirmed">
+        <item quantity="other">已還原 %1$d 項</item>
+    </plurals>
+    <plurals name="msg_deleted_forever_confirmed">
+        <item quantity="other">已徹底刪除 %1$d 項</item>
+    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜尋相片與影片</string>
@@ -145,7 +157,9 @@
     <string name="search_categories_title">本機分類</string>
     <string name="search_dates_title">按時間快速瀏覽</string>
     <string name="search_albums_title">相簿資料夾</string>
-    <string name="search_results_count">找到 %1$d 項</string>
+    <plurals name="search_results_count">
+        <item quantity="other">%1$d 個結果</item>
+    </plurals>
     <string name="search_no_results_title">找不到相符的媒體</string>
     <string name="search_no_results_desc">試著搜尋城市名稱、年份月份（如「2025年10月」）、「mp4」、「動圖」或相簿名稱。</string>
     <string name="search_places_empty_hint">開啟任意含位置資訊的照片詳細資訊後，將自動在本機解析並歸檔城市地點。</string>
@@ -226,11 +240,21 @@
     <string name="vault_empty_title">安全資料夾為空</string>
     <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
     <string name="vault_restore_action">移出至相簿</string>
-    <string name="vault_moved_in_msg">已加密並移入 %1$d 項至安全資料夾</string>
-    <string name="vault_restored_msg">已還原 %1$d 項至公開相簿</string>
-    <string name="vault_deleted_msg">已徹底銷毀 %1$d 項加密內容</string>
+    <plurals name="vault_moved_in_msg">
+        <item quantity="other">已加密並移入保險櫃 %1$d 項</item>
+    </plurals>
+    <plurals name="vault_restored_msg">
+        <item quantity="other">已還原 %1$d 項至相簿</item>
+    </plurals>
+    <plurals name="vault_deleted_msg">
+        <item quantity="other">已徹底銷毀 %1$d 項加密內容</item>
+    </plurals>
     <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
-    <string name="vault_delete_confirm_desc">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</string>
+    <string name="vault_index_corrupt_msg">保險櫃索引無法讀取，為保護檔案本次未做任何變更。</string>
+    <string name="vault_operation_failed_msg">保險櫃操作失敗，本次未做任何變更。</string>
+    <plurals name="vault_delete_confirm_desc">
+        <item quantity="other">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</item>
+    </plurals>
 
     <string name="app_lock_title">Qing Gallery 已鎖定</string>
     <string name="app_lock_subtitle">請輸入隱私密碼或使用生物辨識解鎖</string>
@@ -240,6 +264,10 @@
     <string name="security_biometric_unlock">生物辨識解鎖</string>
     <string name="security_pin_backspace">退格</string>
     <string name="security_unlock_action">解鎖</string>
+    <string name="security_pin_locked_out">嘗試次數過多，請在 %1$d 秒後重試</string>
+    <plurals name="security_pin_attempts_left">
+        <item quantity="other">密碼不正確，還可再試 %1$d 次</item>
+    </plurals>
     <string name="security_pin_wrong">密碼不正確，請重試</string>
     <string name="security_pin_create_title">設定隱私密碼</string>
     <string name="security_pin_change_title">變更隱私密碼</string>

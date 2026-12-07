@@ -91,7 +91,7 @@ internal object MediaViewerHelpers {
                 val idx = currentItems.indexOfFirst { it.id == targetId }
                 val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
                 nextAnchorId = nextAnchor?.id
-                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_restored_confirmed, 1))
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_restored_confirmed, 1, isPlural = true))
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = false)
             }
 
@@ -99,7 +99,7 @@ internal object MediaViewerHelpers {
                 val idx = currentItems.indexOfFirst { it.id == targetId }
                 val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
                 nextAnchorId = nextAnchor?.id
-                onEmitEffect(MediaViewerEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, 1))
+                onEmitEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_deleted_forever_confirmed, 1, isPlural = true))
                 mediaRepository.removeDeletedIds(listOf(targetId))
             }
         }

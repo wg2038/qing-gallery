@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +104,11 @@ class MainActivity : FragmentActivity() {
             val privacySettings by appContainer.appLockManager.privacySettings.collectAsStateWithLifecycle()
             val isAppLocked by appContainer.appLockManager.isAppLocked.collectAsStateWithLifecycle()
             val timedOut by startupTimeoutReached
+
+            // With App Lock active the Recents snapshot must not expose gallery content.
+            LaunchedEffect(privacySettings.appLockEnabled) {
+                setRecentsScreenshotEnabled(!privacySettings.appLockEnabled)
+            }
 
             if (!shouldAllowFirstDraw(isThemeLoaded, isLockReady, timedOut)) {
                 return@setContent

@@ -200,7 +200,7 @@ class AlbumDetailViewModel(
                             mediaRepository.applyTrashedState(ids, isTrashed = false)
                             setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
                             mediaRepository.syncWithMediaStore(forceFullScan = false)
-                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_restored_confirmed, ids.size))
+                            sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.msg_restored_confirmed, ids.size, isPlural = true))
                             return@launch
                         }
                     }
@@ -242,7 +242,7 @@ class AlbumDetailViewModel(
                             mediaRepository.removeDeletedIds(ids)
                             setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
                             mediaRepository.syncWithMediaStore(forceFullScan = false)
-                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, ids.size))
+                            sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.msg_deleted_forever_confirmed, ids.size, isPlural = true))
                             return@launch
                         }
                     }
@@ -272,7 +272,7 @@ class AlbumDetailViewModel(
                     val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
                     if (moved > 0) {
                         setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                        sendEffect(AlbumDetailEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                        sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.vault_moved_in_msg, moved, isPlural = true))
                     } else {
                         sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_system_action_cancelled))
                     }
@@ -327,7 +327,7 @@ class AlbumDetailViewModel(
                 VaultMovePrepResult.Failed -> sendEffect(AlbumDetailEffect.ShowMessage(R.string.viewer_action_failed))
                 is VaultMovePrepResult.CompletedDirectly -> {
                     setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount))
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.vault_moved_in_msg, res.movedCount, isPlural = true))
                 }
                 is VaultMovePrepResult.Ready -> sendEffect(
                     AlbumDetailEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
@@ -375,19 +375,19 @@ class AlbumDetailViewModel(
                 DetailWriteAction.TRASH -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = true)
                     setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_trash_confirmed, intent.targetIds.size))
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.msg_trash_confirmed, intent.targetIds.size, isPlural = true))
                 }
 
                 DetailWriteAction.RESTORE -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
                     setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_restored_confirmed, intent.targetIds.size))
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.msg_restored_confirmed, intent.targetIds.size, isPlural = true))
                 }
 
                 DetailWriteAction.DELETE_FOREVER -> {
                     mediaRepository.removeDeletedIds(intent.targetIds)
                     setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    sendEffect(AlbumDetailEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, intent.targetIds.size))
+                    sendEffect(AlbumDetailEffect.ShowMessage(R.plurals.msg_deleted_forever_confirmed, intent.targetIds.size, isPlural = true))
                 }
             }
             mediaRepository.syncWithMediaStore(forceFullScan = false)

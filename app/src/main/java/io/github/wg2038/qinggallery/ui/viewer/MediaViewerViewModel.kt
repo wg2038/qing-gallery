@@ -331,7 +331,7 @@ class MediaViewerViewModel(
                 viewModelScope.launch {
                     val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
                     if (moved > 0) {
-                        sendEffect(MediaViewerEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                        sendEffect(MediaViewerEffect.ShowMessage(R.plurals.vault_moved_in_msg, moved, isPlural = true))
                     } else {
                         sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_system_action_cancelled))
                     }
@@ -399,7 +399,7 @@ class MediaViewerViewModel(
                     val nextAnchor = currentState.items.getOrNull(idx + 1)
                         ?: currentState.items.getOrNull(idx - 1)
                     if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_restored_confirmed, 1))
+                    sendEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_restored_confirmed, 1, isPlural = true))
                     mediaRepository.applyTrashedState(listOf(item.id), isTrashed = false)
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     return@launch
@@ -434,7 +434,7 @@ class MediaViewerViewModel(
                     val nextAnchor = currentState.items.getOrNull(idx + 1)
                         ?: currentState.items.getOrNull(idx - 1)
                     if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                    sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_deleted_forever_confirmed, 1))
+                    sendEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_deleted_forever_confirmed, 1, isPlural = true))
                     mediaRepository.removeDeletedIds(listOf(item.id))
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     return@launch
@@ -476,7 +476,7 @@ class MediaViewerViewModel(
                 VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
                 VaultMovePrepResult.Failed -> sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
                 is VaultMovePrepResult.CompletedDirectly -> sendEffect(
-                    MediaViewerEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount),
+                    MediaViewerEffect.ShowMessage(R.plurals.vault_moved_in_msg, res.movedCount, isPlural = true),
                 )
                 is VaultMovePrepResult.Ready -> sendEffect(
                     MediaViewerEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),

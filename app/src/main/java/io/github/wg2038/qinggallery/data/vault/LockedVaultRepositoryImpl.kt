@@ -124,7 +124,7 @@ class LockedVaultRepositoryImpl(
 
             if (stagedEntries.isNotEmpty()) {
                 mutex.withLock {
-                    val current = readManifestLocked().toMutableList()
+                    val current = readManifestForMutationLocked().toMutableList()
                     current.addAll(0, stagedEntries.map { it.second })
                     writeManifestLocked(current)
                     _items.value = current
@@ -140,6 +140,8 @@ class LockedVaultRepositoryImpl(
     override suspend fun restoreToPublicGallery(items: List<VaultMediaItem>): Int =
         withContext(dispatchers.io) {
             if (items.isEmpty()) return@withContext 0
+            // Fail before writing anything to MediaStore when the index cannot be trusted.
+            readManifestForMutationLocked()
             val key = keyProvider.getOrCreateVaultKey()
             val resolver = context.contentResolver
             val restoredIds = mutableListOf<String>()
@@ -223,12 +225,15 @@ class LockedVaultRepositoryImpl(
         if (vaultIds.isEmpty()) return
         val idSet = vaultIds.toSet()
         withContext(dispatchers.io) {
-            for (id in idSet) {
-                getEncryptedBlobFile(id).delete()
-                getEncryptedThumbFile(id).delete()
-            }
             mutex.withLock {
-                val updated = readManifestLocked().filterNot { it.id in idSet }
+                // Resolve the index before touching any blob so a damaged index can never
+                // truncate the vault inventory.
+                val current = readManifestForMutationLocked()
+                val updated = current.filterNot { it.id in idSet }
+                for (id in idSet) {
+                    getEncryptedBlobFile(id).delete()
+                    getEncryptedThumbFile(id).delete()
+                }
                 writeManifestLocked(updated)
                 _items.value = updated
             }
@@ -256,6 +261,13 @@ class LockedVaultRepositoryImpl(
                 val key = keyProvider.getOrCreateVaultKey()
                 RandomAccessFile(file, "r").use { raf ->
                     val header = VaultChunkedCipher.readHeader(raf)
+                    // In-memory decryption only backs previews; oversized payloads must be streamed
+                    // instead of exhausting the heap (or overflowing a Long-to-Int cast).
+                    if (header.plaintextLength <= 0L ||
+                        header.plaintextLength > MAX_IN_MEMORY_DECRYPT_BYTES
+                    ) {
+                        return@withContext null
+                    }
                     val out = ByteArray(header.plaintextLength.toInt())
                     var pos = 0L
                     while (pos < header.plaintextLength) {
@@ -287,18 +299,40 @@ class LockedVaultRepositoryImpl(
 
     private fun getEncryptedThumbFile(vaultId: String): File = File(thumbsDir, "$vaultId.qthumb")
 
-    private fun readManifestLocked(): List<VaultMediaItem> {
+    private fun readManifestLocked(): List<VaultMediaItem> = readManifestInternalLocked().orEmpty()
+
+    /**
+     * Mutation paths must never treat an unreadable index as an empty vault, otherwise the next
+     * write would replace the real inventory and orphan every encrypted blob.
+     */
+    private fun readManifestForMutationLocked(): List<VaultMediaItem> =
+        readManifestInternalLocked() ?: throw VaultIndexCorruptException(
+            "Encrypted vault index is unreadable; refusing to overwrite ${manifestFile.name}",
+        )
+
+    /**
+     * Returns `null` when the index exists but cannot be read, and an empty list for a fresh vault.
+     */
+    private fun readManifestInternalLocked(): List<VaultMediaItem>? {
         if (!manifestFile.exists() || manifestFile.length() < VaultChunkedCipher.HEADER_SIZE) {
             return emptyList()
         }
-        return runCatching {
+        val decoded = runCatching {
             val decrypted = VaultChunkedCipher.decryptBytes(
                 ciphertext = manifestFile.readBytes(),
                 key = keyProvider.getOrCreateVaultKey(),
             )
             VaultManifestCodec.decode(decrypted)
-        }.getOrDefault(emptyList())
+        }.getOrNull() ?: return null
+
+        // A header that decrypts but yields no entries while blobs exist means the payload was
+        // rewritten or truncated; treat it as damage rather than an empty vault.
+        if (decoded.isEmpty() && hasEncryptedBlobs()) return null
+        return decoded
     }
+
+    private fun hasEncryptedBlobs(): Boolean =
+        blobsDir.listFiles()?.any { it.isFile && it.length() > 0L } == true
 
     private fun writeManifestLocked(items: List<VaultMediaItem>) {
         val raw = VaultManifestCodec.encode(items)
@@ -380,4 +414,8 @@ class LockedVaultRepositoryImpl(
             out.toByteArray()
         }
     }.getOrNull()
+
+    private companion object {
+        const val MAX_IN_MEMORY_DECRYPT_BYTES = 128L * 1024L * 1024L
+    }
 }

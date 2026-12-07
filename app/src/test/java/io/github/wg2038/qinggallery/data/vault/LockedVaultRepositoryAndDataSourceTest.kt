@@ -319,4 +319,65 @@ class LockedVaultRepositoryAndDataSourceTest {
         assertTrue(goodFile.delete())
         File(context.filesDir, "locked_vault").deleteRecursively()
     }
+
+    @Test
+    fun `deletePermanently refuses to rewrite a damaged vault index`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val vaultDir = File(context.filesDir, "locked_vault")
+        vaultDir.deleteRecursively()
+        val keyProvider = testKeyProvider(context)
+        val repo = LockedVaultRepositoryImpl(context, keyProvider, testDispatchers())
+
+        val vaultId = "indexed-item"
+        val blobFile = repo.getEncryptedBlobFile(vaultId).apply {
+            parentFile?.mkdirs()
+            VaultChunkedCipher.encryptStreamToFile(
+                input = ByteArray(4_096) { idx -> (idx and 0xFF).toByte() }.inputStream(),
+                destFile = this,
+                key = keyProvider.getOrCreateVaultKey(),
+                chunkSize = 1024,
+            )
+        }
+        val thumbnailFile = File(vaultDir, "thumbs/$vaultId.qthumb").apply {
+            parentFile?.mkdirs()
+            writeBytes(ByteArray(8))
+        }
+        val manifest = File(vaultDir, "vault_index.qidx")
+        val encryptedManifest = VaultChunkedCipher.encryptBytes(
+            VaultManifestCodec.encode(
+                listOf(
+                    io.github.wg2038.qinggallery.domain.model.VaultMediaItem(
+                        id = vaultId,
+                        displayName = "IMG_1.jpg",
+                        mimeType = "image/jpeg",
+                        mediaType = MediaType.IMAGE,
+                        sizeBytes = 4_096L,
+                        width = 64,
+                        height = 64,
+                        durationMillis = 0L,
+                        originalDateMillis = 1_700_000_000_000L,
+                        lockedAtMillis = 1_700_000_000_000L,
+                    ),
+                ),
+            ),
+            key = keyProvider.getOrCreateVaultKey(),
+        )
+        manifest.writeBytes(encryptedManifest)
+
+        // Corrupt the authenticated payload while leaving a plausible header behind.
+        manifest.writeBytes(encryptedManifest.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
+
+        val failure = runCatching { repo.deletePermanently(listOf(vaultId)) }.exceptionOrNull()
+
+        assertTrue(failure is VaultIndexCorruptException)
+        assertTrue("blob must survive a refused delete", blobFile.exists())
+        assertTrue("thumbnail must survive a refused delete", thumbnailFile.exists())
+        assertEquals(
+            "index must not be rewritten",
+            encryptedManifest.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }.size,
+            manifest.length().toInt(),
+        )
+
+        File(context.filesDir, "locked_vault").deleteRecursively()
+    }
 }

@@ -94,14 +94,18 @@
     <string name="wallpaper_preview_hint">双指缩放或拖拽调整构图</string>
     <string name="wallpaper_applying">正在应用壁纸…</string>
     <string name="wallpaper_reset_crop">重置</string>
-    <string name="msg_trash_confirmed">已将 %1$d 项移入回收站</string>
+    <plurals name="msg_trash_confirmed">
+        <item quantity="other">已将 %1$d 项移到回收站</item>
+    </plurals>
     <string name="msg_moved_to_trash">已移入回收站</string>
     <string name="action_undo">撤销</string>
     <string name="msg_favorite_confirmed">已更新收藏状态</string>
     <string name="msg_system_action_cancelled">已取消系统操作</string>
     <string name="delete_forever_title_photo">永久删除这张照片？</string>
     <string name="delete_forever_title_video">永久删除这段视频？</string>
-    <string name="delete_forever_title_multiple">永久删除 %1$d 项？</string>
+    <plurals name="delete_forever_title_multiple">
+        <item quantity="other">彻底删除 %1$d 项内容？</item>
+    </plurals>
     <string name="delete_forever_desc">此操作无法恢复，文件将从设备中彻底移除。</string>
     <string name="delete_forever_confirm">永久删除</string>
     <string name="move_to_trash_title">移至回收站</string>
@@ -121,7 +125,9 @@
     <string name="collection_gifs">动图</string>
     <string name="albums_more_privacy_title">更多与隐私</string>
     <string name="collections_albums_title">设备上的相册</string>
-    <string name="album_grid_columns_label">%1$d列</string>
+    <plurals name="album_grid_columns_label">
+        <item quantity="other">%1$d 列</item>
+    </plurals>
     <string name="album_grid_columns_cd">切换相册列数（当前 %1$d 列）</string>
     <string name="collections_hidden_folders">已隐藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已从时间轴隐藏的文件夹</string>
@@ -130,14 +136,20 @@
     <string name="album_unpin">取消置顶</string>
     <string name="album_hide">从时间轴隐藏</string>
     <string name="album_unhide">恢复显示</string>
-    <string name="album_items_count">%1$d 项</string>
+    <plurals name="album_items_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
     <string name="trash_empty_action">清空回收站</string>
     <string name="trash_restore_action">还原</string>
     <string name="trash_delete_forever_action">永久删除</string>
     <string name="trash_empty_state">回收站为空</string>
     <string name="collection_empty_state">此合集暂无内容</string>
-    <string name="msg_restored_confirmed">已还原 %1$d 项</string>
-    <string name="msg_deleted_forever_confirmed">已永久删除 %1$d 项</string>
+    <plurals name="msg_restored_confirmed">
+        <item quantity="other">已恢复 %1$d 项</item>
+    </plurals>
+    <plurals name="msg_deleted_forever_confirmed">
+        <item quantity="other">已彻底删除 %1$d 项</item>
+    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜索照片与视频</string>
@@ -145,7 +157,9 @@
     <string name="search_categories_title">本地分类</string>
     <string name="search_dates_title">按时间快捷浏览</string>
     <string name="search_albums_title">相册文件夹</string>
-    <string name="search_results_count">找到 %1$d 项</string>
+    <plurals name="search_results_count">
+        <item quantity="other">%1$d 个结果</item>
+    </plurals>
     <string name="search_no_results_title">未找到匹配的媒体</string>
     <string name="search_no_results_desc">试试搜索城市名、年份月份（如“2025年10月”）、“mp4”、“动图”或相册名。</string>
     <string name="search_places_empty_hint">打开任意含位置信息的照片详情卡片后，将自动本地解析并归档城市地点。</string>
@@ -226,11 +240,21 @@
     <string name="vault_empty_title">安全文件夹为空</string>
     <string name="vault_empty_desc">多选照片/视频或看图时点击“锁定”，即可加密隔离至此。</string>
     <string name="vault_restore_action">移出到相册</string>
-    <string name="vault_moved_in_msg">已加密并移入 %1$d 项到安全文件夹</string>
-    <string name="vault_restored_msg">已恢复 %1$d 项到公共相册</string>
-    <string name="vault_deleted_msg">已彻底销毁 %1$d 项加密内容</string>
+    <plurals name="vault_moved_in_msg">
+        <item quantity="other">已加密并移入保险柜 %1$d 项</item>
+    </plurals>
+    <plurals name="vault_restored_msg">
+        <item quantity="other">已恢复 %1$d 项到相册</item>
+    </plurals>
+    <plurals name="vault_deleted_msg">
+        <item quantity="other">已彻底销毁 %1$d 项加密内容</item>
+    </plurals>
     <string name="vault_delete_confirm_title">彻底销毁确认</string>
-    <string name="vault_delete_confirm_desc">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</string>
+    <string name="vault_index_corrupt_msg">保险柜索引无法读取，为保护文件本次未做任何更改。</string>
+    <string name="vault_operation_failed_msg">保险柜操作失败，本次未做任何更改。</string>
+    <plurals name="vault_delete_confirm_desc">
+        <item quantity="other">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</item>
+    </plurals>
 
     <string name="app_lock_title">Qing Gallery 已锁定</string>
     <string name="app_lock_subtitle">请输入隐私密码或使用生物识别解锁</string>
@@ -240,6 +264,10 @@
     <string name="security_biometric_unlock">生物识别解锁</string>
     <string name="security_pin_backspace">退格</string>
     <string name="security_unlock_action">解锁</string>
+    <string name="security_pin_locked_out">尝试次数过多，请在 %1$d 秒后重试</string>
+    <plurals name="security_pin_attempts_left">
+        <item quantity="other">密码不正确，还可再试 %1$d 次</item>
+    </plurals>
     <string name="security_pin_wrong">密码不正确，请重试</string>
     <string name="security_pin_create_title">设置隐私密码</string>
     <string name="security_pin_change_title">修改隐私密码</string>

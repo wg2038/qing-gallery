@@ -99,14 +99,20 @@
     <string name="wallpaper_reset_crop">Reset</string>
     <string name="badge_raw" translatable="false">RAW</string>
     <string name="badge_ultra_hdr" translatable="false">Ultra HDR</string>
-    <string name="msg_trash_confirmed">Moved %1$d item(s) to Trash</string>
+    <plurals name="msg_trash_confirmed">
+        <item quantity="one">Moved %1$d item to Trash</item>
+        <item quantity="other">Moved %1$d items to Trash</item>
+    </plurals>
     <string name="msg_moved_to_trash">Moved to Trash</string>
     <string name="action_undo">Undo</string>
     <string name="msg_favorite_confirmed">Updated favorite status</string>
     <string name="msg_system_action_cancelled">Action cancelled</string>
     <string name="delete_forever_title_photo">Permanently delete this photo?</string>
     <string name="delete_forever_title_video">Permanently delete this video?</string>
-    <string name="delete_forever_title_multiple">Permanently delete %1$d items?</string>
+    <plurals name="delete_forever_title_multiple">
+        <item quantity="one">Permanently delete %1$d item?</item>
+        <item quantity="other">Permanently delete %1$d items?</item>
+    </plurals>
     <string name="delete_forever_desc">This cannot be undone. These items will be permanently removed from your device.</string>
     <string name="delete_forever_confirm">Delete forever</string>
     <string name="move_to_trash_title">Move to Trash</string>
@@ -128,7 +134,10 @@
     <string name="collection_gifs">GIFs</string>
     <string name="albums_more_privacy_title">More &amp; Privacy</string>
     <string name="collections_albums_title">Albums on device</string>
-    <string name="album_grid_columns_label">%1$d cols</string>
+    <plurals name="album_grid_columns_label">
+        <item quantity="one">%1$d col</item>
+        <item quantity="other">%1$d cols</item>
+    </plurals>
     <string name="album_grid_columns_cd">Switch album grid columns (current: %1$d)</string>
     <string name="collections_hidden_folders">Hidden folders (%1$d)</string>
     <string name="collections_hidden_sheet_title">Hidden from timeline</string>
@@ -137,14 +146,23 @@
     <string name="album_unpin">Unpin</string>
     <string name="album_hide">Hide from timeline</string>
     <string name="album_unhide">Show in timeline</string>
-    <string name="album_items_count">%1$d items</string>
+    <plurals name="album_items_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="trash_empty_action">Empty trash</string>
     <string name="trash_restore_action">Restore</string>
     <string name="trash_delete_forever_action">Delete</string>
     <string name="trash_empty_state">Trash is empty</string>
     <string name="collection_empty_state">No items in this collection</string>
-    <string name="msg_restored_confirmed">Restored %1$d item(s)</string>
-    <string name="msg_deleted_forever_confirmed">Permanently deleted %1$d item(s)</string>
+    <plurals name="msg_restored_confirmed">
+        <item quantity="one">Restored %1$d item</item>
+        <item quantity="other">Restored %1$d items</item>
+    </plurals>
+    <plurals name="msg_deleted_forever_confirmed">
+        <item quantity="one">Permanently deleted %1$d item</item>
+        <item quantity="other">Permanently deleted %1$d items</item>
+    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">Search photos &amp; videos</string>
@@ -152,7 +170,10 @@
     <string name="search_categories_title">Categories</string>
     <string name="search_dates_title">Quick dates</string>
     <string name="search_albums_title">Folders</string>
-    <string name="search_results_count">%1$d results</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
     <string name="search_no_results_title">No matching media</string>
     <string name="search_no_results_desc">Try a city name, month (e.g. “2026–12”), “mp4”, “gif”, or album name.</string>
     <string name="search_places_empty_hint">Open a photo’s details sheet to index GPS place names locally.</string>
@@ -236,11 +257,25 @@
     <string name="vault_empty_title">Safe Folder is empty</string>
     <string name="vault_empty_desc">Select any photo or video and choose Lock to encrypt and isolate it here.</string>
     <string name="vault_restore_action">Move out</string>
-    <string name="vault_moved_in_msg">Encrypted &amp; moved %1$d item(s) to Safe Folder</string>
-    <string name="vault_restored_msg">Restored %1$d item(s) to gallery</string>
-    <string name="vault_deleted_msg">Permanently destroyed %1$d locked item(s)</string>
+    <plurals name="vault_moved_in_msg">
+        <item quantity="one">Encrypted &amp; moved %1$d item to Safe Folder</item>
+        <item quantity="other">Encrypted &amp; moved %1$d items to Safe Folder</item>
+    </plurals>
+    <plurals name="vault_restored_msg">
+        <item quantity="one">Restored %1$d item to gallery</item>
+        <item quantity="other">Restored %1$d items to gallery</item>
+    </plurals>
+    <plurals name="vault_deleted_msg">
+        <item quantity="one">Permanently destroyed %1$d locked item</item>
+        <item quantity="other">Permanently destroyed %1$d locked items</item>
+    </plurals>
     <string name="vault_delete_confirm_title">Destroy permanently?</string>
-    <string name="vault_delete_confirm_desc">Permanently delete %1$d locked item(s)? This cannot be undone.</string>
+    <string name="vault_index_corrupt_msg">Safe Folder index is unreadable. Nothing was changed to protect your files.</string>
+    <string name="vault_operation_failed_msg">Safe Folder operation failed. Nothing was changed.</string>
+    <plurals name="vault_delete_confirm_desc">
+        <item quantity="one">Permanently delete %1$d locked item? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d locked items? This cannot be undone.</item>
+    </plurals>
 
     <string name="app_lock_title">Qing Gallery is locked</string>
     <string name="app_lock_subtitle">Enter your privacy PIN or verify with biometrics</string>
@@ -250,6 +285,11 @@
     <string name="security_biometric_unlock">Biometric unlock</string>
     <string name="security_pin_backspace">Backspace</string>
     <string name="security_unlock_action">Unlock</string>
+    <string name="security_pin_locked_out">Too many attempts. Try again in %1$d s</string>
+    <plurals name="security_pin_attempts_left">
+        <item quantity="one">Incorrect PIN, %1$d attempt left</item>
+        <item quantity="other">Incorrect PIN, %1$d attempts left</item>
+    </plurals>
     <string name="security_pin_wrong">Incorrect PIN, please try again</string>
     <string name="security_pin_create_title">Create privacy PIN</string>
     <string name="security_pin_change_title">Change privacy PIN</string>

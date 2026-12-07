@@ -64,6 +64,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBa
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
+import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.MediaItem
@@ -87,12 +88,12 @@ import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperSetter
 import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
 import io.github.wg2038.qinggallery.ui.viewer.components.toComposeRect
 import io.github.wg2038.qinggallery.ui.viewer.components.toHeroRect
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private data class PendingViewerWrite(
     val action: ViewerWriteAction,
@@ -627,8 +628,11 @@ fun MediaViewerScreen(
                     }
                 }
                 is MediaViewerEffect.ShowMessage -> {
-                    val msg = effect.arg?.let { resources.getString(effect.messageRes, it) }
-                        ?: resources.getString(effect.messageRes)
+                    val msg = resources.resolveUiMessage(
+                        resId = effect.messageRes,
+                        arg = effect.arg,
+                        isPlural = effect.isPlural,
+                    )
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             }

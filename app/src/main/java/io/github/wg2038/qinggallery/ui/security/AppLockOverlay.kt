@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +26,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -33,7 +36,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AppLockOverlay(
     biometricEnabled: Boolean,
-    onVerifyPin: suspend (String) -> Boolean,
+    onVerifyPin: suspend (String) -> PinVerificationResult,
     onBiometricUnlocked: () -> Unit,
     isAtRootDestination: Boolean = true,
 ) {
@@ -47,6 +50,35 @@ fun AppLockOverlay(
 
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lockoutUntilMillis by remember { mutableLongStateOf(0L) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // The lock screen sits above possibly sensitive content: never let it reach screenshots
+    // or the Recents snapshot.
+    SecureWindowEffect()
+
+    val lockoutSecondsLeft = remember(lockoutUntilMillis, nowMillis) {
+        (((lockoutUntilMillis - nowMillis) + 999L) / 1000L).coerceAtLeast(0L).toInt()
+    }
+
+    LaunchedEffect(lockoutUntilMillis) {
+        if (lockoutUntilMillis <= System.currentTimeMillis()) {
+            nowMillis = System.currentTimeMillis()
+            return@LaunchedEffect
+        }
+        while (System.currentTimeMillis() < lockoutUntilMillis) {
+            nowMillis = System.currentTimeMillis()
+            delay(500L)
+        }
+        nowMillis = System.currentTimeMillis()
+        errorMessage = null
+    }
+
+    val displayedError = if (lockoutSecondsLeft > 0) {
+        resources.getString(R.string.security_pin_locked_out, lockoutSecondsLeft)
+    } else {
+        errorMessage
+    }
 
     // Allow Android 14+ predictive Back-to-Home when at a root destination;
     // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
@@ -92,18 +124,39 @@ fun AppLockOverlay(
             title = stringResource(R.string.app_lock_title),
             subtitle = stringResource(R.string.app_lock_subtitle),
             pin = pin,
-            errorMessage = errorMessage,
+            errorMessage = displayedError,
             showBiometricButton = canBiometric,
             onPinChange = { next ->
-                pin = next
-                errorMessage = null
+                if (lockoutSecondsLeft == 0) {
+                    pin = next
+                    errorMessage = null
+                }
             },
             onSubmitPin = {
-                coroutineScope.launch {
-                    val ok = onVerifyPin(pin)
-                    if (!ok) {
-                        pin = ""
-                        errorMessage = resources.getString(R.string.security_pin_wrong)
+                if (lockoutSecondsLeft == 0) {
+                    coroutineScope.launch {
+                        when (val result = onVerifyPin(pin)) {
+                            is PinVerificationResult.Success -> Unit
+                            is PinVerificationResult.LockedOut -> {
+                                pin = ""
+                                lockoutUntilMillis = System.currentTimeMillis() + result.retryAfterMillis
+                                nowMillis = System.currentTimeMillis()
+                            }
+
+                            is PinVerificationResult.WrongPin -> {
+                                pin = ""
+                                val remaining = result.remainingAttemptsBeforeDelay
+                                errorMessage = if (remaining in 1..2) {
+                                    resources.getQuantityString(
+                                        R.plurals.security_pin_attempts_left,
+                                        remaining,
+                                        remaining,
+                                    )
+                                } else {
+                                    resources.getString(R.string.security_pin_wrong)
+                                }
+                            }
+                        }
                     }
                 }
             },

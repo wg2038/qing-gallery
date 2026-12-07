@@ -365,7 +365,7 @@ class TrashConfirmAndRestoreTest {
         assertEquals(listOf(11L), viewerVm.uiState.value.items.map { it.id })
         assertTrue(
             effects.any {
-                it is MediaViewerEffect.ShowMessage && it.messageRes == R.string.msg_restored_confirmed
+                it is MediaViewerEffect.ShowMessage && it.messageRes == R.plurals.msg_restored_confirmed
             },
         )
 

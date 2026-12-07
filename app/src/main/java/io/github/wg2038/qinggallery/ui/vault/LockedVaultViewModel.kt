@@ -6,6 +6,8 @@ import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import io.github.wg2038.qinggallery.data.vault.VaultIndexCorruptException
+import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -66,14 +68,32 @@ class LockedVaultViewModel(
             LockedVaultIntent.SubmitPinClicked -> {
                 val pin = currentState.pinInput
                 viewModelScope.launch {
-                    val ok = securityStore.verifyPin(pin)
-                    if (ok) {
-                        unlockVault()
-                    } else {
-                        setState {
+                    when (val result = securityStore.verifyPin(pin)) {
+                        is PinVerificationResult.Success -> unlockVault()
+
+                        is PinVerificationResult.LockedOut -> setState {
                             copy(
                                 pinInput = "",
-                                pinError = appContext.getString(R.string.security_pin_wrong),
+                                pinError = appContext.getString(
+                                    R.string.security_pin_locked_out,
+                                    ((result.retryAfterMillis + 999L) / 1000L).toInt(),
+                                ),
+                            )
+                        }
+
+                        is PinVerificationResult.WrongPin -> setState {
+                            val remaining = result.remainingAttemptsBeforeDelay
+                            copy(
+                                pinInput = "",
+                                pinError = if (remaining in 1..2) {
+                                    appContext.resources.getQuantityString(
+                                        R.plurals.security_pin_attempts_left,
+                                        remaining,
+                                        remaining,
+                                    )
+                                } else {
+                                    appContext.getString(R.string.security_pin_wrong)
+                                },
                             )
                         }
                     }
@@ -180,10 +200,14 @@ class LockedVaultViewModel(
         if (items.isEmpty()) return
         viewModelScope.launch {
             setState { copy(isLoading = true, selectedIds = emptySet()) }
-            val restoredCount = vaultRepository.restoreToPublicGallery(items)
+            val restoredCount = runCatching { vaultRepository.restoreToPublicGallery(items) }
+                .getOrElse { failure ->
+                    reportVaultFailure(failure)
+                    0
+                }
             if (restoredCount > 0) {
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
-                sendEffect(LockedVaultEffect.ShowMessage(R.string.vault_restored_msg, restoredCount))
+                sendEffect(LockedVaultEffect.ShowMessage(R.plurals.vault_restored_msg, restoredCount, isPlural = true))
             }
             setState { copy(isLoading = false) }
         }
@@ -193,10 +217,27 @@ class LockedVaultViewModel(
         if (ids.isEmpty()) return
         viewModelScope.launch {
             setState { copy(isLoading = true) }
-            vaultRepository.deletePermanently(ids)
-            sendEffect(LockedVaultEffect.ShowMessage(R.string.vault_deleted_msg, ids.size))
+            val deleted = runCatching { vaultRepository.deletePermanently(ids) }.isSuccess
+            if (deleted) {
+                sendEffect(LockedVaultEffect.ShowMessage(R.plurals.vault_deleted_msg, ids.size, isPlural = true))
+            } else {
+                reportVaultFailure(null)
+            }
             setState { copy(isLoading = false) }
         }
+    }
+
+    /**
+     * Surfaces a non-destructive warning: a damaged vault index blocks the operation instead of
+     * being rewritten with fewer entries than it really holds.
+     */
+    private fun reportVaultFailure(failure: Throwable?) {
+        val messageRes = if (failure is VaultIndexCorruptException) {
+            R.string.vault_index_corrupt_msg
+        } else {
+            R.string.vault_operation_failed_msg
+        }
+        sendEffect(LockedVaultEffect.ShowMessage(messageRes))
     }
 
     private fun toggleId(id: String) {

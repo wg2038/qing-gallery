@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
@@ -173,11 +175,11 @@ fun AlbumDetailScreen(
                 }
 
                 is AlbumDetailEffect.ShowMessage -> {
-                    val msg = if (effect.arg != null) {
-                        resources.getString(effect.messageRes, effect.arg)
-                    } else {
-                        resources.getString(effect.messageRes)
-                    }
+                    val msg = resources.resolveUiMessage(
+                        resId = effect.messageRes,
+                        arg = effect.arg,
+                        isPlural = effect.isPlural,
+                    )
                     coroutineScope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(msg)
@@ -222,7 +224,7 @@ fun AlbumDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(R.string.album_items_count, state.items.size),
+                            text = pluralStringResource(R.plurals.album_items_count, state.items.size, state.items.size),
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

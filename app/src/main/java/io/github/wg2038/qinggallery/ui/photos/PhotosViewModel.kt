@@ -299,7 +299,7 @@ class PhotosViewModel(
                     val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
                     if (moved > 0) {
                         setState { copy(selectedIds = emptySet()) }
-                        sendEffect(PhotosEffect.ShowMessage(R.string.vault_moved_in_msg, moved))
+                        sendEffect(PhotosEffect.ShowMessage(R.plurals.vault_moved_in_msg, moved, isPlural = true))
                     } else {
                         sendEffect(PhotosEffect.ShowMessage(R.string.msg_system_action_cancelled))
                     }
@@ -358,7 +358,7 @@ class PhotosViewModel(
                 VaultMovePrepResult.Failed -> sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
                 is VaultMovePrepResult.CompletedDirectly -> {
                     setState { copy(selectedIds = emptySet()) }
-                    sendEffect(PhotosEffect.ShowMessage(R.string.vault_moved_in_msg, res.movedCount))
+                    sendEffect(PhotosEffect.ShowMessage(R.plurals.vault_moved_in_msg, res.movedCount, isPlural = true))
                 }
                 is VaultMovePrepResult.Ready -> sendEffect(
                     PhotosEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
@@ -422,7 +422,7 @@ class PhotosViewModel(
                     setState { copy(selectedIds = emptySet()) }
                     sendEffect(
                         PhotosEffect.ShowMessage(
-                            messageRes = R.string.msg_trash_confirmed,
+                            messageRes = R.plurals.msg_trash_confirmed,
                             arg = intent.targetIds.size,
                         ),
                     )
@@ -432,7 +432,7 @@ class PhotosViewModel(
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
                     sendEffect(
                         PhotosEffect.ShowMessage(
-                            messageRes = R.string.msg_restored_confirmed,
+                            messageRes = R.plurals.msg_restored_confirmed,
                             arg = intent.targetIds.size,
                         ),
                     )
