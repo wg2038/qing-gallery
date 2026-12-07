@@ -53,7 +53,10 @@ import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import java.util.Locale
 
 private val BadgeScrimColor = Color(0x8A000000)
+
+/** 3/4-column tiles decode 320px; the dense 5-column timeline only needs 240px. */
 private const val GRID_THUMBNAIL_TARGET_PX = 320
+private const val COMPACT_THUMBNAIL_TARGET_PX = 240
 
 @Composable
 fun TimelineDateHeaderRow(
@@ -106,7 +109,8 @@ fun MediaGridTile(
     onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val targetPx = GRID_THUMBNAIL_TARGET_PX
+    // Dense 5-column grids decode ~44% fewer pixels per tile, which is the dominant scroll cost.
+    val targetPx = if (compactMode) COMPACT_THUMBNAIL_TARGET_PX else GRID_THUMBNAIL_TARGET_PX
     val imageRequest = remember(media.id, media.dateModifiedSeconds, media.width, media.height, targetPx) {
         val cacheKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$targetPx"
         ImageRequest.Builder(context)

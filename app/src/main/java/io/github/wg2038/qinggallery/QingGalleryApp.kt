@@ -152,6 +152,16 @@ class QingAppContainer(
         }
     }
 
+    /**
+     * Builds the Coil singleton off the main thread. The first grid composition would otherwise
+     * open the disk-cache journal and register every decoder inside the first frame.
+     */
+    fun prewarmImageLoaderAsync() {
+        appScope.launch(dispatchers.io) {
+            runCatching { SingletonImageLoader.get(appContext) }
+        }
+    }
+
     fun scheduleDeferredStartupWork() {
         appScope.launch(dispatchers.io) {
             delay(DEFERRED_STARTUP_WORK_DELAY_MS)
@@ -204,6 +214,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         if (isCrashProcess()) return
         installCrashRecoveryHandler()
         container = QingAppContainer(this)
+        container.prewarmImageLoaderAsync()
         container.prewarmFontsAsync()
         container.scheduleDeferredStartupWork()
     }
