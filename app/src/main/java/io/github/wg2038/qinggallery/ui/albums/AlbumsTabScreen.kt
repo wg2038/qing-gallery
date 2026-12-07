@@ -94,11 +94,16 @@ fun AlbumsTabScreen(
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
         pendingScrollAnchor = null
         if (anchor.wasAtTop) {
-            gridState.scrollToItem(0, 0)
+            gridState.requestScrollToItem(0, 0)
         } else {
             val idx = state.visibleAlbums.indexOfFirst { it.bucketId == anchor.bucketId }
             if (idx >= 0) {
-                gridState.scrollToItem(ALBUM_BUCKET_GRID_OFFSET + idx, anchor.scrollOffsetPx)
+                // Applied during the next measure pass so the anchored card lands without the
+                // extra frame (and visual jump) of a suspend scrollToItem.
+                gridState.requestScrollToItem(
+                    index = ALBUM_BUCKET_GRID_OFFSET + idx,
+                    scrollOffset = anchor.scrollOffsetPx,
+                )
             }
         }
     }
@@ -159,7 +164,7 @@ fun AlbumsTabScreen(
                     },
                 )
                 .graphicsLayer {
-                    val scale = pinchScaleState.scale.value
+                    val scale = pinchScaleState.scale
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = pinchScaleState.pivot

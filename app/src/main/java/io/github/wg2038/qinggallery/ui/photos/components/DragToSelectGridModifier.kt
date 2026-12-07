@@ -15,6 +15,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,10 +58,13 @@ fun Modifier.timelinePinchZoom(
             var postStepAccumulated = 1f
 
             do {
-                val event = awaitPointerEvent()
+                // Initial pass: a second pointer is claimed before LazyVerticalGrid's own scroll
+                // detector (Main pass) can keep dragging the grid between the two fingers.
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressedChanges = event.changes.filter { it.pressed }
                 if (pressedChanges.size >= 2) {
                     isPinching = true
+                    event.changes.forEach { it.consume() }
                     val zoom = event.calculateZoom()
                     if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
                         val now = SystemClock.uptimeMillis()
@@ -88,7 +92,6 @@ fun Modifier.timelinePinchZoom(
                             }
                         }
                     }
-                    event.changes.forEach { it.consume() }
                 } else if (isPinching) {
                     isPinching = false
                     cooldownUntilMs = 0L

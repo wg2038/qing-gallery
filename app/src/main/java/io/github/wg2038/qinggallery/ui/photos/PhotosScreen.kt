@@ -139,7 +139,6 @@ fun PhotosScreen(
 
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
-    var isPinchActive by remember { mutableStateOf(false) }
     var pendingScrollAnchor by remember { mutableStateOf<TimelineScrollAnchor?>(null) }
 
     val feedMatchesDensity = state.timelineFeed.isEmpty ||
@@ -185,12 +184,11 @@ fun PhotosScreen(
             return@LaunchedEffect
         }
         if (anchor.wasAtTop) {
-            gridState.scrollToItem(0, 0)
+            gridState.requestScrollToItem(0, 0)
         } else {
             val entries = state.timelineFeed.entries
-            val targetEntryIdx = entries.indexOfFirst { entry ->
-                entry is TimelineEntry.MediaTile && entry.media.id == anchor.mediaId
-            }
+            // O(1) map lookup instead of a full linear scan of the whole timeline on the main thread.
+            val targetEntryIdx = state.timelineFeed.entryIndexById[anchor.mediaId] ?: -1
             if (targetEntryIdx >= 0) {
                 val shouldScrollToHeader = anchor.headerVisibleAbove &&
                     targetEntryIdx > 0 &&
@@ -201,7 +199,9 @@ fun PhotosScreen(
                     targetEntryIdx + gridIndexOffset
                 }
                 val offset = if (shouldScrollToHeader) 0 else anchor.scrollOffsetPx
-                gridState.scrollToItem(targetGridIdx, offset)
+                // Applied during the next measure pass, so the anchor lands without an extra
+                // frame and without the second visual jump of a suspend scrollToItem.
+                gridState.requestScrollToItem(targetGridIdx, offset)
             }
         }
         pendingScrollAnchor = null
@@ -287,7 +287,6 @@ fun PhotosScreen(
             else -> {
                 val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
-                val suppressTilePlacementAnim = isPinchActive || pinchScaleState.isSettling
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(displayedColumns),
                     state = gridState,
@@ -299,7 +298,6 @@ fun PhotosScreen(
                         .timelinePinchZoom(
                             enabled = !state.isSelectionMode,
                             onZoomDelta = { zoom, pivot ->
-                                isPinchActive = true
                                 val previousColumns = pinchMachine.currentMode.columns
                                 val next = pinchMachine.onPinchDelta(zoom)
                                 if (next != null) {
@@ -334,7 +332,6 @@ fun PhotosScreen(
                                 }
                             },
                             onPinchEnd = {
-                                isPinchActive = false
                                 pinchMachine.onPinchEnd()
                                 pinchScaleState.settleOnPinchEnd()
                             },
@@ -355,7 +352,7 @@ fun PhotosScreen(
                             },
                         )
                         .graphicsLayer {
-                            val scale = pinchScaleState.scale.value
+                            val scale = pinchScaleState.scale
                             scaleX = scale
                             scaleY = scale
                             transformOrigin = pinchScaleState.pivot
@@ -399,11 +396,6 @@ fun PhotosScreen(
                                     title = entry.title,
                                     showSelectionControl = state.isSelectionMode,
                                     isGroupSelected = groupAllSelected,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = QingMotionTokens.effectsFast(),
-                                        placementSpec = if (suppressTilePlacementAnim) null else QingMotionTokens.spatialFast(),
-                                        fadeOutSpec = QingMotionTokens.effectsFast(),
-                                    ),
                                     onToggleGroup = {
                                         viewModel.onIntent(
                                             PhotosIntent.ToggleGroupSelection(entry.itemIds),
@@ -418,11 +410,6 @@ fun PhotosScreen(
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = entry.media.id in state.selectedIds,
                                     compactMode = displayedColumns >= 5,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = QingMotionTokens.effectsFast(),
-                                        placementSpec = if (suppressTilePlacementAnim) null else QingMotionTokens.spatialFast(),
-                                        fadeOutSpec = QingMotionTokens.effectsFast(),
-                                    ),
                                     onClick = {
                                         viewModel.onIntent(PhotosIntent.MediaTapped(media = entry.media))
                                     },

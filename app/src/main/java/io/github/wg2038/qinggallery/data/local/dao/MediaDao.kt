@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaGeotagProjection
 import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import io.github.wg2038.qinggallery.data.local.entity.QuickCollectionSummaryRow
+import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -235,6 +236,23 @@ interface MediaDao {
         locationLabel: String?,
         geocodeStatus: Int,
     )
+
+    /**
+     * Applies a whole geocoding chunk inside a single transaction so Room emits one invalidation
+     * for the batch instead of re-running every observed timeline Flow once per photo.
+     */
+    @Transaction
+    suspend fun updateLocationScanResultsBatch(updates: List<MediaLocationUpdate>) {
+        for (update in updates) {
+            updateLocationScanResult(
+                id = update.id,
+                latitude = update.latitude,
+                longitude = update.longitude,
+                locationLabel = update.locationLabel,
+                geocodeStatus = update.geocodeStatus,
+            )
+        }
+    }
 
     @Query("SELECT * FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC")
     suspend fun getTrashedMedia(): List<MediaEntity>

@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import io.github.wg2038.qinggallery.QingGalleryApp
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
@@ -56,6 +57,30 @@ class ReverseGeocodeWorker(
         var processedUnchecked = 0
         var resolvedInBatch = 0
         var stillNeedsReverse = false
+        val pendingWrites = ArrayList<MediaLocationUpdate>(LOCATION_WRITE_BATCH_SIZE)
+
+        suspend fun flushLocationWrites() {
+            if (pendingWrites.isEmpty()) return
+            val chunk = pendingWrites.toList()
+            pendingWrites.clear()
+            mediaRepo.updateLocationScanResults(chunk)
+        }
+
+        fun queueLocationWrite(
+            id: Long,
+            latitude: Double?,
+            longitude: Double?,
+            locationLabel: String?,
+            geocodeStatus: Int,
+        ) {
+            pendingWrites += MediaLocationUpdate(
+                id = id,
+                latitude = latitude,
+                longitude = longitude,
+                locationLabel = locationLabel,
+                geocodeStatus = geocodeStatus,
+            )
+        }
 
         for (item in batch) {
             if (isStopped) break
@@ -65,20 +90,21 @@ class ReverseGeocodeWorker(
 
             val coords = extractCoordinates(item, hasMediaLocation)
             if (coords == null) {
-                mediaRepo.updateLocationScanResult(
+                queueLocationWrite(
                     id = item.id,
                     latitude = null,
                     longitude = null,
                     locationLabel = null,
                     geocodeStatus = MediaItem.GEOCODE_NO_GPS,
                 )
+                if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()
                 continue
             }
 
             val (lat, lon) = coords
             val existingLabel = item.locationLabel?.takeIf { it.isNotBlank() }
             if (existingLabel != null) {
-                mediaRepo.updateLocationScanResult(
+                queueLocationWrite(
                     id = item.id,
                     latitude = lat,
                     longitude = lon,
@@ -86,6 +112,7 @@ class ReverseGeocodeWorker(
                     geocodeStatus = MediaItem.GEOCODE_RESOLVED,
                 )
                 resolvedInBatch++
+                if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()
                 continue
             }
 
@@ -100,7 +127,7 @@ class ReverseGeocodeWorker(
             }
 
             if (!resolvedLabel.isNullOrBlank()) {
-                mediaRepo.updateLocationScanResult(
+                queueLocationWrite(
                     id = item.id,
                     latitude = lat,
                     longitude = lon,
@@ -110,7 +137,7 @@ class ReverseGeocodeWorker(
                 resolvedInBatch++
             } else {
                 stillNeedsReverse = true
-                mediaRepo.updateLocationScanResult(
+                queueLocationWrite(
                     id = item.id,
                     latitude = lat,
                     longitude = lon,
@@ -118,7 +145,11 @@ class ReverseGeocodeWorker(
                     geocodeStatus = MediaItem.GEOCODE_NEEDS_REVERSE,
                 )
             }
+            if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()
         }
+
+        // Commits the tail of the batch even when the worker was stopped mid-way.
+        flushLocationWrites()
 
         if (!isStopped) {
             val madeProgressOnNewItems = processedUnchecked > 0
@@ -221,6 +252,9 @@ class ReverseGeocodeWorker(
         private const val UNIQUE_CONNECTED_RETRY_NAME = "qing_reverse_geocode_connected_retry"
         private const val KEY_RESET_MISSING_GPS = "reset_missing_gps"
         private const val BATCH_SIZE = 120
+
+        /** Chunk size for transactional location writes (one Flow invalidation per chunk). */
+        private const val LOCATION_WRITE_BATCH_SIZE = 16
 
         fun enqueueIncremental(context: Context, resetMissingGps: Boolean = false) {
             if (!WorkManager.isInitialized()) return

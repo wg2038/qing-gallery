@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,32 +17,39 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates 1:1 live pinch preview scaling via [Animatable.snapTo], inverse-scale spring
- * continuity across discrete column-count transitions, and spring recovery on gesture end.
+ * Coordinates 1:1 live pinch preview scaling, inverse-scale continuity across discrete
+ * column-count transitions, and spring recovery on gesture end.
+ *
+ * The live preview is a plain [mutableFloatStateOf] read directly by `graphicsLayer`, so a
+ * 60–120Hz pinch never allocates a coroutine per frame. A single [Animatable] spring is only
+ * started on a column step or on pinch end.
  */
 @Stable
 internal class GridPinchScaleState(
     private val coroutineScope: CoroutineScope,
 ) {
-    val scale = Animatable(1f)
-    var pivot by mutableStateOf(TransformOrigin.Center)
-        private set
-    var isSettling by mutableStateOf(false)
+    /** Live preview scale; read inside `graphicsLayer` for zero-recomposition per frame updates. */
+    var scale: Float by mutableFloatStateOf(1f)
         private set
 
-    private var stepSpringJob: Job? = null
+    var pivot: TransformOrigin by mutableStateOf(TransformOrigin.Center)
+        private set
+
+    var isSettling: Boolean by mutableStateOf(false)
+        private set
+
+    private var settleJob: Job? = null
     private var activeAnimToken: Long = 0L
-    private var isSettlingStepAnimation: Boolean = false
+    private var isStepAnimationRunning: Boolean = false
 
+    /** Instant 1:1 follow-the-fingers update; pure state write, no coroutine, no cancellation. */
     fun snapPreview(visualScale: Float, pivotOrigin: TransformOrigin) {
-        pivot = pivotOrigin
+        cancelSettleJob()
         activeAnimToken++
-        isSettlingStepAnimation = false
+        isStepAnimationRunning = false
         isSettling = false
-        stepSpringJob?.cancel()
-        stepSpringJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            scale.snapTo(visualScale)
-        }
+        pivot = pivotOrigin
+        scale = visualScale
     }
 
     fun animateTransition(
@@ -52,48 +60,45 @@ internal class GridPinchScaleState(
         if (previousColumns == nextColumns) return
         pivot = pivotOrigin
         val startScale = if (nextColumns > previousColumns) 1.14f else 0.86f
+        isStepAnimationRunning = true
+        springBack(fromScale = startScale, onFinished = { isStepAnimationRunning = false })
+    }
+
+    fun settleOnPinchEnd() {
+        if (isStepAnimationRunning) return
+        if (scale == 1f && settleJob?.isActive != true) {
+            isSettling = false
+            return
+        }
+        springBack(fromScale = scale, onFinished = null)
+    }
+
+    private fun springBack(fromScale: Float, onFinished: (() -> Unit)?) {
+        cancelSettleJob()
         val token = ++activeAnimToken
-        stepSpringJob?.cancel()
-        isSettlingStepAnimation = true
         isSettling = true
-        stepSpringJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scale = fromScale
+        settleJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                scale.snapTo(startScale)
-                scale.animateTo(
+                Animatable(fromScale).animateTo(
                     targetValue = 1f,
                     animationSpec = QingMotionTokens.spatialNoBouncy(),
-                )
+                ) {
+                    scale = value
+                }
             } finally {
                 if (activeAnimToken == token) {
-                    isSettlingStepAnimation = false
                     isSettling = false
+                    onFinished?.invoke()
                 }
             }
         }
     }
 
-    fun settleOnPinchEnd() {
-        if (isSettlingStepAnimation) return
-        if (scale.value == 1f && !scale.isRunning) {
-            isSettling = false
-            return
-        }
-        val token = ++activeAnimToken
-        stepSpringJob?.cancel()
-        isSettling = true
-        stepSpringJob = coroutineScope.launch {
-            try {
-                scale.animateTo(
-                    targetValue = 1f,
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
-                )
-            } finally {
-                if (activeAnimToken == token) {
-                    isSettlingStepAnimation = false
-                    isSettling = false
-                }
-            }
-        }
+    private fun cancelSettleJob() {
+        val job = settleJob ?: return
+        if (job.isActive) job.cancel()
+        settleJob = null
     }
 }
 

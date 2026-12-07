@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
@@ -333,6 +334,13 @@ class MediaRepositoryImpl(
                 locationLabel = locationLabel,
                 geocodeStatus = geocodeStatus,
             )
+        }
+    }
+
+    override suspend fun updateLocationScanResults(updates: List<MediaLocationUpdate>) {
+        if (updates.isEmpty()) return
+        withContext(dispatchers.io) {
+            mediaDao.updateLocationScanResultsBatch(updates)
         }
     }
 

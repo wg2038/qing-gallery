@@ -92,6 +92,17 @@ data class MediaItem(
 }
 
 /**
+ * Batched location index write used by background geocoding so a whole chunk lands in one transaction.
+ */
+data class MediaLocationUpdate(
+    val id: Long,
+    val latitude: Double?,
+    val longitude: Double?,
+    val locationLabel: String?,
+    val geocodeStatus: Int,
+)
+
+/**
  * Current synchronization state of the MediaStore -> Room incremental indexer.
  */
 data class MediaScanState(

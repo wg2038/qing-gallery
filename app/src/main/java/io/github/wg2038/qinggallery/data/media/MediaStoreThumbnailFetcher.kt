@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.data.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
@@ -12,6 +13,7 @@ import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
+import coil3.disk.DiskCache
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
@@ -19,10 +21,14 @@ import coil3.key.Keyer
 import coil3.request.Options
 import coil3.size.pxOrElse
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import java.io.FileOutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -51,13 +57,15 @@ class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
 
 /**
  * High-throughput Coil 3 [Fetcher] that leverages [android.content.ContentResolver.loadThumbnail]
- * with cancellation propagation, bounded concurrency semaphores, and fling-scroll throttling.
+ * with cancellation propagation, bounded concurrency semaphores, fling-scroll throttling, and an
+ * explicitly managed disk cache (decoded [coil3.fetch.ImageFetchResult]s bypass Coil's own one).
  */
 class MediaStoreThumbnailFetcher(
     private val context: Context,
     private val data: MediaThumbnailModel,
     private val options: Options,
     private val throttleController: ScrollThrottleController,
+    private val diskCache: DiskCache?,
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? {
@@ -70,16 +78,104 @@ class MediaStoreThumbnailFetcher(
         val reqH = options.size.height.pxOrElse { data.targetPx }
         val dim = max(reqW, reqH).coerceIn(128, 720)
         val uri = data.contentUri.toUri()
+        // The resolved disk key is size-qualified so a 720px viewer placeholder never overwrites a
+        // 320px grid thumbnail (and vice versa).
+        val diskKey = options.diskCacheKey?.let { baseKey -> "${baseKey}_$dim" }
+        val canReadDisk = diskCache != null &&
+            !diskKey.isNullOrEmpty() &&
+            options.diskCachePolicy.readEnabled
+        val canWriteDisk = diskCache != null &&
+            !diskKey.isNullOrEmpty() &&
+            options.diskCachePolicy.writeEnabled
+
+        // Warm start path: this fetcher hands Coil an already decoded bitmap, which Coil never
+        // persists itself, so the thumbnail disk cache is read and written here explicitly.
+        if (canReadDisk) {
+            readThumbnailFromDiskCache(diskKey)?.let { cached ->
+                return ImageFetchResult(
+                    image = cached.asImage(),
+                    isSampled = true,
+                    dataSource = DataSource.DISK,
+                )
+            }
+        }
 
         val bitmap = imageSemaphore.withPermit {
             loadSystemThumbnailWithFallback(uri, dim)
         } ?: return null
+
+        if (canWriteDisk) {
+            writeThumbnailToDiskCache(diskKey, bitmap)
+        }
 
         return ImageFetchResult(
             image = bitmap.asImage(),
             isSampled = true,
             dataSource = DataSource.DISK,
         )
+    }
+
+    /**
+     * Reads a previously persisted thumbnail without touching MediaStore or the image decoder.
+     * The disk key already encodes the exact target size, so no resampling is required.
+     */
+    private suspend fun readThumbnailFromDiskCache(key: String): Bitmap? = withContext(Dispatchers.IO) {
+        val cache = diskCache ?: return@withContext null
+        val snapshot = runCatching { cache.openSnapshot(key) }.getOrNull()
+            ?: return@withContext null
+        try {
+            val file = snapshot.data.toFile()
+            if (file.length() <= 0L) return@withContext null
+            val decodeOptions = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+            BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { snapshot.close() }
+        }
+    }
+
+    /**
+     * Compresses and commits the thumbnail on the IO pool so the fetch result is returned to the
+     * main thread immediately; failed writes are rolled back with [DiskCache.Editor.abort].
+     */
+    private fun writeThumbnailToDiskCache(key: String, bitmap: Bitmap) {
+        val cache = diskCache ?: return
+        diskWriteScope.launch {
+            // Hardware bitmaps cannot be compressed, so fall back to a software copy for the write.
+            val compressible = if (bitmap.config == Bitmap.Config.HARDWARE) {
+                runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+            } else {
+                bitmap
+            } ?: return@launch
+
+            val editor = runCatching { cache.openEditor(key) }.getOrNull() ?: run {
+                if (compressible !== bitmap) compressible.recycle()
+                return@launch
+            }
+            var committed = false
+            try {
+                val written = FileOutputStream(editor.data.toFile()).use { out ->
+                    compressible.compress(THUMBNAIL_COMPRESS_FORMAT, THUMBNAIL_COMPRESS_QUALITY, out)
+                }
+                if (written) {
+                    editor.commit()
+                    committed = true
+                }
+            } catch (_: Throwable) {
+                // Fall through to abort so a partially written entry never poisons the cache.
+            } finally {
+                if (!committed) {
+                    runCatching { editor.abort() }
+                }
+                if (compressible !== bitmap) {
+                    compressible.recycle()
+                }
+            }
+        }
     }
 
     private suspend fun loadSystemThumbnailWithFallback(
@@ -96,7 +192,8 @@ class MediaStoreThumbnailFetcher(
             val isExtremeAspectImage = data.mediaType == MediaType.IMAGE &&
                 data.width > 0 &&
                 data.height > 0 &&
-                (max(data.width, data.height).toFloat() / min(data.width, data.height).toFloat()) >= 2.0f
+                (max(data.width, data.height).toFloat() / min(data.width, data.height).toFloat()) >=
+                EXTREME_ASPECT_RATIO
 
             if (isExtremeAspectImage) {
                 val cropped = decodeExtremeAspectCenterCrop(uri, dim, signal)
@@ -189,7 +286,7 @@ class MediaStoreThumbnailFetcher(
                 val srcH = info.size.height.coerceAtLeast(1)
                 val minEdge = min(srcW, srcH)
                 val maxEdge = max(srcW, srcH)
-                if (maxEdge.toFloat() / minEdge.toFloat() >= 2.0f) {
+                if (maxEdge.toFloat() / minEdge.toFloat() >= EXTREME_ASPECT_RATIO) {
                     val targetShort = min(dim, minEdge).coerceAtLeast(1)
                     val scale = targetShort.toFloat() / minEdge.toFloat()
                     val scaledW = (srcW * scale).roundToInt().coerceAtLeast(targetShort)
@@ -223,11 +320,25 @@ class MediaStoreThumbnailFetcher(
             data = data,
             options = options,
             throttleController = throttleController,
+            diskCache = imageLoader.diskCache,
         )
     }
 
     private companion object {
         val imageSemaphore = Semaphore(permits = 5)
         val videoFallbackSemaphore = Semaphore(permits = 2)
+
+        /**
+         * Thumbnails above this aspect ratio (true panoramas / long screenshots) are center-cropped
+         * with a software decode; regular 19.5:9–20:9 phone screenshots (~2.16–2.22) stay on the
+         * hardware-cached [android.content.ContentResolver.loadThumbnail] path.
+         */
+        const val EXTREME_ASPECT_RATIO = 2.6f
+
+        const val THUMBNAIL_COMPRESS_QUALITY = 86
+        val THUMBNAIL_COMPRESS_FORMAT: Bitmap.CompressFormat = Bitmap.CompressFormat.WEBP_LOSSY
+
+        /** Unstructured IO scope so disk writes never extend the current fetch result latency. */
+        val diskWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

@@ -6,6 +6,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
@@ -107,6 +108,22 @@ interface MediaRepository {
         locationLabel: String?,
         geocodeStatus: Int,
     )
+
+    /**
+     * Applies many location results in one Room transaction to avoid a full timeline invalidation
+     * cascade for every single geocoded photo.
+     */
+    suspend fun updateLocationScanResults(updates: List<MediaLocationUpdate>) {
+        updates.forEach { update ->
+            updateLocationScanResult(
+                id = update.id,
+                latitude = update.latitude,
+                longitude = update.longitude,
+                locationLabel = update.locationLabel,
+                geocodeStatus = update.geocodeStatus,
+            )
+        }
+    }
 
     suspend fun resetMissingLocationFlags()
 
