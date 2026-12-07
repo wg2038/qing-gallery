@@ -374,13 +374,14 @@
     <string name="about_update_status_error">Update check failed: %1$s</string>
     <string name="about_update_log_title">Changelog</string>
     <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
-    <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
+    <string name="about_licenses_title">Licenses</string>
     <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
     <string name="about_view_license_online">View LICENSE</string>
     <string name="licenses_section_app">Application License</string>
     <string name="licenses_section_fonts">Bundled Fonts</string>
     <string name="licenses_section_libraries">Open-Source Libraries</string>
     <string name="licenses_view_full_license">View full LICENSE</string>
+    <string name="licenses_view_full_subtitle" translatable="false">GitHub · LICENSE</string>
     <string name="licenses_desc_qing_gallery">Local-first Material 3 Expressive photo gallery</string>
     <string name="licenses_desc_font_google_sans_flex">Variable font (wght, wdth, opsz, ROND, slnt)</string>
     <string name="licenses_desc_font_outfit">Variable accent font (wght)</string>

@@ -5,35 +5,34 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
@@ -179,51 +178,47 @@ internal object LicenseAttributions {
  * Full-screen Edge-to-Edge M3E Open-Source Licenses & Font Attributions route
  * organized into segmented cards with monospaced SPDX license pills.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LicensesScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = QingIcons.Back,
-                        contentDescription = stringResource(R.string.viewer_back),
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.about_licenses_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                val titleStyle = QingTextStyles.mainScreenTitle()
-                Text(
-                    text = stringResource(R.string.about_licenses_title),
-                    style = titleStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(
-                        minFontSize = 18.sp,
-                        maxFontSize = titleStyle.fontSize,
-                        stepSize = 1.sp,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = QingIcons.Back,
+                            contentDescription = stringResource(R.string.viewer_back),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = edgeToEdgeListPadding(innerPadding),
+            contentPadding = edgeToEdgeListPadding(innerPadding, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -249,7 +244,7 @@ fun LicensesScreen(
                             shape = shape,
                             icon = QingIcons.OpenInNew,
                             title = stringResource(R.string.licenses_view_full_license),
-                            subtitle = stringResource(R.string.about_licenses_desc),
+                            subtitle = stringResource(R.string.licenses_view_full_subtitle),
                             onClick = { openUrlExternal(context, QingRepoConfig.LICENSE_URL) },
                         )
                     }

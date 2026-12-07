@@ -262,4 +262,137 @@ class AuthorAvatarStoreTest {
         assertEquals(2, fetchCount)
         assertEquals(3L, aboutVm.uiState.value.authorAvatarVersion)
     }
+
+    @Test
+    fun `ensureLoadedOnce falls back to secondary avatar URL when primary fails`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val cacheDir = File(context.filesDir, AuthorAvatarStore.AVATAR_CACHE_DIR_NAME)
+        cacheDir.deleteRecursively()
+
+        val validPng = makeTestPng(0xFF336699.toInt())
+        val requestedUrls = mutableListOf<String>()
+        val store = AuthorAvatarStore(
+            context = context,
+            dispatchers = testDispatchers(),
+            avatarUrls = listOf(
+                "https://avatars.githubusercontent.com/wg2038",
+                "https://github.com/wg2038.png",
+            ),
+            byteFetcher = { url ->
+                requestedUrls += url
+                if (url.contains("avatars.githubusercontent.com")) null else validPng
+            },
+        )
+
+        store.ensureLoadedOnce()
+
+        assertEquals(
+            listOf(
+                "https://avatars.githubusercontent.com/wg2038",
+                "https://github.com/wg2038.png",
+            ),
+            requestedUrls,
+        )
+        assertNotNull(store.state.value.file)
+        assertArrayEquals(validPng, store.state.value.file!!.readBytes())
+    }
+
+    @Test
+    fun `ensureLoadedOnce replaces corrupted cached avatar file`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val cacheDir = File(context.filesDir, AuthorAvatarStore.AVATAR_CACHE_DIR_NAME).apply { mkdirs() }
+        File(cacheDir, AuthorAvatarStore.AVATAR_FILE_NAME).writeBytes("not-an-image".encodeToByteArray())
+
+        val validPng = makeTestPng(0xFF00AAFF.toInt())
+        var fetchCount = 0
+        val store = AuthorAvatarStore(
+            context = context,
+            dispatchers = testDispatchers(),
+            avatarUrls = listOf("https://avatars.githubusercontent.com/wg2038"),
+            byteFetcher = {
+                fetchCount++
+                validPng
+            },
+        )
+
+        store.ensureLoadedOnce()
+
+        assertEquals(1, fetchCount)
+        assertNotNull(store.state.value.file)
+        assertArrayEquals(validPng, store.state.value.file!!.readBytes())
+    }
+
+    @Test
+    fun `AboutViewModel retries missing avatar and refreshes on avatar or update action`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val cacheDir = File(context.filesDir, AuthorAvatarStore.AVATAR_CACHE_DIR_NAME)
+        cacheDir.deleteRecursively()
+
+        val recoveredPng = makeTestPng(0xFF228844.toInt())
+        val refreshedPng = makeTestPng(0xFF994422.toInt())
+        val checkedPng = makeTestPng(0xFF551199.toInt())
+        var attempt = 0
+        val store = AuthorAvatarStore(
+            context = context,
+            dispatchers = testDispatchers(),
+            avatarUrls = listOf("https://avatars.githubusercontent.com/wg2038"),
+            byteFetcher = {
+                attempt++
+                when (attempt) {
+                    1 -> null
+                    2 -> recoveredPng
+                    3 -> refreshedPng
+                    else -> checkedPng
+                }
+            },
+        )
+        val fakeChecker = object : UpdateChecker(context, testDispatchers()) {
+            override suspend fun checkLatestRelease(currentVersion: String) = UpdateCheckResult(
+                release = null,
+                matchingAsset = null,
+                isUpdateAvailable = false,
+            )
+            override suspend fun fetchCommits(forceNetwork: Boolean) = CommitsFetchResult(
+                commits = emptyList(),
+                fromCache = false,
+            )
+            override suspend fun fetchReleases() = ReleasesFetchResult(
+                releases = emptyList(),
+                fromCache = false,
+            )
+        }
+        val updateManager = UpdateManager(context, testDispatchers())
+
+        val aboutVm = AboutViewModel(
+            updateChecker = fakeChecker,
+            updateManager = updateManager,
+            authorAvatarStore = store,
+        )
+        runCurrent()
+        assertEquals(1, attempt)
+        assertEquals(null, aboutVm.uiState.value.authorAvatarFile)
+
+        // Resuming AboutScreen sends EnsureAvatarLoaded, retrying when file is missing.
+        aboutVm.onIntent(io.github.wg2038.qinggallery.ui.about.AboutIntent.EnsureAvatarLoaded)
+        runCurrent()
+        assertEquals(2, attempt)
+        assertArrayEquals(recoveredPng, aboutVm.uiState.value.authorAvatarFile!!.readBytes())
+
+        // Calling EnsureAvatarLoaded again with a valid cache file does not trigger extra fetches.
+        aboutVm.onIntent(io.github.wg2038.qinggallery.ui.about.AboutIntent.EnsureAvatarLoaded)
+        runCurrent()
+        assertEquals(2, attempt)
+
+        // Tapping avatar sends RefreshAvatarClicked and forces a fresh download.
+        aboutVm.onIntent(io.github.wg2038.qinggallery.ui.about.AboutIntent.RefreshAvatarClicked)
+        runCurrent()
+        assertEquals(3, attempt)
+        assertArrayEquals(refreshedPng, aboutVm.uiState.value.authorAvatarFile!!.readBytes())
+
+        // Checking for updates also forces an avatar refresh.
+        aboutVm.onIntent(io.github.wg2038.qinggallery.ui.about.AboutIntent.CheckUpdateClicked)
+        runCurrent()
+        assertEquals(4, attempt)
+        assertArrayEquals(checkedPng, aboutVm.uiState.value.authorAvatarFile!!.readBytes())
+    }
 }

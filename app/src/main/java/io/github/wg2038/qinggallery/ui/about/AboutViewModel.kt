@@ -18,6 +18,7 @@ class AboutViewModel(
     initialState = AboutUiState(
         authorAvatarFile = authorAvatarStore.state.value.file,
         authorAvatarVersion = authorAvatarStore.state.value.version,
+        isRefreshingAvatar = authorAvatarStore.state.value.isRefreshing,
     ),
 ) {
 
@@ -30,6 +31,7 @@ class AboutViewModel(
                     copy(
                         authorAvatarFile = avatar.file,
                         authorAvatarVersion = avatar.version,
+                        isRefreshingAvatar = avatar.isRefreshing,
                     )
                 }
             }
@@ -48,6 +50,14 @@ class AboutViewModel(
                 copy(showUpdateDialog = false, needsInstallPermissionGuidance = false)
             }
             AboutIntent.OpenUpdateDialog -> setState { copy(showUpdateDialog = true) }
+            AboutIntent.EnsureAvatarLoaded -> {
+                if (currentState.authorAvatarFile == null) {
+                    viewModelScope.launch { authorAvatarStore.ensureLoadedOnce() }
+                }
+            }
+            AboutIntent.RefreshAvatarClicked -> {
+                viewModelScope.launch { authorAvatarStore.forceRefresh() }
+            }
             AboutIntent.RequestInstallPermissionSettings -> {
                 sendEffect(AboutEffect.LaunchIntent(updateManager.createInstallPermissionSettingsIntent()))
             }
@@ -68,6 +78,9 @@ class AboutViewModel(
         }
 
         setState { copy(installState = UpdateInstallState.Checking, needsInstallPermissionGuidance = false) }
+        viewModelScope.launch {
+            authorAvatarStore.forceRefresh()
+        }
         viewModelScope.launch {
             val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
             val nextState = when {

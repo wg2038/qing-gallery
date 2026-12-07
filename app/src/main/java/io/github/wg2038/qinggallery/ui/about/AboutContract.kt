@@ -13,6 +13,7 @@ data class AboutUiState(
     val needsInstallPermissionGuidance: Boolean = false,
     val authorAvatarFile: File? = null,
     val authorAvatarVersion: Long = 0L,
+    val isRefreshingAvatar: Boolean = false,
 ) : UiState
 
 sealed interface AboutIntent : UiIntent {
@@ -21,6 +22,8 @@ sealed interface AboutIntent : UiIntent {
     data object InstallReadyApkClicked : AboutIntent
     data object DismissUpdateDialog : AboutIntent
     data object OpenUpdateDialog : AboutIntent
+    data object EnsureAvatarLoaded : AboutIntent
+    data object RefreshAvatarClicked : AboutIntent
     data object RequestInstallPermissionSettings : AboutIntent
 }
 

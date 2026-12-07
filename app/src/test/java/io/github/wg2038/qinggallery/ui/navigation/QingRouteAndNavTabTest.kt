@@ -85,6 +85,11 @@ class QingRouteAndNavTabTest {
         assertEquals("版本与开源", zhCnContext.getString(R.string.about_section_delivery))
         assertEquals("版本與開源", zhTwContext.getString(R.string.about_section_delivery))
 
+        assertEquals("Licenses", enContext.getString(R.string.about_licenses_title))
+        assertEquals("开源许可", zhCnContext.getString(R.string.about_licenses_title))
+        assertEquals("開源授權", zhTwContext.getString(R.string.about_licenses_title))
+        assertEquals("GitHub · LICENSE", enContext.getString(R.string.licenses_view_full_subtitle))
+
         assertEquals("Move to Trash", enContext.getString(R.string.move_to_trash_title))
         assertEquals("移至回收站", zhCnContext.getString(R.string.move_to_trash_title))
         assertEquals("移至垃圾桶", zhTwContext.getString(R.string.move_to_trash_title))

@@ -363,7 +363,7 @@
     <string name="about_update_status_error">檢查或下載失敗：%1$s</string>
     <string name="about_update_log_title">更新與提交記錄</string>
     <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
-    <string name="about_licenses_title">開源授權條款與字型致謝</string>
+    <string name="about_licenses_title">開源授權</string>
     <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
     <string name="about_view_license_online">檢視開源授權</string>
     <string name="licenses_section_app">應用協議</string>

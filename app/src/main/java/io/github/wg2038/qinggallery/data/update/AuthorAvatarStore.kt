@@ -25,29 +25,47 @@ import java.nio.file.StandardCopyOption
 data class AuthorAvatarState(
     val file: File? = null,
     val version: Long = 0L,
+    val isRefreshing: Boolean = false,
 )
 
 /**
  * Persistent local disk store for the developer avatar (`filesDir/about_cache/author_avatar.img`).
  *
- * - [ensureLoadedOnce] reads directly from disk without network traffic whenever a non-empty cached
- *   file is present, downloading once only if absent.
- * - [forceRefresh] re-downloads over HTTPS, validates image bytes, atomically replaces the file, and
- *   bumps [AuthorAvatarState.version]; failures silently preserve the existing local file.
+ * - [ensureLoadedOnce] reads directly from disk without network traffic whenever a fresh, valid
+ *   cached file is present, downloading if absent, invalid, or stale (>24h).
+ * - [forceRefresh] re-downloads over HTTPS (trying CDN endpoint first, then fallback URL),
+ *   validates image bytes, atomically replaces the file, and bumps [AuthorAvatarState.version];
+ *   failures silently preserve any existing valid local file.
  */
 class AuthorAvatarStore internal constructor(
     context: Context,
     private val dispatchers: DispatcherProvider,
-    private val avatarUrl: String,
+    private val avatarUrls: List<String>,
     private val byteFetcher: suspend (String) -> ByteArray?,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
+    internal constructor(
+        context: Context,
+        dispatchers: DispatcherProvider,
+        avatarUrl: String,
+        byteFetcher: suspend (String) -> ByteArray?,
+    ) : this(
+        context = context,
+        dispatchers = dispatchers,
+        avatarUrls = listOf(avatarUrl),
+        byteFetcher = byteFetcher,
+    )
+
     constructor(
         context: Context,
         dispatchers: DispatcherProvider,
     ) : this(
         context = context,
         dispatchers = dispatchers,
-        avatarUrl = QingRepoConfig.AUTHOR_AVATAR_URL,
+        avatarUrls = listOf(
+            QingRepoConfig.AUTHOR_AVATAR_CDN_URL,
+            QingRepoConfig.AUTHOR_AVATAR_URL,
+        ),
         byteFetcher = { url -> downloadHttpsBytes(url, dispatchers) },
     )
 
@@ -61,7 +79,7 @@ class AuthorAvatarStore internal constructor(
     suspend fun ensureLoadedOnce() {
         mutex.withLock {
             val existing = withContext(dispatchers.io) {
-                avatarFile.takeIf { it.exists() && it.length() > 0L }
+                avatarFile.takeIf { it.exists() && it.length() > 0L && isValidImageFile(it) }
             }
             if (existing != null) {
                 _state.update { current ->
@@ -74,7 +92,10 @@ class AuthorAvatarStore internal constructor(
                         )
                     }
                 }
-                return
+                val ageMs = clockMillis() - existing.lastModified()
+                if (ageMs in 0L..AVATAR_STALE_MS) {
+                    return
+                }
             }
             downloadAndPersistLocked()
         }
@@ -87,32 +108,45 @@ class AuthorAvatarStore internal constructor(
     }
 
     private suspend fun downloadAndPersistLocked() {
-        val bytes = try {
-            byteFetcher(avatarUrl)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            null
-        } ?: return
-
-        if (!isValidImageBytes(bytes)) return
-
-        val saved = try {
-            withContext(dispatchers.io) {
-                writeAtomically(cacheDir, avatarFile, bytes)
-                avatarFile
+        _state.update { it.copy(isRefreshing = true) }
+        try {
+            var validBytes: ByteArray? = null
+            for (url in avatarUrls) {
+                currentCoroutineContext().ensureActive()
+                val candidate = try {
+                    byteFetcher(url)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    null
+                }
+                if (candidate != null && isValidImageBytes(candidate)) {
+                    validBytes = candidate
+                    break
+                }
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            null
-        } ?: return
+            val bytes = validBytes ?: return
 
-        _state.update { current ->
-            AuthorAvatarState(
-                file = saved,
-                version = current.version + 1L,
-            )
+            val saved = try {
+                withContext(dispatchers.io) {
+                    writeAtomically(cacheDir, avatarFile, bytes)
+                    avatarFile
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            } ?: return
+
+            _state.update { current ->
+                AuthorAvatarState(
+                    file = saved,
+                    version = current.version + 1L,
+                    isRefreshing = false,
+                )
+            }
+        } finally {
+            _state.update { it.copy(isRefreshing = false) }
         }
     }
 
@@ -120,7 +154,9 @@ class AuthorAvatarStore internal constructor(
         const val AVATAR_CACHE_DIR_NAME = "about_cache"
         const val AVATAR_FILE_NAME = "author_avatar.img"
         const val MAX_AVATAR_BYTES = 5 * 1024 * 1024
-        private const val TIMEOUT_MS = 8_000
+        const val AVATAR_STALE_MS = 24L * 60L * 60L * 1000L
+        private const val CONNECT_TIMEOUT_MS = 10_000
+        private const val READ_TIMEOUT_MS = 15_000
         private const val MAX_REDIRECTS = 5
         private const val BUFFER_BYTES = 8 * 1024
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
@@ -149,11 +185,14 @@ class AuthorAvatarStore internal constructor(
                 } ?: return@withContext null
 
                 try {
-                    connection.connectTimeout = TIMEOUT_MS
-                    connection.readTimeout = TIMEOUT_MS
+                    connection.connectTimeout = CONNECT_TIMEOUT_MS
+                    connection.readTimeout = READ_TIMEOUT_MS
                     connection.instanceFollowRedirects = false
                     connection.setRequestProperty("User-Agent", "QingGallery-Android")
-                    connection.setRequestProperty("Accept", "image/*")
+                    connection.setRequestProperty(
+                        "Accept",
+                        "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+                    )
 
                     val status = connection.responseCode
                     if (status in REDIRECT_CODES) {
@@ -205,6 +244,14 @@ class AuthorAvatarStore internal constructor(
             }
             null
         }
+
+        internal fun isValidImageFile(file: File): Boolean = runCatching {
+            val opts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            opts.outWidth > 0 && opts.outHeight > 0
+        }.getOrDefault(false)
 
         internal fun isValidImageBytes(bytes: ByteArray): Boolean {
             if (bytes.isEmpty() || bytes.size > MAX_AVATAR_BYTES) return false

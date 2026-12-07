@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +108,8 @@ internal fun AboutAuthorSpotlightCard(
     shape: RoundedCornerShape,
     avatarFile: File? = null,
     avatarVersion: Long = 0L,
+    isRefreshingAvatar: Boolean = false,
+    onRefreshAvatar: (() -> Unit)? = null,
     onOpenProfile: () -> Unit,
     onOpenX: () -> Unit = {},
 ) {
@@ -127,7 +130,14 @@ internal fun AboutAuthorSpotlightCard(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                        .then(
+                            if (onRefreshAvatar != null) {
+                                Modifier.clickable(onClick = onRefreshAvatar)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
@@ -137,11 +147,18 @@ internal fun AboutAuthorSpotlightCard(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = QingIcons.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                            )
+                            if (isRefreshingAvatar && avatarFile == null) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = QingIcons.Person,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
                         }
                     }
                     if (avatarFile != null) {
@@ -169,18 +186,13 @@ internal fun AboutAuthorSpotlightCard(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = QingRepoConfig.AUTHOR_NAME,
-                        style = MaterialTheme.typography.titleMedium.emphasized(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.about_developer_label),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = QingRepoConfig.AUTHOR_NAME,
+                    style = MaterialTheme.typography.titleMedium.emphasized(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Spacer(modifier = Modifier.width(12.dp))
