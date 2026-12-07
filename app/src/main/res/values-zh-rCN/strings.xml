@@ -17,15 +17,7 @@
     <string name="nav_search">搜索</string>
 
     <!-- Onboarding & Permissions -->
-    <string name="onboarding_badge">100% 本地离线 · 零追踪</string>
-    <string name="onboarding_title">纯粹流畅，\n把回忆留在本地。</string>
     <string name="onboarding_subtitle">纯粹流畅，把回忆留在本地。</string>
-    <string name="onboarding_feature_local_title">完全离线优先</string>
-    <string name="onboarding_feature_local_desc">无需账号，不上传任何图片与隐私数据。</string>
-    <string name="onboarding_feature_safe_title">系统级安全操作</string>
-    <string name="onboarding_feature_safe_desc">删除、移入回收站与收藏均调用 Android 系统授权弹窗。</string>
-    <string name="onboarding_feature_partial_title">支持局部照片授权</string>
-    <string name="onboarding_feature_partial_desc">可授权全部媒体库，或随时只挑选部分照片。</string>
     <string name="onboarding_grant_cta">授权访问照片</string>
     <string name="onboarding_open_settings_cta">前往系统设置</string>
     <string name="onboarding_denied_hint">相册访问权限已被拒绝，请前往系统设置开启媒体权限。</string>
@@ -42,19 +34,8 @@
     <string name="timeline_empty_desc">本机媒体库中的照片和视频会自动在此呈现，也可以手动刷新扫描。</string>
     <string name="timeline_rescan">重新扫描</string>
     <string name="timeline_syncing">正在索引本机媒体…</string>
-    <string name="timeline_density_3">标准</string>
-    <string name="timeline_density_4">紧凑</string>
-    <string name="timeline_density_5">月度</string>
 
     <!-- Memories -->
-    <string name="memories_section_title">回忆</string>
-    <string name="memory_on_this_day">往年今日</string>
-    <string name="memory_years_ago">%1$d 年前</string>
-    <string name="memory_last_weekend">上周末</string>
-    <string name="memory_recent_highlights">近期精选</string>
-    <string name="memory_flashback">时光拾遗</string>
-    <string name="memory_moments_count">%1$d 个瞬间</string>
-    <string name="memory_close">关闭回忆</string>
 
     <!-- Multi-selection & System Actions -->
     <string name="selection_count">已选 %1$d 项</string>
@@ -69,7 +50,6 @@
     <string name="share_chooser_title">分享媒体</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">返回</string>
-    <string name="viewer_info">详情</string>
     <string name="viewer_more">更多选项</string>
     <string name="viewer_edit_video">剪辑视频</string>
     <string name="viewer_play">播放</string>
@@ -78,14 +58,12 @@
     <string name="viewer_unmute">取消静音</string>
     <string name="viewer_speed_label">%1$sx</string>
     <string name="exif_camera_section">拍摄设备与参数</string>
-    <string name="exif_file_section">分辨率与文件</string>
     <string name="exif_location_section">拍摄地点</string>
     <string name="exif_path_section">本机存储路径</string>
     <string name="exif_copy_info">复制信息</string>
     <string name="exif_copy_path">复制路径</string>
     <string name="exif_set_wallpaper">设为壁纸</string>
     <string name="exif_copied_message">已复制到剪贴板</string>
-    <string name="exif_wallpaper_unavailable">未找到系统壁纸设置入口</string>
     <string name="wallpaper_target_home">设为主屏幕</string>
     <string name="wallpaper_target_lock">设为锁屏</string>
     <string name="wallpaper_target_both">同时设为主屏幕和锁屏</string>
@@ -109,13 +87,6 @@
     <string name="delete_forever_desc">此操作无法恢复，文件将从设备中彻底移除。</string>
     <string name="delete_forever_confirm">永久删除</string>
     <string name="move_to_trash_title">移至回收站</string>
-    <string name="move_to_trash_confirm">移至回收站</string>
-    <plurals name="move_to_trash_desc_days">
-        <item quantity="other">将把所选的 %1$d 项移至回收站，内容将在回收站保留 %2$d 天后自动清理。</item>
-    </plurals>
-    <plurals name="move_to_trash_desc_keep">
-        <item quantity="other">将把所选的 %1$d 项移至回收站，您可随时在回收站中还原。</item>
-    </plurals>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夹</string>
@@ -172,8 +143,6 @@
     <string name="settings_video_autoplay">滑到视频时自动播放</string>
     <string name="settings_section_privacy">隐私与图库</string>
     <string name="settings_manage_hidden">隐藏文件夹管理</string>
-    <string name="settings_manage_hidden_desc">已隐藏 %1$d 个文件夹（不生成 .nomedia）</string>
-    <string name="settings_about_tagline" formatted="false">100% 本地离线 · 零追踪 · MIT 开源</string>
 
     <!-- Shell & Theme -->
     <string name="action_settings">设置</string>
@@ -186,14 +155,8 @@
     <string name="settings_palette_theme">配色主题</string>
     <string name="settings_language">应用语言</string>
 
-    <string name="action_confirm">确定</string>
     <string name="action_cancel">取消</string>
-    <string name="action_rename">重命名</string>
 
-    <string name="trash_retention_banner">回收站项目将在 %1$d 天后到期清理</string>
-    <string name="trash_retention_never_banner">已关闭回收站自动过期清理</string>
-    <string name="trash_expired_pending_desc">有 %1$d 项已到期，可立即永久清理</string>
-    <string name="trash_clean_expired_cta">立即清理</string>
     <string name="trash_retention_15d">15 天</string>
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
@@ -201,11 +164,7 @@
     <string name="settings_strip_exif_share">分享前默认抹除位置与相机元数据</string>
 
     <string name="viewer_motion_badge">动态</string>
-    <string name="viewer_copy_image">复制图片</string>
-    <string name="viewer_print_image">系统打印</string>
-    <string name="viewer_image_copied">图片已复制到剪贴板</string>
     <string name="viewer_action_failed">操作未成功</string>
-    <string name="viewer_print_unavailable">当前设备不支持系统打印</string>
     <string name="motion_export_video">导出动态视频</string>
     <string name="motion_extract_still">提取高清静帧</string>
     <string name="motion_export_video_success">已保存动态视频到 Movies/QingGallery</string>
@@ -228,7 +187,6 @@
     <string name="action_lock_short">锁定</string>
     <string name="action_move_to_vault">移入安全文件夹</string>
     <string name="vault_title">安全文件夹</string>
-    <string name="vault_entry_desc">生物识别或密码保护 · 与普通图库物理隔离</string>
     <string name="vault_lock_now">立即锁定</string>
     <string name="vault_unlock_title">验证以进入安全文件夹</string>
     <string name="vault_unlock_subtitle">请通过生物识别或隐私 PIN 码解锁加密空间</string>
@@ -250,11 +208,11 @@
         <item quantity="other">已彻底销毁 %1$d 项加密内容</item>
     </plurals>
     <string name="vault_delete_confirm_title">彻底销毁确认</string>
-    <string name="vault_index_corrupt_msg">保险柜索引无法读取，为保护文件本次未做任何更改。</string>
-    <string name="vault_operation_failed_msg">保险柜操作失败，本次未做任何更改。</string>
     <plurals name="vault_delete_confirm_desc">
         <item quantity="other">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</item>
     </plurals>
+    <string name="vault_index_corrupt_msg">保险柜索引无法读取，为保护文件本次未做任何更改。</string>
+    <string name="vault_operation_failed_msg">保险柜操作失败，本次未做任何更改。</string>
 
     <string name="app_lock_title">Qing Gallery 已锁定</string>
     <string name="app_lock_subtitle">请输入隐私密码或使用生物识别解锁</string>
@@ -264,19 +222,15 @@
     <string name="security_biometric_unlock">生物识别解锁</string>
     <string name="security_pin_backspace">退格</string>
     <string name="security_unlock_action">解锁</string>
+    <string name="security_pin_wrong">密码不正确，请重试</string>
     <string name="security_pin_locked_out">尝试次数过多，请在 %1$d 秒后重试</string>
     <plurals name="security_pin_attempts_left">
         <item quantity="other">密码不正确，还可再试 %1$d 次</item>
     </plurals>
-    <string name="security_pin_wrong">密码不正确，请重试</string>
     <string name="security_pin_create_title">设置隐私密码</string>
     <string name="security_pin_change_title">修改隐私密码</string>
     <string name="security_pin_confirm_title">再次确认密码</string>
-    <string name="security_pin_rules_desc">请输入 4 至 6 位数字密码，仅以加盐 PBKDF2 哈希保存。</string>
-    <string name="security_pin_confirm_desc">请再次输入刚才的密码以确认。</string>
-    <string name="security_pin_error_length">密码长度需为 4 位数字</string>
     <string name="security_pin_error_mismatch">两次输入的密码不一致</string>
-    <string name="security_pin_next">下一步</string>
 
     <string name="settings_app_lock">应用锁</string>
     <string name="settings_biometric_unlock">生物识别解锁</string>
@@ -287,8 +241,6 @@
     <string name="timeout_5m">5 分钟</string>
     <string name="settings_set_pin">设置隐私密码</string>
     <string name="settings_change_pin">修改隐私密码</string>
-    <string name="settings_pin_configured">已设置（加盐哈希保护）</string>
-    <string name="settings_pin_not_set">尚未设置隐私密码</string>
     <string name="settings_pin_saved">隐私密码已保存</string>
 
     <string name="map_places_title">地点</string>
@@ -328,13 +280,6 @@
     <string name="editor_flip">水平镜像</string>
     <string name="editor_aspect_free">自由</string>
     <string name="editor_aspect_original">原图</string>
-    <string name="editor_aspect_1_1" translatable="false">1:1</string>
-    <string name="editor_aspect_4_3" translatable="false">4:3</string>
-    <string name="editor_aspect_3_4" translatable="false">3:4</string>
-    <string name="editor_aspect_3_2" translatable="false">3:2</string>
-    <string name="editor_aspect_2_3" translatable="false">2:3</string>
-    <string name="editor_aspect_16_9" translatable="false">16:9</string>
-    <string name="editor_aspect_9_16" translatable="false">9:16</string>
     <string name="editor_swap_aspect">切换横竖比例</string>
     <string name="editor_adj_brightness">亮度</string>
     <string name="editor_adj_contrast">对比度</string>
@@ -364,7 +309,6 @@
     <string name="video_export_clip">导出视频</string>
     <string name="video_exporting_progress">正在转码导出… %1$d%%</string>
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
-    <string name="video_mute_export">静音导出（移除音轨）</string>
     <string name="video_mute_short">静音</string>
     <string name="video_rotate_chip">旋转</string>
     <string name="video_frame_saved">当前帧已保存到 Pictures/QingGallery</string>
@@ -382,7 +326,6 @@
     <string name="about_developer_label">开发者</string>
     <string name="about_section_delivery">版本与开源</string>
     <string name="about_check_updates">检查更新</string>
-    <string name="about_update_status_idle">点击检查 GitHub Releases 最新版本</string>
     <string name="about_update_status_checking">正在检查 GitHub Releases…</string>
     <string name="about_update_status_latest">已是最新版本 (%1$s)</string>
     <string name="about_update_status_available">发现新版本：%1$s</string>
@@ -390,10 +333,7 @@
     <string name="about_update_status_ready">已下载 %1$s · 点击安装</string>
     <string name="about_update_status_error">检查或下载失败：%1$s</string>
     <string name="about_update_log_title">更新与提交记录</string>
-    <string name="about_update_log_desc">查看版本发布里程碑与 GitHub 实时提交历史</string>
     <string name="about_licenses_title">开源许可</string>
-    <string name="about_licenses_desc">MIT 开源协议与 Google Fonts SIL OFL 1.1 字体声明</string>
-    <string name="about_view_license_online">查看开源协议</string>
     <string name="licenses_section_app">应用协议</string>
     <string name="licenses_section_fonts">内置字体</string>
     <string name="licenses_section_libraries">开源组件</string>
@@ -430,10 +370,8 @@
     <string name="update_install_perm_action">前往授权安装</string>
 
     <string name="updatelog_title">更新与提交记录</string>
-    <string name="updatelog_hero_desc">来自 %1$s/%2$s 的实时发布与提交历史</string>
     <string name="updatelog_tab_milestones">版本记录</string>
     <string name="updatelog_tab_commits">GitHub 提交</string>
-    <string name="updatelog_refresh">刷新</string>
     <string name="updatelog_cached_banner">当前离线或未直连 GitHub，正在展示本地缓存记录</string>
     <string name="updatelog_error_banner">拉取 GitHub 接口失败（%1$s）</string>
     <string name="updatelog_commits_empty">暂无已缓存的提交记录，请联网后下拉刷新。</string>

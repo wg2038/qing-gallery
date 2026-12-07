@@ -563,8 +563,8 @@ private fun ViewerConnectedActionButton(
 @Composable
 private fun ViewerActionTooltip(
     label: String,
-    above: Boolean = true,
     modifier: Modifier = Modifier,
+    above: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     TooltipBox(

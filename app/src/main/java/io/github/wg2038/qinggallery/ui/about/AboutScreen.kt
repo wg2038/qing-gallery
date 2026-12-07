@@ -52,8 +52,8 @@ fun AboutScreen(
     viewModel: AboutViewModel,
     onNavigateBack: () -> Unit,
     onOpenUpdateLog: () -> Unit,
-    onOpenLicenses: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenLicenses: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current

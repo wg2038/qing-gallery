@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Qing Gallery</string>
     <string name="brand_name_en" translatable="false">Qing Gallery</string>
 
@@ -20,15 +20,7 @@
     <string name="nav_search">Search</string>
 
     <!-- Onboarding & Permissions -->
-    <string name="onboarding_badge">100% Offline • Zero Tracking</string>
-    <string name="onboarding_title">Your memories,\nfast and private.</string>
     <string name="onboarding_subtitle">Local photos, fast and private.</string>
-    <string name="onboarding_feature_local_title">Purely on-device</string>
-    <string name="onboarding_feature_local_desc">No accounts, no cloud uploads, and no background telemetry.</string>
-    <string name="onboarding_feature_safe_title">Safe system actions</string>
-    <string name="onboarding_feature_safe_desc">Deletions, trash, and favorites always go through Android system confirmations.</string>
-    <string name="onboarding_feature_partial_title">Full or selected access</string>
-    <string name="onboarding_feature_partial_desc">Grant full library access or pick individual photos anytime.</string>
     <string name="onboarding_grant_cta">Allow photo access</string>
     <string name="onboarding_open_settings_cta">Open system settings</string>
     <string name="onboarding_denied_hint">Photo permission is currently blocked. Open system settings to allow access.</string>
@@ -45,22 +37,12 @@
     <string name="timeline_empty_desc">Photos and videos on your device will appear here automatically. Pull or tap refresh to rescan.</string>
     <string name="timeline_rescan">Rescan device</string>
     <string name="timeline_syncing">Indexing device media…</string>
-    <string name="timeline_density_3">Standard</string>
-    <string name="timeline_density_4">Compact</string>
-    <string name="timeline_density_5">Months</string>
 
     <!-- Memories -->
-    <string name="memories_section_title">Memories</string>
-    <string name="memory_on_this_day">On this day</string>
-    <string name="memory_years_ago">%1$d years ago</string>
-    <string name="memory_last_weekend">Last weekend</string>
-    <string name="memory_recent_highlights">Recent highlights</string>
-    <string name="memory_flashback">Look back</string>
-    <string name="memory_moments_count">%1$d moments</string>
-    <string name="memory_close">Close memory</string>
 
     <!-- Multi-selection & System Actions -->
-    <string name="selection_count">%1$d selected</string>
+    <!-- "%1$d selected" has no inflecting noun, so plurals would be identical. -->
+    <string name="selection_count" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="selection_select_all">Select all</string>
     <string name="selection_clear">Clear selection</string>
     <string name="action_select">Select</string>
@@ -72,7 +54,6 @@
     <string name="share_chooser_title">Share media</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">Back</string>
-    <string name="viewer_info">Details</string>
     <string name="viewer_more">More options</string>
     <string name="viewer_edit_video">Edit video</string>
     <string name="viewer_play">Play</string>
@@ -81,14 +62,12 @@
     <string name="viewer_unmute">Unmute</string>
     <string name="viewer_speed_label">%1$sx</string>
     <string name="exif_camera_section">Camera</string>
-    <string name="exif_file_section">File &amp; Dimensions</string>
     <string name="exif_location_section">Location</string>
     <string name="exif_path_section">Device folder</string>
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>
     <string name="exif_set_wallpaper">Set wallpaper</string>
     <string name="exif_copied_message">Copied to clipboard</string>
-    <string name="exif_wallpaper_unavailable">No wallpaper handler found</string>
     <string name="wallpaper_target_home">Home screen</string>
     <string name="wallpaper_target_lock">Lock screen</string>
     <string name="wallpaper_target_both">Home &amp; lock screens</string>
@@ -116,15 +95,6 @@
     <string name="delete_forever_desc">This cannot be undone. These items will be permanently removed from your device.</string>
     <string name="delete_forever_confirm">Delete forever</string>
     <string name="move_to_trash_title">Move to Trash</string>
-    <string name="move_to_trash_confirm">Move to Trash</string>
-    <plurals name="move_to_trash_desc_days">
-        <item quantity="one">Move %1$d selected item to Trash? It will be kept in Trash for %2$d days before automatic removal.</item>
-        <item quantity="other">Move %1$d selected items to Trash? They will be kept in Trash for %2$d days before automatic removal.</item>
-    </plurals>
-    <plurals name="move_to_trash_desc_keep">
-        <item quantity="one">Move %1$d selected item to Trash? You can restore it from Trash anytime.</item>
-        <item quantity="other">Move %1$d selected items to Trash? You can restore them from Trash anytime.</item>
-    </plurals>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">Favorites</string>
@@ -156,7 +126,7 @@
     <string name="trash_empty_state">Trash is empty</string>
     <string name="collection_empty_state">No items in this collection</string>
     <plurals name="msg_restored_confirmed">
-        <item quantity="one">Restored %1$d item</item>
+        <item quantity="one">Restored %1$d item(s)</item>
         <item quantity="other">Restored %1$d items</item>
     </plurals>
     <plurals name="msg_deleted_forever_confirmed">
@@ -186,8 +156,6 @@
     <string name="settings_video_autoplay">Auto-play videos in viewer</string>
     <string name="settings_section_privacy">Privacy &amp; Library</string>
     <string name="settings_manage_hidden">Hidden folders</string>
-    <string name="settings_manage_hidden_desc">%1$d folder(s) hidden in-app (no .nomedia)</string>
-    <string name="settings_about_tagline" formatted="false">100% offline • Zero tracking • MIT Open Source</string>
 
     <!-- Shell & Theme -->
     <string name="action_settings">Settings</string>
@@ -203,14 +171,8 @@
     <string name="language_zh_tw" translatable="false">繁體中文</string>
     <string name="language_en" translatable="false">English</string>
 
-    <string name="action_confirm">Confirm</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_rename">Rename</string>
 
-    <string name="trash_retention_banner">Trash auto-expires after %1$d days</string>
-    <string name="trash_retention_never_banner">Auto-cleanup disabled for Trash</string>
-    <string name="trash_expired_pending_desc">%1$d expired item(s) ready for permanent removal</string>
-    <string name="trash_clean_expired_cta">Clean now</string>
     <string name="trash_retention_15d">15 days</string>
     <string name="trash_retention_30d">30 days</string>
     <string name="trash_retention_60d">60 days</string>
@@ -218,11 +180,7 @@
     <string name="settings_strip_exif_share">Strip location &amp; camera EXIF on share</string>
 
     <string name="viewer_motion_badge">Motion</string>
-    <string name="viewer_copy_image">Copy image</string>
-    <string name="viewer_print_image">Print</string>
-    <string name="viewer_image_copied">Image copied to clipboard</string>
     <string name="viewer_action_failed">Action could not be completed</string>
-    <string name="viewer_print_unavailable">System print service unavailable</string>
     <string name="motion_export_video">Export motion video</string>
     <string name="motion_extract_still">Save still frame</string>
     <string name="motion_export_video_success">Saved motion video to Movies/QingGallery</string>
@@ -245,7 +203,6 @@
     <string name="action_lock_short">Lock</string>
     <string name="action_move_to_vault">Move to Safe Folder</string>
     <string name="vault_title">Safe Folder</string>
-    <string name="vault_entry_desc">Protected by biometric or PIN • Isolated on-device</string>
     <string name="vault_lock_now">Lock now</string>
     <string name="vault_unlock_title">Unlock Safe Folder</string>
     <string name="vault_unlock_subtitle">Verify with biometric or privacy PIN to access locked items</string>
@@ -270,12 +227,12 @@
         <item quantity="other">Permanently destroyed %1$d locked items</item>
     </plurals>
     <string name="vault_delete_confirm_title">Destroy permanently?</string>
-    <string name="vault_index_corrupt_msg">Safe Folder index is unreadable. Nothing was changed to protect your files.</string>
-    <string name="vault_operation_failed_msg">Safe Folder operation failed. Nothing was changed.</string>
     <plurals name="vault_delete_confirm_desc">
         <item quantity="one">Permanently delete %1$d locked item? This cannot be undone.</item>
         <item quantity="other">Permanently delete %1$d locked items? This cannot be undone.</item>
     </plurals>
+    <string name="vault_index_corrupt_msg">Safe Folder index is unreadable. Nothing was changed to protect your files.</string>
+    <string name="vault_operation_failed_msg">Safe Folder operation failed. Nothing was changed.</string>
 
     <string name="app_lock_title">Qing Gallery is locked</string>
     <string name="app_lock_subtitle">Enter your privacy PIN or verify with biometrics</string>
@@ -285,20 +242,16 @@
     <string name="security_biometric_unlock">Biometric unlock</string>
     <string name="security_pin_backspace">Backspace</string>
     <string name="security_unlock_action">Unlock</string>
+    <string name="security_pin_wrong">Incorrect PIN, please try again</string>
     <string name="security_pin_locked_out">Too many attempts. Try again in %1$d s</string>
     <plurals name="security_pin_attempts_left">
         <item quantity="one">Incorrect PIN, %1$d attempt left</item>
         <item quantity="other">Incorrect PIN, %1$d attempts left</item>
     </plurals>
-    <string name="security_pin_wrong">Incorrect PIN, please try again</string>
     <string name="security_pin_create_title">Create privacy PIN</string>
     <string name="security_pin_change_title">Change privacy PIN</string>
     <string name="security_pin_confirm_title">Confirm privacy PIN</string>
-    <string name="security_pin_rules_desc">Enter a 4 to 6 digit numeric PIN. Stored only as a salted PBKDF2 hash.</string>
-    <string name="security_pin_confirm_desc">Re-enter your PIN to confirm.</string>
-    <string name="security_pin_error_length">PIN must be 4 digits</string>
     <string name="security_pin_error_mismatch">PINs do not match</string>
-    <string name="security_pin_next">Next</string>
 
     <string name="settings_app_lock">App lock</string>
     <string name="settings_biometric_unlock">Biometric unlock</string>
@@ -309,8 +262,6 @@
     <string name="timeout_5m">5 min</string>
     <string name="settings_set_pin">Set privacy PIN</string>
     <string name="settings_change_pin">Change privacy PIN</string>
-    <string name="settings_pin_configured">PIN configured (salted hash)</string>
-    <string name="settings_pin_not_set">No PIN configured yet</string>
     <string name="settings_pin_saved">Privacy PIN updated</string>
 
     <string name="map_places_title">Places</string>
@@ -387,7 +338,6 @@
     <string name="video_export_clip">Export</string>
     <string name="video_exporting_progress">Exporting clip… %1$d%%</string>
     <string name="video_trim_range_label">Clip %1$s – %2$s</string>
-    <string name="video_mute_export">Mute audio track</string>
     <string name="video_mute_short">Mute</string>
     <string name="video_rotate_chip">Rotate</string>
     <string name="video_frame_saved">Captured frame saved to Pictures/QingGallery</string>
@@ -405,7 +355,6 @@
     <string name="about_developer_label">Developer</string>
     <string name="about_section_delivery">Releases &amp; Open Source</string>
     <string name="about_check_updates">Check for updates</string>
-    <string name="about_update_status_idle">Tap to check GitHub Releases</string>
     <string name="about_update_status_checking">Checking GitHub Releases…</string>
     <string name="about_update_status_latest">Up to date (%1$s)</string>
     <string name="about_update_status_available">New release available: %1$s</string>
@@ -413,10 +362,7 @@
     <string name="about_update_status_ready">Downloaded %1$s — tap to install</string>
     <string name="about_update_status_error">Update check failed: %1$s</string>
     <string name="about_update_log_title">Changelog</string>
-    <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
     <string name="about_licenses_title">Licenses</string>
-    <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
-    <string name="about_view_license_online">View LICENSE</string>
     <string name="licenses_section_app">Application License</string>
     <string name="licenses_section_fonts">Bundled Fonts</string>
     <string name="licenses_section_libraries">Open-Source Libraries</string>
@@ -454,10 +400,8 @@
     <string name="update_install_perm_action">Allow install</string>
 
     <string name="updatelog_title">Changelog</string>
-    <string name="updatelog_hero_desc">Live project history from %1$s/%2$s</string>
     <string name="updatelog_tab_milestones">Releases</string>
     <string name="updatelog_tab_commits">GitHub Commits</string>
-    <string name="updatelog_refresh">Refresh</string>
     <string name="updatelog_cached_banner">Showing locally cached GitHub history (offline fallback)</string>
     <string name="updatelog_error_banner">Could not reach GitHub API (%1$s)</string>
     <string name="updatelog_commits_empty">No commits cached yet. Connect to the network and pull down to refresh.</string>

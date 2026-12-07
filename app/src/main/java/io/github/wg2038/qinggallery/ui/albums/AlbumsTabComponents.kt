@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +87,11 @@ internal fun DeviceFoldersSectionHeader(
             }
 
             QingExpressivePill(
-                text = stringResource(R.string.album_grid_columns_label, albumGridColumns.columns),
+                text = pluralStringResource(
+                    R.plurals.album_grid_columns_label,
+                    albumGridColumns.columns,
+                    albumGridColumns.columns,
+                ),
                 leadingIcon = QingIcons.GridView,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

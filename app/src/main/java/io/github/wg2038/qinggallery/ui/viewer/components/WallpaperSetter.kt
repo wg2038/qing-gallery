@@ -9,6 +9,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.view.WindowManager
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import io.github.wg2038.qinggallery.R
@@ -16,8 +17,8 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.WallpaperCropMath
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 sealed interface WallpaperApplyResult {
     data object Success : WallpaperApplyResult
@@ -82,7 +83,7 @@ object WallpaperSetter {
                 val outW = (croppedBitmap.width * downScale).roundToInt().coerceAtLeast(1)
                 val outH = (croppedBitmap.height * downScale).roundToInt().coerceAtLeast(1)
                 if (outW < croppedBitmap.width || outH < croppedBitmap.height) {
-                    Bitmap.createScaledBitmap(croppedBitmap, outW, outH, true)
+                    croppedBitmap.scale(outW, outH)
                 } else {
                     croppedBitmap
                 }

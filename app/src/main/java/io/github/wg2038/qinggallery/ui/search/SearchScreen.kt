@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,7 +176,7 @@ private fun SearchResultsGrid(
             span = { GridItemSpan(3) },
         ) {
             Text(
-                text = stringResource(R.string.search_results_count, state.results.size),
+                text = pluralStringResource(R.plurals.search_results_count, state.results.size, state.results.size),
                 style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

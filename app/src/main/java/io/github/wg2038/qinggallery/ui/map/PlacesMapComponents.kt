@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,7 +132,7 @@ fun CityPlacesListView(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
                         Text(
-                            text = stringResource(R.string.album_items_count, group.items.size),
+                            text = pluralStringResource(R.plurals.album_items_count, group.items.size, group.items.size),
                             style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
                             maxLines = 1,
                             softWrap = false,

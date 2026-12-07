@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery
 
-import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
@@ -209,19 +208,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         container.scheduleDeferredStartupWork()
     }
 
-    private fun isCrashProcess(): Boolean {
-        val processName = getProcessNameCompat()
-        return processName.endsWith(":crash")
-    }
-
-    private fun getProcessNameCompat(): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            return getProcessName()
-        }
-        val pid = Process.myPid()
-        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
-        return am?.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName.orEmpty()
-    }
+    private fun isCrashProcess(): Boolean = getProcessName().endsWith(":crash")
 
     private fun installCrashRecoveryHandler() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()

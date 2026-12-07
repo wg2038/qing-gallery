@@ -1,8 +1,8 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
@@ -18,13 +18,13 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
+import kotlin.math.min
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.min
 
 class ImageEditorViewModel(
     private val initialMediaId: Long,
@@ -246,8 +246,7 @@ class ImageEditorViewModel(
             }
             val thumb = withContext(dispatchers.default) {
                 val ratio = min(140f / previewBmp.width, 140f / previewBmp.height).coerceAtMost(1f)
-                Bitmap.createScaledBitmap(
-                    previewBmp,
+                previewBmp.scale(
                     (previewBmp.width * ratio).toInt().coerceAtLeast(32),
                     (previewBmp.height * ratio).toInt().coerceAtLeast(32),
                     true,

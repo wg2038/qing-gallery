@@ -9,6 +9,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
@@ -55,7 +57,7 @@ object ImageEditorRenderer {
             val w = current.width
             val h = current.height
             val scale = ImageEditorMath.computeStraightenCoverScale(w, h, transform.straightenDegrees)
-            val straightened = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val straightened = createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(straightened)
             val matrix = Matrix().apply {
                 postTranslate(-w / 2f, -h / 2f)
@@ -103,7 +105,7 @@ object ImageEditorRenderer {
         strokes: List<MarkupStroke>,
     ): Bitmap {
         val stage = buildTransformedStageBitmap(source, transform, applyCrop = true)
-        val out = Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -214,8 +216,8 @@ object ImageEditorRenderer {
                         val blockDivisor = max(12, (min(backdropBitmap.width, backdropBitmap.height) / 38))
                         val tinyW = (backdropBitmap.width / blockDivisor).coerceAtLeast(8)
                         val tinyH = (backdropBitmap.height / blockDivisor).coerceAtLeast(8)
-                        val tiny = Bitmap.createScaledBitmap(backdropBitmap, tinyW, tinyH, true)
-                        val pixelated = Bitmap.createScaledBitmap(tiny, backdropBitmap.width, backdropBitmap.height, false)
+                        val tiny = backdropBitmap.scale(tinyW, tinyH)
+                        val pixelated = tiny.scale(backdropBitmap.width, backdropBitmap.height, filter = false)
                         if (tiny !== pixelated) tiny.recycle()
                         pixelatedBitmap = pixelated
                         mosaicShader = BitmapShader(pixelated, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)

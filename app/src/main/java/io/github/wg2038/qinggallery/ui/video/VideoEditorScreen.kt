@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.ui.video
 
 import android.graphics.Bitmap
-import android.net.Uri
 import android.view.TextureView
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,6 +79,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
@@ -93,11 +93,11 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @AndroidxOptIn(UnstableApi::class)
@@ -144,7 +144,7 @@ fun VideoEditorScreen(
 
     LaunchedEffect(state.selectedMedia?.contentUri) {
         val uriStr = state.selectedMedia?.contentUri ?: return@LaunchedEffect
-        exoPlayer.setMediaItem(Media3Item.fromUri(Uri.parse(uriStr)))
+        exoPlayer.setMediaItem(Media3Item.fromUri(uriStr.toUri()))
         exoPlayer.prepare()
     }
 

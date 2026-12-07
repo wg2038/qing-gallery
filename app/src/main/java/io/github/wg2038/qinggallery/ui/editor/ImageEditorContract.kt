@@ -1,7 +1,7 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
-import android.graphics.Color
+import androidx.core.graphics.toColorInt
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
@@ -46,7 +46,7 @@ data class ImageEditorUiState(
     val activeAdjustKind: AdjustSliderKind = AdjustSliderKind.BRIGHTNESS,
     val filterPreset: EditorFilterPreset = EditorFilterPreset.ORIGINAL,
     val markupTool: MarkupTool = MarkupTool.BRUSH,
-    val markupColorArgb: Int = Color.parseColor("#FF5252"),
+    val markupColorArgb: Int = "#FF5252".toColorInt(),
     val markupWidthFraction: Float = 0.014f,
     val strokes: List<MarkupStroke> = emptyList(),
     val redoStrokes: List<MarkupStroke> = emptyList(),

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -80,7 +81,7 @@ fun PermanentDeleteConfirmDialog(
         items.size == 1 ->
             stringResource(R.string.delete_forever_title_photo)
         else ->
-            stringResource(R.string.delete_forever_title_multiple, items.size)
+            pluralStringResource(R.plurals.delete_forever_title_multiple, items.size, items.size)
     }
     MediaDestructiveConfirmDialog(
         icon = QingIcons.DeleteForever,

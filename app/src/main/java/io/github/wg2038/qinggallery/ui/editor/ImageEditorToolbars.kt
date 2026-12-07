@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -309,12 +309,12 @@ private fun MarkupControls(
 ) {
     val paletteColors = remember {
         listOf(
-            AndroidColor.parseColor("#FF5252"),
-            AndroidColor.parseColor("#FFB300"),
-            AndroidColor.parseColor("#4CAF50"),
-            AndroidColor.parseColor("#29B6F6"),
-            AndroidColor.parseColor("#FFFFFF"),
-            AndroidColor.parseColor("#1A1C1E"),
+            "#FF5252".toColorInt(),
+            "#FFB300".toColorInt(),
+            "#4CAF50".toColorInt(),
+            "#29B6F6".toColorInt(),
+            "#FFFFFF".toColorInt(),
+            "#1A1C1E".toColorInt(),
         )
     }
 

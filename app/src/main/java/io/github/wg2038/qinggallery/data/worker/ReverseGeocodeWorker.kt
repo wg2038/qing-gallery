@@ -6,6 +6,7 @@ import android.location.Geocoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -21,10 +22,10 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Background worker extracting EXIF / ISO-6709 coordinates and resolving city/country labels
@@ -135,7 +136,7 @@ class ReverseGeocodeWorker(
         if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
             return item.latitude!! to item.longitude!!
         }
-        val uri = runCatching { Uri.parse(item.contentUri) }.getOrNull() ?: return null
+        val uri = runCatching { item.contentUri.toUri() }.getOrNull() ?: return null
         val targetUri = if (hasMediaLocation) {
             runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
         } else {

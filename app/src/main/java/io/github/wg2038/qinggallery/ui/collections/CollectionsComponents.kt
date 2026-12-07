@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,7 +268,7 @@ fun AlbumBucketCard(
             modifier = Modifier.padding(horizontal = spec.textHorizontalPadding),
         )
         Text(
-            text = stringResource(R.string.album_items_count, album.itemCount),
+            text = pluralStringResource(R.plurals.album_items_count, album.itemCount, album.itemCount),
             style = spec.countStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -342,7 +343,7 @@ fun HiddenFoldersSheet(
                                         style = MaterialTheme.typography.titleSmall.emphasized(),
                                     )
                                     Text(
-                                        text = stringResource(R.string.album_items_count, album.itemCount),
+                                        text = pluralStringResource(R.plurals.album_items_count, album.itemCount, album.itemCount),
                                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

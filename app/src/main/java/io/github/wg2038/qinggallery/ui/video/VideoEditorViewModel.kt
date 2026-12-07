@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Effect
@@ -29,6 +30,9 @@ import io.github.wg2038.qinggallery.data.media.MediaStoreExportHelper
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,9 +44,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.coroutines.resume
-import kotlin.math.abs
 
 @OptIn(UnstableApi::class)
 class VideoEditorViewModel(
@@ -219,7 +220,7 @@ class VideoEditorViewModel(
                             160,
                         ) ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                             ?.let { raw ->
-                                val thumb = Bitmap.createScaledBitmap(raw, 120, 120, true)
+                                val thumb = raw.scale(120, 120)
                                 if (thumb !== raw) raw.recycle()
                                 thumb
                             }
