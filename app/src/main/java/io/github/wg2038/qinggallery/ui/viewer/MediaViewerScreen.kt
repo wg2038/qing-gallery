@@ -17,8 +17,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -47,8 +45,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -687,23 +683,11 @@ fun MediaViewerScreen(
                 if (alpha > 0.001f) {
                     drawRect(Color.Black.copy(alpha = alpha))
                 }
-            }
-            .then(
-                if (!heroState.isClosing) {
-                    Modifier.pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+            },
     ) {
+        // No full-screen touch absorber here: Compose only routes pointer input to the topmost hit
+        // sibling, so the grid underneath already cannot receive these events. A blanket consumer
+        // used to mark every change as consumed and could swallow a pager drag before it started.
         if (canRenderContent) {
             val pagerState = rememberPagerState(
                 initialPage = state.currentIndex.coerceIn(0, state.items.lastIndex),

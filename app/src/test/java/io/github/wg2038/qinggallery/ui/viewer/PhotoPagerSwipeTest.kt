@@ -105,11 +105,15 @@ class PhotoPagerSwipeTest {
         trashedAtMillis = null,
     )
 
-    private fun createViewModel(app: Application, items: List<MediaItem>): MediaViewerViewModel {
+    private fun createViewModel(
+        app: Application,
+        items: List<MediaItem>,
+        timelineFlow: Flow<List<MediaItem>> = flowOf(items),
+    ): MediaViewerViewModel {
         val mediaRepo = object : MediaRepository {
             override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
-            override fun observeTimelineMedia(): Flow<List<MediaItem>> = flowOf(items)
-            override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = flowOf(items)
+            override fun observeTimelineMedia(): Flow<List<MediaItem>> = timelineFlow
+            override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = timelineFlow
             override fun observePagedTimelineMedia() = throw UnsupportedOperationException()
             override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = flowOf(emptyList())
             override suspend fun syncWithMediaStore(forceFullScan: Boolean) {}
@@ -371,6 +375,191 @@ class PhotoPagerSwipeTest {
             assertEquals(1, capturedPagerState?.currentPage)
             assertEquals(0f, maxDismissProgress, 0.001f)
         } finally {
+            controller.destroy()
+            shadowOf(activity.mainLooper).idle()
+        }
+    }
+
+    @Test
+    fun `first swipe after the hero enter has settled pages the grid`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SingletonImageLoader.setUnsafe { ImageLoader.Builder(app).build() }
+
+        val items = listOf(testPhoto(1L), testPhoto(2L), testPhoto(3L))
+        val vm = createViewModel(app, items)
+        val boundsRegistry = ViewerSharedBoundsRegistry().apply {
+            register(1L, Rect(40f, 300f, 360f, 620f))
+            isViewerActive = true
+        }
+
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                QingGalleryTheme {
+                    CompositionLocalProvider(LocalViewerBoundsRegistry provides boundsRegistry) {
+                        MediaViewerScreen(
+                            viewModel = vm,
+                            onNavigateBack = {},
+                            onEditMedia = { _, _ -> },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        activity.setContentView(composeView)
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, 1080, 2400)
+
+        try {
+            // Let the hero enter animation and the motion photo probe fully settle first.
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(3000))
+            performHorizontalSwipe(decor, activity, startX = 900f, endX = 150f, y = 1200f)
+            assertEquals(1, vm.uiState.value.currentIndex)
+        } finally {
+            vm.viewModelScope.cancel()
+            controller.destroy()
+            shadowOf(activity.mainLooper).idle()
+        }
+    }
+
+    @Test
+    fun `finger held past the long press timeout still swipes the pager`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SingletonImageLoader.setUnsafe { ImageLoader.Builder(app).build() }
+
+        val items = listOf(testPhoto(1L), testPhoto(2L), testPhoto(3L))
+        val vm = createViewModel(app, items)
+        val boundsRegistry = ViewerSharedBoundsRegistry().apply {
+            register(1L, Rect(40f, 300f, 360f, 620f))
+            isViewerActive = true
+        }
+
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                QingGalleryTheme {
+                    CompositionLocalProvider(LocalViewerBoundsRegistry provides boundsRegistry) {
+                        MediaViewerScreen(
+                            viewModel = vm,
+                            onNavigateBack = {},
+                            onEditMedia = { _, _ -> },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        activity.setContentView(composeView)
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, 1080, 2400)
+
+        try {
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(600))
+            // Rest the finger well past longPressTimeoutMillis before dragging, which is how the
+            // first swipe after opening a photo usually starts.
+            performHorizontalSwipe(
+                decor = decor,
+                activity = activity,
+                startX = 900f,
+                endX = 150f,
+                y = 1200f,
+                preDragHoldMs = 700L,
+            )
+            assertEquals(1, vm.uiState.value.currentIndex)
+        } finally {
+            vm.viewModelScope.cancel()
+            controller.destroy()
+            shadowOf(activity.mainLooper).idle()
+        }
+    }
+
+    @Test
+    fun `a library emission in the middle of the drag does not cancel the swipe`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SingletonImageLoader.setUnsafe { ImageLoader.Builder(app).build() }
+
+        val items = listOf(testPhoto(1L), testPhoto(2L), testPhoto(3L))
+        val timeline = MutableStateFlow(items)
+        val vm = createViewModel(app, items, timelineFlow = timeline)
+        val boundsRegistry = ViewerSharedBoundsRegistry().apply {
+            register(1L, Rect(40f, 300f, 360f, 620f))
+            isViewerActive = true
+        }
+
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val composeView = ComposeView(activity).apply {
+            setContent {
+                QingGalleryTheme {
+                    CompositionLocalProvider(LocalViewerBoundsRegistry provides boundsRegistry) {
+                        MediaViewerScreen(
+                            viewModel = vm,
+                            onNavigateBack = {},
+                            onEditMedia = { _, _ -> },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        activity.setContentView(composeView)
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, 1080, 2400)
+
+        try {
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(600))
+
+            val baseTime = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(baseTime, baseTime, MotionEvent.ACTION_DOWN, 900f, 1200f, 0)
+            decor.dispatchTouchEvent(down)
+            down.recycle()
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
+
+            val firstMove = MotionEvent.obtain(baseTime, baseTime + 16L, MotionEvent.ACTION_MOVE, 700f, 1200f, 0)
+            decor.dispatchTouchEvent(firstMove)
+            firstMove.recycle()
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
+
+            // Room invalidation (geocode batch, content observer) re-emits the library mid-drag.
+            timeline.value = items.map { it.copy() }
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
+
+            listOf(500f, 300f, 150f).forEachIndexed { idx, x ->
+                val ev = MotionEvent.obtain(
+                    baseTime,
+                    baseTime + (idx + 2) * 16L,
+                    MotionEvent.ACTION_MOVE,
+                    x,
+                    1200f,
+                    0,
+                )
+                decor.dispatchTouchEvent(ev)
+                ev.recycle()
+                shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
+            }
+            val up = MotionEvent.obtain(baseTime, baseTime + 96L, MotionEvent.ACTION_UP, 150f, 1200f, 0)
+            decor.dispatchTouchEvent(up)
+            up.recycle()
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(1200))
+
+            assertEquals(1, vm.uiState.value.currentIndex)
+        } finally {
+            vm.viewModelScope.cancel()
             controller.destroy()
             shadowOf(activity.mainLooper).idle()
         }

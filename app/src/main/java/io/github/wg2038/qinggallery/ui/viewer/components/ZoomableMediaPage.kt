@@ -67,6 +67,7 @@ import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -320,6 +321,7 @@ fun ZoomableMediaPage(
     val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
     val latestIsPagerScrolling by rememberUpdatedState(isPagerScrolling)
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
+    var suppressTapAfterHold by remember(media.id) { mutableStateOf(false) }
 
     val effectiveClosing = isClosing || heroTransition?.isClosing == true || isDismissCommitted
 
@@ -464,19 +466,15 @@ fun ZoomableMediaPage(
                             }
                         }
                     },
-                    onLongPress = {
-                        if (latestMotionPhoto &&
-                            animScale.value <= 1.02f &&
-                            !transform.isZoomed &&
-                            media.mediaType == MediaType.IMAGE
-                        ) {
-                            finishEarlyEnterIfNeeded()
-                            motionHoldActive = true
-                            latestMotionStart()
-                        }
-                    },
+                    // Long press is intentionally not handled here: detectTapGestures consumes every
+                    // remaining change once it fires, which cancels a pager drag that started late.
+                    // It is timed from the drag detector below instead, so a swipe always survives.
                     onTap = {
-                        latestToggleChrome()
+                        if (suppressTapAfterHold) {
+                            suppressTapAfterHold = false
+                        } else {
+                            latestToggleChrome()
+                        }
                     },
                     onDoubleTap = { tapOffset ->
                         finishEarlyEnterIfNeeded()
@@ -529,6 +527,28 @@ fun ZoomableMediaPage(
                         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             animDismiss.stop()
                         }
+                    }
+
+                    // Motion photo hold-to-play, timed here so it never competes for the pointer
+                    // stream: the timer is dropped the moment the finger becomes a drag.
+                    val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                    var motionHoldJob: Job? = if (latestMotionPhoto &&
+                        media.mediaType == MediaType.IMAGE
+                    ) {
+                        coroutineScope.launch {
+                            delay(longPressTimeout)
+                            if (!motionHoldActive &&
+                                animScale.value <= 1.02f &&
+                                !transform.isZoomed
+                            ) {
+                                finishEarlyEnterIfNeeded()
+                                suppressTapAfterHold = true
+                                motionHoldActive = true
+                                latestMotionStart()
+                            }
+                        }
+                    } else {
+                        null
                     }
 
                     val velocityTracker = VelocityTracker().apply {
@@ -633,6 +653,13 @@ fun ZoomableMediaPage(
                                 }
                                 totalDx += delta.x
                                 totalDy += delta.y
+                                val pendingHold = motionHoldJob
+                                if (pendingHold != null &&
+                                    (abs(totalDx) > activeTouchSlop || abs(totalDy) > activeTouchSlop)
+                                ) {
+                                    pendingHold.cancel()
+                                    motionHoldJob = null
+                                }
 
                                 var enteredModeThisEvent = false
                                 if (verticalGestureMode == 0 &&
@@ -704,6 +731,9 @@ fun ZoomableMediaPage(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+
+                    motionHoldJob?.cancel()
+                    motionHoldJob = null
 
                     when (verticalGestureMode) {
                         1 -> {
