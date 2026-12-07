@@ -60,6 +60,20 @@ data class ImageEditorUiState(
             !adjustments.isDefault ||
             filterPreset != EditorFilterPreset.ORIGINAL ||
             strokes.isNotEmpty()
+
+    val currentStageAspect: Float
+        get() {
+            val orig = originalBitmap
+            if (orig != null && orig.width > 0 && orig.height > 0) {
+                val baseAspect = orig.width.toFloat() / orig.height.toFloat()
+                return if ((transform.rotationQuarterTurns % 2) != 0) 1f / baseAspect else baseAspect
+            }
+            val stage = stageBitmap ?: return 1f
+            return if (stage.height > 0) stage.width.toFloat() / stage.height.toFloat() else 1f
+        }
+
+    val canSwapCropAspect: Boolean
+        get() = transform.cropPreset.isSwappable(currentStageAspect)
 }
 
 sealed interface ImageEditorIntent : UiIntent {
@@ -72,6 +86,7 @@ sealed interface ImageEditorIntent : UiIntent {
     data object ToggleFlipHorizontal : ImageEditorIntent
     data class SetStraighten(val degrees: Float) : ImageEditorIntent
     data class SelectCropPreset(val preset: CropAspectPreset) : ImageEditorIntent
+    data object SwapCropAspect : ImageEditorIntent
     data class DragCropHandle(
         val handle: CropHandle,
         val dxFraction: Float,

@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -102,7 +106,7 @@ object BiometricAuthHelper {
 @Composable
 fun PinKeypadPanel(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     pin: String,
     errorMessage: String?,
     showBiometricButton: Boolean,
@@ -116,12 +120,29 @@ fun PinKeypadPanel(
     maxPinLength: Int = PinCredentialHelper.MAX_PIN_LENGTH,
     actionLabel: String = stringResource(R.string.security_unlock_action),
     isActionEnabled: Boolean = PinCredentialHelper.isValidPinFormat(pin),
+    showActionButton: Boolean = true,
     stepIndicatorText: String? = null,
+    shakeTrigger: Int = 0,
     bottomStartIcon: ImageVector? = null,
     bottomStartDescription: String? = null,
     onBottomStartClick: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
+    val dotsShakeOffset = remember { Animatable(0f) }
+
+    LaunchedEffect(shakeTrigger) {
+        if (shakeTrigger > 0) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            dotsShakeOffset.snapTo(0f)
+            val keyframes = listOf(-14f, 14f, -10f, 10f, -5f, 5f, 0f)
+            for (offset in keyframes) {
+                dotsShakeOffset.animateTo(
+                    targetValue = offset,
+                    animationSpec = tween(durationMillis = 40),
+                )
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -160,17 +181,22 @@ fun PinKeypadPanel(
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         // Animated PIN indicator dots
         Row(
+            modifier = Modifier
+                .heightIn(min = 20.dp)
+                .graphicsLayer { translationX = dotsShakeOffset.value },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -275,18 +301,20 @@ fun PinKeypadPanel(
             }
         }
 
-        Button(
-            onClick = onSubmitPin,
-            enabled = isActionEnabled,
-            shape = QingShapeTokens.Pill,
-            modifier = Modifier
-                .width(220.dp)
-                .height(48.dp),
-        ) {
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge.emphasized(),
-            )
+        if (showActionButton) {
+            Button(
+                onClick = onSubmitPin,
+                enabled = isActionEnabled,
+                shape = QingShapeTokens.Pill,
+                modifier = Modifier
+                    .width(220.dp)
+                    .height(48.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge.emphasized(),
+                )
+            }
         }
     }
 }

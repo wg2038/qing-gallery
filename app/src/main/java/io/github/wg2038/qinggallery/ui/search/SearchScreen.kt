@@ -58,13 +58,14 @@ fun SearchScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
+        val isSuggestionsExpanded = state.isSearchActive && state.suggestions.isNotEmpty()
         DockedSearchBar(
             inputField = {
                 SearchBarDefaults.InputField(
                     query = state.query,
                     onQueryChange = { viewModel.onIntent(SearchIntent.QueryChanged(it)) },
                     onSearch = { viewModel.onIntent(SearchIntent.QuerySubmitted(it)) },
-                    expanded = state.isSearchActive && state.suggestions.isNotEmpty(),
+                    expanded = isSuggestionsExpanded,
                     onExpandedChange = { viewModel.onIntent(SearchIntent.ActiveChanged(it)) },
                     placeholder = {
                         Text(
@@ -85,12 +86,14 @@ fun SearchScreen(
                     },
                 )
             },
-            expanded = state.isSearchActive && state.suggestions.isNotEmpty(),
+            expanded = isSuggestionsExpanded,
             onExpandedChange = { viewModel.onIntent(SearchIntent.ActiveChanged(it)) },
-            shape = QingShapeTokens.FloatingNavBar,
+            shape = if (isSuggestionsExpanded) QingShapeTokens.HeroMemoryCard else QingShapeTokens.SearchBar,
             colors = SearchBarDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),

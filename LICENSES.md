@@ -2,7 +2,7 @@
 
 ## Application License
 
-Qing Gallery (晴相册) is released under the **MIT License**. See [LICENSE](LICENSE) for full terms.
+Qing Gallery is released under the **MIT License**. See [LICENSE](LICENSE) for full terms.
 
 ---
 
@@ -29,8 +29,17 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 
 ## Third-Party Libraries
 
-- **Jetpack Compose / Material 3 / Navigation / Room / WorkManager / Biometric / ProfileInstaller** — Apache License 2.0
-- **MaterialKolor** — MIT License
+- **Jetpack Compose & Material 3** — Apache License 2.0
+- **AndroidX Navigation** — Apache License 2.0
+- **AndroidX Room** — Apache License 2.0
+- **AndroidX Paging 3** — Apache License 2.0
+- **AndroidX DataStore** — Apache License 2.0
+- **AndroidX WorkManager** — Apache License 2.0
+- **AndroidX Biometric** — Apache License 2.0
+- **AndroidX ExifInterface** — Apache License 2.0
+- **AndroidX Graphics Shapes** — Apache License 2.0
+- **AndroidX ProfileInstaller** — Apache License 2.0
+- **Kotlinx Coroutines** — Apache License 2.0
+- **AndroidX Media3** (`common`, `effect`, `exoplayer`, `transformer`, `ui`) — Apache License 2.0
 - **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`, `coil-svg`) — Apache License 2.0
-- **AndroidX Media3** (`common`, `exoplayer`, `transformer`, `ui`) — Apache License 2.0
-- **osmdroid** — Apache License 2.0
+- **MaterialKolor** — MIT License

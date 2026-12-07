@@ -9,6 +9,7 @@ import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.ui.about.AboutScreen
 import io.github.wg2038.qinggallery.ui.about.AboutViewModel
+import io.github.wg2038.qinggallery.ui.about.LicensesScreen
 import io.github.wg2038.qinggallery.ui.about.UpdateLogScreen
 import io.github.wg2038.qinggallery.ui.about.UpdateLogViewModel
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
@@ -86,6 +87,13 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             viewModel = aboutViewModel,
             onNavigateBack = { navController.popBackStack() },
             onOpenUpdateLog = { navController.navigate(QingRoute.UPDATE_LOG) },
+            onOpenLicenses = { navController.navigate(QingRoute.LICENSES) },
+        )
+    }
+
+    composable(QingRoute.LICENSES) {
+        LicensesScreen(
+            onNavigateBack = { navController.popBackStack() },
         )
     }
 

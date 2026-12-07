@@ -38,7 +38,7 @@ class SecurityPreferencesStore(
     }
 
     suspend fun saveNewPin(pin: String): Boolean {
-        if (!PinCredentialHelper.isValidPinFormat(pin)) return false
+        if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return false
         val hashed = PinCredentialHelper.hashPin(pin)
         dataStore.edit { prefs ->
             prefs[KEY_PIN_SALT] = hashed.saltBase64

@@ -48,8 +48,6 @@ class AboutViewModel(
                 copy(showUpdateDialog = false, needsInstallPermissionGuidance = false)
             }
             AboutIntent.OpenUpdateDialog -> setState { copy(showUpdateDialog = true) }
-            AboutIntent.OpenLicensesDialog -> setState { copy(showLicensesDialog = true) }
-            AboutIntent.CloseLicensesDialog -> setState { copy(showLicensesDialog = false) }
             AboutIntent.RequestInstallPermissionSettings -> {
                 sendEffect(AboutEffect.LaunchIntent(updateManager.createInstallPermissionSettingsIntent()))
             }

@@ -1,5 +1,7 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import android.content.Context
+import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -233,7 +235,7 @@ fun ViewerVideoPlayer(
         if (!preferThumbnailSurface) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    TouchPassthroughPlayerView(ctx).apply {
                         player = exoPlayer
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -415,4 +417,11 @@ fun ViewerVideoPlayer(
             }
         }
     }
+}
+
+private class TouchPassthroughPlayerView(context: Context) : PlayerView(context) {
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
+
+    @Suppress("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent?): Boolean = false
 }

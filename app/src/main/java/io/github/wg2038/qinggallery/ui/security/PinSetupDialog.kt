@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,25 +22,33 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
+import kotlinx.coroutines.delay
 
 /**
  * Full-screen M3E numeric keypad flow guiding the user through creating or updating
- * a 4-to-6-digit privacy PIN without harsh text input fields.
+ * a 4-digit privacy PIN with automatic step advancement and verification.
  */
 @Composable
 fun PinSetupDialog(
@@ -49,10 +56,34 @@ fun PinSetupDialog(
     onPinConfirmed: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isDarkTheme = LocalQingIsDarkTheme.current
     var firstPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var stepConfirm by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(firstPin, stepConfirm) {
+        if (!stepConfirm && firstPin.length == PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
+            delay(120L)
+            stepConfirm = true
+            confirmPin = ""
+            errorRes = null
+        }
+    }
+
+    LaunchedEffect(confirmPin, stepConfirm) {
+        if (stepConfirm && confirmPin.length == PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
+            delay(100L)
+            if (confirmPin == firstPin) {
+                onPinConfirmed(firstPin)
+            } else {
+                errorRes = R.string.security_pin_error_mismatch
+                shakeTrigger++
+                confirmPin = ""
+            }
+        }
+    }
 
     val handleBack: () -> Unit = {
         if (stepConfirm) {
@@ -71,6 +102,16 @@ fun PinSetupDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val dialogView = LocalView.current
+        if (!dialogView.isInEditMode) {
+            SideEffect {
+                val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+                val insetsController = WindowCompat.getInsetsController(dialogWindow, dialogView)
+                insetsController.isAppearanceLightStatusBars = !isDarkTheme
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme
+            }
+        }
+
         BackHandler(enabled = stepConfirm, onBack = handleBack)
 
         Surface(
@@ -133,9 +174,7 @@ fun PinSetupDialog(
                                     else -> R.string.security_pin_create_title
                                 },
                             ),
-                            subtitle = stringResource(
-                                if (confirming) R.string.security_pin_confirm_desc else R.string.security_pin_rules_desc,
-                            ),
+                            subtitle = null,
                             pin = activePin,
                             errorMessage = errorRes?.let { stringResource(it) },
                             showBiometricButton = false,
@@ -145,17 +184,11 @@ fun PinSetupDialog(
                             } else {
                                 QingExpressiveShapes.sunnyBadge()
                             },
-                            slotCount = if (confirming) firstPin.length else PinCredentialHelper.MAX_PIN_LENGTH,
-                            maxPinLength = if (confirming) firstPin.length else PinCredentialHelper.MAX_PIN_LENGTH,
-                            actionLabel = stringResource(
-                                if (confirming) R.string.action_confirm else R.string.security_pin_next,
-                            ),
-                            isActionEnabled = if (confirming) {
-                                confirmPin.length == firstPin.length
-                            } else {
-                                PinCredentialHelper.isValidPinFormat(firstPin)
-                            },
-                            stepIndicatorText = if (confirming) "2 / 2" else "1 / 2",
+                            slotCount = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
+                            maxPinLength = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
+                            showActionButton = false,
+                            stepIndicatorText = null,
+                            shakeTrigger = shakeTrigger,
                             bottomStartIcon = if (activePin.isNotEmpty()) QingIcons.Close else null,
                             bottomStartDescription = stringResource(R.string.action_clear),
                             onBottomStartClick = {
@@ -166,22 +199,7 @@ fun PinSetupDialog(
                                 errorRes = null
                                 if (confirming) confirmPin = next else firstPin = next
                             },
-                            onSubmitPin = {
-                                if (!confirming) {
-                                    if (!PinCredentialHelper.isValidPinFormat(firstPin)) {
-                                        errorRes = R.string.security_pin_error_length
-                                    } else {
-                                        stepConfirm = true
-                                        confirmPin = ""
-                                        errorRes = null
-                                    }
-                                } else if (confirmPin != firstPin) {
-                                    errorRes = R.string.security_pin_error_mismatch
-                                    confirmPin = ""
-                                } else {
-                                    onPinConfirmed(firstPin)
-                                }
-                            },
+                            onSubmitPin = {},
                             onBiometricClick = {},
                         )
                     }

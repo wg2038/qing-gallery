@@ -48,6 +48,7 @@ fun AboutScreen(
     viewModel: AboutViewModel,
     onNavigateBack: () -> Unit,
     onOpenUpdateLog: () -> Unit,
+    onOpenLicenses: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -148,7 +149,7 @@ fun AboutScreen(
                             shape = shape,
                             icon = QingIcons.Code,
                             title = stringResource(R.string.about_licenses_title),
-                            onClick = { viewModel.onIntent(AboutIntent.OpenLicensesDialog) },
+                            onClick = onOpenLicenses,
                         )
                     }
                 }
@@ -165,13 +166,6 @@ fun AboutScreen(
             onOpenPermissionSettings = { viewModel.onIntent(AboutIntent.RequestInstallPermissionSettings) },
             onOpenReleasePage = { url -> openUrlExternal(context, url) },
             onDismiss = { viewModel.onIntent(AboutIntent.DismissUpdateDialog) },
-        )
-    }
-
-    if (state.showLicensesDialog) {
-        AboutLicensesDialog(
-            onViewOnlineLicense = { openUrlExternal(context, QingRepoConfig.LICENSE_URL) },
-            onDismiss = { viewModel.onIntent(AboutIntent.CloseLicensesDialog) },
         )
     }
 }

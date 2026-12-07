@@ -18,6 +18,7 @@ object PinCredentialHelper {
     private const val SALT_BYTES = 16
     const val MIN_PIN_LENGTH = 4
     const val MAX_PIN_LENGTH = 6
+    const val REQUIRED_SETUP_PIN_LENGTH = 4
 
     data class HashedPin(
         val saltBase64: String,
@@ -26,6 +27,9 @@ object PinCredentialHelper {
 
     fun isValidPinFormat(pin: String): Boolean =
         pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }
+
+    fun isValidSetupPinFormat(pin: String): Boolean =
+        pin.length == REQUIRED_SETUP_PIN_LENGTH && pin.all { it.isDigit() }
 
     fun hashPin(pin: String, saltBytes: ByteArray = randomSalt()): HashedPin {
         require(isValidPinFormat(pin)) { "PIN must be $MIN_PIN_LENGTH..$MAX_PIN_LENGTH digits" }

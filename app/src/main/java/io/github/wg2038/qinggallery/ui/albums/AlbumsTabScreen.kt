@@ -3,15 +3,12 @@ package io.github.wg2038.qinggallery.ui.albums
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -64,8 +61,10 @@ private data class AlbumScrollAnchor(
 
 /**
  * Primary Albums tab (Tab 2) without dividers or chevrons:
- * 1. Top 3x2 compact quick entry grid:
- *    Favorites, Videos, Screenshots, Places, Safe Folder, Trash
+ * 1. Top 2x3 capsule pill quick entry grid:
+ *    Row 1: Favorites | Videos
+ *    Row 2: Screenshots | Places
+ *    Row 3: Safe Folder | Trash
  * 2. Pinchable 2 / 3 / 4-column device folders grid with header toggle & pin/hide controls
  */
 @Composable
@@ -175,102 +174,80 @@ fun AlbumsTabScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AlbumsQuickTileCard(
+                        AlbumsQuickPill(
                             title = stringResource(R.string.collection_favorites),
                             count = quickCountOf(state.quickCards, QuickCollectionType.FAVORITES),
                             icon = QingIcons.Favorite,
                             badgeShape = QingExpressiveShapes.sunnyBadge(),
                             badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             onClick = { onOpenQuickCollection(QuickCollectionType.FAVORITES) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
-                        AlbumsQuickTileCard(
+                        AlbumsQuickPill(
                             title = stringResource(R.string.collection_videos),
                             count = quickCountOf(state.quickCards, QuickCollectionType.VIDEOS),
                             icon = QingIcons.VideoCam,
                             badgeShape = QingExpressiveShapes.cloverEmblem(),
                             badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             onClick = { onOpenQuickCollection(QuickCollectionType.VIDEOS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
-                        AlbumsQuickTileCard(
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AlbumsQuickPill(
                             title = stringResource(R.string.collection_screenshots),
                             count = quickCountOf(state.quickCards, QuickCollectionType.SCREENSHOTS),
                             icon = QingIcons.Screenshot,
                             badgeShape = QingExpressiveShapes.diamond(),
                             badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             onClick = { onOpenQuickCollection(QuickCollectionType.SCREENSHOTS) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        AlbumsQuickTileCard(
+                        AlbumsQuickPill(
                             title = stringResource(R.string.map_places_title),
                             count = state.placesCount,
                             icon = QingIcons.Location,
                             badgeShape = QingExpressiveShapes.gem(),
                             badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             onClick = onOpenPlaces,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
-                        AlbumsQuickTileCard(
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AlbumsQuickPill(
                             title = stringResource(R.string.vault_title),
                             icon = QingIcons.Lock,
                             badgeShape = QingExpressiveShapes.cloverEmblem(),
-                            badgeContainerColor = MaterialTheme.colorScheme.secondary,
-                            badgeContentColor = MaterialTheme.colorScheme.onSecondary,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = onOpenLockedVault,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
-                        AlbumsQuickTileCard(
+                        AlbumsQuickPill(
                             title = stringResource(R.string.collection_trash),
                             count = quickCountOf(state.quickCards, QuickCollectionType.TRASH),
                             icon = QingIcons.Delete,
                             badgeShape = QingExpressiveShapes.softCircle(),
                             badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             countColor = MaterialTheme.colorScheme.error,
                             onClick = { onOpenQuickCollection(QuickCollectionType.TRASH) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }

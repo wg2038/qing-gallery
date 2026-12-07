@@ -38,6 +38,7 @@ class QingRouteAndNavTabTest {
     fun `secondary and viewer route builders format parameters properly`() {
         assertEquals("search", QingRoute.SEARCH)
         assertEquals("about", QingRoute.ABOUT)
+        assertEquals("licenses", QingRoute.LICENSES)
         assertEquals("update_log", QingRoute.UPDATE_LOG)
         assertEquals("viewer/42?scope=timeline", QingRoute.viewer(42L, "timeline"))
         assertEquals(
@@ -69,9 +70,9 @@ class QingRouteAndNavTabTest {
         val zhHkContext = contextForLocale(Locale.forLanguageTag("zh-HK"))
 
         assertEquals("Qing Gallery", enContext.getString(R.string.app_name))
-        assertEquals("晴相册", zhCnContext.getString(R.string.app_name))
-        assertEquals("晴相簿", zhTwContext.getString(R.string.app_name))
-        assertEquals("晴相簿", zhHkContext.getString(R.string.app_name))
+        assertEquals("Qing Gallery", zhCnContext.getString(R.string.app_name))
+        assertEquals("Qing Gallery", zhTwContext.getString(R.string.app_name))
+        assertEquals("Qing Gallery", zhHkContext.getString(R.string.app_name))
 
         assertEquals("Qing Gallery", enContext.getString(R.string.brand_name_en))
         assertEquals("Qing Gallery", zhCnContext.getString(R.string.brand_name_en))

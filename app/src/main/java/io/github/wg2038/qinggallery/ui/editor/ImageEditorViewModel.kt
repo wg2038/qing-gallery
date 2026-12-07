@@ -13,13 +13,11 @@ import io.github.wg2038.qinggallery.data.media.MediaStoreExportHelper
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
-import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
-import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -81,15 +79,9 @@ class ImageEditorViewModel(
                 setState { copy(isComparingOriginal = intent.active) }
             }
             ImageEditorIntent.Rotate90Clockwise -> {
+                val curAspect = currentState.currentStageAspect
                 setState {
-                    val nextTurns = (transform.rotationQuarterTurns + 1) % 4
-                    copy(
-                        transform = transform.copy(
-                            rotationQuarterTurns = nextTurns,
-                            cropRect = NormalizedCropRect(),
-                            cropPreset = CropAspectPreset.FREE,
-                        ),
-                    )
+                    copy(transform = transform.rotated90Clockwise(curAspect))
                 }
                 rebuildStagePreview()
             }
@@ -106,30 +98,28 @@ class ImageEditorViewModel(
                 rebuildStagePreview()
             }
             is ImageEditorIntent.SelectCropPreset -> {
-                val stage = currentState.stageBitmap ?: currentState.originalBitmap
-                val imgAspect = if (stage != null && stage.height > 0) {
-                    stage.width.toFloat() / stage.height.toFloat()
-                } else {
-                    1f
-                }
-                val fitted = NormalizedCropRect.fitAspect(intent.preset.ratio, imgAspect)
+                val imgAspect = currentState.currentStageAspect
                 setState {
-                    copy(transform = transform.copy(cropPreset = intent.preset, cropRect = fitted))
+                    copy(transform = transform.withCropPreset(intent.preset, imgAspect))
+                }
+            }
+            ImageEditorIntent.SwapCropAspect -> {
+                val imgAspect = currentState.currentStageAspect
+                setState {
+                    copy(transform = transform.withSwappedAspect(imgAspect))
                 }
             }
             is ImageEditorIntent.DragCropHandle -> {
-                val stage = currentState.stageBitmap ?: currentState.originalBitmap
-                val imgAspect = if (stage != null && stage.height > 0) {
-                    stage.width.toFloat() / stage.height.toFloat()
-                } else {
-                    1f
-                }
+                val imgAspect = currentState.currentStageAspect
                 setState {
                     val nextRect = transform.cropRect.adjustedBy(
                         handle = intent.handle,
                         dxFraction = intent.dxFraction,
                         dyFraction = intent.dyFraction,
-                        lockedAspect = transform.cropPreset.ratio,
+                        lockedAspect = transform.cropPreset.resolveRatio(
+                            imageAspect = imgAspect,
+                            originalSwapped = transform.isOriginalAspectSwapped,
+                        ),
                         imageAspect = imgAspect,
                     )
                     copy(transform = transform.copy(cropRect = nextRect))

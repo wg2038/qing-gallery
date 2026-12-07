@@ -7,16 +7,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +44,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
-
-private val QuickTileCornerShape = RoundedCornerShape(20.dp)
 
 @Composable
 internal fun DeviceFoldersSectionHeader(
@@ -106,88 +100,72 @@ internal fun DeviceFoldersSectionHeader(
 }
 
 /**
- * Compact M3E rounded tile for the top 3x2 quick entry grid
+ * Compact M3E full-capsule pill for the top 2x3 quick entry grid
  * (Favorites, Videos, Screenshots, Places, Safe Folder, Trash)
- * with no dividers or chevrons and `spatialFast()` spring press feedback.
+ * resting on `surfaceContainerLow` with `spatialFast()` spring press feedback.
  */
 @Composable
-internal fun AlbumsQuickTileCard(
+internal fun AlbumsQuickPill(
     title: String,
     icon: ImageVector,
     badgeShape: Shape,
     badgeContainerColor: Color,
     badgeContentColor: Color,
-    containerColor: Color,
-    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     count: Int? = null,
-    countColor: Color = contentColor,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    countColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (pressed) 0.96f else 1f,
         animationSpec = QingMotionTokens.spatialFast(),
-        label = "albums_quick_tile_scale",
+        label = "albums_quick_pill_scale",
     )
-    val titleStyle = MaterialTheme.typography.labelLarge.emphasized()
+    val titleStyle = MaterialTheme.typography.titleSmall.emphasized()
 
     Surface(
         modifier = modifier
-            .heightIn(min = 82.dp)
+            .height(58.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(QuickTileCornerShape)
+            .clip(QingShapeTokens.Pill)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
             ),
-        shape = QuickTileCornerShape,
+        shape = QingShapeTokens.Pill,
         color = containerColor,
         contentColor = contentColor,
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = badgeShape,
+                color = badgeContainerColor,
+                contentColor = badgeContentColor,
             ) {
-                Surface(
-                    modifier = Modifier.size(32.dp),
-                    shape = badgeShape,
-                    color = badgeContainerColor,
-                    contentColor = badgeContentColor,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-                if (count != null) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.titleMedium.emphasized().tabularNumbers(),
-                        color = countColor,
-                        maxLines = 1,
-                        softWrap = false,
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = title,
@@ -196,12 +174,23 @@ internal fun AlbumsQuickTileCard(
                 maxLines = 1,
                 softWrap = false,
                 autoSize = TextAutoSize.StepBased(
-                    minFontSize = 10.sp,
+                    minFontSize = 11.sp,
                     maxFontSize = titleStyle.fontSize,
                     stepSize = 0.5.sp,
                 ),
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                    color = countColor,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

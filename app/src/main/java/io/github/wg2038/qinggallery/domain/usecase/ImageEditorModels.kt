@@ -9,10 +9,40 @@ import kotlin.math.sin
 
 enum class CropAspectPreset(val ratio: Float?) {
     FREE(null),
+    ORIGINAL(null),
     SQUARE_1_1(1f),
     RATIO_4_3(4f / 3f),
     RATIO_3_4(3f / 4f),
+    RATIO_3_2(3f / 2f),
+    RATIO_2_3(2f / 3f),
     RATIO_16_9(16f / 9f),
+    RATIO_9_16(9f / 16f);
+
+    fun resolveRatio(imageAspect: Float, originalSwapped: Boolean = false): Float? = when (this) {
+        FREE -> null
+        ORIGINAL -> if (imageAspect > 0f) {
+            if (originalSwapped) 1f / imageAspect else imageAspect
+        } else {
+            null
+        }
+        else -> ratio
+    }
+
+    fun swapped(): CropAspectPreset = when (this) {
+        RATIO_4_3 -> RATIO_3_4
+        RATIO_3_4 -> RATIO_4_3
+        RATIO_3_2 -> RATIO_2_3
+        RATIO_2_3 -> RATIO_3_2
+        RATIO_16_9 -> RATIO_9_16
+        RATIO_9_16 -> RATIO_16_9
+        else -> this
+    }
+
+    fun isSwappable(imageAspect: Float): Boolean = when (this) {
+        FREE, SQUARE_1_1 -> false
+        ORIGINAL -> imageAspect > 0f && abs(imageAspect - 1f) > 0.01f
+        else -> true
+    }
 }
 
 enum class CropHandle {
@@ -171,6 +201,7 @@ data class EditorTransformState(
     val flipHorizontal: Boolean = false,
     val straightenDegrees: Float = 0f,
     val cropPreset: CropAspectPreset = CropAspectPreset.FREE,
+    val isOriginalAspectSwapped: Boolean = false,
     val cropRect: NormalizedCropRect = NormalizedCropRect(),
 ) {
     val hasGeometricChanges: Boolean
@@ -178,6 +209,44 @@ data class EditorTransformState(
             flipHorizontal ||
             abs(straightenDegrees) > 0.1f ||
             !cropRect.isFullFrame
+
+    fun withCropPreset(preset: CropAspectPreset, imageAspect: Float): EditorTransformState {
+        val targetRatio = preset.resolveRatio(imageAspect, originalSwapped = false)
+        return copy(
+            cropPreset = preset,
+            isOriginalAspectSwapped = false,
+            cropRect = NormalizedCropRect.fitAspect(targetRatio, imageAspect),
+        )
+    }
+
+    fun withSwappedAspect(imageAspect: Float): EditorTransformState {
+        if (!cropPreset.isSwappable(imageAspect)) return this
+        val nextPreset = cropPreset.swapped()
+        val nextOriginalSwapped = if (cropPreset == CropAspectPreset.ORIGINAL) !isOriginalAspectSwapped else false
+        val targetRatio = nextPreset.resolveRatio(imageAspect, originalSwapped = nextOriginalSwapped)
+        return copy(
+            cropPreset = nextPreset,
+            isOriginalAspectSwapped = nextOriginalSwapped,
+            cropRect = NormalizedCropRect.fitAspect(targetRatio, imageAspect),
+        )
+    }
+
+    fun rotated90Clockwise(currentImageAspect: Float): EditorTransformState {
+        val nextTurns = (rotationQuarterTurns + 1) % 4
+        val nextImageAspect = if (currentImageAspect > 0f) 1f / currentImageAspect else 1f
+        val nextPreset = cropPreset.swapped()
+        val nextCropRect = if (nextPreset == CropAspectPreset.FREE) {
+            NormalizedCropRect()
+        } else {
+            val targetRatio = nextPreset.resolveRatio(nextImageAspect, originalSwapped = isOriginalAspectSwapped)
+            NormalizedCropRect.fitAspect(targetRatio, nextImageAspect)
+        }
+        return copy(
+            rotationQuarterTurns = nextTurns,
+            cropPreset = nextPreset,
+            cropRect = nextCropRect,
+        )
+    }
 }
 
 data class EditorAdjustments(

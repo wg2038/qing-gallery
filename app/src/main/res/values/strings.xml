@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Qing Gallery</string>
+    <string name="app_name" translatable="false">Qing Gallery</string>
     <string name="brand_name_en" translatable="false">Qing Gallery</string>
 
     <!-- Palettes -->
@@ -22,7 +22,7 @@
     <!-- Onboarding & Permissions -->
     <string name="onboarding_badge">100% Offline • Zero Tracking</string>
     <string name="onboarding_title">Your memories,\nfast and private.</string>
-    <string name="onboarding_subtitle">Qing Gallery reads photos and videos directly from your device with Material 3 Expressive craft and zero cloud sync.</string>
+    <string name="onboarding_subtitle">Local photos, fast and private.</string>
     <string name="onboarding_feature_local_title">Purely on-device</string>
     <string name="onboarding_feature_local_desc">No accounts, no cloud uploads, and no background telemetry.</string>
     <string name="onboarding_feature_safe_title">Safe system actions</string>
@@ -147,7 +147,7 @@
     <string name="msg_deleted_forever_confirmed">Permanently deleted %1$d item(s)</string>
 
     <!-- Search (Phase 4) -->
-    <string name="search_placeholder">Search places, dates, files, “mp4”…</string>
+    <string name="search_placeholder">Search photos &amp; videos</string>
     <string name="search_places_title">Places</string>
     <string name="search_categories_title">Categories</string>
     <string name="search_dates_title">Quick dates</string>
@@ -231,7 +231,7 @@
     <string name="vault_biometric_title">Safe Folder</string>
     <string name="vault_biometric_subtitle">Verify your identity to view encrypted media</string>
     <string name="vault_setup_title">Protect your Safe Folder</string>
-    <string name="vault_setup_desc">Create a 4–6 digit privacy PIN first. Files moved here are encrypted inside app-private storage and removed from public gallery.</string>
+    <string name="vault_setup_desc">Create a 4-digit privacy PIN first. Files moved here are encrypted inside app-private storage and removed from public gallery.</string>
     <string name="vault_setup_cta">Set privacy PIN</string>
     <string name="vault_empty_title">Safe Folder is empty</string>
     <string name="vault_empty_desc">Select any photo or video and choose Lock to encrypt and isolate it here.</string>
@@ -256,7 +256,7 @@
     <string name="security_pin_confirm_title">Confirm privacy PIN</string>
     <string name="security_pin_rules_desc">Enter a 4 to 6 digit numeric PIN. Stored only as a salted PBKDF2 hash.</string>
     <string name="security_pin_confirm_desc">Re-enter your PIN to confirm.</string>
-    <string name="security_pin_error_length">PIN must be 4 to 6 digits</string>
+    <string name="security_pin_error_length">PIN must be 4 digits</string>
     <string name="security_pin_error_mismatch">PINs do not match</string>
     <string name="security_pin_next">Next</string>
 
@@ -310,10 +310,15 @@
     <string name="editor_rotate">Rotate 90°</string>
     <string name="editor_flip">Mirror horizontal</string>
     <string name="editor_aspect_free">Free</string>
-    <string name="editor_aspect_1_1">1:1</string>
-    <string name="editor_aspect_4_3">4:3</string>
-    <string name="editor_aspect_3_4">3:4</string>
-    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_aspect_original">Original</string>
+    <string name="editor_aspect_1_1" translatable="false">1:1</string>
+    <string name="editor_aspect_4_3" translatable="false">4:3</string>
+    <string name="editor_aspect_3_4" translatable="false">3:4</string>
+    <string name="editor_aspect_3_2" translatable="false">3:2</string>
+    <string name="editor_aspect_2_3" translatable="false">2:3</string>
+    <string name="editor_aspect_16_9" translatable="false">16:9</string>
+    <string name="editor_aspect_9_16" translatable="false">9:16</string>
+    <string name="editor_swap_aspect">Swap aspect ratio</string>
     <string name="editor_adj_brightness">Brightness</string>
     <string name="editor_adj_contrast">Contrast</string>
     <string name="editor_adj_saturation">Saturation</string>
@@ -343,6 +348,8 @@
     <string name="video_exporting_progress">Exporting clip… %1$d%%</string>
     <string name="video_trim_range_label">Clip %1$s – %2$s</string>
     <string name="video_mute_export">Mute audio track</string>
+    <string name="video_mute_short">Mute</string>
+    <string name="video_rotate_chip">Rotate</string>
     <string name="video_frame_saved">Captured frame saved to Pictures/QingGallery</string>
     <string name="video_frame_failed">Could not extract frame at this position</string>
     <string name="video_export_saved">Trimmed video saved to Movies/QingGallery</string>
@@ -369,8 +376,29 @@
     <string name="about_update_log_desc">Built-in release milestones and live GitHub commit timeline</string>
     <string name="about_licenses_title">Open-source licenses &amp; fonts</string>
     <string name="about_licenses_desc">MIT License &amp; Google Fonts SIL OFL 1.1 attributions</string>
-    <string name="about_licenses_body">Qing Gallery is licensed under the MIT License.\n\nBundled Variable Fonts (SIL Open Font License 1.1):\n• Google Sans Flex (wght, wdth, opsz, ROND, slnt)\n• Outfit (wght)\n• Plus Jakarta Sans (wght)\n\nKey Open-Source Dependencies:\nJetpack Compose &amp; Material 3, Room, WorkManager, Coil 3, AndroidX Media3, and MaterialKolor.</string>
     <string name="about_view_license_online">View LICENSE</string>
+    <string name="licenses_section_app">Application License</string>
+    <string name="licenses_section_fonts">Bundled Fonts</string>
+    <string name="licenses_section_libraries">Open-Source Libraries</string>
+    <string name="licenses_view_full_license">View full LICENSE</string>
+    <string name="licenses_desc_qing_gallery">Local-first Material 3 Expressive photo gallery</string>
+    <string name="licenses_desc_font_google_sans_flex">Variable font (wght, wdth, opsz, ROND, slnt)</string>
+    <string name="licenses_desc_font_outfit">Variable accent font (wght)</string>
+    <string name="licenses_desc_font_jakarta">Variable technical &amp; EXIF font (wght)</string>
+    <string name="licenses_desc_lib_compose">Declarative UI toolkit &amp; Material 3 components</string>
+    <string name="licenses_desc_lib_navigation">In-app screen routing &amp; back stack transitions</string>
+    <string name="licenses_desc_lib_room">Local SQLite database &amp; FTS5 media search index</string>
+    <string name="licenses_desc_lib_paging">Incremental paging for large media libraries</string>
+    <string name="licenses_desc_lib_datastore">Asynchronous key-value preferences storage</string>
+    <string name="licenses_desc_lib_work">Background indexing, geocoding &amp; trash cleanup</string>
+    <string name="licenses_desc_lib_biometric">System biometric authentication prompt</string>
+    <string name="licenses_desc_lib_exif">Photo EXIF metadata &amp; orientation parsing</string>
+    <string name="licenses_desc_lib_shapes">M3E organic rounded polygons &amp; morphs</string>
+    <string name="licenses_desc_lib_profileinstaller">Baseline profile compilation for faster startup</string>
+    <string name="licenses_desc_lib_coroutines">Structured concurrency &amp; asynchronous streams</string>
+    <string name="licenses_desc_lib_media3">ExoPlayer video playback &amp; Transformer editing</string>
+    <string name="licenses_desc_lib_coil">Asynchronous image, GIF, SVG &amp; video frame loading</string>
+    <string name="licenses_desc_lib_materialkolor">Dynamic Material 3 color palette generation</string>
 
     <string name="update_dialog_title">Update Available</string>
     <string name="update_dialog_version_fmt">%1$s → %2$s</string>

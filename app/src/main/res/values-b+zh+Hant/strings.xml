@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">晴相簿</string>
-
     <!-- Palettes -->
     <string name="palette_warm_sun">暖陽琥珀</string>
     <string name="palette_sakura_cloud">暮霞櫻粉</string>
@@ -21,7 +19,7 @@
     <!-- Onboarding & Permissions -->
     <string name="onboarding_badge">100% 本機離線 · 零追蹤</string>
     <string name="onboarding_title">純粹流暢，\n將回憶留在本機。</string>
-    <string name="onboarding_subtitle">晴相簿直接讀取本機照片與影片，採用 Material 3 Expressive 動態設計，無雲端同步、無廣告追蹤。</string>
+    <string name="onboarding_subtitle">純粹流暢，將回憶留在本機。</string>
     <string name="onboarding_feature_local_title">完全離線優先</string>
     <string name="onboarding_feature_local_desc">無需帳號，不上傳任何圖片與隱私資料。</string>
     <string name="onboarding_feature_safe_title">系統級安全操作</string>
@@ -127,7 +125,7 @@
     <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
     <string name="collections_hidden_folders">已隱藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
-    <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在晴相簿內生效，不會建立 .nomedia 影響其他應用程式。</string>
+    <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在 Qing Gallery 內生效，不會建立 .nomedia 影響其他應用程式。</string>
     <string name="album_pin">置頂相簿</string>
     <string name="album_unpin">取消置頂</string>
     <string name="album_hide">從時間軸隱藏</string>
@@ -142,7 +140,7 @@
     <string name="msg_deleted_forever_confirmed">已永久刪除 %1$d 項</string>
 
     <!-- Search (Phase 4) -->
-    <string name="search_placeholder">搜尋地點、年月（如 2026年12月）、mp4、檔名…</string>
+    <string name="search_placeholder">搜尋相片與影片</string>
     <string name="search_places_title">地點</string>
     <string name="search_categories_title">本機分類</string>
     <string name="search_dates_title">按時間快速瀏覽</string>
@@ -205,7 +203,7 @@
     <string name="share_strip_exif_desc">分享副本前自動清除拍攝位置座標、相機型號及序號等隱私資訊</string>
     <string name="share_continue_action">立即分享</string>
 
-    <string name="crash_recovery_title">晴相簿已從異常中恢復</string>
+    <string name="crash_recovery_title">Qing Gallery 已從異常中恢復</string>
     <string name="crash_recovery_subtitle">應用程式發生未預期錯誤，您的照片與本機相簿資料完好無損。</string>
     <string name="crash_no_trace">未擷取到異常堆疊資訊。</string>
     <string name="crash_copy_log">複製錯誤資訊</string>
@@ -223,7 +221,7 @@
     <string name="vault_biometric_title">安全資料夾</string>
     <string name="vault_biometric_subtitle">驗證身分以檢視加密媒體</string>
     <string name="vault_setup_title">啟用安全資料夾保護</string>
-    <string name="vault_setup_desc">請先設定 4–6 位數字隱私密碼。移入的內容會串流加密儲存至應用程式私人目錄，並從公開相簿安全移除。</string>
+    <string name="vault_setup_desc">請先設定 4 位數字隱私密碼。移入的內容會串流加密儲存至應用程式私人目錄，並從公開相簿安全移除。</string>
     <string name="vault_setup_cta">設定隱私密碼</string>
     <string name="vault_empty_title">安全資料夾為空</string>
     <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
@@ -234,9 +232,9 @@
     <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
     <string name="vault_delete_confirm_desc">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</string>
 
-    <string name="app_lock_title">晴相簿已鎖定</string>
+    <string name="app_lock_title">Qing Gallery 已鎖定</string>
     <string name="app_lock_subtitle">請輸入隱私密碼或使用生物辨識解鎖</string>
-    <string name="app_lock_biometric_title">解鎖晴相簿</string>
+    <string name="app_lock_biometric_title">解鎖 Qing Gallery</string>
     <string name="app_lock_biometric_subtitle">請驗證身分以繼續瀏覽</string>
     <string name="security_use_pin">改用密碼</string>
     <string name="security_biometric_unlock">生物辨識解鎖</string>
@@ -248,7 +246,7 @@
     <string name="security_pin_confirm_title">再次確認密碼</string>
     <string name="security_pin_rules_desc">請輸入 4 至 6 位數字密碼，僅以加鹽 PBKDF2 雜湊儲存。</string>
     <string name="security_pin_confirm_desc">請再次輸入剛才的密碼以確認。</string>
-    <string name="security_pin_error_length">密碼長度須為 4 至 6 位數字</string>
+    <string name="security_pin_error_length">密碼長度須為 4 位數字</string>
     <string name="security_pin_error_mismatch">兩次輸入的密碼不一致</string>
     <string name="security_pin_next">下一步</string>
 
@@ -301,10 +299,15 @@
     <string name="editor_rotate">順時針旋轉 90°</string>
     <string name="editor_flip">水平翻轉</string>
     <string name="editor_aspect_free">自由</string>
-    <string name="editor_aspect_1_1">1:1</string>
-    <string name="editor_aspect_4_3">4:3</string>
-    <string name="editor_aspect_3_4">3:4</string>
-    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_aspect_original">原圖</string>
+    <string name="editor_aspect_1_1" translatable="false">1:1</string>
+    <string name="editor_aspect_4_3" translatable="false">4:3</string>
+    <string name="editor_aspect_3_4" translatable="false">3:4</string>
+    <string name="editor_aspect_3_2" translatable="false">3:2</string>
+    <string name="editor_aspect_2_3" translatable="false">2:3</string>
+    <string name="editor_aspect_16_9" translatable="false">16:9</string>
+    <string name="editor_aspect_9_16" translatable="false">9:16</string>
+    <string name="editor_swap_aspect">切換橫直比例</string>
     <string name="editor_adj_brightness">亮度</string>
     <string name="editor_adj_contrast">對比度</string>
     <string name="editor_adj_saturation">飽和度</string>
@@ -334,6 +337,8 @@
     <string name="video_exporting_progress">正在轉碼匯出… %1$d%%</string>
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
     <string name="video_mute_export">靜音匯出（移除音軌）</string>
+    <string name="video_mute_short">靜音</string>
+    <string name="video_rotate_chip">旋轉</string>
     <string name="video_frame_saved">目前畫格已儲存至 Pictures/QingGallery</string>
     <string name="video_frame_failed">無法擷取該時間點的畫面</string>
     <string name="video_export_saved">剪輯影片已儲存至 Movies/QingGallery</string>
@@ -360,8 +365,29 @@
     <string name="about_update_log_desc">檢視版本發布里程碑與 GitHub 即時提交歷史</string>
     <string name="about_licenses_title">開源授權條款與字型致謝</string>
     <string name="about_licenses_desc">MIT 開源授權與 Google Fonts SIL OFL 1.1 字型聲明</string>
-    <string name="about_licenses_body">Qing Gallery 採用 MIT License 開源授權。\n\n內建可變字型（遵循 SIL Open Font License 1.1）：\n• Google Sans Flex（wght, wdth, opsz, ROND, slnt）\n• Outfit（wght）\n• Plus Jakarta Sans（wght）\n\n核心開源元件致謝：\nJetpack Compose 與 Material 3、Room、WorkManager、Coil 3、AndroidX Media3 與 MaterialKolor。</string>
     <string name="about_view_license_online">檢視開源授權</string>
+    <string name="licenses_section_app">應用協議</string>
+    <string name="licenses_section_fonts">內建字型</string>
+    <string name="licenses_section_libraries">開源元件</string>
+    <string name="licenses_view_full_license">檢視完整 LICENSE</string>
+    <string name="licenses_desc_qing_gallery">本機離線優先的 Material 3 Expressive 圖庫應用程式</string>
+    <string name="licenses_desc_font_google_sans_flex">可變字型（wght · wdth · opsz · ROND · slnt）</string>
+    <string name="licenses_desc_font_outfit">可變強調字型（wght）</string>
+    <string name="licenses_desc_font_jakarta">可變技術與 EXIF 參數字型（wght）</string>
+    <string name="licenses_desc_lib_compose">宣告式 UI 工具包與 Material 3 元件庫</string>
+    <string name="licenses_desc_lib_navigation">應用程式內頁面路由與預測性返回轉場</string>
+    <string name="licenses_desc_lib_room">本機 SQLite 資料庫與 FTS5 媒體索引</string>
+    <string name="licenses_desc_lib_paging">大量本機圖庫的分頁載入支援</string>
+    <string name="licenses_desc_lib_datastore">非同步鍵值型應用程式設定儲存</string>
+    <string name="licenses_desc_lib_work">背景媒體索引、地理編碼與垃圾桶清理任務</string>
+    <string name="licenses_desc_lib_biometric">系統級生物辨識身分驗證對話框</string>
+    <string name="licenses_desc_lib_exif">照片 EXIF 中繼資料與方向資訊解析</string>
+    <string name="licenses_desc_lib_shapes">M3E 有機多邊形與形狀內插動效</string>
+    <string name="licenses_desc_lib_profileinstaller">基準設定檔安裝以加速冷啟動</string>
+    <string name="licenses_desc_lib_coroutines">結構化並行與非同步資料流框架</string>
+    <string name="licenses_desc_lib_media3">ExoPlayer 影片播放與 Transformer 影片轉檔</string>
+    <string name="licenses_desc_lib_coil">非同步圖片、動圖、SVG 與影片畫格載入</string>
+    <string name="licenses_desc_lib_materialkolor">Material 3 動態配色方案產生引擎</string>
 
     <string name="update_dialog_title">發現新版本</string>
     <string name="update_dialog_version_fmt">%1$s → %2$s</string>
@@ -372,7 +398,7 @@
     <string name="update_dialog_downloading_fmt">下載中… %1$d%%</string>
     <string name="update_dialog_install">立即安裝更新</string>
     <string name="update_dialog_open_release">前往 Release 頁面</string>
-    <string name="update_install_perm_hint">請在系統設定中允許「晴相簿」安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
+    <string name="update_install_perm_hint">請在系統設定中允許 Qing Gallery 安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
     <string name="update_install_perm_action">前往授權安裝</string>
 
     <string name="updatelog_title">更新與提交記錄</string>

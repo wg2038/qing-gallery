@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -139,25 +141,62 @@ private fun CropAndGeometryControls(
             }
         }
 
+        val activePreset = state.transform.cropPreset
+        val displayPresets = listOf(
+            CropAspectPreset.FREE,
+            CropAspectPreset.ORIGINAL,
+            CropAspectPreset.SQUARE_1_1,
+            if (activePreset == CropAspectPreset.RATIO_3_4) CropAspectPreset.RATIO_3_4 else CropAspectPreset.RATIO_4_3,
+            if (activePreset == CropAspectPreset.RATIO_2_3) CropAspectPreset.RATIO_2_3 else CropAspectPreset.RATIO_3_2,
+            if (activePreset == CropAspectPreset.RATIO_9_16) CropAspectPreset.RATIO_9_16 else CropAspectPreset.RATIO_16_9,
+        )
+
         Row(
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            CropAspectPreset.entries.forEach { preset ->
-                val labelRes = when (preset) {
-                    CropAspectPreset.FREE -> R.string.editor_aspect_free
-                    CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
-                    CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
-                    CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
-                    CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                displayPresets.forEach { preset ->
+                    val labelRes = when (preset) {
+                        CropAspectPreset.FREE -> R.string.editor_aspect_free
+                        CropAspectPreset.ORIGINAL -> R.string.editor_aspect_original
+                        CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
+                        CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
+                        CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
+                        CropAspectPreset.RATIO_3_2 -> R.string.editor_aspect_3_2
+                        CropAspectPreset.RATIO_2_3 -> R.string.editor_aspect_2_3
+                        CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
+                        CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
+                    }
+                    FilterChip(
+                        selected = activePreset == preset,
+                        onClick = { onIntent(ImageEditorIntent.SelectCropPreset(preset)) },
+                        label = { Text(stringResource(labelRes)) },
+                    )
                 }
-                FilterChip(
-                    selected = state.transform.cropPreset == preset,
-                    onClick = { onIntent(ImageEditorIntent.SelectCropPreset(preset)) },
-                    label = { Text(stringResource(labelRes)) },
-                )
+            }
+
+            AnimatedVisibility(visible = state.canSwapCropAspect) {
+                val resolvedRatio = activePreset.resolveRatio(
+                    imageAspect = state.currentStageAspect,
+                    originalSwapped = state.transform.isOriginalAspectSwapped,
+                ) ?: 1f
+                FilledTonalIconButton(
+                    onClick = { onIntent(ImageEditorIntent.SwapCropAspect) },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (resolvedRatio >= 1f) QingIcons.CropPortrait else QingIcons.CropLandscape,
+                        contentDescription = stringResource(R.string.editor_swap_aspect),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

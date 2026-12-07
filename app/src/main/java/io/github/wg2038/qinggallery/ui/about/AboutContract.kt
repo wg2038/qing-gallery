@@ -10,7 +10,6 @@ import java.io.File
 data class AboutUiState(
     val installState: UpdateInstallState = UpdateInstallState.Idle,
     val showUpdateDialog: Boolean = false,
-    val showLicensesDialog: Boolean = false,
     val needsInstallPermissionGuidance: Boolean = false,
     val authorAvatarFile: File? = null,
     val authorAvatarVersion: Long = 0L,
@@ -22,8 +21,6 @@ sealed interface AboutIntent : UiIntent {
     data object InstallReadyApkClicked : AboutIntent
     data object DismissUpdateDialog : AboutIntent
     data object OpenUpdateDialog : AboutIntent
-    data object OpenLicensesDialog : AboutIntent
-    data object CloseLicensesDialog : AboutIntent
     data object RequestInstallPermissionSettings : AboutIntent
 }
 

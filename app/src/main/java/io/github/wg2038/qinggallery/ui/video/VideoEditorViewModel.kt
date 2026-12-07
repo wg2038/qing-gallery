@@ -1,15 +1,23 @@
 package io.github.wg2038.qinggallery.ui.video
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -33,6 +41,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
+import kotlin.math.abs
 
 @OptIn(UnstableApi::class)
 class VideoEditorViewModel(
@@ -45,6 +54,8 @@ class VideoEditorViewModel(
 ) {
     private var initialLoaded = false
     private var exportJob: Job? = null
+    private var thumbnailJob: Job? = null
+    private var thumbnailsLoadedForMediaId: Long = -1L
     private var activeTransformer: Transformer? = null
 
     init {
@@ -83,12 +94,17 @@ class VideoEditorViewModel(
                             trimEndMs = intent.durationMs,
                         )
                     }
+                    val media = currentState.selectedMedia
+                    if (media != null && thumbnailsLoadedForMediaId != media.id) {
+                        loadTimelineThumbnails(media, intent.durationMs)
+                    }
                 }
             }
             is VideoEditorIntent.UpdateTrimRange -> {
                 val maxDur = currentState.durationMs.coerceAtLeast(1000L)
-                val start = intent.startMs.coerceIn(0L, maxDur - 300L)
-                val end = intent.endMs.coerceIn(start + 300L, maxDur)
+                val minSpan = 300L.coerceAtMost(maxDur)
+                val start = intent.startMs.coerceIn(0L, (maxDur - minSpan).coerceAtLeast(0L))
+                val end = intent.endMs.coerceIn(start + minSpan, maxDur)
                 setState { copy(trimStartMs = start, trimEndMs = end) }
                 if (currentState.currentPositionMs !in start..end) {
                     setState { copy(currentPositionMs = start) }
@@ -104,6 +120,16 @@ class VideoEditorViewModel(
                 }
             }
             is VideoEditorIntent.SetMuteAudio -> setState { copy(muteAudio = intent.mute) }
+            is VideoEditorIntent.SetPlaybackSpeed -> {
+                val matched = VIDEO_EDITOR_SPEED_OPTIONS.minByOrNull { abs(it - intent.speed) } ?: 1f
+                setState { copy(playbackSpeed = matched) }
+            }
+            VideoEditorIntent.CyclePlaybackSpeed -> {
+                setState { copy(playbackSpeed = nextVideoPlaybackSpeed(playbackSpeed)) }
+            }
+            VideoEditorIntent.Rotate90Clockwise -> {
+                setState { copy(rotationQuarterTurns = rotationQuarterTurns + 1) }
+            }
             is VideoEditorIntent.SeekTo -> {
                 val clamped = intent.positionMs.coerceIn(0L, currentState.durationMs.coerceAtLeast(0L))
                 setState { copy(currentPositionMs = clamped) }
@@ -124,6 +150,8 @@ class VideoEditorViewModel(
     }
 
     private fun selectVideo(media: MediaItem) {
+        thumbnailJob?.cancel()
+        thumbnailsLoadedForMediaId = -1L
         val dur = media.durationMillis.coerceAtLeast(0L)
         setState {
             copy(
@@ -133,7 +161,68 @@ class VideoEditorViewModel(
                 trimStartMs = 0L,
                 trimEndMs = dur,
                 muteAudio = false,
+                playbackSpeed = 1f,
+                rotationQuarterTurns = 0,
+                timelineThumbnails = emptyList(),
+                isLoadingThumbnails = dur > 0L,
             )
+        }
+        if (dur > 0L) {
+            loadTimelineThumbnails(media, dur)
+        }
+    }
+
+    private fun loadTimelineThumbnails(media: MediaItem, durationMs: Long) {
+        thumbnailsLoadedForMediaId = media.id
+        thumbnailJob?.cancel()
+        setState { copy(isLoadingThumbnails = true) }
+
+        thumbnailJob = viewModelScope.launch {
+            val frames = withContext(dispatchers.io) {
+                val retriever = MediaMetadataRetriever()
+                val collected = mutableListOf<Bitmap>()
+                try {
+                    retriever.setDataSource(appContext, media.contentUri.toUri())
+                    val effectiveDuration = durationMs.takeIf { it > 0L }
+                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull()
+                            ?.coerceAtLeast(1L)
+                        ?: return@withContext emptyList()
+
+                    val frameCount = FILMSTRIP_FRAME_COUNT
+                    for (idx in 0 until frameCount) {
+                        if (!isActive) break
+                        val timeUs = ((effectiveDuration * (idx + 0.5)) / frameCount).toLong() * 1000L
+                        val scaled = retriever.getScaledFrameAtTime(
+                            timeUs,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            160,
+                            160,
+                        ) ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?.let { raw ->
+                                val thumb = Bitmap.createScaledBitmap(raw, 120, 120, true)
+                                if (thumb !== raw) raw.recycle()
+                                thumb
+                            }
+                        if (scaled != null) {
+                            collected += scaled
+                        }
+                    }
+                    collected
+                } catch (_: Throwable) {
+                    collected
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+            if (currentState.selectedMedia?.id == media.id) {
+                setState {
+                    copy(
+                        timelineThumbnails = frames,
+                        isLoadingThumbnails = false,
+                    )
+                }
+            }
         }
     }
 
@@ -141,6 +230,7 @@ class VideoEditorViewModel(
         val media = currentState.selectedMedia ?: return
         if (currentState.isExtractingFrame) return
         val positionUs = currentState.currentPositionMs.coerceAtLeast(0L) * 1000L
+        val rotationDeg = currentState.rotationDegrees
         setState { copy(isExtractingFrame = true) }
 
         viewModelScope.launch {
@@ -148,15 +238,31 @@ class VideoEditorViewModel(
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(appContext, media.contentUri.toUri())
-                    val frame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    val rawFrame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: return@withContext null
+                    val orientedFrame = if (rotationDeg != 0) {
+                        val matrix = Matrix().apply { postRotate(rotationDeg.toFloat()) }
+                        Bitmap.createBitmap(
+                            rawFrame,
+                            0,
+                            0,
+                            rawFrame.width,
+                            rawFrame.height,
+                            matrix,
+                            true,
+                        ).also { rotated ->
+                            if (rotated !== rawFrame) rawFrame.recycle()
+                        }
+                    } else {
+                        rawFrame
+                    }
                     val inserted = MediaStoreExportHelper.saveBitmapToPictures(
                         context = appContext,
-                        bitmap = frame,
+                        bitmap = orientedFrame,
                         filePrefix = "QING_FRAME",
                     )
-                    frame.recycle()
+                    orientedFrame.recycle()
                     inserted
                 } catch (_: Throwable) {
                     null
@@ -180,6 +286,8 @@ class VideoEditorViewModel(
         val startMs = currentState.trimStartMs
         val endMs = currentState.trimEndMs
         val mute = currentState.muteAudio
+        val speed = currentState.playbackSpeed
+        val rotationDeg = currentState.rotationDegrees
         setState { copy(isExportingVideo = true, exportProgressPercent = 0) }
         sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
@@ -193,6 +301,8 @@ class VideoEditorViewModel(
                     startMs = startMs,
                     endMs = endMs,
                     muteAudio = mute,
+                    playbackSpeed = speed,
+                    rotationDegreesCw = rotationDeg,
                 )
                 if (!success) {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
@@ -226,6 +336,8 @@ class VideoEditorViewModel(
         startMs: Long,
         endMs: Long,
         muteAudio: Boolean,
+        playbackSpeed: Float,
+        rotationDegreesCw: Int,
     ): Boolean = suspendCancellableCoroutine { cont ->
         val progressHolder = ProgressHolder()
         val pollJob = viewModelScope.launch(Dispatchers.Main) {
@@ -269,8 +381,30 @@ class VideoEditorViewModel(
                     .build(),
             )
         }
+
+        val videoEffects = mutableListOf<Effect>()
+        val audioProcessors = mutableListOf<AudioProcessor>()
+
+        val normalizedCw = ((rotationDegreesCw % 360) + 360) % 360
+        if (normalizedCw != 0) {
+            val ccwDegrees = ((360 - normalizedCw) % 360).toFloat()
+            videoEffects += ScaleAndRotateTransformation.Builder()
+                .setRotationDegrees(ccwDegrees)
+                .build()
+        }
+
+        if (abs(playbackSpeed - 1f) > 0.01f) {
+            videoEffects += SpeedChangeEffect(playbackSpeed)
+            if (!muteAudio) {
+                audioProcessors += SonicAudioProcessor().apply {
+                    setSpeed(playbackSpeed)
+                }
+            }
+        }
+
         val edited = EditedMediaItem.Builder(mediaBuilder.build())
             .setRemoveAudio(muteAudio)
+            .setEffects(Effects(audioProcessors, videoEffects))
             .build()
 
         cont.invokeOnCancellation {
@@ -287,7 +421,12 @@ class VideoEditorViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        thumbnailJob?.cancel()
         exportJob?.cancel()
         activeTransformer?.cancel()
+    }
+
+    private companion object {
+        const val FILMSTRIP_FRAME_COUNT = 8
     }
 }
