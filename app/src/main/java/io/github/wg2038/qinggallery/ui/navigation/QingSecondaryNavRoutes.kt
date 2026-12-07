@@ -2,8 +2,6 @@ package io.github.wg2038.qinggallery.ui.navigation
 
 import android.content.Context
 import android.content.res.Resources
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -40,10 +38,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             SearchRouteScreen(
                 viewModel = searchViewModel,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
                 onOpenMediaViewer = { mediaId ->
                     onOpenMediaViewer(mediaId, "all")
                 },
@@ -74,10 +72,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 initialPrivacySettings = appContainer.appLockManager.privacySettings.value,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             SettingsScreen(
                 viewModel = settingsViewModel,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
                 onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                 onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
             )
@@ -92,10 +90,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             AboutScreen(
                 viewModel = aboutViewModel,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
                 onOpenUpdateLog = { navController.navigate(QingRoute.UPDATE_LOG) },
                 onOpenLicenses = { navController.navigate(QingRoute.LICENSES) },
             )
@@ -103,8 +101,8 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.LICENSES) {
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
-            LicensesScreen(onNavigateBack = navigateBack)
+        QingPredictiveBackRouteContainer {
+            LicensesScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
 
@@ -115,10 +113,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             UpdateLogScreen(
                 viewModel = updateLogViewModel,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
             )
         }
     }
@@ -132,20 +130,12 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 securityStore = appContainer.securityPreferencesStore,
             )
         }
-        val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
-        QingPredictiveBackRouteContainer(
-            // Selection mode and the PIN / delete / preview overlays keep their own back handling.
-            enabled = !vaultState.isSelectionMode &&
-                !vaultState.showPinSetupDialog &&
-                !vaultState.showDeleteConfirmDialog &&
-                vaultState.previewItem == null,
-            onNavigateBack = { navController.popBackStack() },
-        ) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             LockedVaultScreen(
                 viewModel = vaultViewModel,
                 vaultRepository = appContainer.lockedVaultRepository,
                 keyProvider = appContainer.keystoreVaultKeyProvider,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
             )
         }
     }
@@ -160,10 +150,10 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             PlacesMapScreen(
                 viewModel = placesViewModel,
-                onNavigateBack = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
                 onOpenCityMedia = { placeKey, cityTitle ->
                     navController.navigate(
                         QingRoute.collectionDetail(

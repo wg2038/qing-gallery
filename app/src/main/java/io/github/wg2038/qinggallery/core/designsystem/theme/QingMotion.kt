@@ -23,9 +23,17 @@ object QingMotionTokens {
     const val NAV_FORWARD_SPATIAL_MS = 260
     const val NAV_FORWARD_FADE_MS = 200
     const val NAV_PREDICTIVE_DURATION_MS = 260
+
+    /**
+     * Predictive back fade handoff follows the official full-screen surface rule: the outgoing
+     * surface is fully faded out at the 35% progress threshold and the incoming one only starts
+     * fading in there, so the two screens are never visible at the same time.
+     * 35% of [NAV_PREDICTIVE_DURATION_MS] = 91ms, split as 90ms out / 90ms delay + 170ms in.
+     */
+    const val NAV_PREDICTIVE_HANDOFF_THRESHOLD = 0.35f
     const val NAV_PREDICTIVE_FADE_OUT_MS = 90
-    const val NAV_PREDICTIVE_FADE_IN_DELAY_MS = 30
-    const val NAV_PREDICTIVE_FADE_IN_MS = 200
+    const val NAV_PREDICTIVE_FADE_IN_DELAY_MS = 90
+    const val NAV_PREDICTIVE_FADE_IN_MS = 170
 
     /** SystemUI standard easing curve for fullscreen surface predictive back transitions. */
     val NavPredictiveEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
@@ -48,14 +56,14 @@ object QingMotionTokens {
         easing = NavPredictiveEasing,
     )
 
-    /** Fast linear fade-out in the early drag phase (~35%) so the destination preview is never blocked. */
+    /** Linear fade-out that completes exactly at the 35% handoff threshold. */
     fun navPredictiveFadeOut(): TweenSpec<Float> = tween(
         durationMillis = NAV_PREDICTIVE_FADE_OUT_MS,
         delayMillis = 0,
         easing = LinearEasing,
     )
 
-    /** Early overlapping fade-in (~11% drag start) for destination preview without any transparent gap. */
+    /** Fade-in that only begins at the 35% handoff threshold, keeping the two surfaces exclusive. */
     fun navPredictiveFadeIn(): TweenSpec<Float> = tween(
         durationMillis = NAV_PREDICTIVE_FADE_IN_MS,
         delayMillis = NAV_PREDICTIVE_FADE_IN_DELAY_MS,

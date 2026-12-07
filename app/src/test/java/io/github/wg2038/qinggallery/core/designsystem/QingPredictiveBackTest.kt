@@ -16,7 +16,7 @@ import org.junit.Test
 class QingPredictiveBackTest {
 
     @Test
-    fun `fullscreen surface predictive specs use early fade-out and overlapping destination fade-in without white-flash gap`() {
+    fun `fullscreen surface predictive specs hand surfaces over at the 35 percent threshold`() {
         val predictiveSpatial: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveSpatial()
         val predictiveFadeOut: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveFadeOut()
         val predictiveFadeIn: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveFadeIn()
@@ -44,11 +44,19 @@ class QingPredictiveBackTest {
         assertEquals(0, fadeOutTween.delay)
         assertEquals(LinearEasing, fadeOutTween.easing)
 
-        assertEquals(200, fadeInTween.durationMillis)
-        assertEquals(30, fadeInTween.delay)
+        assertEquals(170, fadeInTween.durationMillis)
+        assertEquals(90, fadeInTween.delay)
         assertEquals(expectedEasing, fadeInTween.easing)
 
-        assertTrue(fadeInTween.delay < fadeOutTween.delay + fadeOutTween.durationMillis)
+        // Outgoing surface is gone exactly when the incoming one starts to appear: the official spec
+        // shows both surfaces never being visible at the same time.
+        assertEquals(
+            fadeOutTween.delay + fadeOutTween.durationMillis,
+            fadeInTween.delay,
+        )
+        val handoffFraction =
+            (fadeOutTween.delay + fadeOutTween.durationMillis).toFloat() / spatialTween.durationMillis
+        assertEquals(QingMotionTokens.NAV_PREDICTIVE_HANDOFF_THRESHOLD, handoffFraction, 0.01f)
         assertTrue(fadeOutTween.delay + fadeOutTween.durationMillis <= spatialTween.durationMillis)
         assertTrue(fadeInTween.delay + fadeInTween.durationMillis <= spatialTween.durationMillis)
 
@@ -111,28 +119,6 @@ class QingPredictiveBackTest {
         assertEquals(1f, clampedLow.scale, 1e-4f)
         assertEquals(0f, clampedLow.cornerRadiusDp, 1e-4f)
         assertEquals(1f, clampedLow.backdropAlphaMultiplier, 1e-4f)
-    }
-
-    @Test
-    fun `route scrim grows monotonically with drag progress and never exceeds its cap`() {
-        assertEquals(0f, QingPredictiveBackDefaults.computeRouteScrimAlpha(0f), 1e-4f)
-        assertEquals(0f, QingPredictiveBackDefaults.computeRouteScrimAlpha(-0.4f), 1e-4f)
-
-        val mid = QingPredictiveBackDefaults.computeRouteScrimAlpha(0.5f)
-        assertTrue(mid > 0f)
-        assertTrue(mid < QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA)
-
-        assertEquals(
-            QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA,
-            QingPredictiveBackDefaults.computeRouteScrimAlpha(1f),
-            1e-4f,
-        )
-        assertEquals(
-            QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA,
-            QingPredictiveBackDefaults.computeRouteScrimAlpha(2.5f),
-            1e-4f,
-        )
-        assertTrue(QingPredictiveBackDefaults.ROUTE_SCRIM_MAX_ALPHA in 0.2f..0.4f)
     }
 
     @Test

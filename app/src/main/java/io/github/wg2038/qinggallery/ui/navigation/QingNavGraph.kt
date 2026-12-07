@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -35,6 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
@@ -53,6 +53,9 @@ import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 import io.github.wg2038.qinggallery.ui.viewer.ViewerSharedBoundsRegistry
+
+/** Incoming surface start scale from the official full-screen predictive back motion spec. */
+private const val NAV_PREDICTIVE_ENTER_SCALE = 1.10f
 
 private data class ViewerOverlaySession(
     val sessionId: Long,
@@ -277,16 +280,10 @@ fun QingNavGraph(
                             placeKey = placeKey,
                         )
                     }
-                    val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
-                    QingPredictiveBackRouteContainer(
-                        enabled = !detailState.isSelectionMode &&
-                            detailState.pendingPermanentDeleteItems.isEmpty() &&
-                            !detailState.showPinSetupForVault,
-                        onNavigateBack = { navController.popBackStack() },
-                    ) { navigateBack ->
+                    QingPredictiveBackRouteContainer {
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = navigateBack,
+                            onNavigateBack = { navController.popBackStack() },
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, viewerScope)
                             },
@@ -367,13 +364,19 @@ fun QingNavGraph(
     }
 }
 
+// Official M3E full-screen surface predictive back spec: the incoming surface scales 110% -> 100%
+// while the outgoing one scales 100% -> 90%, both driven by the (.1, .1, 0, 1) SystemUI curve. The
+// fade handoff happens at 35% progress, so the two surfaces never show at the same time.
 private fun navPopRevealTransition(): EnterTransition =
-    // The revealed destination is already at rest behind the shrinking card, so it must not run
-    // its own scale/fade (that would double-animate against QingPredictiveBackRouteContainer).
-    EnterTransition.None
+    scaleIn(
+        initialScale = NAV_PREDICTIVE_ENTER_SCALE,
+        transformOrigin = TransformOrigin.Center,
+        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeIn(QingMotionTokens.navPredictiveFadeIn())
 
 private fun navPopDismissTransition(): ExitTransition =
-    // The outgoing secondary route owns its whole M3E card choreography (scale, 28dp corner,
-    // scrim) inside QingPredictiveBackRouteContainer; a NavHost scaleOut/fadeOut here would
-    // stack a second scale and linearly fade out long before the gesture commits.
-    ExitTransition.None
+    scaleOut(
+        targetScale = QingPredictiveBackDefaults.MIN_CARD_SCALE,
+        transformOrigin = TransformOrigin.Center,
+        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeOut(QingMotionTokens.navPredictiveFadeOut())

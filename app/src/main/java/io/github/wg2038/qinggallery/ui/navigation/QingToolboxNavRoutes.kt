@@ -43,11 +43,11 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             ImageEditorScreen(
                 viewModel = vm,
-                onNavigateBack = navigateBack,
-                onSavedExit = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
+                onSavedExit = { navController.popBackStack() },
             )
         }
     }
@@ -66,11 +66,11 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer(onNavigateBack = { navController.popBackStack() }) { navigateBack ->
+        QingPredictiveBackRouteContainer {
             VideoEditorScreen(
                 viewModel = vm,
-                onNavigateBack = navigateBack,
-                onExportedExit = navigateBack,
+                onNavigateBack = { navController.popBackStack() },
+                onExportedExit = { navController.popBackStack() },
             )
         }
     }
