@@ -14,6 +14,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.Job
@@ -71,7 +72,27 @@ class MediaViewerViewModel(
         viewModelScope.launch {
             val flow = when {
                 sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
-                else -> mediaRepository.observeAllIndexedMedia().map { all -> filterByScope(all, sourceScope) }
+                sourceScope == "all" -> mediaRepository.observeActiveMedia()
+                sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia()
+                sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
+                sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO)
+                sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia()
+                sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia()
+                sourceScope.startsWith("place_") -> {
+                    val placeKey = sourceScope.removePrefix("place_")
+                    mediaRepository.observeGeotaggedMedia().map { items ->
+                        LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+                    }
+                }
+                sourceScope.startsWith("bucket_") -> {
+                    val bucketId = sourceScope.removePrefix("bucket_").toLongOrNull()
+                    if (bucketId != null) {
+                        mediaRepository.observeMediaByBucket(bucketId)
+                    } else {
+                        mediaRepository.observeActiveMedia()
+                    }
+                }
+                else -> mediaRepository.observeActiveMedia()
             }
             flow.collect { items ->
                 if (items.isEmpty()) {
@@ -478,9 +499,6 @@ class MediaViewerViewModel(
             sendEffect(MediaViewerEffect.ShowMessage(msgRes))
         }
     }
-
-    private fun filterByScope(allItems: List<MediaItem>, scope: String): List<MediaItem> =
-        MediaViewerHelpers.filterByScope(allItems, scope)
 
     private fun probeMotionPhotoFor(item: MediaItem) {
         if (item.mediaType != MediaType.IMAGE) return

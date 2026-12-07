@@ -26,6 +26,8 @@ internal class GridPinchScaleState(
     val scale = Animatable(1f)
     var pivot by mutableStateOf(TransformOrigin.Center)
         private set
+    var isSettling by mutableStateOf(false)
+        private set
 
     private var stepSpringJob: Job? = null
     private var activeAnimToken: Long = 0L
@@ -35,6 +37,7 @@ internal class GridPinchScaleState(
         pivot = pivotOrigin
         activeAnimToken++
         isSettlingStepAnimation = false
+        isSettling = false
         stepSpringJob?.cancel()
         stepSpringJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             scale.snapTo(visualScale)
@@ -48,20 +51,22 @@ internal class GridPinchScaleState(
     ) {
         if (previousColumns == nextColumns) return
         pivot = pivotOrigin
-        val startScale = if (nextColumns > previousColumns) 1.12f else 0.88f
+        val startScale = if (nextColumns > previousColumns) 1.14f else 0.86f
         val token = ++activeAnimToken
         stepSpringJob?.cancel()
         isSettlingStepAnimation = true
+        isSettling = true
         stepSpringJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 scale.snapTo(startScale)
                 scale.animateTo(
                     targetValue = 1f,
-                    animationSpec = QingMotionTokens.spatialFast(),
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
                 )
             } finally {
                 if (activeAnimToken == token) {
                     isSettlingStepAnimation = false
+                    isSettling = false
                 }
             }
         }
@@ -69,18 +74,23 @@ internal class GridPinchScaleState(
 
     fun settleOnPinchEnd() {
         if (isSettlingStepAnimation) return
-        if (scale.value == 1f && !scale.isRunning) return
+        if (scale.value == 1f && !scale.isRunning) {
+            isSettling = false
+            return
+        }
         val token = ++activeAnimToken
         stepSpringJob?.cancel()
+        isSettling = true
         stepSpringJob = coroutineScope.launch {
             try {
                 scale.animateTo(
                     targetValue = 1f,
-                    animationSpec = QingMotionTokens.spatialFast(),
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
                 )
             } finally {
                 if (activeAnimToken == token) {
                     isSettlingStepAnimation = false
+                    isSettling = false
                 }
             }
         }

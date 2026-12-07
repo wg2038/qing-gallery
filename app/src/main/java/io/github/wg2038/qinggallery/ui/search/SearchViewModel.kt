@@ -18,7 +18,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -49,10 +48,10 @@ class SearchViewModel(
     private fun observeDiscoveryMetadata() {
         viewModelScope.launch {
             combine(
-                mediaRepository.observeAllIndexedMedia(),
+                mediaRepository.observeActiveMedia(),
                 preferencesRepository.hiddenBucketIds,
-            ) { allItems, hiddenBucketIds ->
-                val visibleActive = allItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
+            ) { activeItems, hiddenBucketIds ->
+                val visibleActive = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                 val locations = SearchMediaMatcher.extractLocationClusters(visibleActive)
                 val categories = listOf(
                     QuickCollectionType.SCREENSHOTS,
@@ -121,23 +120,21 @@ class SearchViewModel(
                 if (parsed.isEmpty) {
                     flowOf(emptyList())
                 } else if (parsed.textTerms.isNotEmpty()) {
+                    val term = parsed.textTerms.joinToString(" ")
                     combine(
-                        mediaRepository.observeAllIndexedMedia(),
+                        mediaRepository.searchFtsText(term),
                         preferencesRepository.hiddenBucketIds,
-                    ) { _, hiddenBucketIds ->
-                        val term = parsed.textTerms.joinToString(" ")
-                        val ftsCandidates = mediaRepository.searchFtsText(term)
-                            .first()
-                            .filter { it.bucketId !in hiddenBucketIds }
-                        SearchMediaMatcher.filter(ftsCandidates, parsed)
+                    ) { ftsResults, hiddenBucketIds ->
+                        val visibleCandidates = ftsResults.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
+                        SearchMediaMatcher.filter(visibleCandidates, parsed)
                             .sortedByDescending { it.effectiveDateMillis }
                     }
                 } else {
                     combine(
-                        mediaRepository.observeAllIndexedMedia(),
+                        mediaRepository.observeActiveMedia(),
                         preferencesRepository.hiddenBucketIds,
-                    ) { allItems, hiddenBucketIds ->
-                        val visibleItems = allItems.filter { it.bucketId !in hiddenBucketIds }
+                    ) { activeItems, hiddenBucketIds ->
+                        val visibleItems = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                         SearchMediaMatcher.filter(visibleItems, parsed)
                     }
                 }

@@ -137,6 +137,6 @@ class MainActivity : FragmentActivity() {
     }
 
     internal companion object {
-        internal const val STARTUP_GATE_TIMEOUT_MS = 300L
+        internal const val STARTUP_GATE_TIMEOUT_MS = 150L
     }
 }

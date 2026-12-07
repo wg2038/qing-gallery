@@ -651,8 +651,9 @@ private fun VideoFilmstripTimeline(
         if (thumbnails.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 thumbnails.forEach { bmp ->
+                    val frameImage = remember(bmp) { bmp.asImageBitmap() }
                     Image(
-                        bitmap = bmp.asImageBitmap(),
+                        bitmap = frameImage,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

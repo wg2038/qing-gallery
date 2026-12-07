@@ -45,6 +45,8 @@ class PhotosViewModel(
 
     private var cachedMediaItems: List<MediaItem> = emptyList()
     private val initialSnapshotHasMedia = CompletableDeferred<Boolean>()
+    private var hasReceivedTimelineSnapshot = false
+    private var hasCompletedInitialSync = false
     private val optimisticDensityMode = MutableStateFlow<GridDensityMode?>(null)
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
@@ -64,7 +66,18 @@ class PhotosViewModel(
     }
 
     private suspend fun performSync() {
-        mediaRepository.syncWithMediaStore(forceFullScan = false)
+        try {
+            mediaRepository.syncWithMediaStore(forceFullScan = false)
+        } finally {
+            if (!hasCompletedInitialSync) {
+                hasCompletedInitialSync = true
+                if (hasReceivedTimelineSnapshot) {
+                    setState {
+                        copy(isInitialLoading = timelineFeed.isEmpty && !hasCompletedInitialSync)
+                    }
+                }
+            }
+        }
     }
 
     private fun observeTimelineAndPreferences() {
@@ -115,12 +128,13 @@ class PhotosViewModel(
             }
                 .flowOn(dispatchers.default)
                 .collect { bundle ->
+                    hasReceivedTimelineSnapshot = true
                     if (!initialSnapshotHasMedia.isCompleted) {
                         initialSnapshotHasMedia.complete(bundle.validIds.isNotEmpty())
                     }
                     setState {
                         copy(
-                            isInitialLoading = false,
+                            isInitialLoading = bundle.feed.isEmpty && !hasCompletedInitialSync,
                             timelineFeed = bundle.feed,
                             selectedIds = selectedIds.intersect(bundle.validIds),
                         )

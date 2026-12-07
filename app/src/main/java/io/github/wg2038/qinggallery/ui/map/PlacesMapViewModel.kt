@@ -29,13 +29,13 @@ class PlacesMapViewModel(
     ),
 ) {
     init {
-        mediaRepository.observeAllIndexedMedia()
-            .map { allMedia ->
+        mediaRepository.observeGeotaggedMedia()
+            .map { geotaggedMedia ->
                 val cities = LocationClusterUseCase.buildCityPlaces(
-                    items = allMedia,
+                    items = geotaggedMedia,
                     coordinateFallbackTitle = defaultFallbackCityLabel,
                 )
-                val totalGeoCount = allMedia.count {
+                val totalGeoCount = geotaggedMedia.count {
                     !it.isTrashed && (
                         !it.locationLabel.isNullOrBlank() ||
                             LocationNormalizer.isValidCoordinate(it.latitude, it.longitude)

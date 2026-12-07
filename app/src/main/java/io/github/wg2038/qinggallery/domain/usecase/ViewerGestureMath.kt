@@ -34,13 +34,36 @@ object ViewerGestureMath {
     const val MAX_SCALE = 4f
     const val DOUBLE_TAP_ZOOM = 2.5f
 
+    private fun resolveFittedSize(
+        viewportWidth: Float,
+        viewportHeight: Float,
+        mediaWidth: Float,
+        mediaHeight: Float,
+    ): HeroBoundsRect {
+        val safeVw = viewportWidth.coerceAtLeast(1f)
+        val safeVh = viewportHeight.coerceAtLeast(1f)
+        return if (mediaWidth > 0f && mediaHeight > 0f) {
+            HeroBoundsMath.computeFittedBounds(
+                viewportWidth = safeVw,
+                viewportHeight = safeVh,
+                mediaWidth = mediaWidth,
+                mediaHeight = mediaHeight,
+            )
+        } else {
+            HeroBoundsRect(0f, 0f, safeVw, safeVh)
+        }
+    }
+
     fun maxOffsets(
         scale: Float,
         viewportWidth: Float,
         viewportHeight: Float,
+        mediaWidth: Float = 0f,
+        mediaHeight: Float = 0f,
     ): Pair<Float, Float> {
-        val maxX = ((viewportWidth * scale - viewportWidth) / 2f).coerceAtLeast(0f)
-        val maxY = ((viewportHeight * scale - viewportHeight) / 2f).coerceAtLeast(0f)
+        val fitted = resolveFittedSize(viewportWidth, viewportHeight, mediaWidth, mediaHeight)
+        val maxX = ((fitted.width * scale - viewportWidth) / 2f).coerceAtLeast(0f)
+        val maxY = ((fitted.height * scale - viewportHeight) / 2f).coerceAtLeast(0f)
         return maxX to maxY
     }
 
@@ -50,12 +73,20 @@ object ViewerGestureMath {
         offsetY: Float,
         viewportWidth: Float,
         viewportHeight: Float,
+        mediaWidth: Float = 0f,
+        mediaHeight: Float = 0f,
     ): ViewerTransform {
         val clampedScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
         if (clampedScale <= 1.001f) {
             return ViewerTransform(scale = 1f, offsetX = 0f, offsetY = 0f)
         }
-        val (maxX, maxY) = maxOffsets(clampedScale, viewportWidth, viewportHeight)
+        val (maxX, maxY) = maxOffsets(
+            scale = clampedScale,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            mediaWidth = mediaWidth,
+            mediaHeight = mediaHeight,
+        )
         return ViewerTransform(
             scale = clampedScale,
             offsetX = offsetX.coerceIn(-maxX, maxX),
@@ -70,19 +101,25 @@ object ViewerGestureMath {
         viewportWidth: Float,
         viewportHeight: Float,
         targetScale: Float = DOUBLE_TAP_ZOOM,
+        mediaWidth: Float = 0f,
+        mediaHeight: Float = 0f,
     ): ViewerTransform {
         if (current.isZoomed) {
             return ViewerTransform()
         }
-        val cx = tapX - viewportWidth / 2f
-        val cy = tapY - viewportHeight / 2f
-        val scaleFactor = targetScale - 1f
+        val fitted = resolveFittedSize(viewportWidth, viewportHeight, mediaWidth, mediaHeight)
+        val clampedTapX = tapX.coerceIn(fitted.left, fitted.right)
+        val clampedTapY = tapY.coerceIn(fitted.top, fitted.bottom)
+        val cx = clampedTapX - viewportWidth / 2f
+        val cy = clampedTapY - viewportHeight / 2f
         return clamp(
             scale = targetScale,
-            offsetX = -cx * scaleFactor,
-            offsetY = -cy * scaleFactor,
+            offsetX = -cx * targetScale,
+            offsetY = -cy * targetScale,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
+            mediaWidth = mediaWidth,
+            mediaHeight = mediaHeight,
         )
     }
 
@@ -95,6 +132,8 @@ object ViewerGestureMath {
         centroidY: Float,
         viewportWidth: Float,
         viewportHeight: Float,
+        mediaWidth: Float = 0f,
+        mediaHeight: Float = 0f,
     ): ViewerTransform {
         if (zoomFactor <= 0f || zoomFactor.isNaN()) return current
         val nextScale = (current.scale * zoomFactor).coerceIn(MIN_SCALE, MAX_SCALE)
@@ -112,6 +151,8 @@ object ViewerGestureMath {
             offsetY = nextY,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
+            mediaWidth = mediaWidth,
+            mediaHeight = mediaHeight,
         )
     }
 
@@ -126,6 +167,8 @@ object ViewerGestureMath {
         panDy: Float,
         viewportWidth: Float,
         viewportHeight: Float,
+        mediaWidth: Float = 0f,
+        mediaHeight: Float = 0f,
     ): PanResult {
         if (!current.isZoomed) {
             return PanResult(
@@ -134,7 +177,13 @@ object ViewerGestureMath {
                 consumedVertical = false,
             )
         }
-        val (maxX, maxY) = maxOffsets(current.scale, viewportWidth, viewportHeight)
+        val (maxX, _) = maxOffsets(
+            scale = current.scale,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            mediaWidth = mediaWidth,
+            mediaHeight = mediaHeight,
+        )
         val atLeftEdge = current.offsetX >= maxX - 0.5f && panDx > 0f
         val atRightEdge = current.offsetX <= -maxX + 0.5f && panDx < 0f
         val isMostlyHorizontal = abs(panDx) >= abs(panDy) * 0.85f
@@ -153,14 +202,16 @@ object ViewerGestureMath {
             offsetY = current.offsetY + panDy,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
+            mediaWidth = mediaWidth,
+            mediaHeight = mediaHeight,
         )
 
         val movedX = abs(next.offsetX - current.offsetX) > 0.01f
         val movedY = abs(next.offsetY - current.offsetY) > 0.01f
         return PanResult(
             transform = next,
-            consumedHorizontal = movedX || !(atLeftEdge || atRightEdge),
-            consumedVertical = movedY || maxY > 0f,
+            consumedHorizontal = movedX || (!atLeftEdge && !atRightEdge && maxX > 0f && abs(panDx) > 0.01f),
+            consumedVertical = movedY,
         )
     }
 }

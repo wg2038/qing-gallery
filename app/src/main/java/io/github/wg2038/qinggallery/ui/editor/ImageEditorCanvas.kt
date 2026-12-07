@@ -93,8 +93,9 @@ fun ImageEditorCanvas(
             modifier = Modifier
                 .size(fitWidthDp, fitHeightDp),
         ) {
+            val activeImageBitmap = remember(activeBitmap) { activeBitmap.asImageBitmap() }
             Image(
-                bitmap = activeBitmap.asImageBitmap(),
+                bitmap = activeImageBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 colorFilter = colorFilter,

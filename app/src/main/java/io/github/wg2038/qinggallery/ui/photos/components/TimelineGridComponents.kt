@@ -51,6 +51,7 @@ import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import java.util.Locale
 
 private val BadgeScrimColor = Color(0x8A000000)
+private const val GRID_THUMBNAIL_TARGET_PX = 320
 
 @Composable
 fun TimelineDateHeaderRow(
@@ -101,11 +102,9 @@ fun MediaGridTile(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val targetPx = if (compactMode) 240 else 360
-    val altPx = if (compactMode) 360 else 240
-    val imageRequest = remember(media.id, media.dateModifiedSeconds, targetPx) {
+    val targetPx = GRID_THUMBNAIL_TARGET_PX
+    val imageRequest = remember(media.id, media.dateModifiedSeconds, media.width, media.height, targetPx) {
         val cacheKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$targetPx"
-        val fallbackKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$altPx"
         ImageRequest.Builder(context)
             .data(
                 MediaThumbnailModel(
@@ -114,12 +113,13 @@ fun MediaGridTile(
                     mediaType = media.mediaType,
                     dateModifiedSeconds = media.dateModifiedSeconds,
                     targetPx = targetPx,
+                    width = media.width,
+                    height = media.height,
                 ),
             )
             .size(targetPx, targetPx)
             .precision(Precision.INEXACT)
             .memoryCacheKey(cacheKey)
-            .placeholderMemoryCacheKey(fallbackKey)
             .diskCacheKey(cacheKey)
             .crossfade(false)
             .build()

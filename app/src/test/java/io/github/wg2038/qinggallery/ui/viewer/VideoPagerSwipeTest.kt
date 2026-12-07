@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -41,6 +42,7 @@ import io.github.wg2038.qinggallery.ui.viewer.components.ZoomableMediaPage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +66,7 @@ import java.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w400dp-h800dp-xxhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h800dp-xxhdpi")
 class VideoPagerSwipeTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -125,86 +127,91 @@ class VideoPagerSwipeTest {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
 
-        var capturedPagerState: PagerState? = null
-        val heroState = HeroViewerTransitionState().apply {
-            enterReady = true
-            isEnterAnimating = false
-        }
-        val items = listOf(
-            testMedia(1L, MediaType.VIDEO),
-            testMedia(2L, MediaType.IMAGE),
-        )
+        try {
+            var capturedPagerState: PagerState? = null
+            val heroState = HeroViewerTransitionState().apply {
+                enterReady = true
+                isEnterAnimating = false
+            }
+            val items = listOf(
+                testMedia(1L, MediaType.VIDEO),
+                testMedia(2L, MediaType.IMAGE),
+            )
 
-        val composeView = ComposeView(activity).apply {
-            setContent {
-                val pagerState = rememberPagerState(initialPage = 0, pageCount = { items.size })
-                capturedPagerState = pagerState
-                Box(modifier = Modifier.fillMaxSize()) {
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 1,
-                        userScrollEnabled = !heroState.isClosing,
-                        key = { page -> items[page].id },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        val item = items[page]
-                        ZoomableMediaPage(
-                            media = item,
-                            isActivePage = page == pagerState.currentPage,
-                            isMuted = true,
-                            autoPlayVideo = false,
-                            showChrome = false,
-                            onToggleChrome = {},
-                            onToggleMute = {},
-                            onDragDismissProgress = {},
-                            onDismiss = {},
-                            onOpenExifSheet = {},
-                            heroTransition = heroState,
-                        )
+            val composeView = ComposeView(activity).apply {
+                setContent {
+                    val pagerState = rememberPagerState(initialPage = 0, pageCount = { items.size })
+                    capturedPagerState = pagerState
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            userScrollEnabled = !heroState.isClosing,
+                            key = { page -> items[page].id },
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            val item = items[page]
+                            ZoomableMediaPage(
+                                media = item,
+                                isActivePage = page == pagerState.currentPage,
+                                isMuted = true,
+                                autoPlayVideo = false,
+                                showChrome = false,
+                                onToggleChrome = {},
+                                onToggleMute = {},
+                                onDragDismissProgress = {},
+                                onDismiss = {},
+                                onOpenExifSheet = {},
+                                heroTransition = heroState,
+                            )
+                        }
                     }
                 }
             }
+            activity.setContentView(composeView)
+            val decor = activity.window.decorView
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+            val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
+            decor.measure(widthSpec, heightSpec)
+            decor.layout(0, 0, 1080, 2400)
+
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(800))
+
+            val textureView = findTextureView(decor)
+            assertNotNull("TextureView should be attached for active video page", textureView)
+            assertTrue(
+                "TextureView should have fitted non-zero bounds, was ${textureView!!.width}x${textureView.height}",
+                textureView.width >= 1000 && textureView.height >= 1000,
+            )
+
+            val loc = IntArray(2)
+            textureView.getLocationInWindow(loc)
+            val startX = loc[0] + textureView.width * 0.8f
+            val endX = loc[0] + textureView.width * 0.15f
+            val centerY = loc[1] + textureView.height * 0.5f
+
+            val downTime = SystemClock.uptimeMillis()
+            fun send(action: Int, x: Float, y: Float, timeOffset: Long) {
+                val ev = MotionEvent.obtain(downTime, downTime + timeOffset, action, x, y, 0)
+                decor.dispatchTouchEvent(ev)
+                ev.recycle()
+                shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
+            }
+
+            send(MotionEvent.ACTION_DOWN, startX, centerY, 0L)
+            send(MotionEvent.ACTION_MOVE, startX - 90f, centerY, 16L)
+            send(MotionEvent.ACTION_MOVE, startX - 240f, centerY, 32L)
+            send(MotionEvent.ACTION_MOVE, startX - 450f, centerY, 48L)
+            send(MotionEvent.ACTION_MOVE, endX, centerY, 64L)
+            send(MotionEvent.ACTION_UP, endX, centerY, 80L)
+
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(800))
+
+            assertEquals(1, capturedPagerState?.currentPage)
+        } finally {
+            controller.destroy()
+            shadowOf(activity.mainLooper).idle()
         }
-        activity.setContentView(composeView)
-        val decor = activity.window.decorView
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
-        val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
-        decor.measure(widthSpec, heightSpec)
-        decor.layout(0, 0, 1080, 2400)
-
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(300))
-
-        val textureView = findTextureView(decor)
-        assertNotNull("TextureView should be attached for active video page", textureView)
-        assertTrue(
-            "TextureView should have fitted non-zero bounds, was ${textureView!!.width}x${textureView.height}",
-            textureView.width >= 1000 && textureView.height >= 1000,
-        )
-
-        val loc = IntArray(2)
-        textureView.getLocationInWindow(loc)
-        val startX = loc[0] + textureView.width * 0.8f
-        val endX = loc[0] + textureView.width * 0.15f
-        val centerY = loc[1] + textureView.height * 0.5f
-
-        val downTime = SystemClock.uptimeMillis()
-        fun send(action: Int, x: Float, y: Float, timeOffset: Long) {
-            val ev = MotionEvent.obtain(downTime, downTime + timeOffset, action, x, y, 0)
-            decor.dispatchTouchEvent(ev)
-            ev.recycle()
-            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16))
-        }
-
-        send(MotionEvent.ACTION_DOWN, startX, centerY, 0L)
-        send(MotionEvent.ACTION_MOVE, startX - 90f, centerY, 16L)
-        send(MotionEvent.ACTION_MOVE, startX - 240f, centerY, 32L)
-        send(MotionEvent.ACTION_MOVE, startX - 450f, centerY, 48L)
-        send(MotionEvent.ACTION_MOVE, endX, centerY, 64L)
-        send(MotionEvent.ACTION_UP, endX, centerY, 80L)
-
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(600))
-
-        assertEquals(1, capturedPagerState?.currentPage)
     }
 
     @OptIn(DelicateCoilApi::class)
@@ -330,20 +337,26 @@ class VideoPagerSwipeTest {
             val up = MotionEvent.obtain(baseTime, baseTime + (steps + 1) * 16L, MotionEvent.ACTION_UP, endX, y, 0)
             decor.dispatchTouchEvent(up)
             up.recycle()
-            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(800))
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(1200))
         }
 
-        // Swipe off video page -> image page
-        swipe(startX = 900f, endX = 150f, y = 1200f)
-        assertEquals(1, vm.uiState.value.currentIndex)
+        try {
+            // Swipe off video page -> image page
+            swipe(startX = 900f, endX = 150f, y = 1200f)
+            assertEquals(1, vm.uiState.value.currentIndex)
 
-        // Swipe back onto video page -> active video player attaches TextureView
-        swipe(startX = 150f, endX = 900f, y = 1200f)
-        assertEquals(0, vm.uiState.value.currentIndex)
-        assertNotNull(findTextureView(decor))
+            // Swipe back onto video page -> active video player attaches TextureView
+            swipe(startX = 150f, endX = 900f, y = 1200f)
+            assertEquals(0, vm.uiState.value.currentIndex)
+            assertNotNull(findTextureView(decor))
 
-        // Swipe off video page again -> confirms active video surface never traps horizontal swipe
-        swipe(startX = 900f, endX = 150f, y = 1200f)
-        assertEquals(1, vm.uiState.value.currentIndex)
+            // Swipe off video page again -> confirms active video surface never traps horizontal swipe
+            swipe(startX = 900f, endX = 150f, y = 1200f)
+            assertEquals(1, vm.uiState.value.currentIndex)
+        } finally {
+            vm.viewModelScope.cancel()
+            controller.destroy()
+            shadowOf(activity.mainLooper).idle()
+        }
     }
 }

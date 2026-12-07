@@ -8,12 +8,12 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
-import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -32,7 +32,6 @@ class AlbumDetailViewModel(
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
-    private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
     initialState = AlbumDetailUiState(
         title = initialTitle,
@@ -46,10 +45,8 @@ class AlbumDetailViewModel(
 
     private fun observeCollectionItems() {
         viewModelScope.launch {
-            mediaRepository.observeAllIndexedMedia()
-                .map { allItems ->
-                    filterItems(allItems).sortedByDescending { it.effectiveDateMillis }
-                }
+            observeTargetFlow()
+                .map { items -> items.sortedByDescending { it.effectiveDateMillis } }
                 .flowOn(dispatchers.default)
                 .collect { items ->
                     val validIds = items.asSequence().map { it.id }.toHashSet()
@@ -70,21 +67,16 @@ class AlbumDetailViewModel(
         }
     }
 
-    private fun filterItems(allItems: List<MediaItem>): List<MediaItem> = when (target) {
-        CollectionTarget.QUICK_FAVORITES ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.FAVORITES)
-        CollectionTarget.QUICK_TRASH ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.TRASH)
-        CollectionTarget.QUICK_VIDEOS ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.VIDEOS)
-        CollectionTarget.QUICK_SCREENSHOTS ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.SCREENSHOTS)
-        CollectionTarget.QUICK_GIFS ->
-            aggregationUseCase.filterForQuickCollection(allItems, QuickCollectionType.GIFS)
-        CollectionTarget.PLACE ->
-            LocationClusterUseCase.filterByPlaceKey(allItems, placeKey)
-        CollectionTarget.BUCKET ->
-            allItems.filter { !it.isTrashed && it.bucketId == bucketId }
+    private fun observeTargetFlow(): Flow<List<MediaItem>> = when (target) {
+        CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()
+        CollectionTarget.QUICK_TRASH -> mediaRepository.observeTrashedMedia()
+        CollectionTarget.QUICK_VIDEOS -> mediaRepository.observeMediaByType(MediaType.VIDEO)
+        CollectionTarget.QUICK_SCREENSHOTS -> mediaRepository.observeScreenshotsMedia()
+        CollectionTarget.QUICK_GIFS -> mediaRepository.observeGifsMedia()
+        CollectionTarget.PLACE -> mediaRepository.observeGeotaggedMedia().map { items ->
+            LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+        }
+        CollectionTarget.BUCKET -> mediaRepository.observeMediaByBucket(bucketId)
     }
 
     override fun onIntent(intent: AlbumDetailIntent) {

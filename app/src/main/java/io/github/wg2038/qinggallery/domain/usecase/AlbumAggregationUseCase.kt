@@ -60,7 +60,7 @@ class AlbumAggregationUseCase {
             ),
         )
 
-        val albums = activeItems
+        val rawAlbums = activeItems
             .groupBy { it.bucketId }
             .map { (bucketId, bucketItems) ->
                 val sorted = bucketItems.sortedByDescending { it.effectiveDateMillis }
@@ -77,18 +77,32 @@ class AlbumAggregationUseCase {
                 )
             }
 
-        val comparator = compareByDescending<AlbumBucket> { it.isPinned }
-            .thenByDescending { !it.isPinned && isDefaultCameraBucket(it) }
-            .thenByDescending { it.latestDateMillis }
-            .thenBy { it.bucketName.lowercase() }
-
-        val sortedAlbums = albums.sortedWith(comparator)
+        val (visibleAlbums, hiddenAlbums) = sortAndSplitBuckets(
+            buckets = rawAlbums,
+            pinnedBucketIds = pinnedBucketIds,
+            hiddenBucketIds = hiddenBucketIds,
+        )
         return CollectionsSnapshot(
             quickCards = quickCards,
-            visibleAlbums = sortedAlbums.filterNot { it.isHidden },
-            hiddenAlbums = sortedAlbums.filter { it.isHidden },
+            visibleAlbums = visibleAlbums,
+            hiddenAlbums = hiddenAlbums,
             placesCount = LocationClusterUseCase.countDistinctPlaces(activeItems),
         )
+    }
+
+    fun sortAndSplitBuckets(
+        buckets: List<AlbumBucket>,
+        pinnedBucketIds: Set<Long>,
+        hiddenBucketIds: Set<Long>,
+    ): Pair<List<AlbumBucket>, List<AlbumBucket>> {
+        val annotated = buckets.map { album ->
+            album.copy(
+                isPinned = album.bucketId in pinnedBucketIds,
+                isHidden = album.bucketId in hiddenBucketIds,
+            )
+        }
+        val sortedAlbums = annotated.sortedWith(ALBUM_BUCKET_COMPARATOR)
+        return sortedAlbums.filterNot { it.isHidden } to sortedAlbums.filter { it.isHidden }
     }
 
     fun filterForQuickCollection(
@@ -103,6 +117,11 @@ class AlbumAggregationUseCase {
     }
 
     companion object {
+        private val ALBUM_BUCKET_COMPARATOR = compareByDescending<AlbumBucket> { it.isPinned }
+            .thenByDescending { !it.isPinned && isDefaultCameraBucket(it) }
+            .thenByDescending { it.latestDateMillis }
+            .thenBy { it.bucketName.lowercase() }
+
         fun isDefaultCameraBucket(album: AlbumBucket): Boolean =
             album.bucketName.equals("Camera", ignoreCase = true) ||
                 album.relativePath.trimEnd('/').equals("DCIM/Camera", ignoreCase = true)

@@ -94,18 +94,30 @@ data class CityPlaceGroup(
  */
 object LocationClusterUseCase {
 
-    fun resolvePlaceKey(item: MediaItem): String? {
-        if (item.isTrashed) return null
-        val city = LocationNormalizer.extractCityTitle(item.locationLabel)
+    fun resolvePlaceKey(
+        latitude: Double?,
+        longitude: Double?,
+        locationLabel: String?,
+        isTrashed: Boolean = false,
+    ): String? {
+        if (isTrashed) return null
+        val city = LocationNormalizer.extractCityTitle(locationLabel)
         if (!city.isNullOrBlank()) {
             return "city:${city.lowercase(Locale.ROOT)}"
         }
-        if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
-            val bucket = LocationNormalizer.coordinateBucketKey(item.latitude!!, item.longitude!!)
+        if (LocationNormalizer.isValidCoordinate(latitude, longitude)) {
+            val bucket = LocationNormalizer.coordinateBucketKey(latitude!!, longitude!!)
             return "coord:$bucket"
         }
         return null
     }
+
+    fun resolvePlaceKey(item: MediaItem): String? = resolvePlaceKey(
+        latitude = item.latitude,
+        longitude = item.longitude,
+        locationLabel = item.locationLabel,
+        isTrashed = item.isTrashed,
+    )
 
     fun filterByPlaceKey(
         items: List<MediaItem>,

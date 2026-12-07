@@ -19,7 +19,7 @@ open class PinchStepStateMachine<T>(
     private var accumulatedScale: Float = 1f
     private var boundaryOvershoot: Float = 1f
 
-    /** Normalized preview scale in [0.88f..1.12f] for 1:1 tactile feedback during pinch. */
+    /** Continuous damped preview scale for 1:1 tactile feedback during pinch. */
     var visualScale: Float = 1f
         private set
 
@@ -54,7 +54,7 @@ open class PinchStepStateMachine<T>(
 
         boundaryOvershoot = 1f
         accumulatedScale = (accumulatedScale * zoomFactor).coerceIn(0.55f, 1.85f)
-        visualScale = accumulatedScale.coerceIn(0.88f, 1.12f)
+        visualScale = computeDampedPreviewScale(accumulatedScale)
 
         return when {
             accumulatedScale <= pinchInThreshold && canStepOut -> {
@@ -83,6 +83,19 @@ open class PinchStepStateMachine<T>(
         accumulatedScale = 1f
         boundaryOvershoot = 1f
         visualScale = 1f
+    }
+
+    private fun computeDampedPreviewScale(scale: Float): Float {
+        if (scale < 1f) {
+            val span = (1f - pinchInThreshold).coerceAtLeast(0.01f)
+            val progress = ((1f - scale) / span).coerceIn(0f, 1f)
+            val eased = progress * (1.35f - 0.35f * progress)
+            return 1f - 0.14f * eased
+        }
+        val span = (pinchOutThreshold - 1f).coerceAtLeast(0.01f)
+        val progress = ((scale - 1f) / span).coerceIn(0f, 1f)
+        val eased = progress * (1.35f - 0.35f * progress)
+        return 1f + 0.14f * eased
     }
 }
 

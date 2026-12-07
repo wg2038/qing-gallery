@@ -7,9 +7,12 @@ import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
+import io.github.wg2038.qinggallery.data.local.entity.AlbumBucketAggregateRow
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
+import io.github.wg2038.qinggallery.data.local.entity.MediaGeotagProjection
 import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
+import io.github.wg2038.qinggallery.data.local.entity.QuickCollectionSummaryRow
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -22,6 +25,150 @@ interface MediaDao {
         """,
     )
     fun observeAllIndexedMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeActiveMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND bucketId = :bucketId
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeMediaByBucket(bucketId: Long): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND isFavorite = 1
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeFavoritesMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 1
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeTrashedMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND mediaType = :mediaType
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeMediaByType(mediaType: String): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND (
+            LOWER(relativePath) LIKE '%screenshots%'
+            OR LOWER(bucketName) = 'screenshots'
+            OR bucketName LIKE '%截屏%'
+            OR bucketName LIKE '%截图%'
+            OR LOWER(displayName) LIKE 'screenshot%'
+        )
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeScreenshotsMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND (
+            LOWER(mimeType) = 'image/gif'
+            OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
+        )
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeGifsMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND (
+            (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
+            OR (latitude IS NOT NULL AND longitude IS NOT NULL)
+        )
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeGeotaggedMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT bucketId, bucketName, relativePath,
+               COUNT(*) AS itemCount,
+               contentUri AS coverUri,
+               MAX(effectiveDateMillis) AS latestDateMillis
+        FROM media_items
+        WHERE isTrashed = 0
+        GROUP BY bucketId
+        """,
+    )
+    fun observeAlbumBucketRows(): Flow<List<AlbumBucketAggregateRow>>
+
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND isFavorite = 1) AS favoritesCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND isFavorite = 1 ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS favoritesCover,
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 1) AS trashCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS trashCover,
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND mediaType = 'VIDEO') AS videosCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND mediaType = 'VIDEO' ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS videosCover,
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(relativePath) LIKE '%screenshots%'
+                OR LOWER(bucketName) = 'screenshots'
+                OR bucketName LIKE '%截屏%'
+                OR bucketName LIKE '%截图%'
+                OR LOWER(displayName) LIKE 'screenshot%'
+            )) AS screenshotsCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(relativePath) LIKE '%screenshots%'
+                OR LOWER(bucketName) = 'screenshots'
+                OR bucketName LIKE '%截屏%'
+                OR bucketName LIKE '%截图%'
+                OR LOWER(displayName) LIKE 'screenshot%'
+            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS screenshotsCover,
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(mimeType) = 'image/gif'
+                OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
+            )) AS gifsCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(mimeType) = 'image/gif'
+                OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
+            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS gifsCover
+        """,
+    )
+    fun observeQuickCollectionSummary(): Flow<QuickCollectionSummaryRow>
+
+    @Query(
+        """
+        SELECT latitude, longitude, locationLabel
+        FROM media_items
+        WHERE isTrashed = 0 AND (
+            (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
+            OR (latitude IS NOT NULL AND longitude IS NOT NULL)
+        )
+        """,
+    )
+    fun observeGeotagProjections(): Flow<List<MediaGeotagProjection>>
 
     @Query(
         """

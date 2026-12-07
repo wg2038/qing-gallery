@@ -65,6 +65,8 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 preferencesRepository = appContainer.preferencesRepository,
                 securityStore = appContainer.securityPreferencesStore,
                 dispatchers = appContainer.dispatchers,
+                initialSettings = appContainer.settingsSnapshot.value,
+                initialPrivacySettings = appContainer.appLockManager.privacySettings.value,
             )
         }
         SettingsScreen(

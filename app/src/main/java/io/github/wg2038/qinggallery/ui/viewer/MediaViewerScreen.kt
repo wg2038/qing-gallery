@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.exoplayer.ExoPlayer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
@@ -132,6 +133,25 @@ fun MediaViewerScreen(
     var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
     var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
     var isApplyingWallpaper by remember { mutableStateOf(false) }
+    val sharedPlayerHolder = remember(context) {
+        object {
+            var player: ExoPlayer? = null
+            fun obtain(): ExoPlayer = player ?: ExoPlayer.Builder(context).build().also { player = it }
+            fun pauseIfCreated() {
+                player?.pause()
+            }
+            fun release() {
+                player?.release()
+                player = null
+            }
+        }
+    }
+
+    DisposableEffect(sharedPlayerHolder) {
+        onDispose {
+            sharedPlayerHolder.release()
+        }
+    }
 
     val computedLocalSource = if (initialSourceRootRect != null && viewportSize.width > 0 && viewportSize.height > 0) {
         initialSourceRootRect
@@ -698,9 +718,12 @@ fun MediaViewerScreen(
                 }
                 launch {
                     snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
-                        if (scrolling && heroState.isEnterAnimating && !heroState.isClosing) {
-                            heroState.enterProgress.snapTo(1f)
-                            heroState.isEnterAnimating = false
+                        if (scrolling) {
+                            sharedPlayerHolder.pauseIfCreated()
+                            if (heroState.isEnterAnimating && !heroState.isClosing) {
+                                heroState.enterProgress.snapTo(1f)
+                                heroState.isEnterAnimating = false
+                            }
                         }
                     }
                 }
@@ -715,9 +738,15 @@ fun MediaViewerScreen(
             ) { page ->
                 val item = state.items[page]
                 val isCurrent = page == pagerState.currentPage
+                val isVideoPlaybackActive = item.mediaType == MediaType.VIDEO &&
+                    page == pagerState.settledPage &&
+                    !pagerState.isScrollInProgress
+                val pageExoPlayer = if (isVideoPlaybackActive) sharedPlayerHolder.obtain() else null
                 ZoomableMediaPage(
                     media = item,
                     isActivePage = isCurrent,
+                    isVideoPlaybackActive = isVideoPlaybackActive,
+                    sharedExoPlayer = pageExoPlayer,
                     isMuted = state.isMuted,
                     autoPlayVideo = state.autoPlayVideo,
                     showChrome = chromeVisible,

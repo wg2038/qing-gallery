@@ -42,6 +42,7 @@ import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
 import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
@@ -119,6 +120,9 @@ class QingAppContainer(
         )
     }
 
+    private val _settingsSnapshot = MutableStateFlow(UserGallerySettings())
+    val settingsSnapshot: StateFlow<UserGallerySettings> = _settingsSnapshot.asStateFlow()
+
     private val _themeConfig = MutableStateFlow(QingThemeConfig())
     val themeConfig: StateFlow<QingThemeConfig> = _themeConfig.asStateFlow()
 
@@ -127,8 +131,9 @@ class QingAppContainer(
 
     init {
         appScope.launch {
-            preferencesRepository.themeConfig.collect { config ->
-                _themeConfig.value = config
+            preferencesRepository.settings.collect { settings ->
+                _settingsSnapshot.value = settings
+                _themeConfig.value = settings.themeConfig
                 _isThemeConfigLoaded.value = true
             }
         }

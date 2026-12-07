@@ -19,6 +19,7 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -41,24 +42,39 @@ class ImageEditorViewModel(
     ),
 ) {
     private var previewRenderJob: Job? = null
+    private var pickerObserverJob: Job? = null
     private var nextStrokeId = 1L
     private var initialLoaded = false
 
     init {
-        mediaRepository.observeAllIndexedMedia()
-            .onEach { allMedia ->
-                val images = allMedia.filter { !it.isTrashed && it.mediaType == MediaType.IMAGE }
+        if (initialMediaId > 0L) {
+            loadInitialImageById(initialMediaId)
+        } else {
+            ensureAvailableImagesObserved()
+        }
+    }
+
+    private fun loadInitialImageById(mediaId: Long) {
+        viewModelScope.launch {
+            val target = mediaRepository.getMediaByIds(listOf(mediaId))
+                .firstOrNull { !it.isTrashed && it.mediaType == MediaType.IMAGE }
+            if (target != null) {
+                initialLoaded = true
+                loadImage(target)
+            } else {
+                initialLoaded = true
+                setState { copy(isLoading = false, showMediaPicker = true) }
+                ensureAvailableImagesObserved()
+            }
+        }
+    }
+
+    private fun ensureAvailableImagesObserved() {
+        if (pickerObserverJob != null) return
+        pickerObserverJob = mediaRepository.observeMediaByType(MediaType.IMAGE)
+            .flowOn(dispatchers.default)
+            .onEach { images ->
                 setState { copy(availableImages = images) }
-                if (!initialLoaded && initialMediaId > 0L) {
-                    val target = images.firstOrNull { it.id == initialMediaId }
-                    if (target != null) {
-                        initialLoaded = true
-                        loadImage(target)
-                    } else if (images.isNotEmpty()) {
-                        initialLoaded = true
-                        setState { copy(isLoading = false, showMediaPicker = true) }
-                    }
-                }
             }
             .launchIn(viewModelScope)
     }
@@ -69,7 +85,10 @@ class ImageEditorViewModel(
                 setState { copy(showMediaPicker = false) }
                 loadImage(intent.media)
             }
-            ImageEditorIntent.OpenMediaPicker -> setState { copy(showMediaPicker = true) }
+            ImageEditorIntent.OpenMediaPicker -> {
+                ensureAvailableImagesObserved()
+                setState { copy(showMediaPicker = true) }
+            }
             ImageEditorIntent.DismissMediaPicker -> setState { copy(showMediaPicker = false) }
             is ImageEditorIntent.SelectTab -> {
                 setState { copy(activeTab = intent.tab) }
@@ -242,7 +261,6 @@ class ImageEditorViewModel(
                     filterThumbBitmap = thumb,
                 )
             }
-            rebuildStagePreview()
         }
     }
 
@@ -250,8 +268,20 @@ class ImageEditorViewModel(
         val orig = currentState.originalBitmap ?: return
         val snapshot = currentState
         previewRenderJob?.cancel()
+        val applyCrop = snapshot.activeTab != EditorTab.CROP
+        val hasStageMutations = snapshot.transform.rotationQuarterTurns % 4 != 0 ||
+            snapshot.transform.flipHorizontal ||
+            kotlin.math.abs(snapshot.transform.straightenDegrees) > 0.1f ||
+            (applyCrop && (
+                !snapshot.transform.cropRect.isFullFrame ||
+                    snapshot.adjustments.sharpness > 0.02f ||
+                    snapshot.strokes.isNotEmpty()
+                ))
+        if (!hasStageMutations) {
+            setState { copy(stageBitmap = orig) }
+            return
+        }
         previewRenderJob = viewModelScope.launch(dispatchers.default) {
-            val applyCrop = snapshot.activeTab != EditorTab.CROP
             val stage = ImageEditorRenderer.buildTransformedStageBitmap(
                 source = orig,
                 transform = snapshot.transform,
@@ -325,5 +355,13 @@ class ImageEditorViewModel(
     override fun onCleared() {
         super.onCleared()
         previewRenderJob?.cancel()
+        pickerObserverJob?.cancel()
+        setState {
+            copy(
+                originalBitmap = null,
+                stageBitmap = null,
+                filterThumbBitmap = null,
+            )
+        }
     }
 }

@@ -7,10 +7,13 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
+import io.github.wg2038.qinggallery.domain.model.PrivacySettings
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
@@ -21,12 +24,18 @@ class SettingsViewModel(
     private val securityStore: SecurityPreferencesStore,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
+    initialSettings: UserGallerySettings = UserGallerySettings(),
+    initialPrivacySettings: PrivacySettings = PrivacySettings(),
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(
-    initialState = SettingsUiState(),
+    initialState = SettingsUiState(
+        settings = initialSettings,
+        privacySettings = initialPrivacySettings,
+    ),
 ) {
 
     init {
-        observeSettingsAndHiddenAlbums()
+        observeSettings()
+        observeHiddenAlbums()
         observePrivacySettings()
     }
 
@@ -38,27 +47,32 @@ class SettingsViewModel(
         }
     }
 
-    private fun observeSettingsAndHiddenAlbums() {
+    private fun observeSettings() {
+        viewModelScope.launch {
+            preferencesRepository.settings
+                .distinctUntilChanged()
+                .collect { settings ->
+                    setState { copy(settings = settings) }
+                }
+        }
+    }
+
+    private fun observeHiddenAlbums() {
         viewModelScope.launch {
             combine(
-                preferencesRepository.settings,
-                mediaRepository.observeAllIndexedMedia(),
-            ) { settings, allItems ->
-                val hiddenAlbums = aggregationUseCase.aggregate(
-                    allItems = allItems,
-                    pinnedBucketIds = settings.pinnedBucketIds,
-                    hiddenBucketIds = settings.hiddenBucketIds,
-                ).hiddenAlbums
-                settings to hiddenAlbums
+                mediaRepository.observeAlbumBucketSummaries(),
+                preferencesRepository.pinnedBucketIds.distinctUntilChanged(),
+                preferencesRepository.hiddenBucketIds.distinctUntilChanged(),
+            ) { buckets, pinnedBucketIds, hiddenBucketIds ->
+                aggregationUseCase.sortAndSplitBuckets(
+                    buckets = buckets,
+                    pinnedBucketIds = pinnedBucketIds,
+                    hiddenBucketIds = hiddenBucketIds,
+                ).second
             }
                 .flowOn(dispatchers.default)
-                .collect { (settings, hiddenAlbums) ->
-                    setState {
-                        copy(
-                            settings = settings,
-                            hiddenAlbums = hiddenAlbums,
-                        )
-                    }
+                .collect { hiddenAlbums ->
+                    setState { copy(hiddenAlbums = hiddenAlbums) }
                 }
         }
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.media3.exoplayer.ExoPlayer
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
@@ -247,6 +248,8 @@ fun ZoomableMediaPage(
     activePageHeroSource: ActivePageHeroSource? = null,
     onCommitHeroDismiss: ((HeroDismissTrigger) -> Unit)? = null,
     isClosing: Boolean = false,
+    isVideoPlaybackActive: Boolean = isActivePage,
+    sharedExoPlayer: ExoPlayer? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -254,14 +257,17 @@ fun ZoomableMediaPage(
 
     val cachedThumb = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
+        val key320 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_320"
         val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
         val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
+        val entry320 = memoryCache?.get(MemoryCache.Key(key320))
         val entry360 = memoryCache?.get(MemoryCache.Key(key360))
-        if (entry360 != null) {
-            key360 to entry360.image
-        } else {
-            val entry240 = memoryCache?.get(MemoryCache.Key(key240))
-            if (entry240 != null) key240 to entry240.image else key360 to null
+        val entry240 = memoryCache?.get(MemoryCache.Key(key240))
+        when {
+            entry320 != null -> key320 to entry320.image
+            entry360 != null -> key360 to entry360.image
+            entry240 != null -> key240 to entry240.image
+            else -> key320 to null
         }
     }
 
@@ -449,6 +455,8 @@ fun ZoomableMediaPage(
                             tapY = tapOffset.y,
                             viewportWidth = viewportW.toFloat(),
                             viewportHeight = viewportH.toFloat(),
+                            mediaWidth = resolvedMediaW,
+                            mediaHeight = resolvedMediaH,
                         )
                         transform = target
                         zoomAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -530,6 +538,8 @@ fun ZoomableMediaPage(
                                     centroidY = centroid.y,
                                     viewportWidth = viewportW.toFloat(),
                                     viewportHeight = viewportH.toFloat(),
+                                    mediaWidth = resolvedMediaW,
+                                    mediaHeight = resolvedMediaH,
                                 )
                                 transform = next
                                 coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -561,6 +571,8 @@ fun ZoomableMediaPage(
                                     panDy = delta.y,
                                     viewportWidth = viewportW.toFloat(),
                                     viewportHeight = viewportH.toFloat(),
+                                    mediaWidth = resolvedMediaW,
+                                    mediaHeight = resolvedMediaH,
                                 )
                                 transform = panResult.transform
                                 coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -572,21 +584,24 @@ fun ZoomableMediaPage(
                                     change.consume()
                                 }
                             } else {
-                                if (verticalGestureMode == 0 && (change.isConsumed || enterBlocking)) {
-                                    if (change.isConsumed) verticalGestureMode = -1
+                                if (verticalGestureMode == 0 && change.isConsumed) {
+                                    verticalGestureMode = -1
                                 }
-                                totalDx += delta.x
-                                totalDy += delta.y
+                                if (!enterBlocking) {
+                                    totalDx += delta.x
+                                    totalDy += delta.y
+                                }
 
                                 var enteredModeThisEvent = false
                                 if (verticalGestureMode == 0 &&
                                     !enterBlocking &&
-                                    (abs(totalDy) > activeTouchSlop || abs(totalDx) > activeTouchSlop)
+                                    (abs(totalDy) > activeTouchSlop * 1.5f || abs(totalDx) > activeTouchSlop)
                                 ) {
                                     verticalGestureMode = when {
-                                        totalDy > activeTouchSlop && abs(totalDy) > abs(totalDx) * 1.15f -> 1
-                                        totalDy < -activeTouchSlop && abs(totalDy) > abs(totalDx) * 1.15f -> 2
-                                        else -> -1 // horizontal -> let HorizontalPager take over
+                                        totalDy > activeTouchSlop * 1.5f && abs(totalDy) > abs(totalDx) * 1.6f -> 1
+                                        totalDy < -activeTouchSlop * 1.5f && abs(totalDy) > abs(totalDx) * 1.6f -> 2
+                                        abs(totalDx) > activeTouchSlop -> -1 // horizontal -> let HorizontalPager take over
+                                        else -> 0
                                     }
                                     enteredModeThisEvent = verticalGestureMode == 1 || verticalGestureMode == 2
                                     if (enteredModeThisEvent) {
@@ -855,13 +870,14 @@ fun ZoomableMediaPage(
             if (media.mediaType == MediaType.VIDEO) {
                 ViewerVideoPlayer(
                     media = media,
-                    isActivePage = isActivePage,
+                    isActivePage = isVideoPlaybackActive,
                     isMuted = isMuted,
                     autoPlay = autoPlayVideo,
                     showControls = showChrome,
                     onToggleMute = onToggleMute,
                     isClosing = effectiveClosing,
                     preferThumbnailSurface = effectiveClosing && heroTransition?.isFadingOutWithoutBounds == true,
+                    sharedExoPlayer = sharedExoPlayer,
                     onVideoSizeResolved = { w, h ->
                         if (w > 0f && h > 0f) {
                             resolvedMediaW = w

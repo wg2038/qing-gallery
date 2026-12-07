@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
@@ -55,24 +56,39 @@ class VideoEditorViewModel(
     private var initialLoaded = false
     private var exportJob: Job? = null
     private var thumbnailJob: Job? = null
+    private var pickerObserverJob: Job? = null
     private var thumbnailsLoadedForMediaId: Long = -1L
     private var activeTransformer: Transformer? = null
 
     init {
-        mediaRepository.observeAllIndexedMedia()
-            .onEach { allMedia ->
-                val videos = allMedia.filter { !it.isTrashed && it.mediaType == MediaType.VIDEO }
+        if (initialMediaId > 0L) {
+            loadInitialVideoById(initialMediaId)
+        } else {
+            ensureAvailableVideosObserved()
+        }
+    }
+
+    private fun loadInitialVideoById(mediaId: Long) {
+        viewModelScope.launch {
+            val found = mediaRepository.getMediaByIds(listOf(mediaId))
+                .firstOrNull { !it.isTrashed && it.mediaType == MediaType.VIDEO }
+            if (found != null) {
+                initialLoaded = true
+                selectVideo(found)
+            } else {
+                initialLoaded = true
+                setState { copy(showMediaPicker = true) }
+                ensureAvailableVideosObserved()
+            }
+        }
+    }
+
+    private fun ensureAvailableVideosObserved() {
+        if (pickerObserverJob != null) return
+        pickerObserverJob = mediaRepository.observeMediaByType(MediaType.VIDEO)
+            .flowOn(dispatchers.default)
+            .onEach { videos ->
                 setState { copy(availableVideos = videos) }
-                if (!initialLoaded && initialMediaId > 0L) {
-                    val found = videos.firstOrNull { it.id == initialMediaId }
-                    if (found != null) {
-                        initialLoaded = true
-                        selectVideo(found)
-                    } else if (videos.isNotEmpty()) {
-                        initialLoaded = true
-                        setState { copy(showMediaPicker = true) }
-                    }
-                }
             }
             .launchIn(viewModelScope)
     }
@@ -83,7 +99,10 @@ class VideoEditorViewModel(
                 setState { copy(showMediaPicker = false) }
                 selectVideo(intent.media)
             }
-            VideoEditorIntent.OpenMediaPicker -> setState { copy(showMediaPicker = true) }
+            VideoEditorIntent.OpenMediaPicker -> {
+                ensureAvailableVideosObserved()
+                setState { copy(showMediaPicker = true) }
+            }
             VideoEditorIntent.DismissMediaPicker -> setState { copy(showMediaPicker = false) }
             is VideoEditorIntent.UpdateDurationIfUnknown -> {
                 if (intent.durationMs > 0L && currentState.durationMs <= 0L) {
@@ -422,8 +441,10 @@ class VideoEditorViewModel(
     override fun onCleared() {
         super.onCleared()
         thumbnailJob?.cancel()
+        pickerObserverJob?.cancel()
         exportJob?.cancel()
         activeTransformer?.cancel()
+        setState { copy(timelineThumbnails = emptyList()) }
     }
 
     private companion object {

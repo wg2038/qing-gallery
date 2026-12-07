@@ -7,6 +7,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.CollectionsSnapshot
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -20,29 +21,47 @@ class CollectionsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
+    observeLazily: Boolean = false,
 ) : MviViewModel<CollectionsUiState, CollectionsIntent, CollectionsEffect>(
     initialState = CollectionsUiState(),
 ) {
 
     private var pendingColumnsTarget: AlbumGridColumns? = null
     private var latestColumnsRequestId: Long = 0L
+    private var hasStartedObservingCollections: Boolean = false
 
     init {
-        observeCollections()
         observeAlbumGridColumns()
+        if (!observeLazily) {
+            activateIfNeeded()
+        }
+    }
+
+    fun activateIfNeeded() {
+        if (hasStartedObservingCollections) return
+        hasStartedObservingCollections = true
+        observeCollections()
     }
 
     private fun observeCollections() {
         viewModelScope.launch {
             combine(
-                mediaRepository.observeAllIndexedMedia(),
+                mediaRepository.observeQuickCollectionSummaries(),
+                mediaRepository.observeAlbumBucketSummaries(),
+                mediaRepository.observePlacesCount(),
                 preferencesRepository.pinnedBucketIds.distinctUntilChanged(),
                 preferencesRepository.hiddenBucketIds.distinctUntilChanged(),
-            ) { allItems, pinnedBucketIds, hiddenBucketIds ->
-                aggregationUseCase.aggregate(
-                    allItems = allItems,
+            ) { quickCards, rawBuckets, placesCount, pinnedBucketIds, hiddenBucketIds ->
+                val (visibleAlbums, hiddenAlbums) = aggregationUseCase.sortAndSplitBuckets(
+                    buckets = rawBuckets,
                     pinnedBucketIds = pinnedBucketIds,
                     hiddenBucketIds = hiddenBucketIds,
+                )
+                CollectionsSnapshot(
+                    quickCards = quickCards,
+                    visibleAlbums = visibleAlbums,
+                    hiddenAlbums = hiddenAlbums,
+                    placesCount = placesCount,
                 )
             }
                 .flowOn(dispatchers.default)

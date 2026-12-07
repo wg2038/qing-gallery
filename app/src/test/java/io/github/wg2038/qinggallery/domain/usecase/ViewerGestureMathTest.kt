@@ -64,7 +64,75 @@ class ViewerGestureMathTest {
             viewportHeight = 2000f,
         )
         assertTrue(inwardLeft.consumedHorizontal)
+        assertFalse(inwardLeft.consumedVertical)
         assertEquals(460f, inwardLeft.transform.offsetX, 0.001f)
+    }
+
+    @Test
+    fun `double tap centers focus within actual fitted media bounds and keeps unoverflowed axis centered`() {
+        // 4:3 landscape image (4000x3000) in 1080x2400 viewport -> fitted size is 1080x810.
+        // At 2.5x scale: fittedW*2.5 = 2700 (>1080, maxX=810), fittedH*2.5 = 2025 (<2400, maxY=0).
+        val landscapeCentered = ViewerGestureMath.onDoubleTap(
+            current = ViewerTransform(),
+            tapX = 700f, // 160px right of center
+            tapY = 900f, // 300px above center (still inside image)
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 4000f,
+            mediaHeight = 3000f,
+        )
+        assertEquals(2.5f, landscapeCentered.scale, 0.001f)
+        // Tapped point (+160) should be pulled cleanly to screen center: -160 * 2.5 = -400
+        assertEquals(-400f, landscapeCentered.offsetX, 0.01f)
+        // Vertical axis still fits inside 2400px viewport -> must remain strictly centered (0f)
+        assertEquals(0f, landscapeCentered.offsetY, 0.001f)
+
+        // Tapping in black letterbox bar outside portrait image clamps focus to image edge rather than overshooting
+        // 9:32 ultra-tall image (900x3200) in 1080x2400 viewport -> fitted size 675x2400, left=202.5, right=877.5
+        // At 2.5x: fittedW*2.5 = 1687.5 -> maxX = (1687.5 - 1080) / 2 = 303.75
+        val tallEdgeTap = ViewerGestureMath.onDoubleTap(
+            current = ViewerTransform(),
+            tapX = 40f, // inside left black bar
+            tapY = 1200f,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 900f,
+            mediaHeight = 3200f,
+        )
+        assertEquals(303.75f, tallEdgeTap.offsetX, 0.01f)
+        assertEquals(0f, tallEdgeTap.offsetY, 0.01f)
+    }
+
+    @Test
+    fun `zoomed pan edge handoff never swallows horizontal pager swipe when vertical delta is zero`() {
+        // Portrait image 1000x2000 in 1080x2400 -> fitted 1080x2160.
+        // At 2x scale: maxX = 540, maxY = (4320 - 2400)/2 = 960 (> 0!).
+        val atRightEdge = ViewerTransform(scale = 2f, offsetX = -540f, offsetY = 0f)
+        val swipeNext = ViewerGestureMath.onZoomedPan(
+            current = atRightEdge,
+            panDx = -25f,
+            panDy = 4f,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 1000f,
+            mediaHeight = 2000f,
+        )
+        assertFalse(swipeNext.consumedHorizontal)
+        assertFalse(swipeNext.consumedVertical)
+
+        // At top-right corner with diagonal drag that cannot move either X or Y further
+        val atTopRightCorner = ViewerTransform(scale = 2f, offsetX = -540f, offsetY = 960f)
+        val stuckDiagonal = ViewerGestureMath.onZoomedPan(
+            current = atTopRightCorner,
+            panDx = -10f,
+            panDy = 20f,
+            viewportWidth = 1080f,
+            viewportHeight = 2400f,
+            mediaWidth = 1000f,
+            mediaHeight = 2000f,
+        )
+        assertFalse(stuckDiagonal.consumedHorizontal)
+        assertFalse(stuckDiagonal.consumedVertical)
     }
 
     @Test

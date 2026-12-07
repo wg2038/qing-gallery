@@ -254,6 +254,7 @@ private fun FilterPresetsRow(
     selectedPreset: EditorFilterPreset,
     onSelect: (EditorFilterPreset) -> Unit,
 ) {
+    val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap?.asImageBitmap() }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -281,9 +282,9 @@ private fun FilterPresetsRow(
                             shape = QingShapeTokens.ThumbnailChip,
                         ),
                 ) {
-                    if (thumbBitmap != null) {
+                    if (thumbImageBitmap != null) {
                         Image(
-                            bitmap = thumbBitmap.asImageBitmap(),
+                            bitmap = thumbImageBitmap,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             colorFilter = ColorFilter.colorMatrix(ColorMatrix(matrix)),

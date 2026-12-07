@@ -11,10 +11,15 @@ import io.github.wg2038.qinggallery.data.local.dao.MediaDao
 import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.mediastore.MediaContentObserver
 import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +70,104 @@ class MediaRepositoryImpl(
         mediaDao.observeAllIndexedMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
 
+    override fun observeActiveMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeActiveMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeMediaByBucket(bucketId: Long): Flow<List<MediaItem>> =
+        mediaDao.observeMediaByBucket(bucketId)
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeFavoritesMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeFavoritesMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeTrashedMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeTrashedMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeMediaByType(mediaType: MediaType): Flow<List<MediaItem>> =
+        mediaDao.observeMediaByType(mediaType.name)
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeScreenshotsMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeScreenshotsMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeGifsMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeGifsMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeGeotaggedMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeGeotaggedMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
+    override fun observeAlbumBucketSummaries(): Flow<List<AlbumBucket>> =
+        mediaDao.observeAlbumBucketRows()
+            .map { rows ->
+                rows.map { row ->
+                    AlbumBucket(
+                        bucketId = row.bucketId,
+                        bucketName = row.bucketName,
+                        relativePath = row.relativePath,
+                        itemCount = row.itemCount,
+                        coverUri = row.coverUri.orEmpty(),
+                        latestDateMillis = row.latestDateMillis,
+                        isPinned = false,
+                        isHidden = false,
+                    )
+                }
+            }
+
+    override fun observeQuickCollectionSummaries(): Flow<List<QuickCollectionSummary>> =
+        mediaDao.observeQuickCollectionSummary()
+            .map { row ->
+                listOf(
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.FAVORITES,
+                        count = row.favoritesCount,
+                        coverUri = row.favoritesCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.TRASH,
+                        count = row.trashCount,
+                        coverUri = row.trashCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.VIDEOS,
+                        count = row.videosCount,
+                        coverUri = row.videosCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.SCREENSHOTS,
+                        count = row.screenshotsCount,
+                        coverUri = row.screenshotsCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.GIFS,
+                        count = row.gifsCount,
+                        coverUri = row.gifsCover,
+                    ),
+                )
+            }
+
+    override fun observePlacesCount(): Flow<Int> =
+        mediaDao.observeGeotagProjections()
+            .map { rows ->
+                val keys = HashSet<String>()
+                for (row in rows) {
+                    val key = LocationClusterUseCase.resolvePlaceKey(
+                        latitude = row.latitude,
+                        longitude = row.longitude,
+                        locationLabel = row.locationLabel,
+                    )
+                    if (key != null) {
+                        keys.add(key)
+                    }
+                }
+                keys.size
+            }
+
     override fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>> =
         preferencesRepository.hiddenBucketIds.flatMapLatest { hiddenIds ->
             val hasHidden = if (hiddenIds.isEmpty()) 0 else 1
@@ -83,7 +186,7 @@ class MediaRepositoryImpl(
 
     override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
         val clean = rawQuery.trim()
-        if (clean.isEmpty()) return observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed } }
+        if (clean.isEmpty()) return observeActiveMedia()
 
         val spec = buildSearchSqlSpec(
             rawQuery = clean,

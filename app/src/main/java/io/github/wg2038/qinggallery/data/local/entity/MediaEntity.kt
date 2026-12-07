@@ -130,3 +130,40 @@ data class MediaPreservedLocalFields(
         isTrashed = isTrashed,
     )
 }
+
+/**
+ * Lightweight SQL `GROUP BY bucketId` projection for album cards and hidden album lists.
+ */
+data class AlbumBucketAggregateRow(
+    val bucketId: Long,
+    val bucketName: String,
+    val relativePath: String,
+    val itemCount: Int,
+    val coverUri: String?,
+    val latestDateMillis: Long,
+)
+
+/**
+ * Single-row SQL aggregate projection for quick collection summary cards.
+ */
+data class QuickCollectionSummaryRow(
+    val favoritesCount: Int,
+    val favoritesCover: String?,
+    val trashCount: Int,
+    val trashCover: String?,
+    val videosCount: Int,
+    val videosCover: String?,
+    val screenshotsCount: Int,
+    val screenshotsCover: String?,
+    val gifsCount: Int,
+    val gifsCover: String?,
+)
+
+/**
+ * Narrow projection for computing distinct geotagged places without deserializing full entities.
+ */
+data class MediaGeotagProjection(
+    val latitude: Double?,
+    val longitude: Double?,
+    val locationLabel: String?,
+)

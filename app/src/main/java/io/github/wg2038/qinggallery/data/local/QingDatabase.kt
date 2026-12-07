@@ -50,22 +50,34 @@ abstract class QingDatabase : RoomDatabase() {
         internal fun ftsCallback(): Callback = FtsSchemaCallback
 
         internal object FtsSchemaCallback : Callback() {
+            @Volatile
+            private var createdDbIdentity: Int = 0
+
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                ensureFtsObjects(db)
+                createdDbIdentity = System.identityHashCode(db)
+                ensureFtsObjects(db, isCreate = true)
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
-                ensureFtsObjects(db)
+                val dbId = System.identityHashCode(db)
+                if (createdDbIdentity == dbId) {
+                    createdDbIdentity = 0
+                    return
+                }
+                ensureFtsObjects(db, isCreate = false)
             }
 
-            private fun ensureFtsObjects(db: SupportSQLiteDatabase) {
+            private fun ensureFtsObjects(
+                db: SupportSQLiteDatabase,
+                isCreate: Boolean,
+            ) {
                 if (hasTable(db, "media_fts")) {
                     isFtsTableReady = true
                     return
                 }
-                if (tryInstallFts5(db)) {
+                if (tryInstallFts5(db, rebuild = !isCreate)) {
                     isFtsTableReady = true
                     return
                 }
@@ -86,7 +98,10 @@ abstract class QingDatabase : RoomDatabase() {
                     ).use { cursor -> cursor.moveToFirst() }
                 }.getOrDefault(false)
 
-            private fun tryInstallFts5(db: SupportSQLiteDatabase): Boolean = runCatching {
+            private fun tryInstallFts5(
+                db: SupportSQLiteDatabase,
+                rebuild: Boolean,
+            ): Boolean = runCatching {
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts5(
@@ -127,7 +142,9 @@ abstract class QingDatabase : RoomDatabase() {
                     END
                     """.trimIndent(),
                 )
-                runCatching { db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')") }
+                if (rebuild) {
+                    runCatching { db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')") }
+                }
                 true
             }.getOrDefault(false)
 

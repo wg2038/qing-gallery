@@ -40,6 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -243,6 +247,26 @@ fun QingFloatingNavBar(
         val tabBounds = remember { mutableStateMapOf<QingMainTab, TabBounds>() }
         var rowWidthPx by remember { mutableFloatStateOf(0f) }
         val selectedBounds = tabBounds[selectedTab]
+        val pillColor = MaterialTheme.colorScheme.secondaryContainer
+        val innerHeightPx = with(density) { NavBarInnerHeight.toPx() }
+        val pillOffsetXState = selectedBounds?.let { bounds ->
+            animateFloatAsState(
+                targetValue = bounds.leftPx,
+                animationSpec = QingMotionTokens.spatialExpressive(
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "nav_pill_offset_x",
+            )
+        }
+        val pillWidthPxState = selectedBounds?.let { bounds ->
+            animateFloatAsState(
+                targetValue = bounds.widthPx,
+                animationSpec = QingMotionTokens.spatialExpressive(
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "nav_pill_width_px",
+            )
+        }
 
         Surface(
             modifier = Modifier.height(NavBarHeight),
@@ -252,45 +276,29 @@ fun QingFloatingNavBar(
             shadowElevation = 4.dp,
         ) {
             Box(
-                modifier = Modifier.padding(NavTrayPadding),
+                modifier = Modifier
+                    .padding(NavTrayPadding)
+                    .drawBehind {
+                        val rawOffsetX = pillOffsetXState?.value ?: return@drawBehind
+                        val rawWidthPx = pillWidthPxState?.value ?: return@drawBehind
+                        val safeWidthPx = rawWidthPx.coerceAtLeast(0f)
+                        if (safeWidthPx <= 0.5f) return@drawBehind
+                        val maxRightBoundPx = max(
+                            rowWidthPx,
+                            tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
+                        )
+                        val maxOffsetX = (maxRightBoundPx - safeWidthPx).coerceAtLeast(0f)
+                        val safeOffsetX = rawOffsetX.coerceIn(0f, maxOffsetX)
+                        val top = ((size.height - innerHeightPx) * 0.5f).coerceAtLeast(0f)
+                        val radius = innerHeightPx * 0.5f
+                        drawRoundRect(
+                            color = pillColor,
+                            topLeft = Offset(safeOffsetX, top),
+                            size = Size(safeWidthPx, innerHeightPx),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    },
             ) {
-                if (selectedBounds != null) {
-                    val animatedOffsetX by animateFloatAsState(
-                        targetValue = selectedBounds.leftPx,
-                        animationSpec = QingMotionTokens.spatialExpressive(
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "nav_pill_offset_x",
-                    )
-                    val animatedWidthPx by animateFloatAsState(
-                        targetValue = selectedBounds.widthPx,
-                        animationSpec = QingMotionTokens.spatialExpressive(
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "nav_pill_width_px",
-                    )
-                    val safeWidthPx = animatedWidthPx.coerceAtLeast(0f)
-                    val maxRightBoundPx = max(
-                        rowWidthPx,
-                        tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
-                    )
-                    val maxOffsetX = (maxRightBoundPx - safeWidthPx).coerceAtLeast(0f)
-                    val safeOffsetX = animatedOffsetX.coerceIn(0f, maxOffsetX)
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .height(NavBarInnerHeight)
-                            .width(with(density) { safeWidthPx.toDp() })
-                            .graphicsLayer {
-                                translationX = safeOffsetX
-                            }
-                            .background(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = QingShapeTokens.Pill,
-                            ),
-                    )
-                }
 
                 Row(
                     modifier = Modifier.onGloballyPositioned { coordinates ->

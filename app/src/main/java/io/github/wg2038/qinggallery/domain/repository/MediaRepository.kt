@@ -2,13 +2,19 @@ package io.github.wg2038.qinggallery.domain.repository
 
 import androidx.paging.PagingData
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * Source of truth for device media items backed by incremental MediaStore scanning + Room cache.
@@ -19,6 +25,55 @@ interface MediaRepository {
     fun observeTimelineMedia(): Flow<List<MediaItem>>
 
     fun observeAllIndexedMedia(): Flow<List<MediaItem>>
+
+    fun observeActiveMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed } }
+
+    fun observeMediaByBucket(bucketId: Long): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.bucketId == bucketId } }
+
+    fun observeFavoritesMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.isFavorite } }
+
+    fun observeTrashedMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { it.isTrashed } }
+
+    fun observeMediaByType(mediaType: MediaType): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.mediaType == mediaType } }
+
+    fun observeScreenshotsMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items ->
+            items.filter { !it.isTrashed && AlbumAggregationUseCase.isScreenshot(it) }
+        }
+
+    fun observeGifsMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.isAnimatedOrGif } }
+
+    fun observeGeotaggedMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items ->
+            items.filter { !it.isTrashed && LocationClusterUseCase.resolvePlaceKey(it) != null }
+        }
+
+    fun observeAlbumBucketSummaries(): Flow<List<AlbumBucket>> =
+        observeAllIndexedMedia().map { items ->
+            AlbumAggregationUseCase().aggregate(
+                allItems = items,
+                pinnedBucketIds = emptySet(),
+                hiddenBucketIds = emptySet(),
+            ).visibleAlbums
+        }
+
+    fun observeQuickCollectionSummaries(): Flow<List<QuickCollectionSummary>> =
+        observeAllIndexedMedia().map { items ->
+            AlbumAggregationUseCase().aggregate(
+                allItems = items,
+                pinnedBucketIds = emptySet(),
+                hiddenBucketIds = emptySet(),
+            ).quickCards
+        }
+
+    fun observePlacesCount(): Flow<Int> =
+        observeAllIndexedMedia().map { items -> LocationClusterUseCase.countDistinctPlaces(items) }
 
     fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>>
 

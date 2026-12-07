@@ -3,16 +3,15 @@ package io.github.wg2038.qinggallery.data.media
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Shared MediaStore insertion and EXIF-oriented bitmap loading helper for all
@@ -106,73 +105,22 @@ object MediaStoreExportHelper {
         uri: Uri,
         maxEdgePx: Int = 2048,
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val orientation = runCatching {
-            resolver.openInputStream(uri)?.use { stream ->
-                ExifInterface(stream).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL,
-                )
-            } ?: ExifInterface.ORIENTATION_NORMAL
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching {
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        }
-        val rawW = bounds.outWidth
-        val rawH = bounds.outHeight
-        if (rawW <= 0 || rawH <= 0) return@withContext null
-
-        var sample = 1
-        while (max(rawW / (sample * 2), rawH / (sample * 2)) >= maxEdgePx) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inMutable = true
-        }
-        val decoded = runCatching {
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        }.getOrNull() ?: return@withContext null
-
-        val oriented = applyExifOrientation(decoded, orientation)
-        val longest = max(oriented.width, oriented.height)
-        if (longest > maxEdgePx) {
-            val scale = maxEdgePx.toFloat() / longest.toFloat()
-            val scaledW = (oriented.width * scale).toInt().coerceAtLeast(1)
-            val scaledH = (oriented.height * scale).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(oriented, scaledW, scaledH, true)
-            if (scaled !== oriented) oriented.recycle()
-            scaled
-        } else {
-            oriented
-        }
-    }
-
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.postScale(-1f, 1f)
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = true
+                val srcW = info.size.width.coerceAtLeast(1)
+                val srcH = info.size.height.coerceAtLeast(1)
+                val longest = max(srcW, srcH)
+                if (longest > maxEdgePx) {
+                    val scale = maxEdgePx.toFloat() / longest.toFloat()
+                    decoder.setTargetSize(
+                        (srcW * scale).roundToInt().coerceAtLeast(1),
+                        (srcH * scale).roundToInt().coerceAtLeast(1),
+                    )
+                }
             }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
-        }
-        return runCatching {
-            val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            if (transformed !== bitmap) bitmap.recycle()
-            transformed
-        }.getOrDefault(bitmap)
+        }.getOrNull()
     }
 }

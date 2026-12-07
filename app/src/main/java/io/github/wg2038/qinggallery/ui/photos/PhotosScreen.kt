@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +90,7 @@ fun PhotosScreen(
     onOpenMediaViewer: (Long) -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    isTabActive: Boolean = true,
     onShowUndoSnackbar: (message: String, actionLabel: String, onUndo: () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
@@ -135,18 +138,49 @@ fun PhotosScreen(
 
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
+    var isPinchActive by remember { mutableStateOf(false) }
     var pendingScrollAnchor by remember { mutableStateOf<TimelineScrollAnchor?>(null) }
+
+    val feedMatchesDensity = state.timelineFeed.isEmpty ||
+        state.timelineFeed.isMonthlyGrouped == (state.densityMode == GridDensityMode.MONTHLY_5)
+    var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
+    var pendingTransitionFromColumns by remember { mutableStateOf<Int?>(null) }
+    var pendingTransitionPivot by remember { mutableStateOf(TransformOrigin.Center) }
 
     LaunchedEffect(state.densityMode) {
         pinchMachine.syncExternalMode(state.densityMode)
     }
 
+    LaunchedEffect(state.densityMode, feedMatchesDensity) {
+        if (feedMatchesDensity) {
+            val prev = displayedColumns
+            val targetCols = state.densityMode.columns
+            if (prev != targetCols) {
+                val animFrom = pendingTransitionFromColumns ?: prev
+                displayedColumns = targetCols
+                if (pendingTransitionFromColumns != null) {
+                    pinchScaleState.animateTransition(
+                        previousColumns = animFrom,
+                        nextColumns = targetCols,
+                        pivotOrigin = pendingTransitionPivot,
+                    )
+                    pendingTransitionFromColumns = null
+                }
+            } else {
+                pendingTransitionFromColumns = null
+            }
+        }
+    }
+
     val gridIndexOffset = if (showPartialAccessBanner) 1 else 0
 
-    LaunchedEffect(state.densityMode, state.timelineFeed) {
+    LaunchedEffect(displayedColumns, state.timelineFeed) {
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
         if (state.timelineFeed.isEmpty) {
             pendingScrollAnchor = null
+            return@LaunchedEffect
+        }
+        if (!feedMatchesDensity || displayedColumns != state.densityMode.columns) {
             return@LaunchedEffect
         }
         if (anchor.wasAtTop) {
@@ -169,10 +203,7 @@ fun PhotosScreen(
                 gridState.scrollToItem(targetGridIdx, offset)
             }
         }
-        val feedMatchesDensity = state.timelineFeed.isMonthlyGrouped == (state.densityMode == GridDensityMode.MONTHLY_5)
-        if (feedMatchesDensity) {
-            pendingScrollAnchor = null
-        }
+        pendingScrollAnchor = null
     }
 
     LaunchedEffect(state.selectedIds, state.timelineFeed) {
@@ -189,7 +220,7 @@ fun PhotosScreen(
         }
     }
 
-    BackHandler(enabled = state.isSelectionMode) {
+    BackHandler(enabled = isTabActive && state.isSelectionMode) {
         viewModel.onIntent(PhotosIntent.ClearSelectionClicked)
     }
 
@@ -252,8 +283,9 @@ fun PhotosScreen(
             else -> {
                 val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
+                val suppressTilePlacementAnim = isPinchActive || pinchScaleState.isSettling
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(state.densityMode.columns),
+                    columns = GridCells.Fixed(displayedColumns),
                     state = gridState,
                     contentPadding = PaddingValues(bottom = gridBottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -263,6 +295,7 @@ fun PhotosScreen(
                         .timelinePinchZoom(
                             enabled = !state.isSelectionMode,
                             onZoomDelta = { zoom, pivot ->
+                                isPinchActive = true
                                 val previousColumns = pinchMachine.currentMode.columns
                                 val next = pinchMachine.onPinchDelta(zoom)
                                 if (next != null) {
@@ -272,11 +305,20 @@ fun PhotosScreen(
                                         gridIndexOffset = gridIndexOffset,
                                     )
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    pinchScaleState.animateTransition(
-                                        previousColumns = previousColumns,
-                                        nextColumns = next.columns,
-                                        pivotOrigin = pivot,
-                                    )
+                                    val nextFeedMatches = state.timelineFeed.isEmpty ||
+                                        state.timelineFeed.isMonthlyGrouped == (next == GridDensityMode.MONTHLY_5)
+                                    if (nextFeedMatches) {
+                                        pendingTransitionFromColumns = null
+                                        displayedColumns = next.columns
+                                        pinchScaleState.animateTransition(
+                                            previousColumns = previousColumns,
+                                            nextColumns = next.columns,
+                                            pivotOrigin = pivot,
+                                        )
+                                    } else {
+                                        pendingTransitionFromColumns = previousColumns
+                                        pendingTransitionPivot = pivot
+                                    }
                                     viewModel.onIntent(PhotosIntent.DensityModeChanged(next))
                                     true
                                 } else {
@@ -288,6 +330,7 @@ fun PhotosScreen(
                                 }
                             },
                             onPinchEnd = {
+                                isPinchActive = false
                                 pinchMachine.onPinchEnd()
                                 pinchScaleState.settleOnPinchEnd()
                             },
@@ -354,7 +397,7 @@ fun PhotosScreen(
                                     isGroupSelected = groupAllSelected,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = QingMotionTokens.effectsFast(),
-                                        placementSpec = QingMotionTokens.spatialFast(),
+                                        placementSpec = if (suppressTilePlacementAnim) null else QingMotionTokens.spatialFast(),
                                         fadeOutSpec = QingMotionTokens.effectsFast(),
                                     ),
                                     onToggleGroup = {
@@ -370,10 +413,10 @@ fun PhotosScreen(
                                     media = entry.media,
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = entry.media.id in state.selectedIds,
-                                    compactMode = state.densityMode.columns >= 5,
+                                    compactMode = displayedColumns >= 5,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = QingMotionTokens.effectsFast(),
-                                        placementSpec = QingMotionTokens.spatialFast(),
+                                        placementSpec = if (suppressTilePlacementAnim) null else QingMotionTokens.spatialFast(),
                                         fadeOutSpec = QingMotionTokens.effectsFast(),
                                     ),
                                     onClick = {

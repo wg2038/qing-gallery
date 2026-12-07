@@ -4,6 +4,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PinchGridStateMachineTest {
@@ -62,5 +63,21 @@ class PinchGridStateMachineTest {
         assertEquals(AlbumGridColumns.TWO, machine.onPinchDelta(1.30f))
         assertNull(machine.onPinchDelta(1.40f))
         assertEquals(AlbumGridColumns.TWO, machine.currentState)
+    }
+
+    @Test
+    fun `visualScale tracks continuously without a dead-zone plateau before threshold`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+
+        assertNull(machine.onPinchDelta(0.92f))
+        val scaleAt92 = machine.visualScale
+        assertNull(machine.onPinchDelta(0.89f)) // accumulated ~0.8188, still > 0.78 threshold
+        val scaleAt82 = machine.visualScale
+
+        assertTrue("Expected continuous visualScale below 1f, got $scaleAt92", scaleAt92 < 1f)
+        assertTrue(
+            "Expected visualScale to keep decreasing without dead-zone plateau ($scaleAt82 < $scaleAt92)",
+            scaleAt82 < scaleAt92,
+        )
     }
 }

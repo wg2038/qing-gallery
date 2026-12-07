@@ -1,20 +1,19 @@
 package io.github.wg2038.qinggallery.ui.shell
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,15 +44,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -75,7 +80,8 @@ import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingAction
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
+
+private const val MIN_RESUME_SYNC_COOLDOWN_MS = 3_000L
 
 /**
  * Primary 2-tab M3E navigation architecture:
@@ -103,6 +109,8 @@ fun QingMainShell(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    photosGridState: LazyGridState = rememberLazyGridState(),
+    albumsGridState: LazyGridState = rememberLazyGridState(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -110,6 +118,7 @@ fun QingMainShell(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedTab by rememberSaveable { mutableStateOf(QingMainTab.PHOTOS) }
+    var hasVisitedAlbums by rememberSaveable { mutableStateOf(selectedTab == QingMainTab.ALBUMS) }
     var selectionCount by remember { mutableIntStateOf(0) }
     var selectionAllFavorites by remember { mutableStateOf(false) }
 
@@ -117,8 +126,6 @@ fun QingMainShell(
         mutableStateOf(MediaPermissionChecker.readSnapshot(context))
     }
 
-    val photosGridState = rememberLazyGridState()
-    val albumsGridState = rememberLazyGridState()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val throttleController = LocalScrollThrottleController.current
@@ -127,6 +134,13 @@ fun QingMainShell(
 
     LaunchedEffect(selectedTab, selectionCount) {
         isNavBarScrollVisible = true
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == QingMainTab.ALBUMS) {
+            hasVisitedAlbums = true
+            collectionsViewModel.activateIfNeeded()
+        }
     }
 
     LaunchedEffect(photosGridState, albumsGridState, selectedTab) {
@@ -184,11 +198,29 @@ fun QingMainShell(
         photosViewModel.onIntent(PhotosIntent.SyncRequested)
     }
 
+    var hasSkippedInitialResume by remember { mutableStateOf(false) }
+    var lastResumeSyncElapsedMs by remember { mutableStateOf(0L) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                permissionSnapshot = MediaPermissionChecker.readSnapshot(context)
-                photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                val previousLevel = permissionSnapshot.accessLevel
+                val refreshed = MediaPermissionChecker.readSnapshot(context)
+                permissionSnapshot = refreshed
+                val permissionChanged = refreshed.accessLevel != previousLevel
+                if (!hasSkippedInitialResume) {
+                    hasSkippedInitialResume = true
+                    if (permissionChanged) {
+                        lastResumeSyncElapsedMs = SystemClock.elapsedRealtime()
+                        photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                    }
+                    return@LifecycleEventObserver
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (permissionChanged || now - lastResumeSyncElapsedMs >= MIN_RESUME_SYNC_COOLDOWN_MS) {
+                    lastResumeSyncElapsedMs = now
+                    photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -299,75 +331,125 @@ fun QingMainShell(
                 )
                 .nestedScroll(nestedScrollConnection),
         ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (
-                        slideInHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) { fullWidth ->
-                            direction * (fullWidth * 0.08f).roundToInt()
-                        } + fadeIn(animationSpec = QingMotionTokens.effectsFast()) + scaleIn(
-                            initialScale = 0.98f,
-                            animationSpec = QingMotionTokens.spatialNoBouncy(),
-                        )
-                    ) togetherWith (
-                        slideOutHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) { fullWidth ->
-                            -direction * (fullWidth * 0.08f).roundToInt()
-                        } + fadeOut(animationSpec = QingMotionTokens.effectsFast())
-                    ) using SizeTransform(clip = false)
-                },
-                label = "main_tab_content",
-            ) { tab ->
-                when (tab) {
-                    QingMainTab.PHOTOS -> {
-                        PhotosScreen(
-                            viewModel = photosViewModel,
-                            showPartialAccessBanner = permissionSnapshot.accessLevel == MediaAccessLevel.PARTIAL,
-                            onRequestMorePartialAccess = {
-                                partialPickerLauncher.launch(MediaPermissionChecker.requiredPermissions())
-                            },
-                            onSelectionModeChanged = { count, allFav ->
-                                selectionCount = count
-                                selectionAllFavorites = allFav
-                            },
-                            onShowMessage = { msg ->
-                                coroutineScope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(msg)
-                                }
-                            },
-                            onShowUndoSnackbar = { message, actionLabel, onUndo ->
-                                coroutineScope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    val result = snackbarHostState.showSnackbar(
-                                        message = message,
-                                        actionLabel = actionLabel,
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
-                                        onUndo()
-                                    }
-                                }
-                            },
-                            onOpenMediaViewer = { mediaId ->
-                                onOpenMediaViewer(mediaId, "timeline")
-                            },
-                            gridState = photosGridState,
-                        )
-                    }
+            val isPhotosActive = selectedTab == QingMainTab.PHOTOS
+            val isAlbumsActive = selectedTab == QingMainTab.ALBUMS
+            val tabShiftPx = with(density) { 24.dp.toPx() }
+            val tabSlideProgressState = animateFloatAsState(
+                targetValue = if (isPhotosActive) 0f else 1f,
+                animationSpec = QingMotionTokens.spatialNoBouncy(),
+                label = "main_tab_slide",
+            )
+            val photosAlphaState = animateFloatAsState(
+                targetValue = if (isPhotosActive) 1f else 0f,
+                animationSpec = QingMotionTokens.effectsFast(),
+                label = "main_tab_photos_alpha",
+            )
+            val albumsAlphaState = animateFloatAsState(
+                targetValue = if (isAlbumsActive) 1f else 0f,
+                animationSpec = QingMotionTokens.effectsFast(),
+                label = "main_tab_albums_alpha",
+            )
+            val surfaceColor = MaterialTheme.colorScheme.surface
 
-                    QingMainTab.ALBUMS -> {
-                        AlbumsTabScreen(
-                            viewModel = collectionsViewModel,
-                            onOpenQuickCollection = onOpenQuickCollection,
-                            onOpenAlbumBucket = onOpenAlbumBucket,
-                            onOpenPlaces = onOpenPlacesMap,
-                            onOpenLockedVault = onOpenLockedVault,
-                            gridState = albumsGridState,
-                        )
-                    }
+            KeepAliveTabLayer(
+                isActive = isPhotosActive,
+                alphaProvider = { photosAlphaState.value },
+                translationXProvider = { -tabSlideProgressState.value * tabShiftPx },
+                surfaceColor = surfaceColor,
+            ) {
+                PhotosScreen(
+                    viewModel = photosViewModel,
+                    showPartialAccessBanner = permissionSnapshot.accessLevel == MediaAccessLevel.PARTIAL,
+                    onRequestMorePartialAccess = {
+                        partialPickerLauncher.launch(MediaPermissionChecker.requiredPermissions())
+                    },
+                    onSelectionModeChanged = { count, allFav ->
+                        selectionCount = count
+                        selectionAllFavorites = allFav
+                    },
+                    onShowMessage = { msg ->
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    },
+                    onShowUndoSnackbar = { message, actionLabel, onUndo ->
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = message,
+                                actionLabel = actionLabel,
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                onUndo()
+                            }
+                        }
+                    },
+                    onOpenMediaViewer = { mediaId ->
+                        onOpenMediaViewer(mediaId, "timeline")
+                    },
+                    gridState = photosGridState,
+                    isTabActive = isPhotosActive,
+                )
+            }
+
+            if (hasVisitedAlbums) {
+                KeepAliveTabLayer(
+                    isActive = isAlbumsActive,
+                    alphaProvider = { albumsAlphaState.value },
+                    translationXProvider = { (1f - tabSlideProgressState.value) * tabShiftPx },
+                    surfaceColor = surfaceColor,
+                ) {
+                    AlbumsTabScreen(
+                        viewModel = collectionsViewModel,
+                        onOpenQuickCollection = onOpenQuickCollection,
+                        onOpenAlbumBucket = onOpenAlbumBucket,
+                        onOpenPlaces = onOpenPlacesMap,
+                        onOpenLockedVault = onOpenLockedVault,
+                        gridState = albumsGridState,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KeepAliveTabLayer(
+    isActive: Boolean,
+    alphaProvider: () -> Float,
+    translationXProvider: () -> Float,
+    surfaceColor: androidx.compose.ui.graphics.Color,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (isActive) 1f else 0f)
+            .graphicsLayer {
+                alpha = alphaProvider()
+                translationX = translationXProvider()
+            }
+            .background(surfaceColor)
+            .then(
+                if (!isActive) {
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                        it.consume()
+                                    }
+                                }
+                            }
+                        }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        content()
     }
 }

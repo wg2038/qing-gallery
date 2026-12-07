@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,11 +44,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -92,18 +94,21 @@ fun ViewerVideoPlayer(
     modifier: Modifier = Modifier,
     isClosing: Boolean = false,
     preferThumbnailSurface: Boolean = false,
+    sharedExoPlayer: ExoPlayer? = null,
     onVideoSizeResolved: (Float, Float) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val thumbCacheKey = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
+        val key320 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_320"
         val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
         val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
         when {
+            memoryCache?.get(MemoryCache.Key(key320)) != null -> key320
             memoryCache?.get(MemoryCache.Key(key360)) != null -> key360
             memoryCache?.get(MemoryCache.Key(key240)) != null -> key240
-            else -> key360
+            else -> key320
         }
     }
 
@@ -118,7 +123,9 @@ fun ViewerVideoPlayer(
                                 contentUri = media.contentUri,
                                 mediaType = media.mediaType,
                                 dateModifiedSeconds = media.dateModifiedSeconds,
-                                targetPx = 360,
+                                targetPx = 320,
+                                width = media.width,
+                                height = media.height,
                             ),
                         )
                         .memoryCacheKey(thumbCacheKey)
@@ -157,8 +164,9 @@ fun ViewerVideoPlayer(
     }
     var unappliedRotationDegrees by remember(media.id) { mutableIntStateOf(0) }
 
-    val exoPlayer = remember(media.id) {
-        ExoPlayer.Builder(context).build().apply {
+    val ownsPlayer = sharedExoPlayer == null
+    val exoPlayer = remember(media.id, sharedExoPlayer) {
+        (sharedExoPlayer ?: ExoPlayer.Builder(context).build()).apply {
             repeatMode = Player.REPEAT_MODE_ONE
             setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
             prepare()
@@ -176,7 +184,7 @@ fun ViewerVideoPlayer(
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, ownsPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -203,7 +211,12 @@ fun ViewerVideoPlayer(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            if (ownsPlayer) {
+                exoPlayer.release()
+            } else {
+                exoPlayer.playWhenReady = false
+                exoPlayer.pause()
+            }
         }
     }
 
@@ -237,7 +250,9 @@ fun ViewerVideoPlayer(
                                 contentUri = media.contentUri,
                                 mediaType = media.mediaType,
                                 dateModifiedSeconds = media.dateModifiedSeconds,
-                                targetPx = 360,
+                                targetPx = 320,
+                                width = media.width,
+                                height = media.height,
                             ),
                         )
                         .memoryCacheKey(thumbCacheKey)
@@ -284,7 +299,7 @@ fun ViewerVideoPlayer(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, bottom = 92.dp),
+                .padding(start = 24.dp, end = 24.dp, bottom = 92.dp),
         ) {
             ViewerVideoControlsOverlay(
                 mediaId = media.id,
@@ -305,20 +320,11 @@ private fun ViewerVideoSurface(
     videoHeight: Float,
     unappliedRotationDegrees: Int,
 ) {
-    val density = LocalDensity.current
-    BoxWithConstraints(
+    val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
+    Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        val maxW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val maxH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
-        val boxAspect = maxW / maxH
-        val (fitW, fitH) = if (aspect > boxAspect) {
-            maxW to (maxW / aspect)
-        } else {
-            (maxH * aspect) to maxH
-        }
         AndroidView(
             factory = { ctx ->
                 TouchPassthroughTextureView(ctx).apply {
@@ -337,10 +343,22 @@ private fun ViewerVideoSurface(
             onRelease = { view ->
                 view.unbindPlayer()
             },
-            modifier = Modifier.size(
-                width = with(density) { fitW.toDp() },
-                height = with(density) { fitH.toDp() },
-            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val maxW = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                    val maxH = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                    val boxAspect = maxW / maxH
+                    val (fitW, fitH) = if (aspect > boxAspect) {
+                        maxW.roundToInt() to (maxW / aspect).roundToInt().coerceAtLeast(1)
+                    } else {
+                        (maxH * aspect).roundToInt().coerceAtLeast(1) to maxH.roundToInt()
+                    }
+                    val placeable = measurable.measure(Constraints.fixed(fitW, fitH))
+                    layout(fitW, fitH) {
+                        placeable.place(0, 0)
+                    }
+                },
         )
     }
 }
@@ -385,15 +403,14 @@ private fun ViewerVideoControlsOverlay(
         ) {
             val displayedPos = if (isScrubbing) scrubPositionMs else positionMs
             val safeDur = durationMs.coerceAtLeast(1L)
-            var sliderFraction by remember(displayedPos, safeDur) {
-                mutableFloatStateOf((displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f))
-            }
+            val currentFraction = (displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+            var scrubFraction by remember(mediaId) { mutableFloatStateOf(0f) }
 
             Slider(
-                value = sliderFraction,
+                value = if (isScrubbing) scrubFraction else currentFraction,
                 onValueChange = { fraction ->
                     isScrubbing = true
-                    sliderFraction = fraction
+                    scrubFraction = fraction
                     scrubPositionMs = (fraction * safeDur).toLong()
                 },
                 onValueChangeFinished = {
@@ -401,6 +418,9 @@ private fun ViewerVideoControlsOverlay(
                     positionMs = scrubPositionMs
                     isScrubbing = false
                 },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Color.White,

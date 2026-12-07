@@ -147,7 +147,12 @@ fun QingNavGraph(
                 popEnterTransition = { navPredictivePopEnterTransition() },
                 popExitTransition = { navPredictivePopExitTransition() },
             ) {
-                composable(QingRoute.ONBOARDING) {
+                composable(
+                    route = QingRoute.ONBOARDING,
+                    exitTransition = {
+                        fadeOut(animationSpec = QingMotionTokens.effectsDefault())
+                    },
+                ) {
                     val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
                         PermissionOnboardingViewModel(
                             initialSnapshot = MediaPermissionChecker.readSnapshot(context),
@@ -166,7 +171,20 @@ fun QingNavGraph(
                     )
                 }
 
-                composable(QingRoute.MAIN) {
+                composable(
+                    route = QingRoute.MAIN,
+                    enterTransition = {
+                        if (initialState.destination.route == QingRoute.ONBOARDING) {
+                            fadeIn(animationSpec = QingMotionTokens.effectsDefault())
+                        } else {
+                            scaleIn(
+                                initialScale = 0.96f,
+                                transformOrigin = TransformOrigin.Center,
+                                animationSpec = QingMotionTokens.navForwardSpatial(),
+                            ) + fadeIn(QingMotionTokens.navForwardFade())
+                        }
+                    },
+                ) {
                     val photosViewModel = qingViewModel(key = "${QingRoute.MAIN}_photos") {
                         PhotosViewModel(
                             appContext = context.applicationContext,
@@ -181,6 +199,7 @@ fun QingNavGraph(
                             mediaRepository = appContainer.mediaRepository,
                             preferencesRepository = appContainer.preferencesRepository,
                             dispatchers = appContainer.dispatchers,
+                            observeLazily = true,
                         )
                     }
                     QingMainShell(

@@ -5,17 +5,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +33,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -38,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,9 +52,9 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -71,33 +75,55 @@ fun TimelineFastScroller(
 
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
     val latestOnScrubChanged by rememberUpdatedState(onFastScrubbingChanged)
 
     val trackHeightState = remember { mutableIntStateOf(1) }
+    var trackCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var thumbCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val isDraggingState = remember { mutableStateOf(false) }
     val dragFractionState = remember { mutableFloatStateOf(0f) }
     var visible by remember { mutableStateOf(false) }
     var isScrollingNow by remember { mutableStateOf(false) }
     var lastHapticSectionIndex by remember { mutableIntStateOf(-1) }
+    val scrollTargetChannel = remember(gridState) { Channel<Int>(Channel.CONFLATED) }
 
     val thumbHeightPx = with(density) { 48.dp.toPx() }
     val topPaddingPx = with(density) { 12.dp.toPx() }
     val bottomPaddingPx = with(density) { 96.dp.toPx() }
 
+    val maxScrollIndexState: State<Int> = remember(gridState, totalEntriesCount) {
+        derivedStateOf {
+            val visibleCount = gridState.layoutInfo.visibleItemsInfo.size
+                .coerceIn(1, (totalEntriesCount - 1).coerceAtLeast(1))
+            (totalEntriesCount - visibleCount).coerceAtLeast(1)
+        }
+    }
+
     val scrollFractionState: State<Float> = remember(gridState, totalEntriesCount, gridIndexOffset) {
         derivedStateOf {
+            if (!gridState.canScrollForward && gridState.canScrollBackward) {
+                return@derivedStateOf 1f
+            }
             val firstIdx = (gridState.firstVisibleItemIndex - gridIndexOffset).coerceAtLeast(0)
-            val totalSpan = (totalEntriesCount - 1).coerceAtLeast(1)
-            (firstIdx.toFloat() / totalSpan.toFloat()).coerceIn(0f, 1f)
+            val maxScrollIdx = maxScrollIndexState.value
+            (firstIdx.toFloat() / maxScrollIdx.toFloat()).coerceIn(0f, 1f)
         }
     }
 
     val activeSectionState = remember(sections, totalEntriesCount, gridState, gridIndexOffset) {
         derivedStateOf {
-            val fraction = if (isDraggingState.value) dragFractionState.floatValue else scrollFractionState.value
-            val targetEntryIndex = (fraction * (totalEntriesCount - 1)).roundToInt()
+            val targetEntryIndex = if (isDraggingState.value) {
+                (dragFractionState.floatValue * maxScrollIndexState.value).roundToInt()
+            } else {
+                (gridState.firstVisibleItemIndex - gridIndexOffset).coerceAtLeast(0)
+            }.coerceIn(0, (totalEntriesCount - 1).coerceAtLeast(0))
             sections.lastOrNull { it.entryIndex <= targetEntryIndex } ?: sections.first()
+        }
+    }
+
+    LaunchedEffect(gridState, scrollTargetChannel) {
+        for (targetGridIndex in scrollTargetChannel) {
+            gridState.scrollToItem(targetGridIndex)
         }
     }
 
@@ -121,7 +147,10 @@ fun TimelineFastScroller(
     }
 
     DisposableEffect(Unit) {
-        onDispose { latestOnScrubChanged(false) }
+        onDispose {
+            scrollTargetChannel.close()
+            latestOnScrubChanged(false)
+        }
     }
 
     val usableHeightProvider: () -> Float = remember(trackHeightState, topPaddingPx, bottomPaddingPx, thumbHeightPx) {
@@ -141,57 +170,34 @@ fun TimelineFastScroller(
         }
     }
 
+    fun updateDragFraction(pointerY: Float) {
+        val f = ((pointerY - topPaddingPx - thumbHeightPx / 2f) / usableHeightProvider())
+            .coerceIn(0f, 1f)
+        dragFractionState.floatValue = f
+        val maxScrollIndex = maxScrollIndexState.value
+        val targetEntryIndex = if (f >= 0.995f) {
+            (totalEntriesCount - 1).coerceAtLeast(0)
+        } else {
+            (f * maxScrollIndex).roundToInt().coerceIn(0, (totalEntriesCount - 1).coerceAtLeast(0))
+        }
+        val sectionIdx = sections.indexOfLast { it.entryIndex <= targetEntryIndex }.coerceAtLeast(0)
+        if (sectionIdx != lastHapticSectionIndex) {
+            lastHapticSectionIndex = sectionIdx
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        scrollTargetChannel.trySend(targetEntryIndex + gridIndexOffset)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onSizeChanged { trackHeightState.intValue = it.height },
+            .onGloballyPositioned { coords ->
+                trackCoords = coords
+            }
+            .onSizeChanged {
+                trackHeightState.intValue = it.height
+            },
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(36.dp)
-                .fillMaxHeight()
-                .pointerInput(sections, totalEntriesCount, gridIndexOffset) {
-                    detectVerticalDragGestures(
-                        onDragStart = { offset ->
-                            visible = true
-                            isDraggingState.value = true
-                            latestOnScrubChanged(true)
-                            val f = ((offset.y - topPaddingPx - thumbHeightPx / 2f) / usableHeightProvider())
-                                .coerceIn(0f, 1f)
-                            dragFractionState.floatValue = f
-                            val sectionIdx = resolveSectionIndex(sections, f, totalEntriesCount)
-                            lastHapticSectionIndex = sectionIdx
-                            coroutineScope.launch {
-                                gridState.scrollToItem(sections[sectionIdx].entryIndex + gridIndexOffset)
-                            }
-                        },
-                        onVerticalDrag = { change, _ ->
-                            change.consume()
-                            val f = ((change.position.y - topPaddingPx - thumbHeightPx / 2f) / usableHeightProvider())
-                                .coerceIn(0f, 1f)
-                            dragFractionState.floatValue = f
-                            val sectionIdx = resolveSectionIndex(sections, f, totalEntriesCount)
-                            if (sectionIdx != lastHapticSectionIndex) {
-                                lastHapticSectionIndex = sectionIdx
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            coroutineScope.launch {
-                                gridState.scrollToItem(sections[sectionIdx].entryIndex + gridIndexOffset)
-                            }
-                        },
-                        onDragEnd = {
-                            isDraggingState.value = false
-                            latestOnScrubChanged(false)
-                        },
-                        onDragCancel = {
-                            isDraggingState.value = false
-                            latestOnScrubChanged(false)
-                        },
-                    )
-                },
-        )
-
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(QingMotionTokens.effectsFast()) + scaleIn(
@@ -204,8 +210,7 @@ fun TimelineFastScroller(
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(x = 0, y = thumbOffsetYProvider()) }
-                .padding(end = 6.dp),
+                .offset { IntOffset(x = 0, y = thumbOffsetYProvider()) },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -219,27 +224,76 @@ fun TimelineFastScroller(
                 }
 
                 val isDragging = isDraggingState.value
-                Surface(
-                    modifier = Modifier.size(width = 34.dp, height = 48.dp),
-                    shape = QingShapeTokens.FloatingNavBar,
-                    color = if (isDragging) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    contentColor = if (isDragging) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    shadowElevation = 2.dp,
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .systemGestureExclusion()
+                        .onGloballyPositioned { coords ->
+                            thumbCoords = coords
+                        }
+                        .pointerInput(sections, totalEntriesCount, gridIndexOffset) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                visible = true
+                                isDraggingState.value = true
+                                latestOnScrubChanged(true)
+                                lastHapticSectionIndex = -1
+
+                                fun resolveTrackY(localPos: androidx.compose.ui.geometry.Offset): Float {
+                                    val track = trackCoords
+                                    val thumb = thumbCoords
+                                    return if (track != null && thumb != null && track.isAttached && thumb.isAttached) {
+                                        track.localPositionOf(thumb, localPos).y
+                                    } else {
+                                        thumbOffsetYProvider().toFloat() + localPos.y
+                                    }
+                                }
+
+                                updateDragFraction(resolveTrackY(down.position))
+
+                                try {
+                                    val dragStart = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+                                        change.consume()
+                                        updateDragFraction(resolveTrackY(change.position))
+                                    }
+                                    if (dragStart != null) {
+                                        verticalDrag(dragStart.id) { change ->
+                                            change.consume()
+                                            updateDragFraction(resolveTrackY(change.position))
+                                        }
+                                    }
+                                } finally {
+                                    isDraggingState.value = false
+                                    latestOnScrubChanged(false)
+                                }
+                            }
+                        }
+                        .padding(end = 6.dp),
+                    contentAlignment = Alignment.CenterEnd,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = QingIcons.DragHandleVertical,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    Surface(
+                        modifier = Modifier.size(width = 34.dp, height = 48.dp),
+                        shape = QingShapeTokens.FloatingNavBar,
+                        color = if (isDragging) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (isDragging) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        shadowElevation = 2.dp,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = QingIcons.DragHandleVertical,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -266,14 +320,4 @@ private fun FastScrollerDatePill(
         }
         Spacer(modifier = Modifier.width(10.dp))
     }
-}
-
-private fun resolveSectionIndex(
-    sections: List<FastScrollSection>,
-    fraction: Float,
-    totalEntriesCount: Int,
-): Int {
-    val targetEntry = (fraction * (totalEntriesCount - 1)).roundToInt()
-    val idx = sections.indexOfLast { it.entryIndex <= targetEntry }
-    return if (idx >= 0) idx else 0
 }

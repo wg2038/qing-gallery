@@ -67,7 +67,6 @@ fun TiledRegionImageLayer(
 
     DisposableEffect(media.id) {
         onDispose {
-            activeTile?.rawBitmap?.recycle()
             activeTile = null
             runCatching { regionDecoder?.recycle() }
             regionDecoder = null
@@ -171,11 +170,8 @@ fun TiledRegionImageLayer(
         } ?: return@LaunchedEffect
 
         if (isActive) {
-            val prev = activeTile
+            // Release old tile reference for GC rather than synchronously recycling while RenderThread may still draw it.
             activeTile = decoded
-            if (prev != null && prev.rawBitmap !== decoded.rawBitmap) {
-                prev.rawBitmap.recycle()
-            }
         } else {
             decoded.rawBitmap.recycle()
         }
