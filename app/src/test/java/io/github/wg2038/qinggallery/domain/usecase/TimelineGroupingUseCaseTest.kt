@@ -40,6 +40,36 @@ class TimelineGroupingUseCaseTest {
         assertEquals(3, feed.sections.size)
         assertEquals(0, feed.sections[0].entryIndex)
         assertEquals(3, feed.sections[1].entryIndex)
+        assertEquals(1, feed.entryIndexById[1L])
+        assertEquals(2, feed.entryIndexById[2L])
+        assertEquals(4, feed.entryIndexById[3L])
+        assertEquals(6, feed.entryIndexById[4L])
+    }
+
+    @Test
+    fun `pre-sorted input keeps its order and reuses one pattern formatter per call`() {
+        val formatter = DefaultTimelineDateFormatter(
+            todayLabel = "Today",
+            yesterdayLabel = "Yesterday",
+        )
+        val items = listOf(
+            sampleItem(id = 1L, day = today, hour = 11),
+            sampleItem(id = 2L, day = today.minusDays(1), hour = 9),
+        )
+
+        val feed = useCase.buildTimeline(
+            items = items,
+            densityMode = GridDensityMode.STANDARD_3,
+            today = today,
+            zoneId = zone,
+            formatter = formatter,
+        )
+
+        val mediaIds = feed.entries.filterIsInstance<TimelineEntry.MediaTile>().map { it.media.id }
+        assertEquals(listOf(1L, 2L), mediaIds)
+        assertEquals("Today", formatter.formatDayHeader(today, today))
+        assertEquals("Yesterday", formatter.formatDayHeader(today.minusDays(1), today))
+        assertEquals("Dec 5", formatter.formatFastScrollBubble(today, today))
     }
 
     @Test
@@ -75,6 +105,40 @@ class TimelineGroupingUseCaseTest {
 
         assertTrue(feed.isEmpty)
         assertTrue(feed.sections.isEmpty())
+    }
+
+    @Test
+    fun `flat grid sections anchor each day to its first tile index`() {
+        val items = listOf(
+            sampleItem(id = 1L, day = today, hour = 11),
+            sampleItem(id = 2L, day = today, hour = 9),
+            sampleItem(id = 3L, day = today.minusDays(1), hour = 15),
+            sampleItem(id = 4L, day = today.minusDays(5), hour = 18),
+            sampleItem(id = 5L, day = today.minusDays(5), hour = 8),
+        )
+
+        val sections = useCase.buildFastScrollSections(
+            items = items,
+            today = today,
+            zoneId = zone,
+        )
+
+        assertEquals(listOf(0, 2, 3), sections.map { it.entryIndex })
+        assertEquals(listOf(2, 1, 2), sections.map { it.itemCountInSection })
+        assertEquals("Dec 5", sections[0].label)
+        assertEquals("Nov 30", sections[2].label)
+    }
+
+    @Test
+    fun `flat grid sections stay empty for tiny or empty collections`() {
+        assertTrue(useCase.buildFastScrollSections(emptyList(), today = today, zoneId = zone).isEmpty())
+        assertTrue(
+            useCase.buildFastScrollSections(
+                items = listOf(sampleItem(id = 1L, day = today, hour = 9)),
+                today = today,
+                zoneId = zone,
+            ).isEmpty(),
+        )
     }
 
     private fun sampleItem(id: Long, day: LocalDate, hour: Int): MediaItem {

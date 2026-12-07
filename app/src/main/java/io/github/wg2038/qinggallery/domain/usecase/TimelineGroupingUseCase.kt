@@ -20,46 +20,61 @@ interface TimelineDateFormatter {
 
 /**
  * Default formatter supporting Simplified Chinese and English cleanly without hardcoding UI strings inside Composables.
+ * All [DateTimeFormatter] instances are built once per formatter instance so timeline grouping never
+ * allocates a pattern formatter per media item.
  */
 class DefaultTimelineDateFormatter(
     private val todayLabel: String,
     private val yesterdayLabel: String,
-    private val locale: Locale = Locale.getDefault(),
+    locale: Locale = Locale.getDefault(),
 ) : TimelineDateFormatter {
 
-    private val isChinese: Boolean
-        get() = locale.language.startsWith("zh", ignoreCase = true)
+    private val isChinese: Boolean = locale.language.startsWith("zh", ignoreCase = true)
+
+    private val dayHeaderSameYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "M月d日 EEEE" else "EEE, MMM d", locale)
+    private val dayHeaderOtherYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "yyyy年M月d日" else "MMM d, yyyy", locale)
+    private val monthHeaderSameYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "M月" else "MMMM", locale)
+    private val monthHeaderOtherYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "yyyy年M月" else "MMMM yyyy", locale)
+    private val fastScrollSameYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "M月d日" else "MMM d", locale)
+    private val fastScrollOtherYear: DateTimeFormatter =
+        DateTimeFormatter.ofPattern(if (isChinese) "yyyy年M月" else "MMM yyyy", locale)
 
     override fun formatDayHeader(date: LocalDate, today: LocalDate): String = when (date) {
         today -> todayLabel
         today.minusDays(1) -> yesterdayLabel
-        else -> {
-            val pattern = if (date.year == today.year) {
-                if (isChinese) "M月d日 EEEE" else "EEE, MMM d"
-            } else {
-                if (isChinese) "yyyy年M月d日" else "MMM d, yyyy"
-            }
-            date.format(DateTimeFormatter.ofPattern(pattern, locale))
-        }
+        else -> formatDate(
+            date = date,
+            sameYearFormatter = dayHeaderSameYear,
+            otherYearFormatter = dayHeaderOtherYear,
+            today = today,
+        )
     }
 
     override fun formatMonthHeader(yearMonth: YearMonth, today: LocalDate): String {
-        val pattern = if (yearMonth.year == today.year) {
-            if (isChinese) "M月" else "MMMM"
-        } else {
-            if (isChinese) "yyyy年M月" else "MMMM yyyy"
-        }
-        return yearMonth.format(DateTimeFormatter.ofPattern(pattern, locale))
+        val formatter = if (yearMonth.year == today.year) monthHeaderSameYear else monthHeaderOtherYear
+        return yearMonth.atDay(1).format(formatter)
     }
 
-    override fun formatFastScrollBubble(date: LocalDate, today: LocalDate): String {
-        val pattern = if (date.year == today.year) {
-            if (isChinese) "M月d日" else "MMM d"
-        } else {
-            if (isChinese) "yyyy年M月" else "MMM yyyy"
-        }
-        return date.format(DateTimeFormatter.ofPattern(pattern, locale))
-    }
+    override fun formatFastScrollBubble(date: LocalDate, today: LocalDate): String = formatDate(
+        date = date,
+        sameYearFormatter = fastScrollSameYear,
+        otherYearFormatter = fastScrollOtherYear,
+        today = today,
+    )
+
+    private fun formatDate(
+        date: LocalDate,
+        sameYearFormatter: DateTimeFormatter,
+        otherYearFormatter: DateTimeFormatter,
+        today: LocalDate,
+    ): String = date.format(
+        if (date.year == today.year) sameYearFormatter else otherYearFormatter,
+    )
 }
 
 sealed interface TimelineEntry {
@@ -91,6 +106,8 @@ data class TimelineFeed(
     val sections: List<FastScrollSection> = emptyList(),
     val totalMediaCount: Int = 0,
     val isMonthlyGrouped: Boolean = false,
+    /** `mediaId -> entry index` so scroll-anchor lookups stay O(1) on the main thread. */
+    val entryIndexById: Map<Long, Int> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = totalMediaCount == 0
 }
@@ -113,9 +130,15 @@ class TimelineGroupingUseCase {
     ): TimelineFeed {
         if (items.isEmpty()) return TimelineFeed()
 
-        val sorted = items.sortedByDescending { it.effectiveDateMillis }
+        // Repository flows are already `effectiveDateMillis DESC`; only copy + sort when needed.
+        val sorted = if (items.isSortedByEffectiveDateDescending()) {
+            items
+        } else {
+            items.sortedByDescending { it.effectiveDateMillis }
+        }
         val entries = ArrayList<TimelineEntry>(sorted.size + 32)
         val sections = ArrayList<FastScrollSection>()
+        val entryIndexById = HashMap<Long, Int>(sorted.size)
 
         val groupByMonth = densityMode == GridDensityMode.MONTHLY_5
 
@@ -144,6 +167,7 @@ class TimelineGroupingUseCase {
                     itemCountInSection = groupItems.size,
                 )
                 for (item in groupItems) {
+                    entryIndexById[item.id] = entries.size
                     entries += TimelineEntry.MediaTile(
                         stableKey = "media_${item.id}",
                         media = item,
@@ -173,6 +197,7 @@ class TimelineGroupingUseCase {
                     itemCountInSection = groupItems.size,
                 )
                 for (item in groupItems) {
+                    entryIndexById[item.id] = entries.size
                     entries += TimelineEntry.MediaTile(
                         stableKey = "media_${item.id}",
                         media = item,
@@ -187,6 +212,65 @@ class TimelineGroupingUseCase {
             sections = sections,
             totalMediaCount = sorted.size,
             isMonthlyGrouped = groupByMonth,
+            entryIndexById = entryIndexById,
         )
+    }
+
+    private fun List<MediaItem>.isSortedByEffectiveDateDescending(): Boolean {
+        for (index in 1 until size) {
+            if (this[index - 1].effectiveDateMillis < this[index].effectiveDateMillis) return false
+        }
+        return true
+    }
+
+    /**
+     * Builds day-anchored fast-scroll sections for a flat, already date-descending grid
+     * (for example a collection or album detail page without inline date headers).
+     * Each section's [FastScrollSection.entryIndex] is the grid index of that day's first tile.
+     */
+    fun buildFastScrollSections(
+        items: List<MediaItem>,
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        formatter: TimelineDateFormatter = DefaultTimelineDateFormatter(
+            todayLabel = "Today",
+            yesterdayLabel = "Yesterday",
+        ),
+    ): List<FastScrollSection> {
+        if (items.size < 2) return emptyList()
+
+        val sections = ArrayList<FastScrollSection>()
+        var sectionDate: LocalDate? = null
+        var sectionStartIndex = 0
+        var sectionItemCount = 0
+
+        items.forEachIndexed { index, item ->
+            val date = Instant.ofEpochMilli(item.effectiveDateMillis)
+                .atZone(zoneId)
+                .toLocalDate()
+            if (date != sectionDate) {
+                val previous = sectionDate
+                if (previous != null) {
+                    sections += FastScrollSection(
+                        entryIndex = sectionStartIndex,
+                        label = formatter.formatFastScrollBubble(previous, today),
+                        itemCountInSection = sectionItemCount,
+                    )
+                }
+                sectionDate = date
+                sectionStartIndex = index
+                sectionItemCount = 0
+            }
+            sectionItemCount++
+        }
+
+        sectionDate?.let { date ->
+            sections += FastScrollSection(
+                entryIndex = sectionStartIndex,
+                label = formatter.formatFastScrollBubble(date, today),
+                itemCountInSection = sectionItemCount,
+            )
+        }
+        return sections
     }
 }

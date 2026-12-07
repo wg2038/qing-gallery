@@ -10,6 +10,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
+import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 
 data class CollectionsUiState(
@@ -66,6 +67,7 @@ data class AlbumDetailUiState(
     val title: String = "",
     val isTrash: Boolean = false,
     val items: List<MediaItem> = emptyList(),
+    val fastScrollSections: List<FastScrollSection> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val isSelectionActive: Boolean = false,
     val showPinSetupForVault: Boolean = false,

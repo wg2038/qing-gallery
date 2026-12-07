@@ -1,8 +1,10 @@
 package io.github.wg2038.qinggallery.ui.photos.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +94,7 @@ fun TimelineDateHeaderRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaGridTile(
     media: MediaItem,
@@ -100,6 +103,7 @@ fun MediaGridTile(
     compactMode: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val targetPx = GRID_THUMBNAIL_TARGET_PX
@@ -142,7 +146,13 @@ fun MediaGridTile(
             .aspectRatio(1f)
             .registerViewerThumbnailBounds(media.id)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(onClick = onClick),
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                },
+            ),
     ) {
         AsyncImage(
             model = imageRequest,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -52,6 +54,7 @@ import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.domain.model.MediaItem
@@ -68,6 +71,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
+
+/** Full-resolution decode ceiling used for the base viewer layer; tiled zoom takes over past it. */
+private const val MAX_VIEWER_DECODE_PX = 2048
+
+/** Vertical drag-to-dismiss / EXIF-swipe only wins when it dominates horizontal travel 2:1. */
+private const val VERTICAL_DOMINANCE_RATIO = 2.0f
 
 data class HeroDismissTrigger(
     val translationX: Float,
@@ -249,6 +258,7 @@ fun ZoomableMediaPage(
     onCommitHeroDismiss: ((HeroDismissTrigger) -> Unit)? = null,
     isClosing: Boolean = false,
     isVideoPlaybackActive: Boolean = isActivePage,
+    isVideoPlayerPending: Boolean = false,
     sharedExoPlayer: ExoPlayer? = null,
 ) {
     val context = LocalContext.current
@@ -310,6 +320,33 @@ fun ZoomableMediaPage(
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
 
     val effectiveClosing = isClosing || heroTransition?.isClosing == true || isDismissCommitted
+
+    // Screen-bounded base decode: fast page turns no longer decode full-sensor originals.
+    // Anything sharper is delivered by TiledRegionImageLayer once the user actually zooms.
+    val screenConfiguration = LocalConfiguration.current
+    val baseDecodePx = remember(density, screenConfiguration.screenWidthDp, screenConfiguration.screenHeightDp) {
+        with(density) {
+            maxOf(screenConfiguration.screenWidthDp, screenConfiguration.screenHeightDp).dp.toPx()
+        }.toInt().coerceIn(1, MAX_VIEWER_DECODE_PX)
+    }
+
+    // One pose computation per frame shared by the clip and transform layers: the derived state
+    // caches its result, so both graphicsLayer blocks read it instead of recomputing twice.
+    val interactivePoseState = remember(isActivePage, heroTransition, density, dismissThresholdPx) {
+        derivedStateOf {
+            computeInteractivePose(
+                density = density,
+                viewportWidth = viewportW.toFloat(),
+                viewportHeight = viewportH.toFloat(),
+                effectiveScale = animScale.value,
+                effectivePanOffset = animOffset.value,
+                dismissOffset = animDismiss.value,
+                dismissThresholdPx = dismissThresholdPx,
+                isActivePage = isActivePage,
+                heroTransition = heroTransition,
+            )
+        }
+    }
 
     val reportDismissProgress: (Float) -> Unit = { offsetY ->
         val progress = DragDismissMath.visualsForOffset(offsetY, dismissThresholdPx).progress
@@ -598,14 +635,30 @@ fun ZoomableMediaPage(
                                     (abs(totalDy) > activeTouchSlop * 1.5f || abs(totalDx) > activeTouchSlop)
                                 ) {
                                     verticalGestureMode = when {
-                                        totalDy > activeTouchSlop * 1.5f && abs(totalDy) > abs(totalDx) * 1.6f -> 1
-                                        totalDy < -activeTouchSlop * 1.5f && abs(totalDy) > abs(totalDx) * 1.6f -> 2
+                                        // Horizontal travel is already dominant: hand off to HorizontalPager.
+                                        abs(totalDx) >= abs(totalDy) -> -1
+                                        totalDy > activeTouchSlop * 1.5f &&
+                                            abs(totalDy) > abs(totalDx) * VERTICAL_DOMINANCE_RATIO -> 1
+                                        totalDy < -activeTouchSlop * 1.5f &&
+                                            abs(totalDy) > abs(totalDx) * VERTICAL_DOMINANCE_RATIO -> 2
                                         abs(totalDx) > activeTouchSlop -> -1 // horizontal -> let HorizontalPager take over
                                         else -> 0
                                     }
                                     enteredModeThisEvent = verticalGestureMode == 1 || verticalGestureMode == 2
                                     if (enteredModeThisEvent) {
                                         finishEarlyEnterIfNeeded()
+                                    }
+                                }
+
+                                // Once horizontal travel overtakes a started vertical gesture, release
+                                // the pointer stream back to the pager instead of stealing the swipe.
+                                if ((verticalGestureMode == 1 || verticalGestureMode == 2) &&
+                                    abs(totalDx) > abs(totalDy)
+                                ) {
+                                    verticalGestureMode = -1
+                                    if (trackedDismissOffset != Offset.Zero) {
+                                        springBackDismiss(trackedDismissOffset)
+                                        trackedDismissOffset = Offset.Zero
                                     }
                                 }
 
@@ -740,17 +793,7 @@ fun ZoomableMediaPage(
                     }
 
                     else -> {
-                        val pose = computeInteractivePose(
-                            density = this,
-                            viewportWidth = size.width,
-                            viewportHeight = size.height,
-                            effectiveScale = animScale.value,
-                            effectivePanOffset = animOffset.value,
-                            dismissOffset = animDismiss.value,
-                            dismissThresholdPx = dismissThresholdPx,
-                            isActivePage = isActivePage,
-                            heroTransition = heroTransition,
-                        )
+                        val pose = interactivePoseState.value
 
                         if (pose.finalCornerDp > 0.1f) {
                             val fitted = HeroBoundsMath.computeFittedBounds(
@@ -834,17 +877,7 @@ fun ZoomableMediaPage(
                     }
 
                     else -> {
-                        val pose = computeInteractivePose(
-                            density = this,
-                            viewportWidth = size.width,
-                            viewportHeight = size.height,
-                            effectiveScale = animScale.value,
-                            effectivePanOffset = animOffset.value,
-                            dismissOffset = animDismiss.value,
-                            dismissThresholdPx = dismissThresholdPx,
-                            isActivePage = isActivePage,
-                            heroTransition = heroTransition,
-                        )
+                        val pose = interactivePoseState.value
 
                         scaleX = pose.finalScale
                         scaleY = pose.finalScale
@@ -877,6 +910,7 @@ fun ZoomableMediaPage(
                     onToggleMute = onToggleMute,
                     isClosing = effectiveClosing,
                     preferThumbnailSurface = effectiveClosing && heroTransition?.isFadingOutWithoutBounds == true,
+                    sharedPlayerPending = isVideoPlayerPending,
                     sharedExoPlayer = sharedExoPlayer,
                     onVideoSizeResolved = { w, h ->
                         if (w > 0f && h > 0f) {
@@ -889,11 +923,23 @@ fun ZoomableMediaPage(
             } else {
                 Box(modifier = pageModifier) {
                     AsyncImage(
-                        model = remember(media.id, media.dateModifiedSeconds, media.contentUri, cachedThumb.first) {
+                        model = remember(
+                            media.id,
+                            media.dateModifiedSeconds,
+                            media.contentUri,
+                            cachedThumb.first,
+                            baseDecodePx,
+                        ) {
+                            val viewerCacheKey =
+                                "viewer_${media.id}_${media.dateModifiedSeconds}_$baseDecodePx"
                             ImageRequest.Builder(context)
                                 .data(media.contentUri)
+                                .size(baseDecodePx, baseDecodePx)
+                                .precision(Precision.INEXACT)
+                                .memoryCacheKey(viewerCacheKey)
+                                .diskCacheKey(viewerCacheKey)
                                 .placeholderMemoryCacheKey(cachedThumb.first)
-                                .crossfade(120)
+                                .crossfade(false)
                                 .build()
                         },
                         contentDescription = media.displayName,

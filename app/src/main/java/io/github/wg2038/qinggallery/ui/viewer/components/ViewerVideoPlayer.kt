@@ -96,6 +96,7 @@ fun ViewerVideoPlayer(
     modifier: Modifier = Modifier,
     isClosing: Boolean = false,
     preferThumbnailSurface: Boolean = false,
+    sharedPlayerPending: Boolean = false,
     sharedExoPlayer: ExoPlayer? = null,
     onVideoSizeResolved: (Float, Float) -> Unit = { _, _ -> },
 ) {
@@ -114,7 +115,11 @@ fun ViewerVideoPlayer(
         }
     }
 
-    if (!isActivePage) {
+    // The shared player is prepared off the composition path; until it exists we render the
+    // cached thumbnail instead of synchronously building another ExoPlayer instance.
+    val awaitingSharedPlayer = sharedPlayerPending && sharedExoPlayer == null
+
+    if (!isActivePage || awaitingSharedPlayer) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             AsyncImage(
                 model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
@@ -138,18 +143,20 @@ fun ViewerVideoPlayer(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = QingShapeTokens.Pill,
-                color = Color.Black.copy(alpha = 0.55f),
-                contentColor = Color.White,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = QingIcons.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(30.dp),
-                    )
+            if (!isActivePage) {
+                Surface(
+                    modifier = Modifier.size(56.dp),
+                    shape = QingShapeTokens.Pill,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    contentColor = Color.White,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = QingIcons.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
                 }
             }
         }
@@ -420,6 +427,9 @@ private fun ViewerVideoControlsOverlay(
         shape = QingShapeTokens.AlbumCard,
         color = Color.Black.copy(alpha = 0.58f),
         contentColor = Color.White,
+        // Lets horizontal swipes that start on the control strip's empty space reach the
+        // HorizontalPager underneath, while the Slider and buttons keep their own gestures.
+        modifier = Modifier.sharePointerInputWithSiblings(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

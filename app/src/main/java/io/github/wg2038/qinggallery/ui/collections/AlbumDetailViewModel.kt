@@ -10,9 +10,14 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
+import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
+import io.github.wg2038.qinggallery.domain.usecase.TimelineDateFormatter
+import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -32,12 +37,22 @@ class AlbumDetailViewModel(
     private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
+    private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
     initialState = AlbumDetailUiState(
         title = initialTitle,
         isTrash = target == CollectionTarget.QUICK_TRASH,
     ),
 ) {
+
+    private val dateFormatter: TimelineDateFormatter by lazy {
+        val locales = appContext.resources.configuration.locales
+        DefaultTimelineDateFormatter(
+            todayLabel = appContext.getString(R.string.timeline_today),
+            yesterdayLabel = appContext.getString(R.string.timeline_yesterday),
+            locale = if (locales.isEmpty) Locale.getDefault() else locales[0],
+        )
+    }
 
     init {
         observeCollectionItems()
@@ -46,9 +61,11 @@ class AlbumDetailViewModel(
     private fun observeCollectionItems() {
         viewModelScope.launch {
             observeTargetFlow()
-                .map { items -> items.sortedByDescending { it.effectiveDateMillis } }
+                // Room already emits `effectiveDateMillis DESC, id DESC`; only derive
+                // the fast-scroll anchors so the grid never re-sorts on the main thread.
+                .map { items -> items to buildFastScrollSections(items) }
                 .flowOn(dispatchers.default)
-                .collect { items ->
+                .collect { (items, sections) ->
                     val validIds = items.asSequence().map { it.id }.toHashSet()
                     setState {
                         val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
@@ -59,6 +76,7 @@ class AlbumDetailViewModel(
                         copy(
                             title = resolvedTitle,
                             items = items,
+                            fastScrollSections = sections,
                             selectedIds = selectedIds.intersect(validIds),
                             isSelectionActive = if (items.isEmpty()) false else isSelectionActive,
                         )
@@ -66,6 +84,12 @@ class AlbumDetailViewModel(
                 }
         }
     }
+
+    private fun buildFastScrollSections(items: List<MediaItem>): List<FastScrollSection> =
+        groupingUseCase.buildFastScrollSections(
+            items = items,
+            formatter = dateFormatter,
+        )
 
     private fun observeTargetFlow(): Flow<List<MediaItem>> = when (target) {
         CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()

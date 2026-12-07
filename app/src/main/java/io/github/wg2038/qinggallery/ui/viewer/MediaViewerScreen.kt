@@ -34,11 +34,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -708,6 +710,13 @@ fun MediaViewerScreen(
                 pageCount = { state.items.size },
             )
 
+            // Page gating is derived once so page composition never reads the raw pager scroll
+            // flags (isScrollInProgress / settledPage) directly inside the pager content lambda.
+            val currentPageState = remember(pagerState) { derivedStateOf { pagerState.currentPage } }
+            var preparedVideoPage by remember(pagerState) { mutableIntStateOf(-1) }
+            var preparedVideoPlayer by remember(pagerState) { mutableStateOf<ExoPlayer?>(null) }
+            var resumeVideoPage by remember(pagerState) { mutableIntStateOf(-1) }
+
             LaunchedEffect(pagerState) {
                 launch {
                     snapshotFlow { pagerState.currentPage }.collect { page ->
@@ -720,15 +729,46 @@ fun MediaViewerScreen(
                 launch {
                     snapshotFlow { pagerState.settledPage }.collect { settled ->
                         viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                        // Player preparation stays off the direct composition path: the page keeps
+                        // rendering its cached thumbnail until the shared player is ready.
+                        val settledItem = state.items.getOrNull(settled)
+                        if (settledItem?.mediaType == MediaType.VIDEO) {
+                            withFrameNanos {}
+                            preparedVideoPlayer = sharedPlayerHolder.obtain()
+                            preparedVideoPage = settled
+                        } else {
+                            sharedPlayerHolder.pauseIfCreated()
+                            preparedVideoPlayer = null
+                            preparedVideoPage = -1
+                        }
                     }
                 }
                 launch {
                     snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
                         if (scrolling) {
+                            // Only pause on drag start; the surface is unbound once the page settles,
+                            // so the gesture never tears down the AndroidView mid-swipe.
+                            resumeVideoPage = if (sharedPlayerHolder.player?.isPlaying == true) {
+                                preparedVideoPage
+                            } else {
+                                -1
+                            }
                             sharedPlayerHolder.pauseIfCreated()
                             if (heroState.isEnterAnimating && !heroState.isClosing) {
                                 heroState.enterProgress.snapTo(1f)
                                 heroState.isEnterAnimating = false
+                            }
+                        } else if (resumeVideoPage >= 0) {
+                            // Swipe snapped back onto the same video page: pick playback back up.
+                            val resumePage = resumeVideoPage
+                            resumeVideoPage = -1
+                            val player = preparedVideoPlayer
+                            if (player != null &&
+                                preparedVideoPage == resumePage &&
+                                pagerState.settledPage == resumePage &&
+                                !heroState.isClosing
+                            ) {
+                                player.play()
                             }
                         }
                     }
@@ -743,15 +783,18 @@ fun MediaViewerScreen(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val item = state.items[page]
-                val isCurrent = page == pagerState.currentPage
-                val isVideoPlaybackActive = item.mediaType == MediaType.VIDEO &&
-                    page == pagerState.settledPage &&
-                    !pagerState.isScrollInProgress
-                val pageExoPlayer = if (isVideoPlaybackActive) sharedPlayerHolder.obtain() else null
+                val isCurrent = page == currentPageState.value
+                // currentPage only: a drag never flips this flag, so the AndroidView stays mounted
+                // for the whole gesture and is only rebound once the pager actually settles.
+                val isCurrentVideoPage = item.mediaType == MediaType.VIDEO && isCurrent
+                val pageExoPlayer =
+                    if (isCurrentVideoPage && preparedVideoPage == page) preparedVideoPlayer else null
+                val isVideoPlayerPending = isCurrentVideoPage && pageExoPlayer == null
                 ZoomableMediaPage(
                     media = item,
                     isActivePage = isCurrent,
-                    isVideoPlaybackActive = isVideoPlaybackActive,
+                    isVideoPlaybackActive = isCurrentVideoPage,
+                    isVideoPlayerPending = isVideoPlayerPending,
                     sharedExoPlayer = pageExoPlayer,
                     isMuted = state.isMuted,
                     autoPlayVideo = state.autoPlayVideo,

@@ -8,9 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,12 +61,15 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
+import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
+import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
+import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import kotlinx.coroutines.launch
@@ -81,7 +82,6 @@ private data class PendingDetailWrite(
 /**
  * Detail grid for any device folder, smart collection, or system Trash (with Restore / Empty Trash).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumDetailScreen(
     viewModel: AlbumDetailViewModel,
@@ -94,6 +94,10 @@ fun AlbumDetailScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val gridState = rememberLazyGridState()
+    val throttleController = LocalScrollThrottleController.current
+
+    BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
     var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
     var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
@@ -304,38 +308,46 @@ fun AlbumDetailScreen(
         } else {
             val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(bottom = gridBottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                    ),
-            ) {
-                items(
-                    items = state.items,
-                    key = { it.id },
-                ) { media ->
-                    Box(
-                        modifier = Modifier.combinedClickable(
-                            onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
-                            onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = gridState,
+                    contentPadding = PaddingValues(bottom = gridBottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = innerPadding.calculateStartPadding(layoutDirection),
+                            top = innerPadding.calculateTopPadding(),
+                            end = innerPadding.calculateEndPadding(layoutDirection),
                         ),
-                    ) {
+                ) {
+                    items(
+                        items = state.items,
+                        key = { it.id },
+                        contentType = { "media_tile" },
+                    ) { media ->
                         MediaGridTile(
                             media = media,
                             isSelectionMode = state.isSelectionMode,
                             isSelected = media.id in state.selectedIds,
                             compactMode = false,
                             onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
+                            onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
                         )
                     }
                 }
+
+                TimelineFastScroller(
+                    gridState = gridState,
+                    sections = state.fastScrollSections,
+                    gridIndexOffset = 0,
+                    totalEntriesCount = state.items.size,
+                    onFastScrubbingChanged = { dragging ->
+                        throttleController?.updateFastScrubbing(dragging)
+                    },
+                )
             }
         }
     }
