@@ -81,19 +81,13 @@ class AboutViewModel(
         }
         viewModelScope.launch {
             val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+            // Fetching is opportunistic: anything short of an actual release leaves the card quiet.
             val nextState = when {
-                result.isUpdateAvailable && result.release != null -> {
+                result.release == null -> UpdateInstallState.Idle
+                result.isUpdateAvailable -> {
                     UpdateInstallState.UpdateAvailable(result.release, result.matchingAsset)
                 }
-                result.release != null -> {
-                    UpdateInstallState.UpToDate(BuildConfig.VERSION_NAME)
-                }
-                result.errorMessage != null -> {
-                    UpdateInstallState.Error(result.errorMessage)
-                }
-                else -> {
-                    UpdateInstallState.UpToDate(BuildConfig.VERSION_NAME)
-                }
+                else -> UpdateInstallState.UpToDate(BuildConfig.VERSION_NAME)
             }
             setState {
                 copy(

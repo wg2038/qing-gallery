@@ -372,9 +372,7 @@
     <string name="updatelog_title">更新與提交記錄</string>
     <string name="updatelog_tab_milestones">版本記錄</string>
     <string name="updatelog_tab_commits">GitHub 提交</string>
-    <string name="updatelog_cached_banner">目前離線或未直連 GitHub，正在顯示本機快取記錄</string>
-    <string name="updatelog_error_banner">擷取 GitHub 介面失敗（%1$s）</string>
-    <string name="updatelog_commits_empty">尚無已快取的提交記錄，請連線後下拉重新整理。</string>
+    <string name="updatelog_commits_empty">尚無提交記錄。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">工程里程碑歷史</string>
 

@@ -17,8 +17,6 @@ data class UpdateLogUiState(
     val isLoadingReleases: Boolean = false,
     val commits: List<GitHubCommitEntry> = emptyList(),
     val releases: List<GitHubReleaseInfo> = emptyList(),
-    val isUsingCache: Boolean = false,
-    val errorMessage: String? = null,
 ) : UiState
 
 sealed interface UpdateLogIntent : UiIntent {

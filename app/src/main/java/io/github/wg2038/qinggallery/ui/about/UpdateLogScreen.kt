@@ -114,27 +114,6 @@ fun UpdateLogScreen(
                     )
                 }
 
-                if (state.selectedTab == UpdateLogTab.COMMITS && (state.isUsingCache || state.errorMessage != null)) {
-                    item(key = "cache_or_error_notice") {
-                        Surface(
-                            shape = QingShapeTokens.ThumbnailChip,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = if (state.errorMessage != null && state.commits.isEmpty()) {
-                                    stringResource(R.string.updatelog_error_banner, state.errorMessage.orEmpty())
-                                } else {
-                                    stringResource(R.string.updatelog_cached_banner)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                        }
-                    }
-                }
-
                 when (state.selectedTab) {
                     UpdateLogTab.MILESTONES -> {
                         if (state.releases.isNotEmpty()) {

@@ -372,9 +372,7 @@
     <string name="updatelog_title">更新与提交记录</string>
     <string name="updatelog_tab_milestones">版本记录</string>
     <string name="updatelog_tab_commits">GitHub 提交</string>
-    <string name="updatelog_cached_banner">当前离线或未直连 GitHub，正在展示本地缓存记录</string>
-    <string name="updatelog_error_banner">拉取 GitHub 接口失败（%1$s）</string>
-    <string name="updatelog_commits_empty">暂无已缓存的提交记录，请联网后下拉刷新。</string>
+    <string name="updatelog_commits_empty">暂无提交记录。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">工程里程碑历史</string>
 

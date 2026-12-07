@@ -25,7 +25,7 @@ class UpdateLogViewModel(
     }
 
     private fun refreshAll() {
-        setState { copy(isLoadingCommits = true, isLoadingReleases = true, errorMessage = null) }
+        setState { copy(isLoadingCommits = true, isLoadingReleases = true) }
         viewModelScope.launch {
             authorAvatarStore.forceRefresh()
         }
@@ -35,8 +35,6 @@ class UpdateLogViewModel(
                 copy(
                     isLoadingCommits = false,
                     commits = commitsRes.commits,
-                    isUsingCache = commitsRes.fromCache,
-                    errorMessage = commitsRes.errorMessage,
                 )
             }
         }
@@ -46,7 +44,6 @@ class UpdateLogViewModel(
                 copy(
                     isLoadingReleases = false,
                     releases = releasesRes.releases,
-                    isUsingCache = isUsingCache || releasesRes.fromCache,
                 )
             }
         }

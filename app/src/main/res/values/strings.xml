@@ -402,9 +402,7 @@
     <string name="updatelog_title">Changelog</string>
     <string name="updatelog_tab_milestones">Releases</string>
     <string name="updatelog_tab_commits">GitHub Commits</string>
-    <string name="updatelog_cached_banner">Showing locally cached GitHub history (offline fallback)</string>
-    <string name="updatelog_error_banner">Could not reach GitHub API (%1$s)</string>
-    <string name="updatelog_commits_empty">No commits cached yet. Connect to the network and pull down to refresh.</string>
+    <string name="updatelog_commits_empty">No commits available yet.</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">Engineering Milestones</string>
 
