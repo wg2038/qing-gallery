@@ -353,6 +353,7 @@
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>
     <string name="about_developer_label">Developer</string>
+    <string name="about_built_with" translatable="false">Built with Gemini 4 Hydrogen &amp; Antigravity</string>
     <string name="about_section_delivery">Releases &amp; Open Source</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_update_status_checking">Checking GitHub Releases…</string>
