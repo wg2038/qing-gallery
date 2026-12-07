@@ -32,6 +32,15 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // Release-optimized binary that keeps the debug application id and signing key, so it can be
+        // installed over the debug build on the same device and profile the real R8 runtime.
+        create("optimizedDebug") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".debug"
+            isDebuggable = false
+        }
     }
 
     compileOptions {
