@@ -143,8 +143,16 @@ class PhotosViewModel(
         }
 
         viewModelScope.launch {
+            var reportedError: String? = null
             mediaRepository.scanState.collect { scanState ->
                 setState { copy(isSyncing = scanState.isScanning) }
+                val error = scanState.lastError
+                if (error != null && error != reportedError) {
+                    reportedError = error
+                    sendEffect(PhotosEffect.ShowMessage(R.string.timeline_sync_failed))
+                } else if (error == null) {
+                    reportedError = null
+                }
             }
         }
     }

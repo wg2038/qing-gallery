@@ -34,6 +34,7 @@
     <string name="timeline_empty_desc">本机媒体库中的照片和视频会自动在此呈现，也可以手动刷新扫描。</string>
     <string name="timeline_rescan">重新扫描</string>
     <string name="timeline_syncing">正在索引本机媒体…</string>
+    <string name="timeline_sync_failed">无法读取本机媒体，请检查照片和视频权限后重新扫描。</string>
 
     <!-- Memories -->
 

@@ -34,6 +34,7 @@
     <string name="timeline_empty_desc">本機媒體庫中的照片與影片會自動在此呈現，亦可手動重新整理掃描。</string>
     <string name="timeline_rescan">重新掃描</string>
     <string name="timeline_syncing">正在索引本機媒體…</string>
+    <string name="timeline_sync_failed">無法讀取本機媒體，請檢查照片與影片權限後重新掃描。</string>
 
     <!-- Memories -->
 

@@ -37,6 +37,7 @@
     <string name="timeline_empty_desc">Photos and videos on your device will appear here automatically. Pull or tap refresh to rescan.</string>
     <string name="timeline_rescan">Rescan device</string>
     <string name="timeline_syncing">Indexing device media…</string>
+    <string name="timeline_sync_failed">Couldn\'t read device media. Check the Photos and videos permission, then refresh.</string>
 
     <!-- Memories -->
 

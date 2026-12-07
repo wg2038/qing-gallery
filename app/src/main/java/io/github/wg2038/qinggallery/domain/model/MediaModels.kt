@@ -98,4 +98,6 @@ data class MediaScanState(
     val isScanning: Boolean = false,
     val lastSyncedAtMillis: Long = 0L,
     val indexedCount: Int = 0,
+    /** Non-null when the last MediaStore pass failed, so the UI can explain an empty timeline. */
+    val lastError: String? = null,
 )

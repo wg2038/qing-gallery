@@ -247,8 +247,10 @@ class MediaRepositoryImpl(
                     )
                 } catch (ce: CancellationException) {
                     throw ce
-                } catch (_: Throwable) {
-                    _scanState.update { it.copy(isScanning = false) }
+                } catch (t: Throwable) {
+                    _scanState.update {
+                        it.copy(isScanning = false, lastError = t::class.java.simpleName)
+                    }
                 } finally {
                     _scanState.update { it.copy(isScanning = false) }
                 }
@@ -360,6 +362,23 @@ class MediaRepositoryImpl(
     )
 
     companion object {
+        /**
+         * Escapes SQL `LIKE` metacharacters so a query such as `%` or `_` searches for that
+         * literal character instead of matching every row.
+         */
+        internal fun escapeLikePattern(raw: String): String = buildString(raw.length) {
+            for (char in raw) {
+                when (char) {
+                    '\\', '%', '_' -> {
+                        append('\\')
+                        append(char)
+                    }
+
+                    else -> append(char)
+                }
+            }
+        }
+
         internal fun buildSearchSqlSpec(
             rawQuery: String,
             ftsReady: Boolean,
@@ -373,7 +392,7 @@ class MediaRepositoryImpl(
                 }
                 .joinToString(" AND ")
 
-            val likePattern = "%$clean%"
+            val likePattern = "%${escapeLikePattern(clean)}%"
             val useFts = ftsReady && ftsTokens.isNotEmpty()
             return if (useFts) {
                 MediaSearchSqlSpec(
@@ -381,11 +400,11 @@ class MediaRepositoryImpl(
                     SELECT m.* FROM media_items m
                     WHERE m.isTrashed = 0 AND (
                         m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
-                        OR m.displayName LIKE ?
-                        OR m.bucketName LIKE ?
-                        OR m.relativePath LIKE ?
-                        OR COALESCE(m.locationLabel, '') LIKE ?
-                        OR m.mimeType LIKE ?
+                        OR m.displayName LIKE ? ESCAPE '\'
+                        OR m.bucketName LIKE ? ESCAPE '\'
+                        OR m.relativePath LIKE ? ESCAPE '\'
+                        OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
+                        OR m.mimeType LIKE ? ESCAPE '\'
                     )
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),
@@ -396,11 +415,11 @@ class MediaRepositoryImpl(
                     sql = """
                     SELECT m.* FROM media_items m
                     WHERE m.isTrashed = 0 AND (
-                        m.displayName LIKE ?
-                        OR m.bucketName LIKE ?
-                        OR m.relativePath LIKE ?
-                        OR COALESCE(m.locationLabel, '') LIKE ?
-                        OR m.mimeType LIKE ?
+                        m.displayName LIKE ? ESCAPE '\'
+                        OR m.bucketName LIKE ? ESCAPE '\'
+                        OR m.relativePath LIKE ? ESCAPE '\'
+                        OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
+                        OR m.mimeType LIKE ? ESCAPE '\'
                     )
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),

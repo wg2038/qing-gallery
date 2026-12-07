@@ -42,6 +42,17 @@ class MediaSearchSqlBuilderTest {
     }
 
     @Test
+    fun `like fallback escapes wildcard metacharacters instead of matching everything`() {
+        val spec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "100%_\\",
+            ftsReady = false,
+        )
+
+        assertTrue(spec.sql.contains("LIKE ? ESCAPE '\\'"))
+        assertEquals("%100\\%\\_\\\\%", spec.bindArgs.first())
+    }
+
+    @Test
     fun `fts enabled mode falls back cleanly to like query when only operators remain`() {
         val spec = MediaRepositoryImpl.buildSearchSqlSpec(
             rawQuery = "***():^-",

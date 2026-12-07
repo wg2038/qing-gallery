@@ -11,6 +11,7 @@ import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -123,6 +124,11 @@ class UpdateManager(
                 tempFile.delete()
             }
             emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
+        } catch (ce: CancellationException) {
+            // The caller walked away (screen closed, new check started): stay silent instead of
+            // reporting a bogus failure, but do keep cancellation propagating.
+            runCatching { tempFile.delete() }
+            throw ce
         } catch (t: Throwable) {
             tempFile.delete()
             emit(UpdateInstallState.Error(t.message ?: "Download failed"))
