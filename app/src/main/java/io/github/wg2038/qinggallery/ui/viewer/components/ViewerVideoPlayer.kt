@@ -1,16 +1,18 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.RectF
 import android.view.MotionEvent
+import android.view.TextureView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,8 +59,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
@@ -148,11 +149,13 @@ fun ViewerVideoPlayer(
 
     var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
     var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
-    var durationMs by remember(media.id) { mutableLongStateOf(media.durationMillis.coerceAtLeast(1L)) }
-    var positionMs by remember(media.id) { mutableLongStateOf(0L) }
-    var isScrubbing by remember(media.id) { mutableStateOf(false) }
-    var scrubPositionMs by remember(media.id) { mutableLongStateOf(0L) }
-    var speedIndex by remember(media.id) { mutableIntStateOf(1) } // 1.0f
+    var videoWidth by remember(media.id) {
+        mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.width.toFloat() else 16f)
+    }
+    var videoHeight by remember(media.id) {
+        mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.height.toFloat() else 9f)
+    }
+    var unappliedRotationDegrees by remember(media.id) { mutableIntStateOf(0) }
 
     val exoPlayer = remember(media.id) {
         ExoPlayer.Builder(context).build().apply {
@@ -173,10 +176,6 @@ fun ViewerVideoPlayer(
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
 
-    LaunchedEffect(speedIndex) {
-        exoPlayer.setPlaybackSpeed(PLAYBACK_SPEEDS[speedIndex])
-    }
-
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -189,17 +188,15 @@ fun ViewerVideoPlayer(
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    onVideoSizeResolved(
-                        videoSize.width * videoSize.pixelWidthHeightRatio,
-                        videoSize.height.toFloat(),
-                    )
-                }
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                val playerDur = exoPlayer.duration
-                if (playerDur > 0L) {
-                    durationMs = playerDur
+                    val correctedW = videoSize.width * videoSize.pixelWidthHeightRatio
+                    val rawH = videoSize.height.toFloat()
+                    val swapped = (videoSize.unappliedRotationDegrees % 180) != 0
+                    val resolvedW = if (swapped) rawH else correctedW
+                    val resolvedH = if (swapped) correctedW else rawH
+                    videoWidth = resolvedW
+                    videoHeight = resolvedH
+                    unappliedRotationDegrees = videoSize.unappliedRotationDegrees
+                    onVideoSizeResolved(resolvedW, resolvedH)
                 }
             }
         }
@@ -220,39 +217,13 @@ fun ViewerVideoPlayer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(exoPlayer, isPlaying, isScrubbing) {
-        while (true) {
-            if (!isScrubbing) {
-                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val dur = exoPlayer.duration
-                if (dur > 0L) durationMs = dur
-            }
-            delay(if (isPlaying) 120L else 300L)
-        }
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
         if (!preferThumbnailSurface) {
-            AndroidView(
-                factory = { ctx ->
-                    TouchPassthroughPlayerView(ctx).apply {
-                        player = exoPlayer
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        isClickable = false
-                        isFocusable = false
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                    }
-                },
-                update = { view ->
-                    if (view.player !== exoPlayer) {
-                        view.player = exoPlayer
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
+            ViewerVideoSurface(
+                exoPlayer = exoPlayer,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight,
+                unappliedRotationDegrees = unappliedRotationDegrees,
             )
         }
 
@@ -315,111 +286,255 @@ fun ViewerVideoPlayer(
                 .navigationBarsPadding()
                 .padding(start = 18.dp, end = 18.dp, bottom = 92.dp),
         ) {
-            Surface(
-                shape = QingShapeTokens.AlbumCard,
-                color = Color.Black.copy(alpha = 0.58f),
-                contentColor = Color.White,
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    val displayedPos = if (isScrubbing) scrubPositionMs else positionMs
-                    val safeDur = durationMs.coerceAtLeast(1L)
-                    var sliderFraction by remember(displayedPos, safeDur) {
-                        mutableFloatStateOf((displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f))
-                    }
+            ViewerVideoControlsOverlay(
+                mediaId = media.id,
+                fallbackDurationMillis = media.durationMillis,
+                exoPlayer = exoPlayer,
+                isPlaying = isPlaying,
+                isMuted = isMuted,
+                onToggleMute = onToggleMute,
+            )
+        }
+    }
+}
 
-                    Slider(
-                        value = sliderFraction,
-                        onValueChange = { fraction ->
-                            isScrubbing = true
-                            sliderFraction = fraction
-                            scrubPositionMs = (fraction * safeDur).toLong()
-                        },
-                        onValueChangeFinished = {
-                            exoPlayer.seekTo(scrubPositionMs)
-                            positionMs = scrubPositionMs
-                            isScrubbing = false
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                        ),
+@Composable
+private fun ViewerVideoSurface(
+    exoPlayer: ExoPlayer,
+    videoWidth: Float,
+    videoHeight: Float,
+    unappliedRotationDegrees: Int,
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val maxW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val maxH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
+        val boxAspect = maxW / maxH
+        val (fitW, fitH) = if (aspect > boxAspect) {
+            maxW to (maxW / aspect)
+        } else {
+            (maxH * aspect) to maxH
+        }
+        AndroidView(
+            factory = { ctx ->
+                TouchPassthroughTextureView(ctx).apply {
+                    unappliedRotation = unappliedRotationDegrees
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
                     )
+                    bindPlayer(exoPlayer)
+                }
+            },
+            update = { view ->
+                view.unappliedRotation = unappliedRotationDegrees
+                view.bindPlayer(exoPlayer)
+            },
+            onRelease = { view ->
+                view.unbindPlayer()
+            },
+            modifier = Modifier.size(
+                width = with(density) { fitW.toDp() },
+                height = with(density) { fitH.toDp() },
+            ),
+        )
+    }
+}
 
+@Composable
+private fun ViewerVideoControlsOverlay(
+    mediaId: Long,
+    fallbackDurationMillis: Long,
+    exoPlayer: ExoPlayer,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    onToggleMute: () -> Unit,
+) {
+    var durationMs by remember(mediaId) { mutableLongStateOf(fallbackDurationMillis.coerceAtLeast(1L)) }
+    var positionMs by remember(mediaId) { mutableLongStateOf(0L) }
+    var isScrubbing by remember(mediaId) { mutableStateOf(false) }
+    var scrubPositionMs by remember(mediaId) { mutableLongStateOf(0L) }
+    var speedIndex by remember(mediaId) { mutableIntStateOf(1) } // 1.0f
+
+    LaunchedEffect(exoPlayer, speedIndex) {
+        exoPlayer.setPlaybackSpeed(PLAYBACK_SPEEDS[speedIndex])
+    }
+
+    LaunchedEffect(exoPlayer, isPlaying, isScrubbing) {
+        while (true) {
+            if (!isScrubbing) {
+                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val dur = exoPlayer.duration
+                if (dur > 0L) durationMs = dur
+            }
+            delay(if (isPlaying) 120L else 300L)
+        }
+    }
+
+    Surface(
+        shape = QingShapeTokens.AlbumCard,
+        color = Color.Black.copy(alpha = 0.58f),
+        contentColor = Color.White,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            val displayedPos = if (isScrubbing) scrubPositionMs else positionMs
+            val safeDur = durationMs.coerceAtLeast(1L)
+            var sliderFraction by remember(displayedPos, safeDur) {
+                mutableFloatStateOf((displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f))
+            }
+
+            Slider(
+                value = sliderFraction,
+                onValueChange = { fraction ->
+                    isScrubbing = true
+                    sliderFraction = fraction
+                    scrubPositionMs = (fraction * safeDur).toLong()
+                },
+                onValueChangeFinished = {
+                    exoPlayer.seekTo(scrubPositionMs)
+                    positionMs = scrubPositionMs
+                    isScrubbing = false
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                ),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${formatVideoDuration(displayedPos)} / ${formatVideoDuration(safeDur)}",
+                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.weight(1f),
+                )
+
+                val currentSpeed = PLAYBACK_SPEEDS[speedIndex]
+                val speedText = if (currentSpeed % 1f == 0f) {
+                    "${currentSpeed.toInt()}"
+                } else {
+                    currentSpeed.toString()
+                }
+                Surface(
+                    shape = QingShapeTokens.Pill,
+                    color = Color.White.copy(alpha = 0.16f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .clip(QingShapeTokens.Pill)
+                        .clickable {
+                            speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
+                        },
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${formatVideoDuration(displayedPos)} / ${formatVideoDuration(safeDur)}",
-                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                            color = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.weight(1f),
+                        Icon(
+                            imageVector = QingIcons.Speed,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
                         )
-
-                        val currentSpeed = PLAYBACK_SPEEDS[speedIndex]
-                        val speedText = if (currentSpeed % 1f == 0f) {
-                            "${currentSpeed.toInt()}"
-                        } else {
-                            currentSpeed.toString()
-                        }
-                        Surface(
-                            shape = QingShapeTokens.Pill,
-                            color = Color.White.copy(alpha = 0.16f),
-                            contentColor = Color.White,
-                            modifier = Modifier
-                                .clip(QingShapeTokens.Pill)
-                                .clickable {
-                                    speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
-                                },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = QingIcons.Speed,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.viewer_speed_label, speedText),
-                                    style = MaterialTheme.typography.labelSmall.emphasized().tabularNumbers(),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Surface(
-                            shape = QingShapeTokens.Pill,
-                            color = Color.White.copy(alpha = 0.16f),
-                            contentColor = Color.White,
-                            modifier = Modifier
-                                .clip(QingShapeTokens.Pill)
-                                .clickable(onClick = onToggleMute),
-                        ) {
-                            Icon(
-                                imageVector = if (isMuted) QingIcons.VolumeOff else QingIcons.VolumeUp,
-                                contentDescription = stringResource(
-                                    if (isMuted) R.string.viewer_unmute else R.string.viewer_mute,
-                                ),
-                                modifier = Modifier
-                                    .padding(7.dp)
-                                    .size(18.dp),
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.viewer_speed_label, speedText),
+                            style = MaterialTheme.typography.labelSmall.emphasized().tabularNumbers(),
+                        )
                     }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    shape = QingShapeTokens.Pill,
+                    color = Color.White.copy(alpha = 0.16f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .clip(QingShapeTokens.Pill)
+                        .clickable(onClick = onToggleMute),
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) QingIcons.VolumeOff else QingIcons.VolumeUp,
+                        contentDescription = stringResource(
+                            if (isMuted) R.string.viewer_unmute else R.string.viewer_mute,
+                        ),
+                        modifier = Modifier
+                            .padding(7.dp)
+                            .size(18.dp),
+                    )
                 }
             }
         }
     }
 }
 
-private class TouchPassthroughPlayerView(context: Context) : PlayerView(context) {
+private class TouchPassthroughTextureView(context: Context) : TextureView(context) {
+    private var boundPlayer: ExoPlayer? = null
+
+    var unappliedRotation: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                applyRotationTransform()
+            }
+        }
+
+    init {
+        isOpaque = false
+        isClickable = false
+        isFocusable = false
+        isFocusableInTouchMode = false
+    }
+
+    fun bindPlayer(player: ExoPlayer) {
+        if (boundPlayer !== player) {
+            boundPlayer = player
+            player.setVideoTextureView(this)
+        }
+    }
+
+    fun unbindPlayer() {
+        boundPlayer?.clearVideoTextureView(this)
+        boundPlayer = null
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyRotationTransform()
+    }
+
+    private fun applyRotationTransform() {
+        val viewWidth = width.toFloat()
+        val viewHeight = height.toFloat()
+        val matrix = Matrix()
+        if (viewWidth > 0f && viewHeight > 0f && unappliedRotation != 0) {
+            val pivotX = viewWidth / 2f
+            val pivotY = viewHeight / 2f
+            matrix.postRotate(unappliedRotation.toFloat(), pivotX, pivotY)
+            val originalRect = RectF(0f, 0f, viewWidth, viewHeight)
+            val rotatedRect = RectF()
+            matrix.mapRect(rotatedRect, originalRect)
+            if (rotatedRect.width() > 0f && rotatedRect.height() > 0f) {
+                matrix.postScale(
+                    viewWidth / rotatedRect.width(),
+                    viewHeight / rotatedRect.height(),
+                    pivotX,
+                    pivotY,
+                )
+            }
+        }
+        setTransform(matrix)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
 
     @Suppress("ClickableViewAccessibility")

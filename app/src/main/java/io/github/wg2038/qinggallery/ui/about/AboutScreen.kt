@@ -122,7 +122,6 @@ fun AboutScreen(
                             shape = shape,
                             avatarFile = state.authorAvatarFile,
                             avatarVersion = state.authorAvatarVersion,
-                            isRefreshingAvatar = state.isRefreshingAvatar,
                             onRefreshAvatar = { viewModel.onIntent(AboutIntent.RefreshAvatarClicked) },
                             onOpenProfile = { openUrlExternal(context, QingRepoConfig.AUTHOR_PROFILE_URL) },
                         )

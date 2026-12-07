@@ -18,7 +18,6 @@ class AboutViewModel(
     initialState = AboutUiState(
         authorAvatarFile = authorAvatarStore.state.value.file,
         authorAvatarVersion = authorAvatarStore.state.value.version,
-        isRefreshingAvatar = authorAvatarStore.state.value.isRefreshing,
     ),
 ) {
 
@@ -31,7 +30,6 @@ class AboutViewModel(
                     copy(
                         authorAvatarFile = avatar.file,
                         authorAvatarVersion = avatar.version,
-                        isRefreshingAvatar = avatar.isRefreshing,
                     )
                 }
             }

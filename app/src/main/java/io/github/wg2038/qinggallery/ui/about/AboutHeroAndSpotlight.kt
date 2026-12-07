@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +107,6 @@ internal fun AboutAuthorSpotlightCard(
     shape: RoundedCornerShape,
     avatarFile: File? = null,
     avatarVersion: Long = 0L,
-    isRefreshingAvatar: Boolean = false,
     onRefreshAvatar: (() -> Unit)? = null,
     onOpenProfile: () -> Unit,
     onOpenX: () -> Unit = {},
@@ -147,18 +145,11 @@ internal fun AboutAuthorSpotlightCard(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            if (isRefreshingAvatar && avatarFile == null) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = QingIcons.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = QingIcons.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                            )
                         }
                     }
                     if (avatarFile != null) {
@@ -188,7 +179,7 @@ internal fun AboutAuthorSpotlightCard(
 
                 Text(
                     text = QingRepoConfig.AUTHOR_NAME,
-                    style = MaterialTheme.typography.titleMedium.emphasized(),
+                    style = MaterialTheme.typography.titleLarge.emphasized(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

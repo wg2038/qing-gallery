@@ -13,7 +13,6 @@ data class AboutUiState(
     val needsInstallPermissionGuidance: Boolean = false,
     val authorAvatarFile: File? = null,
     val authorAvatarVersion: Long = 0L,
-    val isRefreshingAvatar: Boolean = false,
 ) : UiState
 
 sealed interface AboutIntent : UiIntent {
