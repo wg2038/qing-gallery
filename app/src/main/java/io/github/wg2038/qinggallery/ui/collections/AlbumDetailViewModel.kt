@@ -19,6 +19,7 @@ import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -45,17 +46,45 @@ class AlbumDetailViewModel(
     ),
 ) {
 
-    private val dateFormatter: TimelineDateFormatter by lazy {
+    private data class LocaleFormatterSpec(
+        val todayLabel: String,
+        val yesterdayLabel: String,
+        val locale: Locale,
+    )
+
+    private val localeFormatterSpec = MutableStateFlow(readLocaleFormatterSpec())
+    private var cachedFormatterSpec: LocaleFormatterSpec? = null
+    private var cachedFormatter: TimelineDateFormatter? = null
+    private var latestItems: List<MediaItem> = emptyList()
+
+    init {
+        observeCollectionItems()
+    }
+
+    private fun readLocaleFormatterSpec(): LocaleFormatterSpec {
         val locales = appContext.resources.configuration.locales
-        DefaultTimelineDateFormatter(
+        return LocaleFormatterSpec(
             todayLabel = appContext.getString(R.string.timeline_today),
             yesterdayLabel = appContext.getString(R.string.timeline_yesterday),
             locale = if (locales.isEmpty) Locale.getDefault() else locales[0],
         )
     }
 
-    init {
-        observeCollectionItems()
+    /**
+     * Fast-scroll bubbles are cached per locale: the destination is no longer recreated on a locale
+     * change, so a formatter kept from construction would keep printing the previous language.
+     */
+    private fun formatterFor(spec: LocaleFormatterSpec): TimelineDateFormatter {
+        val cached = cachedFormatter
+        if (cached != null && cachedFormatterSpec == spec) return cached
+        return DefaultTimelineDateFormatter(
+            todayLabel = spec.todayLabel,
+            yesterdayLabel = spec.yesterdayLabel,
+            locale = spec.locale,
+        ).also {
+            cachedFormatter = it
+            cachedFormatterSpec = spec
+        }
     }
 
     private fun observeCollectionItems() {
@@ -66,6 +95,7 @@ class AlbumDetailViewModel(
                 .map { items -> items to buildFastScrollSections(items) }
                 .flowOn(dispatchers.default)
                 .collect { (items, sections) ->
+                    latestItems = items
                     val validIds = items.asSequence().map { it.id }.toHashSet()
                     setState {
                         val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
@@ -88,7 +118,7 @@ class AlbumDetailViewModel(
     private fun buildFastScrollSections(items: List<MediaItem>): List<FastScrollSection> =
         groupingUseCase.buildFastScrollSections(
             items = items,
-            formatter = dateFormatter,
+            formatter = formatterFor(localeFormatterSpec.value),
         )
 
     private fun observeTargetFlow(): Flow<List<MediaItem>> = when (target) {
@@ -105,6 +135,25 @@ class AlbumDetailViewModel(
 
     override fun onIntent(intent: AlbumDetailIntent) {
         when (intent) {
+            is AlbumDetailIntent.RefreshDateFormatter -> {
+                val next = LocaleFormatterSpec(
+                    todayLabel = intent.todayLabel,
+                    yesterdayLabel = intent.yesterdayLabel,
+                    locale = intent.locale,
+                )
+                if (next == localeFormatterSpec.value) return
+                localeFormatterSpec.value = next
+                if (latestItems.isNotEmpty()) {
+                    val items = latestItems
+                    viewModelScope.launch {
+                        val sections = withContext(dispatchers.default) {
+                            buildFastScrollSections(items)
+                        }
+                        setState { copy(fastScrollSections = sections) }
+                    }
+                }
+            }
+
             is AlbumDetailIntent.ItemTapped -> {
                 if (currentState.isSelectionMode) {
                     toggleId(intent.media.id)

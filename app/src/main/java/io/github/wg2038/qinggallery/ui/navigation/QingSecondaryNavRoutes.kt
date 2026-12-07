@@ -141,12 +141,11 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     }
 
     composable(QingRoute.PLACES_MAP) {
-        val placesFallback = resources.getString(R.string.map_unknown_city)
         val placesViewModel = qingViewModel(key = QingRoute.PLACES_MAP) {
             PlacesMapViewModel(
                 appContext = appContext,
                 mediaRepository = appContainer.mediaRepository,
-                defaultFallbackCityLabel = placesFallback,
+                fallbackCityLabelRes = R.string.map_unknown_city,
                 dispatchers = appContainer.dispatchers,
             )
         }

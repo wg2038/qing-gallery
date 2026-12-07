@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.map
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
 class PlacesMapViewModel(
     private val appContext: Context,
     mediaRepository: MediaRepository,
-    private val defaultFallbackCityLabel: String,
+    @param:StringRes private val fallbackCityLabelRes: Int,
     dispatchers: DispatcherProvider,
 ) : MviViewModel<PlacesMapUiState, PlacesMapIntent, PlacesMapEffect>(
     PlacesMapUiState(
@@ -33,7 +34,8 @@ class PlacesMapViewModel(
             .map { geotaggedMedia ->
                 val cities = LocationClusterUseCase.buildCityPlaces(
                     items = geotaggedMedia,
-                    coordinateFallbackTitle = defaultFallbackCityLabel,
+                    // Resolved per emission so a language switch does not leave stale labels behind.
+                    coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
                 )
                 val totalGeoCount = geotaggedMedia.count {
                     !it.isTrashed && (

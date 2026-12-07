@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
+import java.util.Locale
 
 data class CollectionsUiState(
     val isLoading: Boolean = true,
@@ -77,6 +78,11 @@ data class AlbumDetailUiState(
 }
 
 sealed interface AlbumDetailIntent : UiIntent {
+    data class RefreshDateFormatter(
+        val todayLabel: String,
+        val yesterdayLabel: String,
+        val locale: Locale,
+    ) : AlbumDetailIntent
     data class ItemTapped(val media: MediaItem) : AlbumDetailIntent
     data class ToggleSelection(val mediaId: Long) : AlbumDetailIntent
     data object EnterSelectionModeClicked : AlbumDetailIntent

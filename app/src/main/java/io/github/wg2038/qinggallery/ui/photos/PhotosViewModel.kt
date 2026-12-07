@@ -11,6 +11,7 @@ import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * MVI ViewModel driving the Photos timeline grid, pinch density persistence,
@@ -48,8 +50,25 @@ class PhotosViewModel(
     private var hasReceivedTimelineSnapshot = false
     private var hasCompletedInitialSync = false
     private val optimisticDensityMode = MutableStateFlow<GridDensityMode?>(null)
+    private val dateFormatterSpec = MutableStateFlow(readLocaleFormatterSpec(appContext))
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
+
+    private data class LocaleFormatterSpec(
+        val todayLabel: String,
+        val yesterdayLabel: String,
+        val locale: Locale,
+    )
+
+    private fun readLocaleFormatterSpec(context: Context): LocaleFormatterSpec {
+        val locales = context.resources.configuration.locales
+        val activeLocale = if (!locales.isEmpty) locales[0] else Locale.getDefault()
+        return LocaleFormatterSpec(
+            todayLabel = context.getString(R.string.timeline_today),
+            yesterdayLabel = context.getString(R.string.timeline_yesterday),
+            locale = activeLocale,
+        )
+    }
 
     init {
         observeTimelineAndPreferences()
@@ -81,8 +100,6 @@ class PhotosViewModel(
     }
 
     private fun observeTimelineAndPreferences() {
-        val dateFormatter = buildPhotosDateFormatter(appContext)
-
         viewModelScope.launch {
             preferencesRepository.gridDensityMode
                 .distinctUntilChanged()
@@ -104,11 +121,21 @@ class PhotosViewModel(
             .map { it.usesMonthlyGrouping() }
             .distinctUntilChanged()
 
+        val formatterFlow = dateFormatterSpec
+            .map { spec ->
+                DefaultTimelineDateFormatter(
+                    todayLabel = spec.todayLabel,
+                    yesterdayLabel = spec.yesterdayLabel,
+                    locale = spec.locale,
+                )
+            }
+
         viewModelScope.launch {
             combine(
                 mediaRepository.observeTimelineMedia(),
                 groupingGranularityFlow,
-            ) { items, useMonthly ->
+                formatterFlow,
+            ) { items, useMonthly, dateFormatter ->
                 cachedMediaItems = items
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
@@ -168,6 +195,14 @@ class PhotosViewModel(
                 viewModelScope.launch {
                     performSync()
                 }
+            }
+
+            is PhotosIntent.RefreshDateFormatter -> {
+                dateFormatterSpec.value = LocaleFormatterSpec(
+                    todayLabel = intent.todayLabel,
+                    yesterdayLabel = intent.yesterdayLabel,
+                    locale = intent.locale,
+                )
             }
 
             is PhotosIntent.DensityModeChanged -> {

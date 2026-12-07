@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -64,6 +65,7 @@ import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
+import java.util.Locale
 
 private data class PendingSystemAction(
     val action: MediaActionType,
@@ -96,10 +98,27 @@ fun PhotosScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val throttleController = LocalScrollThrottleController.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val activeLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+    val todayLabel = stringResource(R.string.timeline_today)
+    val yesterdayLabel = stringResource(R.string.timeline_yesterday)
+    LaunchedEffect(activeLocale, todayLabel, yesterdayLabel) {
+        viewModel.onIntent(
+            PhotosIntent.RefreshDateFormatter(
+                todayLabel = todayLabel,
+                yesterdayLabel = yesterdayLabel,
+                locale = activeLocale,
+            ),
+        )
+    }
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 

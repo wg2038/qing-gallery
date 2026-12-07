@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -72,6 +73,7 @@ import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private data class PendingDetailWrite(
@@ -94,6 +96,19 @@ fun AlbumDetailScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val configuration = LocalConfiguration.current
+    val todayLabel = stringResource(R.string.timeline_today)
+    val yesterdayLabel = stringResource(R.string.timeline_yesterday)
+    LaunchedEffect(configuration, todayLabel, yesterdayLabel) {
+        val locales = configuration.locales
+        viewModel.onIntent(
+            AlbumDetailIntent.RefreshDateFormatter(
+                todayLabel = todayLabel,
+                yesterdayLabel = yesterdayLabel,
+                locale = if (locales.isEmpty) Locale.getDefault() else locales[0],
+            ),
+        )
+    }
     val gridState = rememberLazyGridState()
     val throttleController = LocalScrollThrottleController.current
 

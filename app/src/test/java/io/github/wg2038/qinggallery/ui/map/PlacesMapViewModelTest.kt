@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import io.github.wg2038.qinggallery.R
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,7 +120,7 @@ class PlacesMapViewModelTest {
         val vm = PlacesMapViewModel(
             appContext = context,
             mediaRepository = repo,
-            defaultFallbackCityLabel = "Pinned Coordinates",
+            fallbackCityLabelRes = R.string.map_unknown_city,
             dispatchers = testDispatchers(),
         )
         advanceUntilIdle()

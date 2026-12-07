@@ -1,27 +1,15 @@
 package io.github.wg2038.qinggallery.ui.photos
 
-import android.content.Context
 import android.content.IntentSender
 import androidx.annotation.AnyRes
-import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineFeed
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.util.Locale
-
-internal fun buildPhotosDateFormatter(context: Context): DefaultTimelineDateFormatter {
-    val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
-    return DefaultTimelineDateFormatter(
-        todayLabel = context.getString(R.string.timeline_today),
-        yesterdayLabel = context.getString(R.string.timeline_yesterday),
-        locale = activeLocale,
-    )
-}
 
 enum class MediaActionType {
     FAVORITE,
@@ -53,6 +41,11 @@ data class PhotosUiState(
  */
 sealed interface PhotosIntent : UiIntent {
     data object SyncRequested : PhotosIntent
+    data class RefreshDateFormatter(
+        val todayLabel: String,
+        val yesterdayLabel: String,
+        val locale: Locale,
+    ) : PhotosIntent
     data class DensityModeChanged(val mode: GridDensityMode) : PhotosIntent
     data class MediaTapped(val media: MediaItem) : PhotosIntent
     data class ToggleSelection(val mediaId: Long) : PhotosIntent

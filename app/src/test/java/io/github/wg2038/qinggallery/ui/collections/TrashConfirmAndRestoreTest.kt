@@ -52,6 +52,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,6 +64,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -380,5 +382,48 @@ class TrashConfirmAndRestoreTest {
         runCurrent()
         assertTrue(effects.any { it is MediaViewerEffect.CloseViewer })
         collectJob.cancel()
+    }
+
+    @Test
+    fun `album detail rebuilds fast scroll date labels when the locale formatter is refreshed`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val dispatchers = testDispatchers()
+        val mediaRepo = FakeMediaRepo(
+            listOf(item(1L, trashed = false), item(2L, trashed = false), item(3L, trashed = false)),
+        )
+        val coordinator = VaultMoveCoordinator(
+            appContext = context,
+            securityStore = SecurityPreferencesStore(context),
+            vaultRepository = FakeVaultRepo(),
+            mediaRepository = mediaRepo,
+            dispatchers = dispatchers,
+        )
+        val detailVm = AlbumDetailViewModel(
+            target = CollectionTarget.BUCKET,
+            bucketId = 10L,
+            initialTitle = "Camera",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            vaultMoveCoordinator = coordinator,
+            dispatchers = dispatchers,
+        )
+        runCurrent()
+
+        val englishLabels = detailVm.uiState.value.fastScrollSections.map { it.label }
+        assertTrue(englishLabels.isNotEmpty())
+
+        detailVm.onIntent(
+            AlbumDetailIntent.RefreshDateFormatter(
+                todayLabel = "\u4eca\u5929",
+                yesterdayLabel = "\u6628\u5929",
+                locale = Locale.SIMPLIFIED_CHINESE,
+            ),
+        )
+        runCurrent()
+
+        val localizedLabels = detailVm.uiState.value.fastScrollSections.map { it.label }
+        assertEquals(englishLabels.size, localizedLabels.size)
+        assertNotEquals(englishLabels, localizedLabels)
+        assertTrue(localizedLabels.all { it.contains("\u6708") })
     }
 }
