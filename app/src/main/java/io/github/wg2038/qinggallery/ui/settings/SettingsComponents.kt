@@ -3,6 +3,8 @@ package io.github.wg2038.qinggallery.ui.settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +60,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -299,6 +302,15 @@ fun SettingsPaletteSwatch(
         animationSpec = QingTheme.motion.defaultSpatialSpec(),
         label = "palette_scale",
     )
+    // M3E feedback is a spring squish, not a rectangle ripple: the swatch silhouette is the
+    // target, so an unclipped ripple read as a square shadow on a round control.
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = QingMotionTokens.spatialFast(),
+        label = "palette_press",
+    )
     val shape = remember(morphProgress) { resolvePaletteSwatchShape(morphProgress) }
     val ringColor = if (selected) {
         MaterialTheme.colorScheme.primary
@@ -314,6 +326,8 @@ fun SettingsPaletteSwatch(
             .semantics(mergeDescendants = true) { contentDescription = label }
             .selectable(
                 selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),
@@ -323,8 +337,9 @@ fun SettingsPaletteSwatch(
             modifier = Modifier
                 .size(42.dp)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    val combined = scale * pressScale
+                    scaleX = combined
+                    scaleY = combined
                 }
                 .clip(shape)
                 .border(ringWidth, ringColor, shape),
