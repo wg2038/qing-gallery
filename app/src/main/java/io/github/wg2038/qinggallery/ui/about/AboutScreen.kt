@@ -34,7 +34,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
@@ -146,7 +146,7 @@ fun AboutScreen(
                             title = stringResource(R.string.about_check_updates),
                             subtitle = updateStatusText,
                             trailing = if (isUpdating) {
-                                { QingExpressiveLoadingIndicator(modifier = Modifier.size(22.dp)) }
+                                { QingMorphLoadingIndicator(size = 22.dp) }
                             } else {
                                 null
                             },

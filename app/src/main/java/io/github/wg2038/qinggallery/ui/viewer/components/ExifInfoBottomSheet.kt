@@ -34,7 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -75,7 +75,7 @@ fun ExifInfoBottomSheet(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.Center,
             ) {
-                QingExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
+                QingMorphLoadingIndicator(size = 36.dp)
             }
             return@ModalBottomSheet
         }

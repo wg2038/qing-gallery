@@ -62,7 +62,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import io.github.wg2038.qinggallery.ui.security.findHostActivity
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
 import io.github.wg2038.qinggallery.core.designsystem.component.rememberQingPredictiveBackState
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -280,7 +280,7 @@ private fun VaultMemoryImagePreview(
     ) {
         val bmp = decodedBitmap
         if (bmp == null) {
-            QingExpressiveLoadingIndicator(modifier = Modifier.size(40.dp))
+            QingMorphLoadingIndicator(size = 40.dp)
         } else {
             Image(
                 bitmap = bmp,

@@ -39,7 +39,7 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -277,7 +277,7 @@ fun EmptyTimelineState(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isSyncing) {
-                    QingExpressiveLoadingIndicator(modifier = Modifier.size(36.dp))
+                    QingMorphLoadingIndicator(size = 36.dp)
                 } else {
                     Icon(
                         imageVector = QingIcons.PhotosLibrary,

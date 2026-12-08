@@ -19,10 +19,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -50,6 +53,7 @@ fun UpdateLogScreen(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isRefreshing = state.isLoadingCommits || state.isLoadingReleases
+    val pullState = rememberPullToRefreshState()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -93,6 +97,25 @@ fun UpdateLogScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
+            // The stock spinner is replaced by the expressive morphing silhouette, which grows out
+            // of the pull distance instead of appearing as a separate circular progress ring.
+            indicator = {
+                val pullProgress = if (isRefreshing) 1f else pullState.distanceFraction
+                if (pullProgress > 0.01f) {
+                    QingMorphLoadingIndicator(
+                        size = 34.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .graphicsLayer {
+                                val scaled = 0.4f + 0.6f * pullProgress.coerceIn(0f, 1f)
+                                scaleX = scaled
+                                scaleY = scaled
+                                alpha = pullProgress.coerceIn(0f, 1f)
+                                translationY = size.height * 0.35f
+                            },
+                    )
+                }
+            },
         ) {
             LazyColumn(
                 contentPadding = edgeToEdgeListPadding(innerPadding),
