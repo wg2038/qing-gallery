@@ -60,6 +60,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import io.github.wg2038.qinggallery.ui.security.findHostActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveLoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
@@ -100,7 +101,7 @@ fun VaultMediaPreviewDialog(
 
     if (!view.isInEditMode && isPreviewActive) {
         DisposableEffect(Unit) {
-            val window = (view.context as? Activity)?.window
+            val window = view.context.findHostActivity()?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, view) }
             val prevStatusLight = controller?.isAppearanceLightStatusBars ?: false
             val prevNavLight = controller?.isAppearanceLightNavigationBars ?: false

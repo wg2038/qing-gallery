@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.core.designsystem.theme
 
-import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -9,12 +8,13 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import io.github.wg2038.qinggallery.ui.security.findHostActivity
 import com.materialkolor.rememberDynamicColorScheme
 
 val LocalQingThemeConfig = staticCompositionLocalOf { QingThemeConfig() }
@@ -60,14 +60,16 @@ fun QingGalleryTheme(
         isDark = isDark,
     )
 
+    // System bar icon polarity follows the resolved app theme, not the system dark mode that
+    // `enableEdgeToEdge()` baked into the window, so a light system with a dark app (or the reverse)
+    // still gets readable clock and nav icons. `findHostActivity` unwraps the themed context.
     val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !isDark
-            insetsController.isAppearanceLightNavigationBars = !isDark
-        }
+    LaunchedEffect(isDark, view) {
+        if (view.isInEditMode) return@LaunchedEffect
+        val window = view.context.findHostActivity()?.window ?: return@LaunchedEffect
+        val insetsController = WindowCompat.getInsetsController(window, view)
+        insetsController.isAppearanceLightStatusBars = !isDark
+        insetsController.isAppearanceLightNavigationBars = !isDark
     }
 
     val typography = remember(config.useSystemFont) {
