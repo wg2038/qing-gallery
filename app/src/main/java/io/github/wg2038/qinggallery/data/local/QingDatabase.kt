@@ -76,7 +76,7 @@ abstract class QingDatabase : RoomDatabase() {
                     return
                 }
                 dropFtsObjects(db)
-                if (tryInstallFts4(db)) {
+                if (tryInstallFts4(db, rebuild = !isCreate)) {
                     isFtsTableReady = true
                     return
                 }
@@ -142,7 +142,10 @@ abstract class QingDatabase : RoomDatabase() {
                 true
             }.getOrDefault(false)
 
-            private fun tryInstallFts4(db: SupportSQLiteDatabase): Boolean = runCatching {
+            private fun tryInstallFts4(
+                db: SupportSQLiteDatabase,
+                rebuild: Boolean,
+            ): Boolean = runCatching {
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts4(
@@ -186,6 +189,11 @@ abstract class QingDatabase : RoomDatabase() {
                     END
                     """.trimIndent(),
                 )
+                if (rebuild) {
+                    // A table created on an existing database starts empty and external-content
+                    // FTS4 never backfills by itself, so rebuild once from media_items.
+                    db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')")
+                }
                 true
             }.getOrDefault(false)
 

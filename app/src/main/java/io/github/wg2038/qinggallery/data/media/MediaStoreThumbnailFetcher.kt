@@ -22,6 +22,7 @@ import coil3.request.Options
 import coil3.size.pxOrElse
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -121,8 +122,13 @@ class MediaStoreThumbnailFetcher(
      */
     private suspend fun readThumbnailFromDiskCache(key: String): Bitmap? = withContext(Dispatchers.IO) {
         val cache = diskCache ?: return@withContext null
-        val snapshot = runCatching { cache.openSnapshot(key) }.getOrNull()
-            ?: return@withContext null
+        val snapshot = try {
+            cache.openSnapshot(key)
+        } catch (_: IOException) {
+            return@withContext null
+        } catch (_: RuntimeException) {
+            return@withContext null
+        } ?: return@withContext null
         try {
             val file = snapshot.data.toFile()
             if (file.length() <= 0L) return@withContext null
@@ -131,49 +137,78 @@ class MediaStoreThumbnailFetcher(
                 inScaled = false
             }
             BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
             null
         } finally {
-            runCatching { snapshot.close() }
+            try {
+                snapshot.close()
+            } catch (_: RuntimeException) {
+                // Already closing a best-effort cache entry.
+            }
         }
     }
 
     /**
-     * Compresses and commits the thumbnail on the IO pool so the fetch result is returned to the
-     * main thread immediately; failed writes are rolled back with [DiskCache.Editor.abort].
+     * Compresses and commits the thumbnail on a bounded IO lane so the fetch result is returned to
+     * the main thread immediately; failed writes are rolled back with [DiskCache.Editor.abort].
+     * When both disk lanes are busy the cache write is dropped on purpose instead of queuing
+     * decoded bitmaps behind a fast fling.
      */
     private fun writeThumbnailToDiskCache(key: String, bitmap: Bitmap) {
         val cache = diskCache ?: return
+        if (!diskWriteSemaphore.tryAcquire()) return
         diskWriteScope.launch {
-            // Hardware bitmaps cannot be compressed, so fall back to a software copy for the write.
-            val compressible = if (bitmap.config == Bitmap.Config.HARDWARE) {
-                runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
-            } else {
-                bitmap
-            } ?: return@launch
-
-            val editor = runCatching { cache.openEditor(key) }.getOrNull() ?: run {
-                if (compressible !== bitmap) compressible.recycle()
-                return@launch
-            }
-            var committed = false
             try {
-                val written = FileOutputStream(editor.data.toFile()).use { out ->
-                    compressible.compress(THUMBNAIL_COMPRESS_FORMAT, THUMBNAIL_COMPRESS_QUALITY, out)
+                // Hardware bitmaps cannot be compressed, so fall back to a software copy for the write.
+                val compressible = if (bitmap.config == Bitmap.Config.HARDWARE) {
+                    try {
+                        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                } else {
+                    bitmap
+                } ?: return@launch
+
+                val editor = try {
+                    cache.openEditor(key)
+                } catch (_: IOException) {
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                } ?: run {
+                    if (compressible !== bitmap) compressible.recycle()
+                    return@launch
                 }
-                if (written) {
-                    editor.commit()
-                    committed = true
+                var committed = false
+                try {
+                    val written = FileOutputStream(editor.data.toFile()).use { out ->
+                        compressible.compress(THUMBNAIL_COMPRESS_FORMAT, THUMBNAIL_COMPRESS_QUALITY, out)
+                    }
+                    if (written) {
+                        editor.commit()
+                        committed = true
+                    }
+                } catch (_: IOException) {
+                    // Fall through to abort so a partially written entry never poisons the cache.
+                } catch (_: RuntimeException) {
+                    // Corrupt/closed editor or bitmap state; abort below.
+                } finally {
+                    if (!committed) {
+                        try {
+                            editor.abort()
+                        } catch (_: RuntimeException) {
+                            // Editor already closed.
+                        }
+                    }
+                    if (compressible !== bitmap) {
+                        compressible.recycle()
+                    }
                 }
-            } catch (_: Throwable) {
-                // Fall through to abort so a partially written entry never poisons the cache.
             } finally {
-                if (!committed) {
-                    runCatching { editor.abort() }
-                }
-                if (compressible !== bitmap) {
-                    compressible.recycle()
-                }
+                diskWriteSemaphore.release()
             }
         }
     }
@@ -202,10 +237,15 @@ class MediaStoreThumbnailFetcher(
                 }
             }
 
-            val osThumb = runCatching {
+            val osThumb = try {
                 context.contentResolver.loadThumbnail(uri, Size(dim, dim), signal)
-            }.getOrElse { err ->
-                if (err is CancellationException) throw err
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: RuntimeException) {
                 null
             }
             if (osThumb != null || signal.isCanceled) {
@@ -232,18 +272,30 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val retriever = MediaMetadataRetriever()
-        return runCatching {
+        val frame = try {
             retriever.setDataSource(context, uri)
-            if (signal.isCanceled) return@runCatching null
-            retriever.getScaledFrameAtTime(
-                0L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                dim,
-                dim,
-            )
-        }.getOrNull().also {
-            runCatching { retriever.release() }
+            if (signal.isCanceled) {
+                null
+            } else {
+                retriever.getScaledFrameAtTime(
+                    0L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    dim,
+                    dim,
+                )
+            }
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: IOException) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: RuntimeException) {
+                // Retriever already released or in an invalid native state.
+            }
         }
+        return frame
     }
 
     private fun decodeExtremeAspectCenterCrop(
@@ -253,7 +305,7 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        return runCatching {
+        return try {
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val srcW = info.size.width.coerceAtLeast(1)
@@ -269,7 +321,11 @@ class MediaStoreThumbnailFetcher(
                 val top = ((scaledH - cropSize) / 2).coerceAtLeast(0)
                 decoder.crop = Rect(left, top, left + cropSize, top + cropSize)
             }
-        }.getOrNull()
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     private fun decodeImageFallback(
@@ -279,7 +335,7 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        return runCatching {
+        return try {
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val srcW = info.size.width.coerceAtLeast(1)
@@ -304,7 +360,11 @@ class MediaStoreThumbnailFetcher(
                     )
                 }
             }
-        }.getOrNull()
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     class Factory(
@@ -327,6 +387,9 @@ class MediaStoreThumbnailFetcher(
     private companion object {
         val imageSemaphore = Semaphore(permits = 5)
         val videoFallbackSemaphore = Semaphore(permits = 2)
+
+        /** Caps thumbnail compression writes so a fast fling cannot pile decoded bitmaps on disk IO. */
+        val diskWriteSemaphore = Semaphore(permits = 2)
 
         /**
          * Thumbnails above this aspect ratio (true panoramas / long screenshots) are center-cropped

@@ -29,16 +29,42 @@ class MediaSearchSqlBuilderTest {
     }
 
     @Test
-    fun `fts enabled mode sanitizes tokens and includes match plus like fallback`() {
+    fun `fts enabled mode sanitizes tokens and skips the like fallback for ascii words`() {
         val spec = MediaRepositoryImpl.buildSearchSqlSpec(
             rawQuery = "trip* (2025)",
             ftsReady = true,
         )
 
         assertTrue(spec.sql.contains("media_fts MATCH ?"))
-        assertEquals("trip* AND 2025*", spec.bindArgs.first())
-        assertEquals(6, spec.bindArgs.size)
-        assertEquals("%trip* (2025)%", spec.bindArgs[1])
+        assertFalse(spec.sql.contains("LIKE ?"))
+        assertEquals(listOf("trip* AND 2025*"), spec.bindArgs)
+    }
+
+    @Test
+    fun `cjk substring searches use the like path because unicode61 cannot segment them`() {
+        val spec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "杭州",
+            ftsReady = true,
+        )
+
+        assertFalse(spec.sql.contains("media_fts"))
+        assertEquals(5, spec.bindArgs.size)
+        assertEquals("%杭州%", spec.bindArgs.first())
+        assertTrue(MediaRepositoryImpl.containsCjkText("2025年杭州"))
+        assertFalse(MediaRepositoryImpl.containsCjkText("hangzhou 2025"))
+    }
+
+    @Test
+    fun `punctuation and underscore queries keep the literal like path`() {
+        val spec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "IMG_2024.jpg",
+            ftsReady = true,
+        )
+
+        assertFalse(spec.sql.contains("media_fts"))
+        assertEquals("%IMG\\_2024.jpg%", spec.bindArgs.first())
+        assertFalse(MediaRepositoryImpl.isFtsIndexFriendlyQuery(listOf("IMG_2024.jpg")))
+        assertTrue(MediaRepositoryImpl.isFtsIndexFriendlyQuery(listOf("IMG", "2024")))
     }
 
     @Test

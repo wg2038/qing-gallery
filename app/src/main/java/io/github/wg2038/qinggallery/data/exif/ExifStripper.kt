@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlin.math.max
 
 /**
@@ -152,7 +153,9 @@ object ExifStripper {
         } catch (ce: CancellationException) {
             destFile.delete()
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
             false
         }
 
@@ -175,7 +178,9 @@ object ExifStripper {
         } catch (ce: CancellationException) {
             destFile.delete()
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
             false
         }
 
@@ -219,7 +224,9 @@ object ExifStripper {
         } catch (ce: CancellationException) {
             jpegFile.delete()
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
             false
         } finally {
             bitmap.recycle()
@@ -252,7 +259,9 @@ object ExifStripper {
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
             null
         }
         if (imageDecoderBitmap != null) return imageDecoderBitmap
@@ -265,7 +274,9 @@ object ExifStripper {
             )
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
             null
         }
     }
@@ -281,10 +292,7 @@ object ExifStripper {
     private fun fileProviderUriOrDelete(context: Context, file: File): Uri? =
         try {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        } catch (ce: CancellationException) {
-            file.delete()
-            throw ce
-        } catch (_: Throwable) {
+        } catch (_: RuntimeException) {
             file.delete()
             null
         }

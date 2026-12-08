@@ -31,11 +31,12 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -162,7 +163,11 @@ class VideoEditorViewModel(
             VideoEditorIntent.ExportTrimmedVideo -> startTransformerExport()
             VideoEditorIntent.CancelExport -> {
                 exportJob?.cancel()
-                activeTransformer?.cancel()
+                try {
+                    activeTransformer?.cancel()
+                } catch (_: RuntimeException) {
+                    // Transformer already stopped.
+                }
                 activeTransformer = null
                 setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
             }
@@ -172,6 +177,7 @@ class VideoEditorViewModel(
     private fun selectVideo(media: MediaItem) {
         thumbnailJob?.cancel()
         thumbnailsLoadedForMediaId = -1L
+        val previousThumbnails = currentState.timelineThumbnails
         val dur = media.durationMillis.coerceAtLeast(0L)
         setState {
             copy(
@@ -187,6 +193,7 @@ class VideoEditorViewModel(
                 isLoadingThumbnails = dur > 0L,
             )
         }
+        previousThumbnails.forEach { if (!it.isRecycled) it.recycle() }
         if (dur > 0L) {
             loadTimelineThumbnails(media, dur)
         }
@@ -207,7 +214,7 @@ class VideoEditorViewModel(
                         ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                             ?.toLongOrNull()
                             ?.coerceAtLeast(1L)
-                        ?: return@withContext emptyList()
+                        ?: return@withContext emptyList<Bitmap>()
 
                     val frameCount = FILMSTRIP_FRAME_COUNT
                     for (idx in 0 until frameCount) {
@@ -229,11 +236,24 @@ class VideoEditorViewModel(
                         }
                     }
                     collected
-                } catch (_: Throwable) {
+                } catch (ce: CancellationException) {
+                    collected.forEach { if (!it.isRecycled) it.recycle() }
+                    throw ce
+                } catch (_: IOException) {
+                    collected
+                } catch (_: RuntimeException) {
                     collected
                 } finally {
-                    runCatching { retriever.release() }
+                    try {
+                        retriever.release()
+                    } catch (_: RuntimeException) {
+                        // Retriever already released or in an invalid native state.
+                    }
                 }
+            }
+            if (!isActive) {
+                frames.forEach { if (!it.isRecycled) it.recycle() }
+                return@launch
             }
             if (currentState.selectedMedia?.id == media.id) {
                 setState {
@@ -242,6 +262,9 @@ class VideoEditorViewModel(
                         isLoadingThumbnails = false,
                     )
                 }
+            } else {
+                // A picker switch made this run stale: recycle every frame instead of leaking it.
+                frames.forEach { if (!it.isRecycled) it.recycle() }
             }
         }
     }
@@ -284,10 +307,18 @@ class VideoEditorViewModel(
                     )
                     orientedFrame.recycle()
                     inserted
-                } catch (_: Throwable) {
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: IOException) {
+                    null
+                } catch (_: RuntimeException) {
                     null
                 } finally {
-                    runCatching { retriever.release() }
+                    try {
+                        retriever.release()
+                    } catch (_: RuntimeException) {
+                        // Retriever already released or in an invalid native state.
+                    }
                 }
             }
             if (saved != null) {
@@ -310,13 +341,19 @@ class VideoEditorViewModel(
         setState { copy(isExportingVideo = true, exportProgressPercent = 0) }
         sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
-        exportJob = viewModelScope.launch(Dispatchers.Main) {
-            val exportDir = File(appContext.cacheDir, "video_export").apply { mkdirs() }
-            val tempOut = File(exportDir, "trim_${System.currentTimeMillis()}.mp4")
+        exportJob = viewModelScope.launch(dispatchers.main) {
+            var tempOut: File? = null
             try {
+                val outputFile = withContext(dispatchers.io) {
+                    val exportDir = File(appContext.cacheDir, "video_export").apply { mkdirs() }
+                    File(exportDir, "trim_${System.currentTimeMillis()}.mp4").also { output ->
+                        if (output.exists()) output.delete()
+                    }
+                }
+                tempOut = outputFile
                 val success = runTransformerAsync(
                     sourceUri = media.contentUri.toUri(),
-                    outputFile = tempOut,
+                    outputFile = outputFile,
                     startMs = startMs,
                     endMs = endMs,
                     muteAudio = mute,
@@ -327,22 +364,32 @@ class VideoEditorViewModel(
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
                     return@launch
                 }
-                val savedUri = MediaStoreExportHelper.saveVideoFileToMovies(
-                    context = appContext,
-                    sourceFile = tempOut,
-                    filePrefix = "QING_TRIM",
-                )
+                val savedUri = withContext(dispatchers.io) {
+                    MediaStoreExportHelper.saveVideoFileToMovies(
+                        context = appContext,
+                        sourceFile = outputFile,
+                        filePrefix = "QING_TRIM",
+                    )
+                }
                 if (savedUri != null) {
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     sendEffect(VideoEditorEffect.VideoExportedExit)
                 } else {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
                 }
-            } catch (_: CancellationException) {
-                // Cancelled cleanly by user
+            } catch (ce: CancellationException) {
+                // User cancelled: keep propagating cancellation after the finally cleanup.
+                throw ce
             } finally {
                 activeTransformer = null
-                runCatching { tempOut.delete() }
+                val staleOutput = tempOut
+                if (staleOutput != null) {
+                    withContext(NonCancellable + dispatchers.io) {
+                        if (staleOutput.exists() && !staleOutput.delete()) {
+                            staleOutput.deleteOnExit()
+                        }
+                    }
+                }
                 setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
             }
         }
@@ -358,7 +405,7 @@ class VideoEditorViewModel(
         rotationDegreesCw: Int,
     ): Boolean = suspendCancellableCoroutine { cont ->
         val progressHolder = ProgressHolder()
-        val pollJob = viewModelScope.launch(Dispatchers.Main) {
+        val pollJob = viewModelScope.launch(dispatchers.main) {
             while (isActive) {
                 val t = activeTransformer ?: break
                 val state = t.getProgress(progressHolder)
@@ -427,11 +474,15 @@ class VideoEditorViewModel(
 
         cont.invokeOnCancellation {
             pollJob.cancel()
-            runCatching { transformer.cancel() }
+            try {
+                transformer.cancel()
+            } catch (_: RuntimeException) {
+                // Transformer already stopped.
+            }
         }
-        runCatching {
+        try {
             transformer.start(edited, outputFile.absolutePath)
-        }.onFailure {
+        } catch (_: RuntimeException) {
             pollJob.cancel()
             if (cont.isActive) cont.resume(false)
         }
@@ -442,8 +493,14 @@ class VideoEditorViewModel(
         thumbnailJob?.cancel()
         pickerObserverJob?.cancel()
         exportJob?.cancel()
-        activeTransformer?.cancel()
+        try {
+            activeTransformer?.cancel()
+        } catch (_: RuntimeException) {
+            // Transformer already stopped.
+        }
+        val thumbnails = currentState.timelineThumbnails
         setState { copy(timelineThumbnails = emptyList()) }
+        thumbnails.forEach { if (!it.isRecycled) it.recycle() }
     }
 
     private companion object {

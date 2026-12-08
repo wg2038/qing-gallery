@@ -24,6 +24,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
 import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -195,9 +196,17 @@ class ReverseGeocodeWorker(
         if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
             return item.latitude!! to item.longitude!!
         }
-        val uri = runCatching { item.contentUri.toUri() }.getOrNull() ?: return null
+        val uri = try {
+            item.contentUri.toUri()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         val targetUri = if (hasMediaLocation) {
-            runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
+            try {
+                MediaStore.setRequireOriginal(uri)
+            } catch (_: RuntimeException) {
+                uri
+            }
         } else {
             uri
         }
@@ -217,14 +226,18 @@ class ReverseGeocodeWorker(
     }
 
     private fun extractImageExifLatLong(uri: Uri): Pair<Double, Double>? {
-        return runCatching {
+        return try {
             applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
-                val latLong = ExifInterface(stream).latLong ?: return@runCatching null
+                val latLong = ExifInterface(stream).latLong ?: return null
                 val lat = latLong.getOrNull(0)
                 val lon = latLong.getOrNull(1)
                 if (LocationNormalizer.isValidCoordinate(lat, lon)) lat!! to lon!! else null
             }
-        }.getOrNull()
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     private fun extractVideoIso6709(uri: Uri): Pair<Double, Double>? {
@@ -233,10 +246,14 @@ class ReverseGeocodeWorker(
             retriever.setDataSource(applicationContext, uri)
             val rawLocation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
             Iso6709LocationParser.parse(rawLocation)
-        } catch (_: Throwable) {
+        } catch (_: RuntimeException) {
             null
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: RuntimeException) {
+                // Retriever already released or in an invalid native state.
+            }
         }
     }
 
@@ -259,7 +276,7 @@ class ReverseGeocodeWorker(
     private suspend fun queryGeocoder(lat: Double, lon: Double, locale: Locale): String? {
         return withTimeoutOrNull(2500L) {
             suspendCancellableCoroutine { cont ->
-                runCatching {
+                try {
                     val geocoder = Geocoder(applicationContext, locale)
                     geocoder.getFromLocation(
                         lat,
@@ -284,7 +301,7 @@ class ReverseGeocodeWorker(
                             }
                         },
                     )
-                }.onFailure {
+                } catch (_: RuntimeException) {
                     if (cont.isActive) cont.resume(null)
                 }
             }

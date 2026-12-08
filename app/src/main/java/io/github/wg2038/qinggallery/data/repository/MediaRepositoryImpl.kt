@@ -390,6 +390,8 @@ class MediaRepositoryImpl(
     )
 
     companion object {
+        private val asciiSearchToken = Regex("[A-Za-z0-9]+")
+
         /**
          * Escapes SQL `LIKE` metacharacters so a query such as `%` or `_` searches for that
          * literal character instead of matching every row.
@@ -407,38 +409,55 @@ class MediaRepositoryImpl(
             }
         }
 
+        /** True when every FTS token is a plain ASCII word, so prefix MATCH is exact enough. */
+        internal fun isFtsIndexFriendlyQuery(sanitizedTokens: List<String>): Boolean =
+            sanitizedTokens.isNotEmpty() && sanitizedTokens.all { it.matches(asciiSearchToken) }
+
+        /**
+         * CJK scripts are not segmented by the `unicode61` tokenizer into searchable substrings,
+         * so they must keep the `LIKE` path to preserve substring semantics.
+         */
+        internal fun containsCjkText(text: String): Boolean = text.any { char ->
+            val code = char.code
+            code in 0x2E80..0x9FFF ||
+                code in 0xF900..0xFAFF ||
+                code in 0x3040..0x30FF ||
+                code in 0xAC00..0xD7AF ||
+                code in 0x20000..0x2FA1F
+        }
+
         internal fun buildSearchSqlSpec(
             rawQuery: String,
             ftsReady: Boolean,
         ): MediaSearchSqlSpec {
             val clean = rawQuery.trim()
-            val ftsTokens = clean
+            val sanitizedTokens = clean
                 .split(Regex("\\s+"))
                 .mapNotNull { token ->
-                    val sanitized = token.replace(Regex("[\"'*():^-]"), "").trim()
-                    if (sanitized.isEmpty()) null else "$sanitized*"
+                    token.replace(Regex("[\"'*():^-]"), "").trim().takeIf { it.isNotEmpty() }
                 }
-                .joinToString(" AND ")
+            val ftsTokens = sanitizedTokens.joinToString(" AND ") { "$it*" }
 
             val likePattern = "%${escapeLikePattern(clean)}%"
-            val useFts = ftsReady && ftsTokens.isNotEmpty()
+            val useFts = ftsReady &&
+                ftsTokens.isNotEmpty() &&
+                isFtsIndexFriendlyQuery(sanitizedTokens) &&
+                !containsCjkText(clean)
             return if (useFts) {
+                // Plain ASCII words are fully served by the FTS index; adding OR LIKE here forced
+                // SQLite to scan every media row, defeating the index for the common search path.
                 MediaSearchSqlSpec(
                     sql = """
                     SELECT m.* FROM media_items m
-                    WHERE m.isTrashed = 0 AND (
+                    WHERE m.isTrashed = 0 AND
                         m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
-                        OR m.displayName LIKE ? ESCAPE '\'
-                        OR m.bucketName LIKE ? ESCAPE '\'
-                        OR m.relativePath LIKE ? ESCAPE '\'
-                        OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
-                        OR m.mimeType LIKE ? ESCAPE '\'
-                    )
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),
-                    bindArgs = listOf(ftsTokens, likePattern, likePattern, likePattern, likePattern, likePattern),
+                    bindArgs = listOf(ftsTokens),
                 )
             } else {
+                // CJK substrings, filenames with punctuation, or an unavailable FTS table need
+                // the literal LIKE scan because unicode61 cannot match arbitrary substrings.
                 MediaSearchSqlSpec(
                     sql = """
                     SELECT m.* FROM media_items m

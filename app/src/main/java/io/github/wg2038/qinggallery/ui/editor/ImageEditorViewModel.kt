@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
@@ -219,6 +220,9 @@ class ImageEditorViewModel(
     }
 
     private fun loadImage(media: MediaItem) {
+        val previous = currentState
+        val previousPreviewJob = previewRenderJob
+        previousPreviewJob?.cancel()
         setState {
             copy(
                 selectedMedia = media,
@@ -261,6 +265,45 @@ class ImageEditorViewModel(
                     filterThumbBitmap = thumb,
                 )
             }
+            releaseReplacedPreviewBitmaps(
+                previous = previous,
+                current = currentState,
+                pendingPreviewJob = previousPreviewJob,
+            )
+        }
+    }
+
+    /**
+     * Releases bitmaps replaced by a new image. The old full-resolution source is only recycled
+     * after a still-running preview render (which reads it on a worker) completes; derived thumb
+     * and stage bitmaps are no longer referenced by any render job and can go right away.
+     */
+    private fun releaseReplacedPreviewBitmaps(
+        previous: ImageEditorUiState,
+        current: ImageEditorUiState,
+        pendingPreviewJob: Job?,
+    ) {
+        val live = listOfNotNull(
+            current.originalBitmap,
+            current.stageBitmap,
+            current.filterThumbBitmap,
+        )
+        fun isLive(bitmap: Bitmap): Boolean = live.any { it === bitmap }
+
+        val oldOriginal = previous.originalBitmap
+        if (oldOriginal != null && !isLive(oldOriginal)) {
+            if (pendingPreviewJob != null && !pendingPreviewJob.isCompleted) {
+                pendingPreviewJob.invokeOnCompletion {
+                    if (!oldOriginal.isRecycled) oldOriginal.recycle()
+                }
+            } else if (!oldOriginal.isRecycled) {
+                oldOriginal.recycle()
+            }
+        }
+        listOf(previous.stageBitmap, previous.filterThumbBitmap).forEach { bitmap ->
+            if (bitmap != null && bitmap !== oldOriginal && !isLive(bitmap) && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
         }
     }
 
@@ -278,7 +321,11 @@ class ImageEditorViewModel(
                     snapshot.strokes.isNotEmpty()
                 ))
         if (!hasStageMutations) {
+            val previousStage = snapshot.stageBitmap
             setState { copy(stageBitmap = orig) }
+            if (previousStage != null && previousStage !== orig && !previousStage.isRecycled) {
+                previousStage.recycle()
+            }
             return
         }
         previewRenderJob = viewModelScope.launch(dispatchers.default) {
@@ -299,7 +346,12 @@ class ImageEditorViewModel(
                 if (stage !== orig) stage.recycle()
                 return@launch
             }
-            setState { copy(stageBitmap = stage) }
+            var supersededStage: Bitmap? = null
+            setState {
+                supersededStage = stageBitmap.takeIf { it !== orig && it !== stage }
+                copy(stageBitmap = stage)
+            }
+            supersededStage?.takeIf { !it.isRecycled }?.recycle()
         }
     }
 
@@ -360,6 +412,8 @@ class ImageEditorViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        val state = currentState
+        val pendingPreviewJob = previewRenderJob
         previewRenderJob?.cancel()
         pickerObserverJob?.cancel()
         setState {
@@ -368,6 +422,21 @@ class ImageEditorViewModel(
                 stageBitmap = null,
                 filterThumbBitmap = null,
             )
+        }
+        // A cancelled but still running preview job may be reading the original on a worker; wait
+        // for it to finish before recycling. The derived stage/thumb are safe to release now.
+        val original = state.originalBitmap
+        if (original != null) {
+            if (pendingPreviewJob != null && !pendingPreviewJob.isCompleted) {
+                pendingPreviewJob.invokeOnCompletion {
+                    if (!original.isRecycled) original.recycle()
+                }
+            } else if (!original.isRecycled) {
+                original.recycle()
+            }
+        }
+        listOf(state.stageBitmap, state.filterThumbBitmap).forEach { bitmap ->
+            if (bitmap != null && bitmap !== original && !bitmap.isRecycled) bitmap.recycle()
         }
     }
 }

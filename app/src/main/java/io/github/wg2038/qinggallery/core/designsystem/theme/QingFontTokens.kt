@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.core.content.res.ResourcesCompat
 import io.github.wg2038.qinggallery.R
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -142,10 +141,12 @@ internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
     override fun loadBlocking(context: Context, font: AndroidFont): Typeface? {
         val qingFont = font as? QingVariableFont ?: return null
         typefaceCache[qingFont]?.let { return it }
-        return typefaceCache.computeIfAbsent(qingFont) {
-            runCatching { buildPlatformFallbackTypeface(context, qingFont) }
-                .getOrElse { loadLegacyFallbackTypeface(context, qingFont) }
+        val built = try {
+            buildPlatformFallbackTypeface(context, qingFont)
+        } catch (_: RuntimeException) {
+            return null
         }
+        return typefaceCache.putIfAbsent(qingFont, built) ?: built
     }
 
     override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? {
@@ -186,12 +187,6 @@ internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
             .setStyle(PlatformFontStyle(targetWeight, slant))
             .setSystemFallback("sans-serif")
             .build()
-    }
-
-    private fun loadLegacyFallbackTypeface(context: Context, qingFont: QingVariableFont): Typeface {
-        val base = runCatching { ResourcesCompat.getFont(context, qingFont.resId) }.getOrNull()
-            ?: Typeface.SANS_SERIF
-        return Typeface.create(base, qingFont.weight.weight, false)
     }
 }
 
@@ -280,7 +275,7 @@ internal suspend fun prewarmPrimaryFonts(context: Context) {
                     QingVariableTypefaceLoader.awaitLoad(appContext, androidFont)
                 } catch (ce: CancellationException) {
                     throw ce
-                } catch (_: Throwable) {
+                } catch (_: RuntimeException) {
                     // Best-effort font warmup; Compose retries lazily via FontFamily.Resolver if needed.
                 }
             }

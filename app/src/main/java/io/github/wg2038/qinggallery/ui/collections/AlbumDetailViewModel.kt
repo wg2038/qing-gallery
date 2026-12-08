@@ -11,13 +11,12 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
-import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
-import io.github.wg2038.qinggallery.domain.usecase.TimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -50,9 +49,6 @@ class AlbumDetailViewModel(
     )
 
     private val localeFormatterSpec = MutableStateFlow(readLocaleFormatterSpec())
-    private var cachedFormatterSpec: LocaleFormatterSpec? = null
-    private var cachedFormatter: TimelineDateFormatter? = null
-    private var latestItems: List<MediaItem> = emptyList()
 
     init {
         observeCollectionItems()
@@ -67,32 +63,28 @@ class AlbumDetailViewModel(
         )
     }
 
-    /**
-     * Fast-scroll bubbles are cached per locale: the destination is no longer recreated on a locale
-     * change, so a formatter kept from construction would keep printing the previous language.
-     */
-    private fun formatterFor(spec: LocaleFormatterSpec): TimelineDateFormatter {
-        val cached = cachedFormatter
-        if (cached != null && cachedFormatterSpec == spec) return cached
-        return DefaultTimelineDateFormatter(
-            todayLabel = spec.todayLabel,
-            yesterdayLabel = spec.yesterdayLabel,
-            locale = spec.locale,
-        ).also {
-            cachedFormatter = it
-            cachedFormatterSpec = spec
-        }
-    }
-
     private fun observeCollectionItems() {
         viewModelScope.launch {
-            observeTargetFlow()
+            // Locale changes and item updates are combined into one pipeline so the formatter and
+            // fast-scroll sections are produced from a single immutable snapshot on one worker.
+            combine(
+                observeTargetFlow(),
+                localeFormatterSpec,
+            ) { items, formatterSpec ->
+                val formatter = DefaultTimelineDateFormatter(
+                    todayLabel = formatterSpec.todayLabel,
+                    yesterdayLabel = formatterSpec.yesterdayLabel,
+                    locale = formatterSpec.locale,
+                )
+                items to groupingUseCase.buildFastScrollSections(
+                    items = items,
+                    formatter = formatter,
+                )
+            }
                 // Room already emits `effectiveDateMillis DESC, id DESC`; only derive
                 // the fast-scroll anchors so the grid never re-sorts on the main thread.
-                .map { items -> items to buildFastScrollSections(items) }
                 .flowOn(dispatchers.default)
                 .collect { (items, sections) ->
-                    latestItems = items
                     val validIds = items.asSequence().map { it.id }.toHashSet()
                     setState {
                         val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
@@ -111,12 +103,6 @@ class AlbumDetailViewModel(
                 }
         }
     }
-
-    private fun buildFastScrollSections(items: List<MediaItem>): List<FastScrollSection> =
-        groupingUseCase.buildFastScrollSections(
-            items = items,
-            formatter = formatterFor(localeFormatterSpec.value),
-        )
 
     private fun observeTargetFlow(): Flow<List<MediaItem>> = when (target) {
         CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()
@@ -140,16 +126,8 @@ class AlbumDetailViewModel(
                     locale = intent.locale,
                 )
                 if (next == localeFormatterSpec.value) return
+                // The combine pipeline rebuilds fast-scroll sections with the new formatter.
                 localeFormatterSpec.value = next
-                if (latestItems.isNotEmpty()) {
-                    val items = latestItems
-                    viewModelScope.launch {
-                        val sections = withContext(dispatchers.default) {
-                            buildFastScrollSections(items)
-                        }
-                        setState { copy(fastScrollSections = sections) }
-                    }
-                }
             }
 
             is AlbumDetailIntent.ItemTapped -> {

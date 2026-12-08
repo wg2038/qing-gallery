@@ -88,9 +88,7 @@ class PhotosViewModel(
             if (!hasCompletedInitialSync) {
                 hasCompletedInitialSync = true
                 if (hasReceivedTimelineSnapshot) {
-                    setState {
-                        copy(isInitialLoading = timelineFeed.isEmpty && !hasCompletedInitialSync)
-                    }
+                    setState { copy(isInitialLoading = false) }
                 }
             }
         }
@@ -133,7 +131,6 @@ class PhotosViewModel(
                 groupingGranularityFlow,
                 formatterFlow,
             ) { items, useMonthly, dateFormatter ->
-                cachedMediaItems = items
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
                 val groupingDensity = if (useMonthly) GridDensityMode.MONTHLY_5 else GridDensityMode.STANDARD_3
@@ -146,12 +143,16 @@ class PhotosViewModel(
                 )
                 val validIds = items.asSequence().map { it.id }.toHashSet()
                 TimelineSnapshotBundle(
+                    items = items,
                     feed = feed,
                     validIds = validIds,
                 )
             }
                 .flowOn(dispatchers.default)
                 .collect { bundle ->
+                    // Non-atomic snapshots stay on the main-thread collector; previously this field
+                    // was written from the default dispatcher while selection read it on main.
+                    cachedMediaItems = bundle.items
                     hasReceivedTimelineSnapshot = true
                     if (!initialSnapshotHasMedia.isCompleted) {
                         initialSnapshotHasMedia.complete(bundle.validIds.isNotEmpty())
@@ -182,6 +183,7 @@ class PhotosViewModel(
     }
 
     private data class TimelineSnapshotBundle(
+        val items: List<MediaItem>,
         val feed: io.github.wg2038.qinggallery.domain.usecase.TimelineFeed,
         val validIds: Set<Long>,
     )

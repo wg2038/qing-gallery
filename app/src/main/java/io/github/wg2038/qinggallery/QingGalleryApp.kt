@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.time.Instant
@@ -137,7 +138,11 @@ class QingAppContainer(
      */
     fun prewarmImageLoaderAsync() {
         appScope.launch(dispatchers.io) {
-            runCatching { SingletonImageLoader.get(appContext) }
+            try {
+                SingletonImageLoader.get(appContext)
+            } catch (_: RuntimeException) {
+                // Coil will retry lazily on the first grid bind.
+            }
         }
     }
 
@@ -146,18 +151,34 @@ class QingAppContainer(
             delay(DEFERRED_STARTUP_WORK_DELAY_MS)
             runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
             runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
-            runStartupWorkSafely {
+            runLegacyArtifactMigrationOnce()
+        }
+    }
+
+    /** Legacy cleanup runs once per install instead of on every cold start. */
+    private fun runLegacyArtifactMigrationOnce() {
+        val prefs = appContext.getSharedPreferences(STARTUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, false)) return
+
+        runStartupWorkSafely {
+            if (WorkManager.isInitialized()) {
                 val workManager = WorkManager.getInstance(appContext)
                 workManager.cancelUniqueWork(LEGACY_UPDATE_CHECK_WORK_NAME)
                 workManager.cancelUniqueWork(LEGACY_AI_INDEXER_WORK_NAME)
             }
-            cleanupLegacyAiArtifacts()
         }
+        cleanupLegacyAiArtifacts()
+        prefs.edit().putBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, true).commit()
     }
 
     private fun cleanupLegacyAiArtifacts() {
-        runCatching { File(appContext.filesDir, "ai_models").deleteRecursively() }
-        runCatching { File(appContext.filesDir, "face_thumbs").deleteRecursively() }
+        listOf("ai_models", "face_thumbs").forEach { dirName ->
+            try {
+                File(appContext.filesDir, dirName).deleteRecursively()
+            } catch (_: SecurityException) {
+                // Legacy directory unreadable; nothing left to clean.
+            }
+        }
     }
 
     private inline fun runStartupWorkSafely(block: () -> Unit) {
@@ -165,7 +186,7 @@ class QingAppContainer(
             block()
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: RuntimeException) {
             // Best-effort deferred maintenance should never terminate process startup.
         }
     }
@@ -174,6 +195,8 @@ class QingAppContainer(
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
         const val LEGACY_UPDATE_CHECK_WORK_NAME = "qing_periodic_update_check"
         const val LEGACY_AI_INDEXER_WORK_NAME = "qing_local_ai_indexer"
+        const val STARTUP_MIGRATION_PREFS = "qing_startup_migrations"
+        const val KEY_LEGACY_ARTIFACT_MIGRATION_DONE = "legacy_artifact_migration_done"
     }
 }
 
@@ -199,11 +222,15 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
             val fullTrace = buildCrashReportText(thread.name, throwable)
-            runCatching {
+            try {
                 val baseDir = getExternalFilesDir(null) ?: filesDir
                 File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
+            } catch (_: IOException) {
+                // Crash reporting is best effort; the recovery screen still receives the trace.
+            } catch (_: SecurityException) {
+                // Storage is unavailable in this crash context.
             }
-            val launchedRecovery = runCatching {
+            val launchedRecovery = try {
                 startActivity(
                     CrashRecoveryActivity.createLaunchIntent(
                         context = this,
@@ -211,7 +238,10 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                         stackTrace = fullTrace,
                     ),
                 )
-            }.isSuccess
+                true
+            } catch (_: RuntimeException) {
+                false
+            }
             if (!launchedRecovery && previousHandler != null) {
                 previousHandler.uncaughtException(thread, throwable)
             } else {
