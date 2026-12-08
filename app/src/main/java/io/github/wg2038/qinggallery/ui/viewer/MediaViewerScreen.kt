@@ -17,6 +17,9 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -57,6 +60,7 @@ import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
+import io.github.wg2038.qinggallery.ui.security.findHostActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
@@ -452,7 +456,9 @@ fun MediaViewerScreen(
         }
     }
 
-    LaunchedEffect(heroState.enterReady, skipEnterAnimation) {
+    // Deliberately keyed on `enterReady` alone: a recomposition that flips `skipEnterAnimation`
+    // after the spring started used to restart this effect and cut the entrance short.
+    LaunchedEffect(heroState.enterReady) {
         if (heroState.enterReady && !heroState.isClosing) {
             if (skipEnterAnimation) {
                 // Coming back from an editor: the grid is covered, so a shared bounds replay from a
@@ -568,7 +574,7 @@ fun MediaViewerScreen(
     }
 
     if (!view.isInEditMode) {
-        val window = (view.context as? Activity)?.window
+        val window = view.context.findHostActivity()?.window
         val controller = remember(window, view) { window?.let { WindowCompat.getInsetsController(it, view) } }
         val prevStatusLight = remember(controller) { controller?.isAppearanceLightStatusBars ?: false }
         val prevNavLight = remember(controller) { controller?.isAppearanceLightNavigationBars ?: false }
@@ -826,10 +832,18 @@ fun MediaViewerScreen(
         }
 
         if (!heroState.isClosing) {
+            // Same entrance as the floating gallery nav bar: a low-bounce vertical settle, so the
+            // chrome arrives instead of blinking in.
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(QingMotionTokens.effectsFast()),
-                exit = fadeOut(QingMotionTokens.effectsFast()),
+                enter = fadeIn(QingMotionTokens.effectsDefault()) + slideInVertically(
+                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                    initialOffsetY = { -it / 2 },
+                ),
+                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    targetOffsetY = { -it / 2 },
+                ),
                 modifier = Modifier
                     .align(Alignment.TopCenter),
             ) {
@@ -861,8 +875,17 @@ fun MediaViewerScreen(
 
             AnimatedVisibility(
                 visible = chromeVisible && state.currentMedia != null,
-                enter = fadeIn(QingMotionTokens.effectsFast()),
-                exit = fadeOut(QingMotionTokens.effectsFast()),
+                enter = fadeIn(QingMotionTokens.effectsDefault()) + slideInVertically(
+                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                    initialOffsetY = { it / 2 },
+                ) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = QingMotionTokens.spatialFast(),
+                ),
+                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
+                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    targetOffsetY = { it },
+                ),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()

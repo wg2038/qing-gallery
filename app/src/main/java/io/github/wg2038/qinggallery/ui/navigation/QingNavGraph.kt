@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -326,8 +325,10 @@ fun QingNavGraph(
                         }
                     }
                     // Entry count survives the editor detour: the second time this session composes
-                    // the viewer is already on screen, so the shared bounds replay is skipped.
-                    val viewerEnterCount = remember { mutableIntStateOf(0) }
+                    // the viewer is already on screen, so the shared bounds replay is skipped. The
+                    // holder is deliberately not snapshot state, otherwise bumping it after the first
+                    // frame would recompose with `skipEnterAnimation = true` and cut the enter spring.
+                    val viewerEnterCount = remember { intArrayOf(0) }
                     CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
                         val viewerViewModel = qingViewModel(
                             key = "media_viewer_${session.sessionId}",
@@ -347,10 +348,10 @@ fun QingNavGraph(
                         if (isEditorOnTop) {
                             return@CompositionLocalProvider
                         }
-                        LaunchedEffect(Unit) { viewerEnterCount.intValue += 1 }
+                        LaunchedEffect(Unit) { viewerEnterCount[0] += 1 }
                         MediaViewerScreen(
                             viewModel = viewerViewModel,
-                            skipEnterAnimation = viewerEnterCount.intValue > 0,
+                            skipEnterAnimation = viewerEnterCount[0] > 0,
                             onNavigateBack = {
                                 if (viewerSession?.sessionId == session.sessionId) {
                                     boundsRegistry.hiddenMediaId = null
