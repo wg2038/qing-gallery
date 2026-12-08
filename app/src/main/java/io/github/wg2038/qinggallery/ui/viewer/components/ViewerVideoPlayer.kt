@@ -73,7 +73,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.ui.components.sharePointerInputWithSiblings
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
 
@@ -426,9 +425,7 @@ private fun ViewerVideoControlsOverlay(
         shape = QingShapeTokens.AlbumCard,
         color = Color.Black.copy(alpha = 0.58f),
         contentColor = Color.White,
-        // Lets horizontal swipes that start on the control strip's empty space reach the
-        // HorizontalPager underneath, while the Slider and buttons keep their own gestures.
-        modifier = Modifier.sharePointerInputWithSiblings(),
+        modifier = Modifier,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -461,9 +458,7 @@ private fun ViewerVideoControlsOverlay(
             )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .sharePointerInputWithSiblings(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

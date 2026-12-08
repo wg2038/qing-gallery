@@ -70,7 +70,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
-import io.github.wg2038.qinggallery.ui.components.sharePointerInputWithSiblings
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ActivePageHeroSource
@@ -824,8 +823,7 @@ fun MediaViewerScreen(
                 enter = fadeIn(QingMotionTokens.effectsFast()),
                 exit = fadeOut(QingMotionTokens.effectsFast()),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .sharePointerInputWithSiblings(),
+                    .align(Alignment.TopCenter),
             ) {
                 val current = state.currentMedia
                 val dateText = remember(current?.effectiveDateMillis, activeLocale) {
@@ -860,8 +858,7 @@ fun MediaViewerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                    .sharePointerInputWithSiblings(),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 val current = state.currentMedia
                 if (current != null) {
