@@ -110,6 +110,7 @@ fun MediaViewerScreen(
     onNavigateBack: () -> Unit,
     onEditMedia: (Long, MediaType) -> Unit,
     modifier: Modifier = Modifier,
+    skipEnterAnimation: Boolean = false,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -451,23 +452,30 @@ fun MediaViewerScreen(
         }
     }
 
-    LaunchedEffect(heroState.enterReady) {
+    LaunchedEffect(heroState.enterReady, skipEnterAnimation) {
         if (heroState.enterReady && !heroState.isClosing) {
-            heroState.isEnterAnimating = true
-            try {
-                if (heroState.hasSourceBounds) {
-                    heroState.enterProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = QingMotionTokens.sharedBoundsSpring(),
-                    )
-                } else {
-                    heroState.enterProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = QingMotionTokens.spatialNoBouncy(),
-                    )
-                }
-            } finally {
+            if (skipEnterAnimation) {
+                // Coming back from an editor: the grid is covered, so a shared bounds replay from a
+                // tile the user cannot see would only flash. Present the surface settled instead.
+                heroState.enterProgress.snapTo(1f)
                 heroState.isEnterAnimating = false
+            } else {
+                heroState.isEnterAnimating = true
+                try {
+                    if (heroState.hasSourceBounds) {
+                        heroState.enterProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = QingMotionTokens.sharedBoundsSpring(),
+                        )
+                    } else {
+                        heroState.enterProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = QingMotionTokens.spatialNoBouncy(),
+                        )
+                    }
+                } finally {
+                    heroState.isEnterAnimating = false
+                }
             }
         }
     }

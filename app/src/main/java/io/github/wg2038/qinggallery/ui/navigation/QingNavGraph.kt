@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -305,6 +307,9 @@ fun QingNavGraph(
                 )
             }
 
+            val viewerRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+            val isEditorOnTop = viewerRoute == QingToolboxRoute.IMAGE_EDITOR_PATTERN ||
+                viewerRoute == QingToolboxRoute.VIDEO_EDITOR_PATTERN
             viewerSession?.let { session ->
                 key(session.sessionId) {
                     val viewerStoreOwner = remember {
@@ -320,6 +325,9 @@ fun QingNavGraph(
                             }
                         }
                     }
+                    // Entry count survives the editor detour: the second time this session composes
+                    // the viewer is already on screen, so the shared bounds replay is skipped.
+                    val viewerEnterCount = remember { mutableIntStateOf(0) }
                     CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
                         val viewerViewModel = qingViewModel(
                             key = "media_viewer_${session.sessionId}",
@@ -336,8 +344,13 @@ fun QingNavGraph(
                                 dispatchers = appContainer.dispatchers,
                             )
                         }
+                        if (isEditorOnTop) {
+                            return@CompositionLocalProvider
+                        }
+                        LaunchedEffect(Unit) { viewerEnterCount.intValue += 1 }
                         MediaViewerScreen(
                             viewModel = viewerViewModel,
+                            skipEnterAnimation = viewerEnterCount.intValue > 0,
                             onNavigateBack = {
                                 if (viewerSession?.sessionId == session.sessionId) {
                                     boundsRegistry.hiddenMediaId = null
@@ -345,10 +358,6 @@ fun QingNavGraph(
                                 }
                             },
                             onEditMedia = { targetId, mediaType ->
-                                if (viewerSession?.sessionId == session.sessionId) {
-                                    boundsRegistry.hiddenMediaId = null
-                                    viewerSession = null
-                                }
                                 if (mediaType == MediaType.VIDEO) {
                                     navController.navigate(QingToolboxRoute.videoEditor(targetId))
                                 } else {

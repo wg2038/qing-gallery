@@ -237,6 +237,9 @@
     <string name="toolbox_no_media_available">目前圖庫沒有可選媒體。</string>
 
     <string name="editor_title">圖片編輯器</string>
+    <string name="editor_exit_title">放棄修改？</string>
+    <string name="editor_exit_message">現在離開編輯器，所做的修改將不會保留。</string>
+    <string name="editor_exit_confirm">離開</string>
     <string name="editor_undo">復原</string>
     <string name="editor_redo">重做</string>
     <string name="editor_reset">重設</string>
