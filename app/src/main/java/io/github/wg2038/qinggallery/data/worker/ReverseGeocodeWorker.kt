@@ -22,6 +22,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
+import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -46,8 +47,12 @@ class ReverseGeocodeWorker(
 
         if (inputData.getBoolean(KEY_RESET_MISSING_GPS, false)) {
             mediaRepo.resetMissingLocationFlags()
+            mediaRepo.markLocationLabelsStale()
         }
 
+        val appLocale = applicationContext.resources.configuration.locales
+            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+        val languageIsChinese = LocationLabelScript.isChinese(appLocale)
         val hasMediaLocation = MediaPermissionChecker.hasMediaLocationPermission(applicationContext)
         val batch = mediaRepo.getMediaNeedingLocationScan(limit = BATCH_SIZE)
         if (batch.isEmpty()) return Result.success()
@@ -103,7 +108,9 @@ class ReverseGeocodeWorker(
 
             val (lat, lon) = coords
             val existingLabel = item.locationLabel?.takeIf { it.isNotBlank() }
-            if (existingLabel != null) {
+            val existingMatchesLanguage = existingLabel != null &&
+                LocationNormalizer.matchesLanguage(existingLabel, appLocale)
+            if (existingLabel != null && existingMatchesLanguage) {
                 queueLocationWrite(
                     id = item.id,
                     latitude = lat,
@@ -126,15 +133,26 @@ class ReverseGeocodeWorker(
                 null
             }
 
-            if (!resolvedLabel.isNullOrBlank()) {
+            val localizedLabel = resolvedLabel?.let { LocationLabelScript.normalize(it, appLocale) }
+            if (!localizedLabel.isNullOrBlank()) {
                 queueLocationWrite(
                     id = item.id,
                     latitude = lat,
                     longitude = lon,
-                    locationLabel = resolvedLabel,
+                    locationLabel = localizedLabel,
                     geocodeStatus = MediaItem.GEOCODE_RESOLVED,
                 )
                 resolvedInBatch++
+            } else if (existingLabel != null) {
+                // Refresh attempt produced nothing (offline or an untranslatable name):
+                // keep what we had rather than removing the only place name we know.
+                queueLocationWrite(
+                    id = item.id,
+                    latitude = lat,
+                    longitude = lon,
+                    locationLabel = existingLabel,
+                    geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                )
             } else {
                 stillNeedsReverse = true
                 queueLocationWrite(
@@ -219,10 +237,26 @@ class ReverseGeocodeWorker(
     }
 
     private suspend fun reverseGeocodeAsync(lat: Double, lon: Double): String? {
+        val appLocale = applicationContext.resources.configuration.locales
+            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+        val label = queryGeocoder(lat, lon, appLocale)
+        // Providers that transliterate Chinese places ("Dong Guan Shi") still answer in Chinese
+        // when asked, so retry before persisting a romanized label nobody wants to read.
+        if (label != null &&
+            LocationLabelScript.isChinese(appLocale) &&
+            !LocationNormalizer.hasHanCharacters(label)
+        ) {
+            val chineseLocale = LocationLabelScript.chineseGeocoderLocale(appLocale)
+            return queryGeocoder(lat, lon, chineseLocale) ?: label
+        }
+        return label
+    }
+
+    private suspend fun queryGeocoder(lat: Double, lon: Double, locale: Locale): String? {
         return withTimeoutOrNull(2500L) {
             suspendCancellableCoroutine { cont ->
                 runCatching {
-                    val geocoder = Geocoder(applicationContext, Locale.getDefault())
+                    val geocoder = Geocoder(applicationContext, locale)
                     geocoder.getFromLocation(
                         lat,
                         lon,

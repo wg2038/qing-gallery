@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -161,10 +162,26 @@ class LocalExifResolver(
 
     private suspend fun reverseGeocode(lat: Double, lon: Double): String? {
         if (!Geocoder.isPresent()) return null
+        val appLocale = context.resources.configuration.locales
+            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+        val label = queryGeocoder(lat, lon, appLocale)
+        // Some providers transliterate Chinese places ("Dong Guan Shi") even for a zh device.
+        // Ask once more in Chinese and keep the native name when the provider has one.
+        if (label != null &&
+            LocationLabelScript.isChinese(appLocale) &&
+            !LocationNormalizer.hasHanCharacters(label)
+        ) {
+            val chineseLocale = LocationLabelScript.chineseGeocoderLocale(appLocale)
+            return queryGeocoder(lat, lon, chineseLocale) ?: label
+        }
+        return label
+    }
+
+    private suspend fun queryGeocoder(lat: Double, lon: Double, locale: Locale): String? {
         return withTimeoutOrNull(2200L) {
             suspendCancellableCoroutine { cont ->
                 runCatching {
-                    val geocoder = Geocoder(context, Locale.getDefault())
+                    val geocoder = Geocoder(context, locale)
                     geocoder.getFromLocation(
                         lat,
                         lon,
@@ -190,11 +207,14 @@ class LocalExifResolver(
 
     private fun formatAddress(address: Address?): String? {
         if (address == null) return null
-        return LocationNormalizer.formatComponents(
+        val label = LocationNormalizer.formatComponents(
             locality = address.locality,
             subLocality = address.subLocality,
             adminArea = address.adminArea,
             countryName = address.countryName,
-        )
+        ) ?: return null
+        val appLocale = context.resources.configuration.locales
+            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+        return LocationLabelScript.normalize(label, appLocale)
     }
 }

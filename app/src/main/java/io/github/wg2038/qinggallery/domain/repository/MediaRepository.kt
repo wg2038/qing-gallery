@@ -131,6 +131,9 @@ interface MediaRepository {
 
     suspend fun resetMissingLocationFlags()
 
+    /** Re-queues every stored place name so the next scan re-derives it in the current locale. */
+    suspend fun markLocationLabelsStale()
+
     suspend fun getTrashedMedia(): List<MediaItem>
 
     suspend fun getMediaByIds(ids: List<Long>): List<MediaItem>

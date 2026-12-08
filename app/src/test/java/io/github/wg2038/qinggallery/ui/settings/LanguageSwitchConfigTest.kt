@@ -162,6 +162,7 @@ class LanguageSwitchConfigTest {
             override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> = emptyList()
             override suspend fun updateLocationScanResult(id: Long, latitude: Double?, longitude: Double?, locationLabel: String?, geocodeStatus: Int) {}
             override suspend fun resetMissingLocationFlags() {}
+            override suspend fun markLocationLabelsStale() {}
             override suspend fun getTrashedMedia(): List<MediaItem> = emptyList()
             override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = emptyList()
         }

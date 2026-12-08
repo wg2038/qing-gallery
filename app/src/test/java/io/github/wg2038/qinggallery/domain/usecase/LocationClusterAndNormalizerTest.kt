@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class LocationClusterAndNormalizerTest {
 
@@ -31,11 +32,86 @@ class LocationClusterAndNormalizerTest {
             adminArea = "北京市",
             countryName = "中国",
         )
-        assertEquals("北京市 · 朝阳区 · 中国", label)
+        assertEquals("北京市", label)
         assertEquals("北京市", LocationNormalizer.extractCityTitle(label))
-        assertEquals("朝阳区 · 中国", LocationNormalizer.extractSecondaryRegion(label))
+        assertNull(LocationNormalizer.extractSecondaryRegion(label))
 
         assertEquals("3027:12016", LocationNormalizer.coordinateBucketKey(30.2741, 120.1551))
+    }
+
+    @Test
+    fun `normalizer keeps city and province and drops romanized suffixes`() {
+        val label = LocationNormalizer.formatComponents(
+            locality = "Dong Guan Shi",
+            subLocality = null,
+            adminArea = "Guang Dong Sheng",
+            countryName = "China",
+        )
+        assertEquals("Dongguan · Guangdong", label)
+        assertEquals("Dongguan", LocationNormalizer.extractCityTitle(label))
+        assertEquals("Guangdong", LocationNormalizer.extractSecondaryRegion(label))
+    }
+
+    @Test
+    fun `normalizer keeps the country only when the city stands alone outside china`() {
+        assertEquals(
+            "Tokyo · Japan",
+            LocationNormalizer.formatComponents(
+                locality = "Tokyo",
+                subLocality = null,
+                adminArea = "Tokyo",
+                countryName = "Japan",
+            ),
+        )
+        assertEquals(
+            "New York · United States",
+            LocationNormalizer.formatComponents(
+                locality = "New York",
+                subLocality = null,
+                adminArea = "New York",
+                countryName = "United States",
+            ),
+        )
+        assertEquals(
+            "Guangdong",
+            LocationNormalizer.formatComponents(
+                locality = null,
+                subLocality = null,
+                adminArea = "Guang Dong Sheng",
+                countryName = "China",
+            ),
+        )
+    }
+
+    @Test
+    fun `display drops the province for chinese and keeps both for latin locales`() {
+        val label = "Dongguan · Guangdong"
+        assertEquals("Dongguan", LocationNormalizer.formatForDisplay(label, Locale.SIMPLIFIED_CHINESE))
+        assertEquals("Dongguan", LocationNormalizer.formatForDisplay(label, Locale.TRADITIONAL_CHINESE))
+        assertEquals("Dongguan, Guangdong", LocationNormalizer.formatForDisplay(label, Locale.US))
+        assertEquals("Dongguan, Guangdong", LocationNormalizer.formatForDisplay(label, Locale.UK))
+
+        val nativeLabel = "东莞 · 广东"
+        assertEquals("东莞", LocationNormalizer.formatForDisplay(nativeLabel, Locale.SIMPLIFIED_CHINESE))
+        assertEquals("东莞, 广东", LocationNormalizer.formatForDisplay(nativeLabel, Locale.US))
+        assertNull(LocationNormalizer.formatForDisplay(null, Locale.US))
+    }
+
+    @Test
+    fun `language match decides which stored labels survive a language switch`() {
+        assertTrue(LocationNormalizer.matchesLanguage("东莞 · 广东", Locale.SIMPLIFIED_CHINESE))
+        assertTrue(!LocationNormalizer.matchesLanguage("东莞 · 广东", Locale.US))
+        assertTrue(LocationNormalizer.matchesLanguage("Dongguan · Guangdong", Locale.US))
+        assertTrue(!LocationNormalizer.matchesLanguage("Dongguan · Guangdong", Locale.SIMPLIFIED_CHINESE))
+        assertTrue(!LocationNormalizer.matchesLanguage(null, Locale.SIMPLIFIED_CHINESE))
+    }
+
+    @Test
+    fun `han detection drives the chinese geocoder retry`() {
+        assertTrue(LocationNormalizer.hasHanCharacters("东莞市"))
+        assertTrue(LocationNormalizer.hasHanCharacters("Dongguan · 广东"))
+        assertTrue(!LocationNormalizer.hasHanCharacters("Dongguan · Guangdong"))
+        assertTrue(!LocationNormalizer.hasHanCharacters(null))
     }
 
     @Test

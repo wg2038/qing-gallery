@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
@@ -63,6 +64,9 @@ enum class QingAppLanguage(
         fun apply(context: Context, language: QingAppLanguage) {
             val localeManager = context.getSystemService(LocaleManager::class.java) ?: return
             localeManager.applicationLocales = LocaleList.forLanguageTags(language.languageTag)
+            // Place names come from the system geocoder in the app language, so switching it has
+            // to re-resolve them instead of leaving a mix of both behind.
+            ReverseGeocodeWorker.enqueueIncremental(context, resetMissingGps = true)
         }
     }
 }

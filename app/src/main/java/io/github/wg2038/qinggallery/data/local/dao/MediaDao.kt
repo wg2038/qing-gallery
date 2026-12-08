@@ -250,6 +250,15 @@ interface MediaDao {
     @Query(
         """
         UPDATE media_items
+        SET geocodeStatus = 0
+        WHERE isTrashed = 0 AND locationLabel IS NOT NULL
+        """,
+    )
+    suspend fun markLocationLabelsStale()
+
+    @Query(
+        """
+        UPDATE media_items
         SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel, geocodeStatus = :geocodeStatus
         WHERE id = :id
         """,

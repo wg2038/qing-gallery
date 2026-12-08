@@ -42,9 +42,18 @@ object LocationNormalizer {
         return "$latBucket:$lonBucket"
     }
 
+    /** Latin transliterations of Chinese administrative levels, e.g. "Dong Guan Shi". */
+    private val ADMIN_SUFFIX_TOKENS = setOf("shi", "sheng", "qu", "zhou", "xian", "zizhiqu")
+
+    private val CHINA_ALIASES = setOf("china", "prc", "cn", "中国", "中國", "中华人民共和国", "中華人民共和國")
+
+    private const val SEPARATOR = " · "
+
     /**
-     * Deduplicates and orders city/district/province/country components into a compact label
-     * matching FTS search expectations.
+     * Builds the persisted `city · province` label used by search, place grouping and the viewer.
+     *
+     * Only two levels are kept on purpose: districts and country names made the label read like a
+     * postal address, and the country is dropped whenever the city already implies it.
      */
     fun formatComponents(
         locality: String?,
@@ -52,31 +61,93 @@ object LocationNormalizer {
         adminArea: String?,
         countryName: String?,
     ): String? {
-        val rawParts = listOf(locality, subLocality, adminArea, countryName)
-        val seenLower = HashSet<String>(4)
-        val normalized = ArrayList<String>(3)
-        for (raw in rawParts) {
-            val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-            val key = clean.lowercase(Locale.ROOT)
-            if (seenLower.add(key)) {
-                normalized.add(clean)
-                if (normalized.size >= 3) break
-            }
+        val city = sanitizeComponent(locality) ?: sanitizeComponent(subLocality)
+        val region = sanitizeComponent(adminArea)
+        val country = sanitizeComponent(countryName)
+
+        val parts = ArrayList<String>(2)
+        city?.let(parts::add)
+        region?.takeIf { candidate -> parts.none { it.equals(candidate, ignoreCase = true) } }?.let(parts::add)
+
+        if (parts.isEmpty()) {
+            parts += country ?: return null
+        } else if (parts.size == 1 &&
+            !country.isNullOrBlank() &&
+            !isChinaAlias(country) &&
+            !country.equals(parts.first(), ignoreCase = true)
+        ) {
+            // Sole city outside China keeps its country, e.g. "Tokyo · Japan".
+            parts += country
         }
-        return normalized.joinToString(" · ").ifBlank { null }
+        return parts.joinToString(SEPARATOR)
     }
 
-    fun extractCityTitle(locationLabel: String?): String? {
-        val trimmed = locationLabel?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val parts = trimmed.split("·").map { it.trim() }.filter { it.isNotEmpty() }
-        return parts.firstOrNull() ?: trimmed
+    /**
+     * Renders a persisted label for display.
+     *
+     * Chinese reads big-to-small and rarely needs the province, so only the city is shown;
+     * Latin locales follow the city-first convention and join the two levels with a comma.
+     */
+    fun formatForDisplay(locationLabel: String?, locale: Locale): String? {
+        val parts = splitLabel(locationLabel)
+            ?.map { LocationLabelScript.normalize(it, locale) }
+            ?.mapNotNull(::sanitizeComponent)
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return if (locale.language.equals("zh", ignoreCase = true)) {
+            parts.first()
+        } else {
+            parts.take(2).joinToString(", ")
+        }
     }
 
-    fun extractSecondaryRegion(locationLabel: String?): String? {
-        val trimmed = locationLabel?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val parts = trimmed.split("·").map { it.trim() }.filter { it.isNotEmpty() }
-        return if (parts.size > 1) parts.drop(1).joinToString(" · ") else null
+    fun splitLabel(locationLabel: String?): List<String>? =
+        locationLabel
+            ?.split("·")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+
+    fun hasHanCharacters(text: String?): Boolean =
+        text?.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } == true
+
+    /**
+     * True when [locationLabel] was produced for [locale] — same language family and, for Chinese,
+     * the same script — so a language switch can tell which stored names still need re-resolving.
+     */
+    fun matchesLanguage(locationLabel: String?, locale: Locale): Boolean {
+        if (locationLabel == null) return false
+        val isChinese = LocationLabelScript.isChinese(locale)
+        if (hasHanCharacters(locationLabel) != isChinese) return false
+        return !isChinese || LocationLabelScript.isCompatible(locationLabel, locale)
     }
+
+    private fun isChinaAlias(country: String): Boolean =
+        CHINA_ALIASES.contains(country.trim().lowercase(Locale.ROOT))
+
+    /**
+     * Drops romanized administrative suffixes and collapses the remaining syllables, so
+     * "Dong Guan Shi" becomes "Dongguan" while native names are left untouched.
+     */
+    private fun sanitizeComponent(raw: String?): String? {
+        val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (clean.any { it.code > 127 }) return clean
+
+        val tokens = clean.split(' ').filter { it.isNotBlank() }
+        if (tokens.size < 2) return clean
+        if (tokens.last().lowercase(Locale.ROOT) !in ADMIN_SUFFIX_TOKENS) return clean
+
+        return tokens.dropLast(1).mapIndexed { index, token ->
+            val lower = token.lowercase(Locale.ROOT)
+            if (index == 0) lower.replaceFirstChar { it.uppercase() } else lower
+        }.joinToString("")
+    }
+
+    fun extractCityTitle(locationLabel: String?): String? =
+        splitLabel(locationLabel)?.firstOrNull()
+
+    fun extractSecondaryRegion(locationLabel: String?): String? =
+        splitLabel(locationLabel)?.drop(1)?.takeIf { it.isNotEmpty() }?.joinToString(SEPARATOR)
 }
 
 data class CityPlaceGroup(

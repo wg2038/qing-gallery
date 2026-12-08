@@ -360,6 +360,10 @@ class MediaRepositoryImpl(
         }
     }
 
+    override suspend fun markLocationLabelsStale() {
+        withContext(dispatchers.io) { mediaDao.markLocationLabelsStale() }
+    }
+
     override suspend fun resetMissingLocationFlags() {
         withContext(dispatchers.io) {
             mediaDao.resetMissingLocationFlags()

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
@@ -90,6 +92,10 @@ fun ExifInfoBottomSheet(
                 metadata.isoFormatted,
                 metadata.focalLengthFormatted,
             )
+        }
+        val locationLocale = LocalConfiguration.current.locales[0]
+        val displayLocation = remember(metadata.resolvedLocation, locationLocale) {
+            LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
         }
         val dimensionLine = remember(metadata) {
             listOfNotNull(
@@ -177,12 +183,14 @@ fun ExifInfoBottomSheet(
                     )
                 }
 
+                // No coordinates means there is nothing to say: keep the row out entirely.
                 if (metadata.coordinatesFormatted != null) {
                     item { shape ->
                         CompactMetadataRowCard(
                             shape = shape,
                             icon = QingIcons.Location,
-                            title = metadata.resolvedLocation ?: stringResource(R.string.exif_location_section),
+                            title = displayLocation
+                                ?: stringResource(R.string.exif_location_section),
                             subtitle = metadata.coordinatesFormatted,
                             subtitleTabular = true,
                             copyContentDescription = stringResource(R.string.exif_copy_info),
