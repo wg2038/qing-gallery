@@ -163,7 +163,7 @@
     <string name="trash_retention_30d">30 days</string>
     <string name="trash_retention_60d">60 days</string>
     <string name="settings_trash_retention">Trash auto-empty retention</string>
-    <string name="settings_strip_exif_share">Strip location &amp; camera EXIF on share</string>
+    <string name="settings_strip_exif_share">Strip EXIF when sharing</string>
 
     <string name="viewer_motion_badge">Motion</string>
     <string name="viewer_action_failed">Action could not be completed</string>

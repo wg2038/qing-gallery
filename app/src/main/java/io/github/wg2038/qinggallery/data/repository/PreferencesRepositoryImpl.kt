@@ -16,9 +16,13 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private val Context.qingDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "qing_gallery_prefs",
@@ -30,10 +34,31 @@ class PreferencesRepositoryImpl(
 
     private val dataStore = context.applicationContext.qingDataStore
 
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            migrateLegacyPaletteDefault()
+        }
+    }
+
+    /**
+     * The curated list was reordered, so the palette that used to be the implicit default is no
+     * longer first. Anyone who never picked one explicitly moves to the current default once.
+     */
+    private suspend fun migrateLegacyPaletteDefault() {
+        dataStore.edit { prefs ->
+            if (prefs[KEY_PALETTE_DEFAULT_MIGRATED] == true) return@edit
+            if (prefs[KEY_PALETTE] == PaletteDefaultMigration.LEGACY_DEFAULT_NAME) {
+                prefs[KEY_PALETTE] = QingThemeConfig().palette.name
+            }
+            prefs[KEY_PALETTE_DEFAULT_MIGRATED] = true
+        }
+    }
+
     override val settings: Flow<UserGallerySettings> = dataStore.data.map { prefs ->
-        val palette = prefs[KEY_PALETTE]?.let { name ->
-            QingSeedPalette.entries.firstOrNull { it.name == name }
-        } ?: QingSeedPalette.TealLagoon
+        val palette = PaletteDefaultMigration.resolve(
+            storedName = prefs[KEY_PALETTE],
+            alreadyMigrated = prefs[KEY_PALETTE_DEFAULT_MIGRATED] == true,
+        )
 
         val themeMode = prefs[KEY_THEME_MODE]?.let { name ->
             QingThemeMode.entries.firstOrNull { it.name == name }
@@ -60,7 +85,7 @@ class PreferencesRepositoryImpl(
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
-            stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: false,
+            stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: true,
             pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
         )
     }
@@ -162,5 +187,6 @@ class PreferencesRepositoryImpl(
         val KEY_TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
         val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
+        val KEY_PALETTE_DEFAULT_MIGRATED = booleanPreferencesKey("theme_palette_default_migrated")
     }
 }

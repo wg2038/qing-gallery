@@ -150,7 +150,7 @@
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
     <string name="settings_trash_retention">回收站自动清空周期</string>
-    <string name="settings_strip_exif_share">分享前默认抹除位置与相机元数据</string>
+    <string name="settings_strip_exif_share">分享前抹除元数据</string>
 
     <string name="viewer_motion_badge">动态</string>
     <string name="viewer_action_failed">操作未成功</string>

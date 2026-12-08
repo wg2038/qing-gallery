@@ -79,6 +79,6 @@ data class UserGallerySettings(
     val pinnedBucketIds: Set<Long> = emptySet(),
     val hiddenBucketIds: Set<Long> = emptySet(),
     val trashRetentionDays: Int = 30,
-    val stripExifOnShare: Boolean = false,
+    val stripExifOnShare: Boolean = true,
     val pendingExpiredTrashCount: Int = 0,
 )

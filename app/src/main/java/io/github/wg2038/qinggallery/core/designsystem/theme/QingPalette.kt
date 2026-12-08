@@ -14,15 +14,15 @@ enum class QingSeedPalette(
     val paletteStyle: PaletteStyle,
     @param:StringRes val labelRes: Int,
 ) {
-    WarmSun(
-        seedColor = Color(0xFFD97706),
-        paletteStyle = PaletteStyle.TonalSpot,
-        labelRes = R.string.palette_warm_sun,
-    ),
     SakuraCloud(
         seedColor = Color(0xFFC24D78),
         paletteStyle = PaletteStyle.Vibrant,
         labelRes = R.string.palette_sakura_cloud,
+    ),
+    WarmSun(
+        seedColor = Color(0xFFD97706),
+        paletteStyle = PaletteStyle.TonalSpot,
+        labelRes = R.string.palette_warm_sun,
     ),
     MonochromeInk(
         seedColor = Color(0xFF525866),
@@ -60,7 +60,7 @@ enum class QingThemeMode {
  */
 data class QingThemeConfig(
     val useDynamicColor: Boolean = true,
-    val palette: QingSeedPalette = QingSeedPalette.TealLagoon,
+    val palette: QingSeedPalette = QingSeedPalette.SakuraCloud,
     val themeMode: QingThemeMode = QingThemeMode.SYSTEM,
     val amoledPureBlack: Boolean = false,
     val useSystemFont: Boolean = false,

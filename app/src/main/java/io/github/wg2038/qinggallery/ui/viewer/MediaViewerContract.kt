@@ -39,7 +39,7 @@ data class MediaViewerUiState(
     val motionPreviewFile: File? = null,
     val isMotionPlaying: Boolean = false,
     val isMotionLoop: Boolean = false,
-    val stripExifOnShare: Boolean = false,
+    val stripExifOnShare: Boolean = true,
     val showShareSheet: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
     val pendingPermanentDeleteItem: MediaItem? = null,

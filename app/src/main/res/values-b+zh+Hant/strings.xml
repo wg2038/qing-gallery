@@ -150,7 +150,7 @@
     <string name="trash_retention_30d">30 天</string>
     <string name="trash_retention_60d">60 天</string>
     <string name="settings_trash_retention">垃圾桶自動清空週期</string>
-    <string name="settings_strip_exif_share">分享前預設清除位置與相機中繼資料</string>
+    <string name="settings_strip_exif_share">分享前清除中繼資料</string>
 
     <string name="viewer_motion_badge">動態</string>
     <string name="viewer_action_failed">操作未成功</string>
