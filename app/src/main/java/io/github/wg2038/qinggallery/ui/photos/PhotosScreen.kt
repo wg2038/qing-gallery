@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.photos
 
 import android.app.Activity
@@ -46,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
@@ -268,7 +270,7 @@ fun PhotosScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    QingMorphLoadingIndicator(size = 44.dp)
+                    LoadingIndicator(modifier = Modifier.size(44.dp))
                 }
             }
 
@@ -430,8 +432,8 @@ fun PhotosScreen(
 
         AnimatedVisibility(
             visible = state.isSyncing && !state.isInitialLoading,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsDefault()),
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 8.dp),

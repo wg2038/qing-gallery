@@ -1,5 +1,9 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.navigation
 
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -147,7 +151,7 @@ fun QingNavGraph(
                 composable(
                     route = QingRoute.ONBOARDING,
                     exitTransition = {
-                        fadeOut(animationSpec = QingMotionTokens.effectsDefault())
+                        fadeOut(animationSpec = MotionScheme.expressive().defaultEffectsSpec())
                     },
                 ) {
                     val viewModel = qingViewModel(key = QingRoute.ONBOARDING) {
@@ -172,7 +176,7 @@ fun QingNavGraph(
                     route = QingRoute.MAIN,
                     enterTransition = {
                         if (initialState.destination.route == QingRoute.ONBOARDING) {
-                            fadeIn(animationSpec = QingMotionTokens.effectsDefault())
+                            fadeIn(animationSpec = MotionScheme.expressive().defaultEffectsSpec())
                         } else {
                             scaleIn(
                                 initialScale = 0.96f,

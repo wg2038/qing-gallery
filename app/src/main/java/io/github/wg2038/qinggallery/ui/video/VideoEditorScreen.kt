@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.video
 
 import android.graphics.Bitmap
@@ -6,6 +8,7 @@ import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,14 +36,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -285,7 +288,7 @@ fun VideoEditorScreen(
                                 text = stringResource(R.string.video_exporting_progress, state.exportProgressPercent),
                                 style = MaterialTheme.typography.titleSmall.emphasized().tabularNumbers(),
                             )
-                            LinearProgressIndicator(
+                            LinearWavyProgressIndicator(
                                 progress = { state.exportProgressPercent / 100f },
                                 modifier = Modifier.width(220.dp),
                             )
@@ -324,14 +327,14 @@ private fun RotatedVideoStagePreview(
     val density = LocalDensity.current
     val animatedRotation by animateFloatAsState(
         targetValue = rotationQuarterTurns * 90f,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "video_editor_rotation",
     )
 
     BoxWithConstraints(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
-            indication = null,
+            indication = LocalIndication.current,
             onClick = onTogglePlayPause,
         ),
         contentAlignment = Alignment.Center,
@@ -539,7 +542,7 @@ private fun VideoTrimControlsPanel(
                     onClick = { onIntent(VideoEditorIntent.ExtractCurrentFrame) },
                     leadingIcon = {
                         if (state.isExtractingFrame) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            LoadingIndicator(modifier = Modifier.size(14.dp))
                         } else {
                             Icon(
                                 imageVector = QingIcons.CaptureFrame,

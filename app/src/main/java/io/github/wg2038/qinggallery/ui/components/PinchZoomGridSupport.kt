@@ -1,5 +1,9 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.components
 
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -82,7 +86,7 @@ internal class GridPinchScaleState(
             try {
                 Animatable(fromScale).animateTo(
                     targetValue = 1f,
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 ) {
                     scale = value
                 }

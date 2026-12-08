@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
@@ -174,10 +176,10 @@ fun SettingsSegmentedGroup(
             key(entry.key) {
                 AnimatedVisibility(
                     visible = entry.visible,
-                    enter = expandVertically(QingMotionTokens.spatialNoBouncy()) +
-                        fadeIn(QingMotionTokens.effectsFast()),
-                    exit = shrinkVertically(QingMotionTokens.spatialNoBouncy()) +
-                        fadeOut(QingMotionTokens.effectsFast()),
+                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         entry.content(shape)
@@ -245,8 +247,8 @@ fun <T> M3eConnectedButtonGroup(
     labelOf: @Composable (T) -> String,
     modifier: Modifier = Modifier,
 ) {
-    val spatialSpec = QingTheme.motion.defaultSpatialSpec<Dp>()
-    val effectsSpec = QingTheme.motion.defaultEffectsSpec<Color>()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
 
     Row(
         modifier = modifier

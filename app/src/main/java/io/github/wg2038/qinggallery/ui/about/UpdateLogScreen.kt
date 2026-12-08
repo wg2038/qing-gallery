@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.about
 
 import androidx.compose.foundation.layout.Arrangement
@@ -6,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -97,14 +100,14 @@ fun UpdateLogScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
-            // The stock spinner is replaced by the expressive morphing silhouette, which grows out
-            // of the pull distance instead of appearing as a separate circular progress ring.
+            // The official M3E morphing silhouette grows out of the pull distance instead of
+            // appearing as a separate circular progress ring.
             indicator = {
                 val pullProgress = if (isRefreshing) 1f else pullState.distanceFraction
                 if (pullProgress > 0.01f) {
-                    QingMorphLoadingIndicator(
-                        size = 34.dp,
+                    LoadingIndicator(
                         modifier = Modifier
+                            .size(34.dp)
                             .align(Alignment.TopCenter)
                             .graphicsLayer {
                                 val scaled = 0.4f + 0.6f * pullProgress.coerceIn(0f, 1f)

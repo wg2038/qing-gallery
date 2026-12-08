@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.photos.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -200,13 +202,13 @@ fun TimelineFastScroller(
     ) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(QingMotionTokens.effectsFast()) + scaleIn(
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleIn(
                 initialScale = 0.85f,
-                animationSpec = QingMotionTokens.spatialFast(),
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             ),
-            exit = fadeOut(QingMotionTokens.effectsDefault()) + scaleOut(
+            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) + scaleOut(
                 targetScale = 0.88f,
-                animationSpec = QingMotionTokens.effectsDefault(),
+                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -217,8 +219,8 @@ fun TimelineFastScroller(
             ) {
                 AnimatedVisibility(
                     visible = isDraggingState.value || isScrollingNow,
-                    enter = fadeIn(QingMotionTokens.effectsFast()),
-                    exit = fadeOut(QingMotionTokens.effectsFast()),
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 ) {
                     FastScrollerDatePill(sectionProvider = { activeSectionState.value })
                 }

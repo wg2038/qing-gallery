@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.security
 
 import androidx.activity.compose.BackHandler
@@ -14,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +39,6 @@ import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import kotlinx.coroutines.delay
 
@@ -159,9 +162,9 @@ fun PinSetupDialog(
                         showBiometricButton = false,
                         badgeIcon = if (stepConfirm) QingIcons.Verified else QingIcons.Key,
                         badgeShape = if (stepConfirm) {
-                            QingExpressiveShapes.CloverEmblemShape
+                            MaterialShapes.Clover4Leaf.toShape()
                         } else {
-                            QingExpressiveShapes.SunnyBadgeShape
+                            MaterialShapes.Sunny.toShape()
                         },
                         slotCount = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
                         maxPinLength = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,

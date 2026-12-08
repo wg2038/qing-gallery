@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.core.designsystem.theme
 
 import androidx.compose.foundation.shape.CircleShape
@@ -7,17 +9,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Cubic
 import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
-import androidx.graphics.shapes.circle
-import androidx.graphics.shapes.star
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Expressive geometry and corner radius tokens used across Qing Gallery surfaces.
@@ -35,37 +33,23 @@ object QingShapeTokens {
 }
 
 /**
- * Material 3 Expressive [Shapes] scale.
+ * Standard M3 corner scale plus the M3E expanded radius tiers so official components keep their
+ * intended default rounding while expressive surfaces can opt into the larger steps.
  */
 val QingShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(28.dp),
+    largeIncreased = RoundedCornerShape(20.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
 )
 
 /**
- * Compose [Shape] backed by an `androidx.graphics.shapes` normalized [RoundedPolygon].
- */
-class RoundedPolygonShape(
-    polygon: RoundedPolygon,
-    private val rotationDegrees: Float = 0f,
-) : Shape {
-    private val normalizedCubics = polygon.normalized().cubics
-
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val path = cubicsToPath(normalizedCubics, size, rotationDegrees)
-        return Outline.Generic(path)
-    }
-}
-
-/**
- * Compose [Shape] smoothly interpolating between two normalized [RoundedPolygon] shapes via [Morph].
+ * Compose [Shape] smoothly interpolating between two official MaterialShapes polygons via [Morph].
+ * Used only for the palette swatch morph between official MaterialShapes polygons.
  */
 class MorphPolygonShape(
     private val morph: Morph,
@@ -159,72 +143,4 @@ internal fun cubicsToPath(
     }
     path.close()
     return path
-}
-
-/**
- * Curated expressive organic polygons built with `androidx.graphics:graphics-shapes`.
- */
-object QingExpressiveShapes {
-
-    val SunnyPolygon: RoundedPolygon by lazy {
-        RoundedPolygon.star(
-            numVerticesPerRadius = 10,
-            innerRadius = 0.80f,
-            rounding = CornerRounding(radius = 0.16f, smoothing = 0.4f),
-        ).normalized()
-    }
-
-    val CookieNinePolygon: RoundedPolygon by lazy {
-        RoundedPolygon.star(
-            numVerticesPerRadius = 9,
-            innerRadius = 0.84f,
-            rounding = CornerRounding(radius = 0.24f, smoothing = 0.6f),
-        ).normalized()
-    }
-
-    val CloverFourPolygon: RoundedPolygon by lazy {
-        RoundedPolygon.star(
-            numVerticesPerRadius = 4,
-            innerRadius = 0.58f,
-            rounding = CornerRounding(radius = 0.32f, smoothing = 0.5f),
-        ).normalized()
-    }
-
-    val GemPolygon: RoundedPolygon by lazy {
-        RoundedPolygon(
-            numVertices = 6,
-            rounding = CornerRounding(radius = 0.28f, smoothing = 0.5f),
-        ).normalized()
-    }
-
-    val SoftCirclePolygon: RoundedPolygon by lazy {
-        RoundedPolygon.circle(numVertices = 9).normalized()
-    }
-
-    val DiamondPolygon: RoundedPolygon by lazy {
-        RoundedPolygon(
-            numVertices = 4,
-            rounding = CornerRounding(radius = 0.22f, smoothing = 0.45f),
-        ).normalized()
-    }
-
-    val SunnyBadgeShape: Shape by lazy { RoundedPolygonShape(SunnyPolygon) }
-
-    val CloverEmblemShape: Shape by lazy { RoundedPolygonShape(CloverFourPolygon, rotationDegrees = 45f) }
-
-    val CookieNineShape: Shape by lazy { RoundedPolygonShape(CookieNinePolygon) }
-
-    val GemShape: Shape by lazy { RoundedPolygonShape(GemPolygon, rotationDegrees = 15f) }
-
-    val DiamondShape: Shape by lazy { RoundedPolygonShape(DiamondPolygon) }
-
-    val SoftCircleShape: Shape by lazy { RoundedPolygonShape(SoftCirclePolygon) }
-
-    val PaletteSwatchMorph: Morph by lazy {
-        Morph(
-            start = SoftCirclePolygon,
-            end = CookieNinePolygon,
-        )
-    }
-
 }

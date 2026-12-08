@@ -26,7 +26,7 @@ class QingPredictiveBackTest {
         assertTrue(predictiveSpatial is TweenSpec<Float>)
         assertTrue(predictiveFadeOut is TweenSpec<Float>)
         assertTrue(predictiveFadeIn is TweenSpec<Float>)
-        assertTrue(forwardSpatial is TweenSpec<Float>)
+        assertTrue(forwardSpatial is SpringSpec<Float>)
         assertTrue(forwardFade is TweenSpec<Float>)
 
         val expectedEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
@@ -59,10 +59,6 @@ class QingPredictiveBackTest {
         assertEquals(QingMotionTokens.NAV_PREDICTIVE_HANDOFF_THRESHOLD, handoffFraction, 0.01f)
         assertTrue(fadeOutTween.delay + fadeOutTween.durationMillis <= spatialTween.durationMillis)
         assertTrue(fadeInTween.delay + fadeInTween.durationMillis <= spatialTween.durationMillis)
-
-        assertTrue(QingMotionTokens.spatialNoBouncy<Float>() is SpringSpec<Float>)
-        assertTrue(QingMotionTokens.spatialExpressive<Float>() is SpringSpec<Float>)
-        assertTrue(QingMotionTokens.effectsDefault<Float>() is SpringSpec<Float>)
     }
 
     @Test

@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.security
 
 import android.content.Context
@@ -8,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,7 +57,6 @@ import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -115,7 +119,7 @@ fun PinKeypadPanel(
     onBiometricClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeIcon: ImageVector = QingIcons.Lock,
-    badgeShape: Shape = QingExpressiveShapes.CloverEmblemShape,
+    badgeShape: Shape = MaterialShapes.Clover4Leaf.toShape(),
     slotCount: Int = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
     maxPinLength: Int = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
     actionLabel: String = stringResource(R.string.security_unlock_action),
@@ -204,7 +208,7 @@ fun PinKeypadPanel(
                 val filled = idx < pin.length
                 val dotSize by animateDpAsState(
                     targetValue = if (filled) 16.dp else 12.dp,
-                    animationSpec = QingMotionTokens.spatialFast(),
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                     label = "pin_dot_size_$idx",
                 )
                 val dotColor by animateColorAsState(
@@ -213,7 +217,7 @@ fun PinKeypadPanel(
                         filled -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.surfaceContainerHighest
                     },
-                    animationSpec = QingMotionTokens.effectsFast(),
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     label = "pin_dot_$idx",
                 )
                 Box(
@@ -372,22 +376,22 @@ private fun M3eKeypadKeySurface(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "keypad_key_scale",
     )
     val cornerRadius by animateDpAsState(
         targetValue = if (pressed) 20.dp else 36.dp,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "keypad_key_corner",
     )
     val bgColor by animateColorAsState(
         targetValue = if (pressed) pressedColor else restingColor,
-        animationSpec = QingMotionTokens.effectsFast(),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "keypad_key_bg",
     )
     val fgColor by animateColorAsState(
         targetValue = if (pressed) pressedContentColor else restingContentColor,
-        animationSpec = QingMotionTokens.effectsFast(),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "keypad_key_fg",
     )
     val shape = RoundedCornerShape(cornerRadius)
@@ -402,7 +406,7 @@ private fun M3eKeypadKeySurface(
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
             ),

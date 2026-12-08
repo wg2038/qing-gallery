@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
     implementation(libs.bundles.compose)
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.material.kolor) {

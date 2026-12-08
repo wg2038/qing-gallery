@@ -1,6 +1,10 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.activity.BackEventCompat
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -380,7 +384,7 @@ fun ZoomableMediaPage(
             }
             animDismiss.animateTo(
                 targetValue = Offset.Zero,
-                animationSpec = QingMotionTokens.spatialExpressive(),
+                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
             ) {
                 reportDismissProgress(value.y)
             }
@@ -448,11 +452,14 @@ fun ZoomableMediaPage(
             if (animDismiss.value != Offset.Zero) {
                 animDismiss.animateTo(
                     targetValue = Offset.Zero,
-                    animationSpec = QingMotionTokens.spatialExpressive(),
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 )
             }
         }
     }
+
+    val doubleTapScaleSpec = MotionScheme.expressive().defaultSpatialSpec<Float>()
+    val doubleTapOffsetSpec = MotionScheme.expressive().defaultSpatialSpec<Offset>()
 
     val gestureModifier = if (!effectiveClosing) {
         Modifier
@@ -505,18 +512,12 @@ fun ZoomableMediaPage(
                         )
                         transform = target
                         zoomAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            val scaleSpec = QingMotionTokens.spatialNoBouncy<Float>(
-                                stiffness = Spring.StiffnessMedium,
-                            )
-                            val offsetSpec = QingMotionTokens.spatialNoBouncy<Offset>(
-                                stiffness = Spring.StiffnessMedium,
-                            )
                             coroutineScope {
-                                launch { animScale.animateTo(target.scale, scaleSpec) }
+                                launch { animScale.animateTo(target.scale, doubleTapScaleSpec) }
                                 launch {
                                     animOffset.animateTo(
                                         Offset(target.offsetX, target.offsetY),
-                                        offsetSpec,
+                                        doubleTapOffsetSpec,
                                     )
                                 }
                             }

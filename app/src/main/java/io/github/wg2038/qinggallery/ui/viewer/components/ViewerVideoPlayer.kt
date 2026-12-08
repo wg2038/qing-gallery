@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import android.content.Context
@@ -290,8 +292,8 @@ fun ViewerVideoPlayer(
 
         AnimatedVisibility(
             visible = showControls || isEnded,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsFast()),
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             modifier = Modifier
                 .align(Alignment.Center),
         ) {
@@ -326,8 +328,8 @@ fun ViewerVideoPlayer(
 
         AnimatedVisibility(
             visible = showControls,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsFast()),
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

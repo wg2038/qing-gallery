@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.core.designsystem.component
 
 import androidx.activity.BackEventCompat
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -154,13 +157,13 @@ class QingPredictiveBackState internal constructor() {
             launch {
                 progressAnimatable.animateTo(
                     targetValue = 0f,
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 )
             }
             launch {
                 verticalDeltaAnimatable.animateTo(
                     targetValue = 0f,
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 )
             }
         }
@@ -178,7 +181,7 @@ class QingPredictiveBackState internal constructor() {
 
 /**
  * Registers a [PredictiveBackHandler] driving [QingPredictiveBackState] with official predictive back
- * deceleration scaling/translation during finger drag and `QingMotionTokens.spatialNoBouncy()` recovery on cancel.
+ * deceleration scaling/translation during finger drag and `MaterialTheme.motionScheme.defaultSpatialSpec()` recovery on cancel.
  */
 @Composable
 fun rememberQingPredictiveBackState(

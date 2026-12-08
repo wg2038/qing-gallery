@@ -1,6 +1,9 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.settings
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +27,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -49,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
 import com.materialkolor.dynamicColorScheme
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
@@ -57,7 +64,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
@@ -271,10 +277,16 @@ internal object PaletteSwatchColorCache {
     }
 }
 
+private val PaletteSwatchMorph = Morph(
+    start = MaterialShapes.Circle,
+    end = MaterialShapes.Cookie9Sided,
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun resolvePaletteSwatchShape(morphProgress: Float): Shape = when {
     morphProgress <= 0.001f -> CircleShape
-    morphProgress >= 0.999f -> QingExpressiveShapes.CookieNineShape
-    else -> MorphPolygonShape(QingExpressiveShapes.PaletteSwatchMorph, morphProgress)
+    morphProgress >= 0.999f -> MorphPolygonShape(PaletteSwatchMorph, 1f)
+    else -> MorphPolygonShape(PaletteSwatchMorph, morphProgress)
 }
 
 @Composable
@@ -294,12 +306,12 @@ fun SettingsPaletteSwatch(
     }
     val morphProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = QingTheme.motion.defaultSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "palette_morph",
     )
     val scale by animateFloatAsState(
         targetValue = if (selected) 1.05f else 1f,
-        animationSpec = QingTheme.motion.defaultSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "palette_scale",
     )
     // M3E feedback is a spring squish, not a rectangle ripple: the swatch silhouette is the
@@ -308,7 +320,7 @@ fun SettingsPaletteSwatch(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "palette_press",
     )
     val shape = remember(morphProgress) { resolvePaletteSwatchShape(morphProgress) }
@@ -327,7 +339,7 @@ fun SettingsPaletteSwatch(
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = LocalIndication.current,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),
@@ -407,7 +419,7 @@ fun AboutQingCard(
         ) {
             Surface(
                 modifier = Modifier.size(44.dp),
-                shape = QingExpressiveShapes.CookieNineShape,
+                shape = MaterialShapes.Cookie9Sided.toShape(),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {

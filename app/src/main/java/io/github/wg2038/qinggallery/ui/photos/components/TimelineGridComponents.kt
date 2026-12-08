@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.photos.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,9 +43,8 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -271,13 +274,13 @@ fun EmptyTimelineState(
 
         Surface(
             modifier = Modifier.size(88.dp),
-            shape = QingExpressiveShapes.CloverEmblemShape,
+            shape = MaterialShapes.Clover4Leaf.toShape(),
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isSyncing) {
-                    QingMorphLoadingIndicator(size = 36.dp)
+                    LoadingIndicator(modifier = Modifier.size(36.dp))
                 } else {
                     Icon(
                         imageVector = QingIcons.PhotosLibrary,

@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.compose.foundation.horizontalScroll
@@ -35,7 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -77,7 +79,7 @@ fun ExifInfoBottomSheet(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.Center,
             ) {
-                QingMorphLoadingIndicator(size = 36.dp)
+                LoadingIndicator(modifier = Modifier.size(36.dp))
             }
             return@ModalBottomSheet
         }

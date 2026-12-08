@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.collections
 
 import android.app.Activity
@@ -246,8 +248,8 @@ fun AlbumDetailScreen(
         bottomBar = {
             AnimatedVisibility(
                 visible = state.isSelectionMode,
-                enter = fadeIn(QingMotionTokens.effectsFast()),
-                exit = fadeOut(QingMotionTokens.effectsFast()),
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 Box(
                     modifier = Modifier

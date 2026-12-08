@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.albums
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -127,7 +129,7 @@ internal fun AlbumsQuickPill(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "albums_quick_pill_scale",
     )
     val titleStyle = MaterialTheme.typography.titleSmall.emphasized()

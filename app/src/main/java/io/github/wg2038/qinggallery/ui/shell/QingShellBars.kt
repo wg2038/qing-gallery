@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.shell
 
 import androidx.compose.animation.AnimatedContent
@@ -11,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -175,13 +179,13 @@ fun QingMainTopBar(
             transitionSpec = {
                 val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
                 (
-                    slideInHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) {
+                    slideInHorizontally(animationSpec = MotionScheme.expressive().defaultSpatialSpec()) {
                         direction * titleShiftPx
-                    } + fadeIn(animationSpec = QingMotionTokens.effectsFast())
+                    } + fadeIn(animationSpec = MotionScheme.expressive().fastEffectsSpec())
                 ) togetherWith (
-                    slideOutHorizontally(animationSpec = QingMotionTokens.spatialNoBouncy()) {
+                    slideOutHorizontally(animationSpec = MotionScheme.expressive().defaultSpatialSpec()) {
                         -direction * titleShiftPx
-                    } + fadeOut(animationSpec = QingMotionTokens.effectsFast())
+                    } + fadeOut(animationSpec = MotionScheme.expressive().fastEffectsSpec())
                 ) using SizeTransform(clip = false)
             },
             modifier = Modifier.weight(1f),
@@ -250,18 +254,14 @@ fun QingFloatingNavBar(
         val pillOffsetXState = selectedBounds?.let { bounds ->
             animateFloatAsState(
                 targetValue = bounds.leftPx,
-                animationSpec = QingMotionTokens.spatialExpressive(
-                    stiffness = Spring.StiffnessMedium,
-                ),
+                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 label = "nav_pill_offset_x",
             )
         }
         val pillWidthPxState = selectedBounds?.let { bounds ->
             animateFloatAsState(
                 targetValue = bounds.widthPx,
-                animationSpec = QingMotionTokens.spatialExpressive(
-                    stiffness = Spring.StiffnessMedium,
-                ),
+                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 label = "nav_pill_width_px",
             )
         }
@@ -317,7 +317,7 @@ fun QingFloatingNavBar(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            animationSpec = QingMotionTokens.effectsDefault(),
+                            animationSpec = MotionScheme.expressive().defaultEffectsSpec(),
                             label = "nav_content_color",
                         )
 
@@ -383,12 +383,12 @@ fun QingFloatingSearchButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.90f else 1f,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MotionScheme.expressive().fastSpatialSpec(),
         label = "search_fab_scale",
     )
     val cornerRadius by animateDpAsState(
         targetValue = if (isPressed) 20.dp else 32.dp,
-        animationSpec = QingMotionTokens.spatialFast(),
+        animationSpec = MotionScheme.expressive().fastSpatialSpec(),
         label = "search_fab_corner",
     )
     val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
@@ -403,7 +403,7 @@ fun QingFloatingSearchButton(
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
             ),

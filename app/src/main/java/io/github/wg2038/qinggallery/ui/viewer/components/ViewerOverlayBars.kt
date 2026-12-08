@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.compose.animation.Crossfade
@@ -160,7 +162,7 @@ fun ViewerTopOverlayBar(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                     },
-                    animationSpec = QingTheme.motion.defaultEffectsSpec(),
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "viewer_motion_badge_bg",
                 )
                 val motionContentColor by animateColorAsState(
@@ -169,7 +171,7 @@ fun ViewerTopOverlayBar(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    animationSpec = QingTheme.motion.defaultEffectsSpec(),
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "viewer_motion_badge_fg",
                 )
                 Surface(
@@ -360,7 +362,7 @@ private fun ViewerTrashCapsuleButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = QingTheme.motion.fastSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "viewer_trash_btn_press_scale",
     )
 
@@ -456,7 +458,7 @@ private fun ViewerFavoriteMorphButton(
     )
     val morphCornerRadius by animateDpAsState(
         targetValue = if (isFavorite) ConnectedOuterCornerRadius else ConnectedInnerCornerRadius,
-        animationSpec = QingTheme.motion.defaultSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "viewer_fav_corner_radius",
     )
     val containerColor by animateColorAsState(
@@ -465,7 +467,7 @@ private fun ViewerFavoriteMorphButton(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = QingTheme.motion.defaultEffectsSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "viewer_fav_container_color",
     )
     val contentColor by animateColorAsState(
@@ -474,12 +476,12 @@ private fun ViewerFavoriteMorphButton(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = QingTheme.motion.defaultEffectsSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "viewer_fav_content_color",
     )
     val iconScale by animateFloatAsState(
         targetValue = if (isFavorite) 1.08f else 1f,
-        animationSpec = QingTheme.motion.fastSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "viewer_fav_icon_scale",
     )
 
@@ -492,7 +494,7 @@ private fun ViewerFavoriteMorphButton(
     ) {
         Crossfade(
             targetState = isFavorite,
-            animationSpec = QingTheme.motion.fastEffectsSpec(),
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "viewer_fav_icon_crossfade",
         ) { favorited ->
             Icon(
@@ -522,7 +524,7 @@ private fun ViewerConnectedActionButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = QingTheme.motion.fastSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "viewer_connected_btn_press_scale",
     )
 

@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.albums
 
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
@@ -185,7 +188,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_favorites),
                             count = quickCountOf(state.quickCards, QuickCollectionType.FAVORITES),
                             icon = QingIcons.Favorite,
-                            badgeShape = QingExpressiveShapes.SunnyBadgeShape,
+                            badgeShape = MaterialShapes.Sunny.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             onClick = { onOpenQuickCollection(QuickCollectionType.FAVORITES) },
@@ -195,7 +198,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_videos),
                             count = quickCountOf(state.quickCards, QuickCollectionType.VIDEOS),
                             icon = QingIcons.VideoCam,
-                            badgeShape = QingExpressiveShapes.CloverEmblemShape,
+                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = { onOpenQuickCollection(QuickCollectionType.VIDEOS) },
@@ -211,7 +214,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_screenshots),
                             count = quickCountOf(state.quickCards, QuickCollectionType.SCREENSHOTS),
                             icon = QingIcons.Screenshot,
-                            badgeShape = QingExpressiveShapes.DiamondShape,
+                            badgeShape = MaterialShapes.Diamond.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             onClick = { onOpenQuickCollection(QuickCollectionType.SCREENSHOTS) },
@@ -221,7 +224,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.map_places_title),
                             count = state.placesCount,
                             icon = QingIcons.Location,
-                            badgeShape = QingExpressiveShapes.GemShape,
+                            badgeShape = MaterialShapes.Gem.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             onClick = onOpenPlaces,
@@ -237,7 +240,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_downloads),
                             count = quickCountOf(state.quickCards, QuickCollectionType.DOWNLOADS),
                             icon = QingIcons.Download,
-                            badgeShape = QingExpressiveShapes.CloverEmblemShape,
+                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = { onOpenQuickCollection(QuickCollectionType.DOWNLOADS) },
@@ -247,7 +250,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_trash),
                             count = quickCountOf(state.quickCards, QuickCollectionType.TRASH),
                             icon = QingIcons.Delete,
-                            badgeShape = QingExpressiveShapes.SoftCircleShape,
+                            badgeShape = MaterialShapes.Circle.toShape(),
                             badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onErrorContainer,
                             countColor = MaterialTheme.colorScheme.error,
@@ -292,9 +295,9 @@ fun AlbumsTabScreen(
                     album = album,
                     gridColumns = state.albumGridColumns,
                     modifier = Modifier.animateItem(
-                        fadeInSpec = QingMotionTokens.effectsFast(),
-                        placementSpec = QingMotionTokens.spatialFast(),
-                        fadeOutSpec = QingMotionTokens.effectsFast(),
+                        fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        placementSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     ),
                     onClick = { onOpenAlbumBucket(album) },
                     onTogglePin = {

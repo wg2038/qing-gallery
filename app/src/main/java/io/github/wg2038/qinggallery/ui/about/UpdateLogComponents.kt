@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.about
 
 import androidx.compose.animation.animateColorAsState
@@ -20,8 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
@@ -117,7 +121,7 @@ internal fun UpdateLogGradientHeaderCard(
         ) {
             Surface(
                 modifier = Modifier.size(52.dp),
-                shape = QingExpressiveShapes.CloverEmblemShape,
+                shape = MaterialShapes.Clover4Leaf.toShape(),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
@@ -153,8 +157,8 @@ internal fun UpdateLogTabSelector(
             UpdateLogTab.COMMITS to R.string.updatelog_tab_commits,
         )
     }
-    val spatialSpec = QingTheme.motion.defaultSpatialSpec<Dp>()
-    val effectsSpec = QingTheme.motion.defaultEffectsSpec<Color>()
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
 
     Row(
         modifier = modifier
@@ -251,7 +255,7 @@ internal fun TimelineNodeCard(
         delay((index.coerceAtMost(8) * 35L))
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = QingMotionTokens.spatialNoBouncy(),
+            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
         )
     }
 

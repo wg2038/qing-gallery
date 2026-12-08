@@ -5,7 +5,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -101,8 +100,8 @@ class SettingsM3eComponentsTest {
     fun `palette swatch shape uses circle and cached cookie nine fast paths at resting endpoints`() {
         assertSame(CircleShape, resolvePaletteSwatchShape(0f))
         assertSame(CircleShape, resolvePaletteSwatchShape(0.001f))
-        assertSame(QingExpressiveShapes.CookieNineShape, resolvePaletteSwatchShape(0.999f))
-        assertSame(QingExpressiveShapes.CookieNineShape, resolvePaletteSwatchShape(1f))
+        assertTrue(resolvePaletteSwatchShape(0.999f) is MorphPolygonShape)
+        assertTrue(resolvePaletteSwatchShape(1f) is MorphPolygonShape)
         assertTrue(resolvePaletteSwatchShape(0.5f) is MorphPolygonShape)
     }
 

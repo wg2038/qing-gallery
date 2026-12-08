@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.shell
 
 import android.os.Build
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -237,8 +241,8 @@ fun QingMainShell(
             AnimatedContent(
                 targetState = inSelectionMode,
                 transitionSpec = {
-                    fadeIn(QingMotionTokens.effectsFast()) togetherWith
-                        fadeOut(QingMotionTokens.effectsFast())
+                    fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
+                        fadeOut(MotionScheme.expressive().fastEffectsSpec())
                 },
                 label = "top_bar_transition",
             ) { selecting ->
@@ -263,12 +267,12 @@ fun QingMainShell(
         bottomBar = {
             AnimatedVisibility(
                 visible = inSelectionMode || isNavBarScrollVisible,
-                enter = fadeIn(QingMotionTokens.effectsFast()) + slideInVertically(
-                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
                     initialOffsetY = { it / 2 },
                 ),
-                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                     targetOffsetY = { it },
                 ),
             ) {
@@ -282,8 +286,8 @@ fun QingMainShell(
                     AnimatedContent(
                         targetState = inSelectionMode,
                         transitionSpec = {
-                            fadeIn(QingMotionTokens.effectsFast()) togetherWith
-                                fadeOut(QingMotionTokens.effectsFast())
+                            fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
+                                fadeOut(MotionScheme.expressive().fastEffectsSpec())
                         },
                         label = "bottom_bar_mode",
                     ) { selecting ->
@@ -333,17 +337,17 @@ fun QingMainShell(
             val tabShiftPx = with(density) { 24.dp.toPx() }
             val tabSlideProgressState = animateFloatAsState(
                 targetValue = if (isPhotosActive) 0f else 1f,
-                animationSpec = QingMotionTokens.spatialNoBouncy(),
+                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                 label = "main_tab_slide",
             )
             val photosAlphaState = animateFloatAsState(
                 targetValue = if (isPhotosActive) 1f else 0f,
-                animationSpec = QingMotionTokens.effectsFast(),
+                animationSpec = MotionScheme.expressive().fastEffectsSpec(),
                 label = "main_tab_photos_alpha",
             )
             val albumsAlphaState = animateFloatAsState(
                 targetValue = if (isAlbumsActive) 1f else 0f,
-                animationSpec = QingMotionTokens.effectsFast(),
+                animationSpec = MotionScheme.expressive().fastEffectsSpec(),
                 label = "main_tab_albums_alpha",
             )
             val surfaceColor = MaterialTheme.colorScheme.surface

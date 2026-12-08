@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.map
 
 import android.Manifest
@@ -13,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -133,9 +135,8 @@ fun PlacesMapScreen(
                         onClick = { viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true)) },
                     ) {
                         if (uiState.isScanning) {
-                            CircularProgressIndicator(
+                            LoadingIndicator(
                                 modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
                             )
                         } else {
                             Icon(
@@ -234,9 +235,8 @@ private fun PlacesEmptyState(
             shape = QingShapeTokens.Pill,
         ) {
             if (isScanning) {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
                 )
             } else {
                 Icon(QingIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))

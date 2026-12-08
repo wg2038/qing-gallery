@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.viewer
 
 import android.app.Activity
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -54,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -473,7 +478,7 @@ fun MediaViewerScreen(
                     } else {
                         heroState.enterProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = QingMotionTokens.spatialNoBouncy(),
+                            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                         )
                     }
                 } finally {
@@ -523,13 +528,13 @@ fun MediaViewerScreen(
                     launch {
                         heroState.predictiveBackProgress.animateTo(
                             targetValue = 0f,
-                            animationSpec = QingMotionTokens.spatialNoBouncy(),
+                            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                         )
                     }
                     launch {
                         heroState.predictiveBackVerticalDelta.animateTo(
                             targetValue = 0f,
-                            animationSpec = QingMotionTokens.spatialNoBouncy(),
+                            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                         )
                     }
                 }
@@ -813,12 +818,12 @@ fun MediaViewerScreen(
             // chrome arrives instead of blinking in.
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(QingMotionTokens.effectsDefault()) + slideInVertically(
-                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                enter = fadeIn(MotionScheme.expressive().defaultEffectsSpec()) + slideInVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
                     initialOffsetY = { -it / 2 },
                 ),
-                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                     targetOffsetY = { -it / 2 },
                 ),
                 modifier = Modifier
@@ -851,15 +856,15 @@ fun MediaViewerScreen(
 
             AnimatedVisibility(
                 visible = chromeVisible && state.currentMedia != null,
-                enter = fadeIn(QingMotionTokens.effectsDefault()) + slideInVertically(
-                    animationSpec = QingMotionTokens.OffsetExpressiveSpring,
+                enter = fadeIn(MotionScheme.expressive().defaultEffectsSpec()) + slideInVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
                     initialOffsetY = { it / 2 },
                 ) + scaleIn(
                     initialScale = 0.92f,
-                    animationSpec = QingMotionTokens.spatialFast(),
+                    animationSpec = MotionScheme.expressive().fastSpatialSpec(),
                 ),
-                exit = fadeOut(QingMotionTokens.effectsFast()) + slideOutVertically(
-                    animationSpec = QingMotionTokens.spatialNoBouncy(),
+                exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                     targetOffsetY = { it },
                 ),
                 modifier = Modifier
@@ -914,8 +919,8 @@ fun MediaViewerScreen(
 
         AnimatedVisibility(
             visibleState = wallpaperVisibilityState,
-            enter = fadeIn(QingMotionTokens.effectsFast()),
-            exit = fadeOut(QingMotionTokens.effectsFast()),
+            enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()),
+            exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()),
             modifier = Modifier.fillMaxSize(),
         ) {
             val previewMedia = state.wallpaperPreviewItem ?: lastWallpaperPreviewItem

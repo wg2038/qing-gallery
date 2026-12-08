@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.core.designsystem
 
 import androidx.compose.ui.geometry.Offset
@@ -6,9 +8,9 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.material3.MaterialShapes
 import androidx.graphics.shapes.Morph
 import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
 import io.github.wg2038.qinggallery.core.designsystem.theme.cubicsToPath
 import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicX
 import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicY
@@ -23,12 +25,12 @@ class QingShapesTest {
     @Test
     fun `all expressive rounded polygons and morph evaluate cleanly without throwing`() {
         val polygons = listOf(
-            QingExpressiveShapes.SunnyPolygon,
-            QingExpressiveShapes.CookieNinePolygon,
-            QingExpressiveShapes.CloverFourPolygon,
-            QingExpressiveShapes.GemPolygon,
-            QingExpressiveShapes.SoftCirclePolygon,
-            QingExpressiveShapes.DiamondPolygon,
+            MaterialShapes.Sunny,
+            MaterialShapes.Cookie9Sided,
+            MaterialShapes.Clover4Leaf,
+            MaterialShapes.Gem,
+            MaterialShapes.Circle,
+            MaterialShapes.Diamond,
         )
 
         polygons.forEach { polygon ->
@@ -36,8 +38,8 @@ class QingShapesTest {
         }
 
         val morph = Morph(
-            start = QingExpressiveShapes.CookieNinePolygon,
-            end = QingExpressiveShapes.SoftCirclePolygon,
+            start = MaterialShapes.Cookie9Sided,
+            end = MaterialShapes.Circle,
         )
         assertTrue(morph.asCubics(0f).isNotEmpty())
         assertTrue(morph.asCubics(0.5f).isNotEmpty())
@@ -84,14 +86,17 @@ class QingShapesTest {
             }
         }
 
-        val outline = QingExpressiveShapes.CookieNineShape.createOutline(
+        val outline = MorphPolygonShape(
+            morph = Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided),
+            progress = 1f,
+        ).createOutline(
             size = Size(width, height),
             layoutDirection = LayoutDirection.Ltr,
             density = Density(1f),
         )
         assertTrue(outline is Outline.Generic)
         val rotatedPath = cubicsToPath(
-            cubics = QingExpressiveShapes.CloverFourPolygon.cubics,
+            cubics = MaterialShapes.Clover4Leaf.cubics,
             size = Size(width, height),
             rotationDegrees = 45f,
         )

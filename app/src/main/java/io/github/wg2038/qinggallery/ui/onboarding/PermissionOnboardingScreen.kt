@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.onboarding
 
 import android.app.Activity
@@ -8,14 +10,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,9 +27,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -47,10 +46,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,8 +62,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.GoogleSansFlexFontFamily
-import io.github.wg2038.qinggallery.core.designsystem.component.rememberMorphLoadingState
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
@@ -177,8 +175,7 @@ fun PermissionOnboardingScreen(
                             style = MaterialTheme.typography.displaySmall
                                 .emphasized()
                                 .copy(
-                                    fontFamily = GoogleSansFlexFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.5).sp,
                                 ),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -277,18 +274,20 @@ private fun StaggeredReveal(
         delay(index * 60L)
         started = true
     }
-    val progress by animateFloatAsState(
+    val translationProgress by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.74f,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "welcome_reveal_$index",
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
+        label = "welcome_reveal_translation_$index",
+    )
+    val alphaProgress by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "welcome_reveal_alpha_$index",
     )
     Box(
         modifier = modifier.graphicsLayer {
-            alpha = progress.coerceIn(0f, 1f)
-            translationY = (1f - progress) * riseDistanceDp.dp.toPx()
+            alpha = alphaProgress.coerceIn(0f, 1f)
+            translationY = (1f - translationProgress) * riseDistanceDp.dp.toPx()
         },
     ) {
         content()
@@ -296,32 +295,28 @@ private fun StaggeredReveal(
 }
 
 /**
- * Organic M3E badge: the silhouette morphs through the Expressive shape family while the whole
- * badge rotates at a glacial pace; the album mark inside stays perfectly static and centered.
- *
- * The outline is rebuilt in the draw phase from the animation state, so the morph costs a redraw
- * instead of a recomposition every frame.
+ * M3E brand badge: the official LoadingIndicator supplies the MaterialShapes silhouette morph and
+ * rotation, while the album mark stays static and centered. Semantics describe the brand instead of
+ * announcing an indeterminate loading state.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
-    val morphState = rememberMorphLoadingState()
-    val containerColor = MaterialTheme.colorScheme.primaryContainer
-
-    // The disc is gone, so the mark sits directly on the morphing silhouette. Both grew together
-    // (silhouette 176 -> 200, mark 52 -> 68) to keep the mark at roughly a third of the shape.
+    val appName = stringResource(R.string.app_name)
     Box(
         modifier = modifier.size(200.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        LoadingIndicator(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind { morphState.draw(this, containerColor) },
+                .clearAndSetSemantics { contentDescription = appName },
+            color = MaterialTheme.colorScheme.primaryContainer,
         )
 
         Icon(
             painter = QingIcons.brandMarkPainter(),
-            contentDescription = stringResource(R.string.app_name),
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(68.dp),
         )
@@ -332,27 +327,16 @@ private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
  * Primary action with M3E shape morphing: a full pill at rest that contracts into a large rounded
  * rectangle while the finger is down, driven by a spring instead of a fixed tween.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GrantAccessButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = if (pressed) 16.dp else 30.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "welcome_cta_corner",
-    )
-
     Button(
         onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
+        shapes = ButtonDefaults.shapes(),
         contentPadding = PaddingValues(horizontal = 22.dp),
         modifier = modifier
             .fillMaxWidth()
