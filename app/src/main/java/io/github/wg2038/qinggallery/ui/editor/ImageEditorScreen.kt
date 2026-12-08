@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,14 +33,19 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -55,6 +62,13 @@ fun ImageEditorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    val requestExit: () -> Unit = {
+        if (state.hasAnyEdits) showExitConfirm = true else onNavigateBack()
+    }
+
+    // System back and the toolbar arrow share the same gate so an edit is never dropped silently.
+    BackHandler(enabled = !state.showMediaPicker) { requestExit() }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -85,7 +99,7 @@ fun ImageEditorScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = requestExit) {
                         Icon(QingIcons.Back, contentDescription = stringResource(R.string.viewer_back))
                     }
                 },
@@ -146,6 +160,16 @@ fun ImageEditorScreen(
         ) {
             when {
                 state.isLoading -> {
+                    state.selectedMedia?.let { media ->
+                        AsyncImage(
+                            model = media.contentUri.toUri(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                        )
+                    }
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 state.selectedMedia == null -> {
@@ -229,6 +253,29 @@ fun ImageEditorScreen(
                 }
             }
         }
+    }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = { Text(stringResource(R.string.editor_exit_title)) },
+            text = { Text(stringResource(R.string.editor_exit_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitConfirm = false
+                        onNavigateBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.editor_exit_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (state.showMediaPicker) {
