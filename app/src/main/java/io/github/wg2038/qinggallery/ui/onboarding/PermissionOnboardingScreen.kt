@@ -31,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -61,6 +60,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -295,9 +295,9 @@ private fun StaggeredReveal(
 }
 
 /**
- * M3E brand badge: the official LoadingIndicator supplies the MaterialShapes silhouette morph and
- * rotation, while the album mark stays static and centered. Semantics describe the brand instead of
- * announcing an indeterminate loading state.
+ * Brand badge: a continuously rotating MaterialShapes silhouette that gently morphs between the
+ * circle and the nine-sided cookie. The shared indicator has no loading-indicator hold between
+ * morph cycles, so the brand mark stays in uninterrupted motion.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -307,11 +307,13 @@ private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
         modifier = modifier.size(200.dp),
         contentAlignment = Alignment.Center,
     ) {
-        LoadingIndicator(
+        QingMorphingIndicator(
             modifier = Modifier
                 .fillMaxSize()
                 .clearAndSetSemantics { contentDescription = appName },
             color = MaterialTheme.colorScheme.primaryContainer,
+            rotationDurationMillis = 14000,
+            morphDurationMillis = 2800,
         )
 
         Icon(

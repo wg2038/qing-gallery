@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -44,6 +43,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -135,7 +135,7 @@ fun PlacesMapScreen(
                         onClick = { viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true)) },
                     ) {
                         if (uiState.isScanning) {
-                            LoadingIndicator(
+                            QingMorphingIndicator(
                                 modifier = Modifier.size(18.dp),
                             )
                         } else {
@@ -235,7 +235,7 @@ private fun PlacesEmptyState(
             shape = QingShapeTokens.Pill,
         ) {
             if (isScanning) {
-                LoadingIndicator(
+                QingMorphingIndicator(
                     modifier = Modifier.size(16.dp),
                 )
             } else {

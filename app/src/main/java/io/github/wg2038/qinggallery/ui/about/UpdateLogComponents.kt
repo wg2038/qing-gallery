@@ -214,6 +214,7 @@ internal fun UpdateLogTabSelector(
                     .semantics { selected = isSelected }
                     .qingSpringPress(
                         role = Role.Tab,
+                        indication = null,
                         onClick = { onTabSelected(tab) },
                     ),
             ) {

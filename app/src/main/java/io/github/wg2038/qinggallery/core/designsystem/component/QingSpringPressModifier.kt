@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery.core.designsystem.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,13 +23,16 @@ import kotlinx.coroutines.launch
  * Lightweight tactile spring press feedback for bento cards and expressive tiles.
  *
  * The scale animation lives in a [Modifier.Node] driven by the same interaction source as the
- * standard Material ripple, so no ripple/state layer is stripped from the control.
+ * standard Material ripple, so no ripple/state layer is stripped from the control. Pass a null
+ * [indication] for controls whose silhouette is not the layout bounds (morphing swatches and
+ * segmented tabs), where the default rectangular ripple would paint four sharp corners.
  */
 @Composable
 fun Modifier.qingSpringPress(
     enabled: Boolean = true,
     pressedScale: Float = 0.96f,
     role: Role? = null,
+    indication: Indication? = LocalIndication.current,
     onClick: () -> Unit,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
@@ -36,7 +40,7 @@ fun Modifier.qingSpringPress(
         .then(SpringPressElement(interactionSource, pressedScale, enabled))
         .clickable(
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = indication,
             enabled = enabled,
             role = role,
             onClick = onClick,

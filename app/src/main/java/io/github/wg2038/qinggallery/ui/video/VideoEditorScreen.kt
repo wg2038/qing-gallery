@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -89,6 +88,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -542,7 +542,7 @@ private fun VideoTrimControlsPanel(
                     onClick = { onIntent(VideoEditorIntent.ExtractCurrentFrame) },
                     leadingIcon = {
                         if (state.isExtractingFrame) {
-                            LoadingIndicator(modifier = Modifier.size(14.dp))
+                            QingMorphingIndicator(modifier = Modifier.size(14.dp))
                         } else {
                             Icon(
                                 imageVector = QingIcons.CaptureFrame,

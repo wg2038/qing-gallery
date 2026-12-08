@@ -43,7 +43,7 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
-import androidx.compose.material3.LoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -280,7 +280,7 @@ fun EmptyTimelineState(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isSyncing) {
-                    LoadingIndicator(modifier = Modifier.size(36.dp))
+                    QingMorphingIndicator(modifier = Modifier.size(36.dp))
                 } else {
                     Icon(
                         imageVector = QingIcons.PhotosLibrary,

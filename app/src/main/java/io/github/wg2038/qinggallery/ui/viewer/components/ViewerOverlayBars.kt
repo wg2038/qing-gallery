@@ -8,31 +8,32 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
@@ -70,6 +71,12 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
 private const val TopOverlayScrimAlpha = 0.48f
 private val ActionTouchTargetSize = 48.dp
+
+/**
+ * Inner corner radius of an M3E connected button group. The public defaults expose only the
+ * leading/trailing resting shapes, so the middle segment reuses the small inner corner token.
+ */
+private val ConnectedButtonGroupMiddleShape = RoundedCornerShape(16.dp)
 
 /**
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
@@ -238,8 +245,9 @@ fun ViewerTopOverlayBar(
 }
 
 /**
- * Official M3E [HorizontalFloatingToolbar] viewer action bar. Favorite uses the official
- * connected [ToggleButton] shape morph instead of a hand-written press scale.
+ * Official M3E [ButtonGroup] viewer action bar inside a [HorizontalFloatingToolbar]. The four
+ * connected segments share the leading / inner / trailing group shapes, and Favorite is an
+ * [FilledIconToggleButton] so checked and unchecked taps both reach the view model.
  */
 @Composable
 fun ViewerBottomActionCapsule(
@@ -252,76 +260,101 @@ fun ViewerBottomActionCapsule(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val leadingShape = ButtonGroupDefaults.connectedLeadingButtonShape
+    val trailingShape = ButtonGroupDefaults.connectedTrailingButtonShape
+    val middleShape = ConnectedButtonGroupMiddleShape
+    val leadingShapes = IconButtonDefaults.shapes(
+        shape = leadingShape,
+        pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+    )
+    val middleShapes = IconButtonDefaults.shapes(
+        shape = middleShape,
+        pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+    )
+    val trailingShapes = IconButtonDefaults.shapes(
+        shape = trailingShape,
+        pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+    )
+    val favoriteShapes = IconButtonDefaults.toggleableShapes(
+        shape = middleShape,
+        pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+        checkedShape = middleShape,
+    )
+    val actionColors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+    )
+    val favoriteColors = IconButtonDefaults.filledIconToggleButtonColors(
+        containerColor = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        checkedContainerColor = scheme.secondaryContainer,
+        checkedContentColor = scheme.onSecondaryContainer,
+    )
+    val favoriteLabel = stringResource(
+        if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
+    )
+
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = modifier,
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        FilledIconButton(
-            onClick = onShareClick,
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.onSurface,
-            ),
-        ) {
-            Icon(
-                imageVector = QingIcons.Share,
-                contentDescription = stringResource(R.string.action_share),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        FilledIconButton(
-            onClick = onEditClick,
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.onSurface,
-            ),
-        ) {
-            Icon(
-                imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
-                contentDescription = stringResource(
-                    if (isImage) R.string.action_edit else R.string.viewer_edit_video,
+        ButtonGroup {
+            FilledIconButton(
+                onClick = onShareClick,
+                shapes = leadingShapes,
+                modifier = Modifier.size(48.dp),
+                colors = actionColors,
+            ) {
+                Icon(
+                    imageVector = QingIcons.Share,
+                    contentDescription = stringResource(R.string.action_share),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            FilledIconButton(
+                onClick = onEditClick,
+                shapes = middleShapes,
+                modifier = Modifier.size(48.dp),
+                colors = actionColors,
+            ) {
+                Icon(
+                    imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
+                    contentDescription = stringResource(
+                        if (isImage) R.string.action_edit else R.string.viewer_edit_video,
+                    ),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            FilledIconToggleButton(
+                checked = isFavorite,
+                onCheckedChange = { onFavoriteClick() },
+                shapes = favoriteShapes,
+                modifier = Modifier.size(48.dp),
+                colors = favoriteColors,
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                    contentDescription = favoriteLabel,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            FilledIconButton(
+                onClick = onTrashClick,
+                shapes = trailingShapes,
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.error,
                 ),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        val favoriteLabel = stringResource(
-            if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
-        )
-        ToggleButton(
-            checked = isFavorite,
-            onCheckedChange = { checked -> if (checked) onFavoriteClick() },
-            shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-            modifier = Modifier.heightIn(min = 48.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            colors = ToggleButtonDefaults.tonalToggleButtonColors(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.onSurface,
-                checkedContainerColor = scheme.secondaryContainer,
-                checkedContentColor = scheme.onSecondaryContainer,
-            ),
-        ) {
-            Icon(
-                imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                contentDescription = favoriteLabel,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        FilledIconButton(
-            onClick = onTrashClick,
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.error,
-            ),
-        ) {
-            Icon(
-                imageVector = QingIcons.Delete,
-                contentDescription = stringResource(R.string.action_move_to_trash),
-                modifier = Modifier.size(22.dp),
-            )
+            ) {
+                Icon(
+                    imageVector = QingIcons.Delete,
+                    contentDescription = stringResource(R.string.action_move_to_trash),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }

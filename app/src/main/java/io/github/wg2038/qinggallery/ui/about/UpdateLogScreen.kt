@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import androidx.compose.material3.LoadingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -105,7 +105,7 @@ fun UpdateLogScreen(
             indicator = {
                 val pullProgress = if (isRefreshing) 1f else pullState.distanceFraction
                 if (pullProgress > 0.01f) {
-                    LoadingIndicator(
+                    QingMorphingIndicator(
                         modifier = Modifier
                             .size(34.dp)
                             .align(Alignment.TopCenter)

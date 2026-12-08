@@ -3,7 +3,6 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -339,7 +338,7 @@ fun SettingsPaletteSwatch(
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),
