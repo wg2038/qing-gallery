@@ -29,6 +29,17 @@ internal fun shouldAllowFirstDraw(
     timeoutReached: Boolean,
 ): Boolean = (isThemeLoaded && isLockReady) || timeoutReached
 
+/**
+ * Gallery content may only be composed once the persisted App Lock state has been read.
+ * A timed-out first frame may paint the plain surface mask, but never the media graph: while
+ * [isLockReady] is false the locked flag still defaults to false and would expose the library.
+ */
+internal fun shouldMountGalleryContent(
+    isThemeLoaded: Boolean,
+    isLockReady: Boolean,
+    timeoutReached: Boolean,
+): Boolean = shouldAllowFirstDraw(isThemeLoaded, isLockReady, timeoutReached) && isLockReady
+
 class MainActivity : FragmentActivity() {
 
     private lateinit var appContainer: QingAppContainer
@@ -121,21 +132,25 @@ class MainActivity : FragmentActivity() {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
-                    QingNavGraph(
-                        appContainer = appContainer,
-                        onAtRootDestinationChanged = { isAtRootDestination = it },
-                    )
-                    if (isAppLocked) {
-                        AppLockOverlay(
-                            biometricEnabled = privacySettings.biometricEnabled,
-                            isAtRootDestination = isAtRootDestination,
-                            onVerifyPin = { pin ->
-                                appContainer.appLockManager.verifyAndUnlockApp(pin)
-                            },
-                            onBiometricUnlocked = {
-                                appContainer.appLockManager.unlockAppViaBiometric()
-                            },
+                    // While the lock store is still being read the box above stays a pure surface
+                    // mask; the navigation graph is only mounted after readiness is confirmed.
+                    if (shouldMountGalleryContent(isThemeLoaded, isLockReady, timedOut)) {
+                        QingNavGraph(
+                            appContainer = appContainer,
+                            onAtRootDestinationChanged = { isAtRootDestination = it },
                         )
+                        if (isAppLocked) {
+                            AppLockOverlay(
+                                biometricEnabled = privacySettings.biometricEnabled,
+                                isAtRootDestination = isAtRootDestination,
+                                onVerifyPin = { pin ->
+                                    appContainer.appLockManager.verifyAndUnlockApp(pin)
+                                },
+                                onBiometricUnlocked = {
+                                    appContainer.appLockManager.unlockAppViaBiometric()
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -48,13 +48,13 @@ object SearchQueryParser {
     private val yearOnlyRegex = Regex("""(?<!\d)(19\d{2}|20\d{2})年?(?!\d)""")
     private val monthOnlyRegex = Regex("""(?<!\d)(1[0-2]|0?[1-9])月(?!\d)""")
 
-    private val videoKeywords = setOf("视频", "录像", "video", "videos", "movie")
+    private val videoKeywords = setOf("视频", "录像", "視頻", "影片", "video", "videos", "movie")
     private val videoExtensions = setOf("mp4", "mov", "mkv", "webm", "avi", "3gp")
     private val imageKeywords = setOf("照片", "图片", "photo", "photos", "image", "images")
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "dng", "raw")
-    private val gifKeywords = setOf("动图", "gif", "gifs")
-    private val screenshotKeywords = setOf("截图", "屏幕截图", "截屏", "screenshot", "screenshots")
-    private val favoriteKeywords = setOf("收藏", "喜欢", "favorite", "favorites", "fav")
+    private val gifKeywords = setOf("动图", "動圖", "gif", "gifs")
+    private val screenshotKeywords = setOf("截图", "屏幕截图", "截屏", "截圖", "螢幕截圖", "screenshot", "screenshots")
+    private val favoriteKeywords = setOf("收藏", "喜欢", "最愛", "我的最愛", "favorite", "favorites", "fav")
 
     fun parse(rawInput: String): ParsedSearchQuery {
         var remaining = rawInput.trim()

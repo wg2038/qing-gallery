@@ -174,11 +174,16 @@ fun ViewerVideoPlayer(
 
     val ownsPlayer = sharedExoPlayer == null
     val exoPlayer = remember(media.id, sharedExoPlayer) {
-        (sharedExoPlayer ?: newGalleryExoPlayer(context)).apply {
-            setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
-            prepare()
-            playWhenReady = autoPlay
-        }
+        sharedExoPlayer ?: newGalleryExoPlayer(context)
+    }
+
+    // Media preparation must not run inside composition: shared players keep playback state
+    // (speed included) across items, so every page switch resets 1.0x before preparing.
+    LaunchedEffect(media.id, exoPlayer) {
+        exoPlayer.setPlaybackSpeed(1.0f)
+        exoPlayer.setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = autoPlay
     }
 
     // Keep the display awake only while pixels are actually moving.

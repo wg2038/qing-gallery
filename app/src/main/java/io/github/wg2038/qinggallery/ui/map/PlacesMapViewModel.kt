@@ -6,15 +6,15 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 
 /**
  * Coordinates pure offline city/place grouping and background EXIF coordinate scanning.
@@ -24,6 +24,7 @@ class PlacesMapViewModel(
     mediaRepository: MediaRepository,
     @param:StringRes private val fallbackCityLabelRes: Int,
     dispatchers: DispatcherProvider,
+    locationScanRunning: Flow<Boolean> = ReverseGeocodeWorker.observeRunning(appContext),
 ) : MviViewModel<PlacesMapUiState, PlacesMapIntent, PlacesMapEffect>(
     PlacesMapUiState(
         hasMediaLocationPermission = MediaPermissionChecker.hasMediaLocationPermission(appContext),
@@ -55,6 +56,12 @@ class PlacesMapViewModel(
                 }
             }
             .launchIn(viewModelScope)
+
+        // Scanning is a real WorkManager fact, not a timed placeholder: the indicator follows
+        // the worker (or gated retry chain) until it finishes.
+        locationScanRunning
+            .onEach { running -> setState { copy(isScanning = running) } }
+            .launchIn(viewModelScope)
     }
 
     override fun onIntent(intent: PlacesMapIntent) {
@@ -69,12 +76,7 @@ class PlacesMapViewModel(
             }
 
             is PlacesMapIntent.TriggerLocationScan -> {
-                setState { copy(isScanning = true) }
                 sendEffect(PlacesMapEffect.ScheduleLocationScan(intent.resetMissing))
-                viewModelScope.launch {
-                    delay(1800L)
-                    setState { copy(isScanning = false) }
-                }
             }
 
             PlacesMapIntent.RefreshLocationPermission -> {

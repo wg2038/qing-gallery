@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -118,11 +117,13 @@ class PlacesMapViewModelTest {
                 geoItem(id = 5L, label = "杭州市", trashed = true),
             ),
         )
+        val runningFlow = MutableStateFlow(false)
         val vm = PlacesMapViewModel(
             appContext = context,
             mediaRepository = repo,
             fallbackCityLabelRes = R.string.map_unknown_city,
             dispatchers = testDispatchers(),
+            locationScanRunning = runningFlow,
         )
         advanceUntilIdle()
 
@@ -149,13 +150,17 @@ class PlacesMapViewModelTest {
 
         vm.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true))
         runCurrent()
-        assertTrue(vm.uiState.value.isScanning)
         assertEquals(
             PlacesMapEffect.ScheduleLocationScan(resetMissing = true),
             collected.last(),
         )
 
-        advanceTimeBy(1800L)
+        // The scan indicator mirrors the real worker state instead of a fixed delay.
+        runningFlow.value = true
+        runCurrent()
+        assertTrue(vm.uiState.value.isScanning)
+
+        runningFlow.value = false
         runCurrent()
         assertFalse(vm.uiState.value.isScanning)
 

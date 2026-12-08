@@ -355,6 +355,14 @@
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">Engineering Milestones</string>
 
+    <string-array name="search_quick_suggestions">
+        <item>screenshots</item>
+        <item>videos</item>
+        <item>favorites</item>
+        <item>mp4</item>
+        <item>gif</item>
+    </string-array>
+
     <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz Smooth Scroll &amp; M3E Redesign</string>
     <string name="changelog_v1_m3e_desc">Custom MediaStoreThumbnailFetcher with fling throttling, flat zero-recomposition grid tiles, 3-tab M3E navigation (Photos / Albums / Toolbox), SIL OFL variable typography, and in-app GitHub updater.</string>
     <string name="changelog_m3_tools_title">Places Footprint Map &amp; Creative Toolbox</string>

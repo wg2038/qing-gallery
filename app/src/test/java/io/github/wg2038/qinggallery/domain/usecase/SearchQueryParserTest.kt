@@ -42,6 +42,14 @@ class SearchQueryParserTest {
     }
 
     @Test
+    fun `parses traditional chinese category keywords`() {
+        assertEquals(MediaType.VIDEO, SearchQueryParser.parse("影片").requiredMediaType)
+        assertTrue(SearchQueryParser.parse("截圖").onlyScreenshots)
+        assertTrue(SearchQueryParser.parse("動圖").onlyGifs)
+        assertTrue(SearchQueryParser.parse("我的最愛").onlyFavorites)
+    }
+
+    @Test
     fun `parses special category keywords and filters media accurately`() {
         val hangzhouVideo = MediaItem(
             id = 1L,

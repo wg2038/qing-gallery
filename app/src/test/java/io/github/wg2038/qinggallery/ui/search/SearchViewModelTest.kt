@@ -33,6 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
@@ -211,5 +212,36 @@ class SearchViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(2L), vm.uiState.value.results.map { it.id })
         assertTrue(vm.uiState.value.folderChips.any { it.bucketName == "SecretFolder" })
+    }
+
+    @Test
+    fun `suggestions and date chips follow the injected app locale instead of hardcoded chinese`() = runTest(testDispatcher) {
+        val item = testItem(
+            id = 1L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            displayName = "receipt.jpg",
+        )
+        val mediaRepo = FakeMediaRepo(listOf(item))
+        val prefsRepo = FakePrefsRepo(initialHidden = emptySet())
+
+        val vm = SearchViewModel(
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = object : DispatcherProvider {
+                override val io: CoroutineDispatcher = testDispatcher
+                override val main: CoroutineDispatcher = testDispatcher
+                override val default: CoroutineDispatcher = testDispatcher
+            },
+            appLocaleProvider = { Locale.US },
+            quickSuggestionsProvider = { listOf("screenshots", "videos", "favorites") },
+        )
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertTrue(state.suggestions.contains("videos"))
+        assertFalse(state.suggestions.any { it == "视频" || it == "截图" || it == "收藏" })
+        assertTrue(state.quickDateChips.isNotEmpty())
+        assertTrue(state.quickDateChips.all { it.matches(Regex("""\d{4}-\d{2}""")) })
     }
 }

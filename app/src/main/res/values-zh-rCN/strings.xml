@@ -331,6 +331,14 @@
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_builtin_header">工程里程碑历史</string>
 
+    <string-array name="search_quick_suggestions">
+        <item>截图</item>
+        <item>视频</item>
+        <item>收藏</item>
+        <item>mp4</item>
+        <item>gif</item>
+    </string-array>
+
     <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz 丝滑滚动与 M3E 视觉重构</string>
     <string name="changelog_v1_m3e_desc">自定义 MediaStoreThumbnailFetcher + Fling 85ms 节流、扁平零重组网格格子、三大核心导航重构（照片/相册/工具与收藏）、SIL OFL 可变字体排版以及应用内 GitHub 检查更新。</string>
     <string name="changelog_m3_tools_title">地点足迹地图与 M3E 创作工具箱</string>

@@ -25,6 +25,11 @@ import io.github.wg2038.qinggallery.domain.usecase.Iso6709LocationParser
 import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,7 +57,6 @@ class ReverseGeocodeWorker(
 
         val appLocale = applicationContext.resources.configuration.locales
             .let { if (it.isEmpty) Locale.getDefault() else it[0] }
-        val languageIsChinese = LocationLabelScript.isChinese(appLocale)
         val hasMediaLocation = MediaPermissionChecker.hasMediaLocationPermission(applicationContext)
         val batch = mediaRepo.getMediaNeedingLocationScan(limit = BATCH_SIZE)
         if (batch.isEmpty()) return Result.success()
@@ -327,6 +331,23 @@ class ReverseGeocodeWorker(
             )
         }
 
+        /**
+         * Emits whether either geocode queue (incremental indexer or gated retry) still has
+         * unfinished work, so UI scan indicators reflect the real WorkManager state.
+         */
+        fun observeRunning(context: Context): Flow<Boolean> {
+            if (!WorkManager.isInitialized()) return flowOf(false)
+            val workManager = WorkManager.getInstance(context)
+            return combine(
+                workManager.getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME),
+                workManager.getWorkInfosForUniqueWorkFlow(UNIQUE_CONNECTED_RETRY_NAME),
+            ) { indexerInfos, retryInfos ->
+                (indexerInfos + retryInfos).any { !it.state.isFinished }
+            }
+                .catch { emit(false) }
+                .distinctUntilChanged()
+        }
+
         private fun enqueueConnectedRetry(context: Context, attempt: Int) {
             if (!WorkManager.isInitialized()) return
             if (attempt > MAX_CONNECTED_RETRIES) return
@@ -339,7 +360,9 @@ class ReverseGeocodeWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_CONNECTED_RETRY_NAME,
-                ExistingWorkPolicy.KEEP,
+                // KEEP silently dropped attempt 2 while attempt 1 was still RUNNING; APPEND_OR_REPLACE
+                // cancels/joins the active chain so bounded retries actually advance.
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
         }

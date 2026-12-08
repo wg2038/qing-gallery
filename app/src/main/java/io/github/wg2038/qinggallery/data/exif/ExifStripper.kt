@@ -90,6 +90,9 @@ object ExifStripper {
         ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
     )
 
+    internal fun supportsMetadataStrip(item: MediaItem): Boolean =
+        item.mediaType == MediaType.IMAGE && !item.isAnimatedOrGif && !item.isRaw
+
     internal fun requiresReencodeForExifStrip(mimeType: String, displayName: String): Boolean {
         if (mimeType.trim().lowercase() in REENCODE_MIME_TYPES) return true
         val dotIdx = displayName.lastIndexOf('.')
@@ -114,7 +117,7 @@ object ExifStripper {
         dispatchers: DispatcherProvider,
     ): Uri? = withContext(dispatchers.io) {
         val sourceUri = item.contentUri.toUri()
-        if (!stripMetadata || item.mediaType != MediaType.IMAGE || item.isAnimatedOrGif || item.isRaw) {
+        if (!stripMetadata || !supportsMetadataStrip(item)) {
             return@withContext sourceUri
         }
 

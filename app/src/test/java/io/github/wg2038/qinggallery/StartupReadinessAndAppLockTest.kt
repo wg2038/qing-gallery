@@ -30,6 +30,40 @@ class StartupReadinessAndAppLockTest {
     }
 
     @Test
+    fun `gallery content never mounts before the lock state is ready even after the startup timeout`() {
+        // The startup timeout may release the first frame (plain surface mask), but a timed-out
+        // frame with an unread lock state must not compose the media graph.
+        assertFalse(
+            shouldMountGalleryContent(
+                isThemeLoaded = true,
+                isLockReady = false,
+                timeoutReached = true,
+            ),
+        )
+        assertFalse(
+            shouldMountGalleryContent(
+                isThemeLoaded = false,
+                isLockReady = false,
+                timeoutReached = true,
+            ),
+        )
+        assertFalse(
+            shouldMountGalleryContent(
+                isThemeLoaded = true,
+                isLockReady = false,
+                timeoutReached = false,
+            ),
+        )
+        assertTrue(
+            shouldMountGalleryContent(
+                isThemeLoaded = true,
+                isLockReady = true,
+                timeoutReached = false,
+            ),
+        )
+    }
+
+    @Test
     fun `appLockManager marks ready and locks atomically when pin and lock are enabled`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val store = SecurityPreferencesStore(context)

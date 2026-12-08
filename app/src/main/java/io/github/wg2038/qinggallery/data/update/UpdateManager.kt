@@ -12,6 +12,8 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -123,6 +125,7 @@ class UpdateManager(
                 tempFile.copyTo(destFile, overwrite = true)
                 tempFile.delete()
             }
+            purgeStaleUpdateFiles(updatesDir, keep = destFile)
             emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
         } catch (ce: CancellationException) {
             // The caller walked away (screen closed, new check started): stay silent instead of
@@ -145,7 +148,12 @@ class UpdateManager(
         var conn: HttpURLConnection? = null
         try {
             repeat(5) {
-                val activeConn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                currentCoroutineContext().ensureActive()
+                val parsedUrl = URL(currentUrl)
+                if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                    error("Refusing non-HTTPS APK download")
+                }
+                val activeConn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 30_000
                     instanceFollowRedirects = false
@@ -154,7 +162,9 @@ class UpdateManager(
                 conn = activeConn
                 val code = activeConn.responseCode
                 if (code in 300..399) {
-                    currentUrl = activeConn.getHeaderField("Location") ?: error("Redirect missing Location")
+                    val location = activeConn.getHeaderField("Location")
+                        ?: error("Redirect missing Location")
+                    currentUrl = resolveHttpsRedirect(currentUrl, location)
                     activeConn.disconnect()
                     conn = null
                 } else {
@@ -166,6 +176,7 @@ class UpdateManager(
                     activeConn.inputStream.use { input ->
                         FileOutputStream(targetFile).use { output ->
                             while (true) {
+                                currentCoroutineContext().ensureActive()
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 downloaded += n
@@ -256,5 +267,29 @@ class UpdateManager(
 
     private companion object {
         const val MAX_APK_BYTES = 512L * 1024L * 1024L
+    }
+}
+
+/**
+ * Resolves a redirect target against the current URL (supporting relative paths) and refuses
+ * anything that would downgrade the download off HTTPS.
+ */
+internal fun resolveHttpsRedirect(currentUrl: String, location: String): String {
+    val resolved = URL(URL(currentUrl), location)
+    if (!resolved.protocol.equals("https", ignoreCase = true)) {
+        error("Blocked APK redirect to non-HTTPS URL")
+    }
+    return resolved.toString()
+}
+
+/** Removes previously downloaded/partial APKs so only [keep] stays in the cache directory. */
+internal fun purgeStaleUpdateFiles(updatesDir: File, keep: File) {
+    updatesDir.listFiles()?.forEach { file ->
+        if (file != keep && file.isFile &&
+            (file.name.endsWith(".apk", ignoreCase = true) ||
+                file.name.endsWith(".part", ignoreCase = true))
+        ) {
+            runCatching { file.delete() }
+        }
     }
 }

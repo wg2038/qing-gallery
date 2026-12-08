@@ -20,6 +20,7 @@ import io.github.wg2038.qinggallery.ui.search.SearchRouteScreen
 import io.github.wg2038.qinggallery.ui.search.SearchViewModel
 import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
 import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
+import java.util.Locale
 
 internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     navController: NavHostController,
@@ -34,6 +35,13 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 mediaRepository = appContainer.mediaRepository,
                 preferencesRepository = appContainer.preferencesRepository,
                 dispatchers = appContainer.dispatchers,
+                appLocaleProvider = {
+                    resources.configuration.locales
+                        .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+                },
+                quickSuggestionsProvider = {
+                    resources.getStringArray(R.array.search_quick_suggestions).toList()
+                },
             )
         }
         QingPredictiveBackRouteContainer {

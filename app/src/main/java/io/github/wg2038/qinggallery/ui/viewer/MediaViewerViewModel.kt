@@ -16,10 +16,44 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Maps a viewer source scope to the exact library stream it was opened from.
+ * Quick collections must keep their own scope instead of falling back to the whole gallery.
+ */
+internal fun resolveViewerScopeFlow(
+    sourceScope: String,
+    mediaRepository: MediaRepository,
+): Flow<List<MediaItem>> = when {
+    sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
+    sourceScope == "all" -> mediaRepository.observeActiveMedia()
+    sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia()
+    sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
+    sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO)
+    sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia()
+    sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia()
+    sourceScope == "QUICK_DOWNLOADS" -> mediaRepository.observeDownloadsMedia()
+    sourceScope.startsWith("place_") -> {
+        val placeKey = sourceScope.removePrefix("place_")
+        mediaRepository.observeGeotaggedMedia().map { items ->
+            LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+        }
+    }
+    sourceScope.startsWith("bucket_") -> {
+        val bucketId = sourceScope.removePrefix("bucket_").toLongOrNull()
+        if (bucketId != null) {
+            mediaRepository.observeMediaByBucket(bucketId)
+        } else {
+            mediaRepository.observeActiveMedia()
+        }
+    }
+    else -> mediaRepository.observeActiveMedia()
+}
 
 /**
  * MVI ViewModel managing fullscreen media paging, Motion Photos, privacy-stripped sharing,
@@ -67,30 +101,7 @@ class MediaViewerViewModel(
 
     private fun observeLibrary() {
         viewModelScope.launch {
-            val flow = when {
-                sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
-                sourceScope == "all" -> mediaRepository.observeActiveMedia()
-                sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia()
-                sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
-                sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO)
-                sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia()
-                sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia()
-                sourceScope.startsWith("place_") -> {
-                    val placeKey = sourceScope.removePrefix("place_")
-                    mediaRepository.observeGeotaggedMedia().map { items ->
-                        LocationClusterUseCase.filterByPlaceKey(items, placeKey)
-                    }
-                }
-                sourceScope.startsWith("bucket_") -> {
-                    val bucketId = sourceScope.removePrefix("bucket_").toLongOrNull()
-                    if (bucketId != null) {
-                        mediaRepository.observeMediaByBucket(bucketId)
-                    } else {
-                        mediaRepository.observeActiveMedia()
-                    }
-                }
-                else -> mediaRepository.observeActiveMedia()
-            }
+            val flow = resolveViewerScopeFlow(sourceScope, mediaRepository)
             flow.collect { items ->
                 if (items.isEmpty()) {
                     if (currentState.hasLoadedLibrary) sendEffect(MediaViewerEffect.CloseViewer)
@@ -153,7 +164,7 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.ShareCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                if (item.mediaType == MediaType.IMAGE && !item.isAnimatedOrGif && !item.isRaw) {
+                if (ExifStripper.supportsMetadataStrip(item)) {
                     setState { copy(showShareSheet = true) }
                 } else {
                     sendEffect(MediaViewerEffect.LaunchShareChooser(item, item.contentUri.toUri()))

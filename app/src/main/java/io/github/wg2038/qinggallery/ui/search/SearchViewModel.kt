@@ -34,6 +34,10 @@ class SearchViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
+    /** Application-level locale so quick date chips follow the in-app language, not the OS default. */
+    private val appLocaleProvider: () -> Locale = { Locale.getDefault() },
+    /** Localized quick-search keywords supplied from string resources by the UI layer. */
+    private val quickSuggestionsProvider: () -> List<String> = { emptyList() },
 ) : MviViewModel<SearchUiState, SearchIntent, SearchEffect>(
     initialState = SearchUiState(),
 ) {
@@ -180,7 +184,7 @@ class SearchViewModel(
 
     private fun buildQuickDateChips(items: List<MediaItem>): List<String> {
         val zone = ZoneId.systemDefault()
-        val locale = Locale.getDefault()
+        val locale = appLocaleProvider()
         val isChinese = locale.language.startsWith("zh", ignoreCase = true)
         val formatter = DateTimeFormatter.ofPattern(
             if (isChinese) "yyyy年M月" else "yyyy-MM",
@@ -203,10 +207,7 @@ class SearchViewModel(
         dateChips: List<String>,
     ): List<String> {
         val trimmed = query.trim()
-        val pool = (
-            locationNames + albumNames + dateChips +
-                listOf("截图", "视频", "收藏", "mp4", "gif")
-            ).distinct()
+        val pool = (locationNames + albumNames + dateChips + quickSuggestionsProvider()).distinct()
         if (trimmed.isEmpty()) return pool.take(8)
         return pool.filter { it.contains(trimmed, ignoreCase = true) && !it.equals(trimmed, ignoreCase = true) }
             .take(8)

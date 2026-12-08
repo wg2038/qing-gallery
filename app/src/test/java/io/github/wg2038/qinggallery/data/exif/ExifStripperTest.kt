@@ -72,6 +72,28 @@ class ExifStripperTest {
         isTrashed = false,
     )
 
+    @Test
+    fun `metadata stripping is only advertised for still photos`() {
+        val still = sampleItem(1L, "content://media/1", "IMG_1.jpg", "image/jpeg")
+        assertTrue(ExifStripper.supportsMetadataStrip(still))
+
+        assertFalse(
+            ExifStripper.supportsMetadataStrip(
+                still.copy(id = 2L, mediaType = MediaType.VIDEO, mimeType = "video/mp4"),
+            ),
+        )
+        assertFalse(
+            ExifStripper.supportsMetadataStrip(
+                still.copy(id = 3L, displayName = "anim.gif", mimeType = "image/gif"),
+            ),
+        )
+        assertFalse(
+            ExifStripper.supportsMetadataStrip(
+                still.copy(id = 4L, displayName = "RAW_4.dng", mimeType = "image/x-adobe-dng"),
+            ),
+        )
+    }
+
     private fun registerFileBackedProvider(
         context: Application,
         authority: String,
