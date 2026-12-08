@@ -11,7 +11,6 @@ object QingRoute {
     const val ABOUT = "about"
     const val LICENSES = "licenses"
     const val UPDATE_LOG = "update_log"
-    const val LOCKED_VAULT = "locked_vault"
     const val PLACES_MAP = "places_map"
 
     const val VIEWER_ARG_ID = "mediaId"

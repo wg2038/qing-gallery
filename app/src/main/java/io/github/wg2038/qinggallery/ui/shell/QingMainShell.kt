@@ -105,7 +105,6 @@ fun QingMainShell(
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
-    onOpenLockedVault: () -> Unit,
     onOpenPlacesMap: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -297,9 +296,6 @@ fun QingMainShell(
                                 onFavoriteClick = {
                                     photosViewModel.onIntent(PhotosIntent.FavoriteSelectedClicked)
                                 },
-                                onMoveToVaultClick = {
-                                    photosViewModel.onIntent(PhotosIntent.MoveSelectedToVaultClicked)
-                                },
                                 onTrashClick = {
                                     photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked)
                                 },
@@ -407,7 +403,6 @@ fun QingMainShell(
                         onOpenQuickCollection = onOpenQuickCollection,
                         onOpenAlbumBucket = onOpenAlbumBucket,
                         onOpenPlaces = onOpenPlacesMap,
-                        onOpenLockedVault = onOpenLockedVault,
                         gridState = albumsGridState,
                     )
                 }

@@ -122,7 +122,13 @@ class SettingsViewModel(
                 if (intent.enabled && !currentState.privacySettings.hasPin) {
                     setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = true) }
                 } else {
-                    viewModelScope.launch { securityStore.setAppLockEnabled(intent.enabled) }
+                    viewModelScope.launch {
+                        securityStore.setAppLockEnabled(intent.enabled)
+                        if (!intent.enabled) {
+                            securityStore.clearPin()
+                            setState { copy(pendingEnableAppLockAfterPin = false) }
+                        }
+                    }
                 }
             }
 
@@ -132,10 +138,6 @@ class SettingsViewModel(
 
             is SettingsIntent.AppLockTimeoutSelected -> {
                 viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
-            }
-
-            SettingsIntent.OpenPinSetupDialog -> {
-                setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = false) }
             }
 
             SettingsIntent.ClosePinSetupDialog -> {

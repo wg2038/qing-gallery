@@ -22,19 +22,3 @@ data class PrivacySettings(
     val appLockEnabled: Boolean = false,
     val appLockTimeout: AppLockTimeout = AppLockTimeout.SECONDS_20,
 )
-
-/**
- * Metadata for an encrypted item isolated inside the app-private Locked Folder.
- */
-data class VaultMediaItem(
-    val id: String,
-    val displayName: String,
-    val mimeType: String,
-    val mediaType: MediaType,
-    val sizeBytes: Long,
-    val width: Int,
-    val height: Int,
-    val durationMillis: Long,
-    val originalDateMillis: Long,
-    val lockedAtMillis: Long,
-)

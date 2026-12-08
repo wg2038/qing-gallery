@@ -25,14 +25,11 @@ import coil3.SingletonImageLoader
 import coil3.asImage
 import coil3.memory.MemoryCache
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
-import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
-import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorViewModel
-import io.github.wg2038.qinggallery.ui.vault.LockedVaultViewModel
 import io.github.wg2038.qinggallery.ui.video.VideoEditorViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -155,31 +152,16 @@ class QingViewModelTest {
     }
 
     @Test
-    fun `popping NavHost destination cancels viewModelScope and triggers onCleared for vault and editor ViewModels`() {
+    fun `popping NavHost destination cancels viewModelScope and triggers onCleared for editor ViewModels`() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val appContext = activity.applicationContext
         val mediaRepo = FakeMediaRepository()
         val dispatchers = testDispatchers()
-        val vaultRepo = LockedVaultRepositoryImpl(
-            context = appContext,
-            keyProvider = KeystoreVaultKeyProvider(appContext),
-            dispatchers = dispatchers,
-        )
         val securityStore = SecurityPreferencesStore(appContext)
 
-        // Install a deterministic ImageLoader with non-zero memory cache so LockedVaultViewModel.onCleared() can be verified
-        val imageLoader = ImageLoader.Builder(appContext)
-            .memoryCache { MemoryCache.Builder().maxSizeBytes(1024L * 1024L).build() }
-            .build()
-        SingletonImageLoader.setUnsafe(imageLoader)
-        val dummyBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        imageLoader.memoryCache?.set(MemoryCache.Key("vault_preview_test"), MemoryCache.Value(dummyBmp.asImage()))
-        assertTrue((imageLoader.memoryCache?.size ?: 0L) > 0L)
-
-        lateinit var navController: NavHostController
-        var capturedVaultVm: LockedVaultViewModel? = null
-        var capturedImageEditorVm: ImageEditorViewModel? = null
-        var capturedVideoEditorVm: VideoEditorViewModel? = null
+    lateinit var navController: NavHostController
+    var capturedImageEditorVm: ImageEditorViewModel? = null
+    var capturedVideoEditorVm: VideoEditorViewModel? = null
 
         activity.setContent {
             navController = rememberNavController()
@@ -192,16 +174,6 @@ class QingViewModelTest {
                 popExitTransition = { ExitTransition.None },
             ) {
                 composable("home") {}
-                composable("vault") {
-                    capturedVaultVm = qingViewModel(key = QingRoute.LOCKED_VAULT) {
-                        LockedVaultViewModel(
-                            appContext = appContext,
-                            vaultRepository = vaultRepo,
-                            mediaRepository = mediaRepo,
-                            securityStore = securityStore,
-                        )
-                    }
-                }
                 composable("image_editor/7") {
                     capturedImageEditorVm = qingViewModel(key = "image_editor_7") {
                         ImageEditorViewModel(
@@ -225,16 +197,6 @@ class QingViewModelTest {
             }
         }
         shadowOf(Looper.getMainLooper()).idle()
-
-        // Navigate to vault -> pop back -> verify viewModelScope cancelled & Coil memoryCache cleared
-        navController.navigate("vault")
-        shadowOf(Looper.getMainLooper()).idle()
-        val vaultVm = requireNotNull(capturedVaultVm)
-        assertTrue(vaultVm.viewModelScope.isActive)
-        navController.popBackStack()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(vaultVm.viewModelScope.isActive)
-        assertEquals(0L, imageLoader.memoryCache?.size ?: -1L)
 
         // Navigate to image editor -> pop back -> verify viewModelScope cancelled
         navController.navigate("image_editor/7")

@@ -11,11 +11,8 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
-import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
-import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,19 +92,6 @@ class PhotosViewModelStartupSyncTest {
         override suspend fun setPendingExpiredTrashCount(count: Int) {}
     }
 
-    private class FakeVaultRepo : LockedVaultRepository {
-        override fun observeVaultItems(): Flow<List<VaultMediaItem>> = flowOf(emptyList())
-        override suspend fun refreshFromDisk() {}
-        override suspend fun stageEncryptMedia(items: List<MediaItem>): List<VaultMediaItem> = emptyList()
-        override suspend fun stageEncryptMediaDetailed(items: List<MediaItem>): List<Pair<MediaItem, VaultMediaItem>> = emptyList()
-        override suspend fun rollbackStaged(vaultIds: List<String>) {}
-        override suspend fun restoreToPublicGallery(items: List<VaultMediaItem>): Int = 0
-        override suspend fun deletePermanently(vaultIds: List<String>) {}
-        override suspend fun decryptThumbnailBytes(vaultId: String): ByteArray? = null
-        override suspend fun decryptMediaBytes(vaultId: String): ByteArray? = null
-        override fun getEncryptedBlobFile(vaultId: String): File = File("/dev/null")
-    }
-
     private fun testDispatchers() = object : DispatcherProvider {
         override val main: CoroutineDispatcher = testDispatcher
         override val io: CoroutineDispatcher = testDispatcher
@@ -137,18 +121,10 @@ class PhotosViewModelStartupSyncTest {
     private fun createViewModel(mediaRepo: FakeMediaRepo): PhotosViewModel {
         val context: Application = ApplicationProvider.getApplicationContext()
         val dispatchers = testDispatchers()
-        val coordinator = VaultMoveCoordinator(
-            appContext = context,
-            securityStore = SecurityPreferencesStore(context),
-            vaultRepository = FakeVaultRepo(),
-            mediaRepository = mediaRepo,
-            dispatchers = dispatchers,
-        )
         return PhotosViewModel(
             appContext = context,
             mediaRepository = mediaRepo,
             preferencesRepository = FakePrefsRepo(),
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
     }

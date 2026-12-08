@@ -23,14 +23,11 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
-import io.github.wg2038.qinggallery.domain.model.VaultMediaItem
-import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.photos.PhotosEffect
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerEffect
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerIntent
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
@@ -128,19 +125,6 @@ class TrashConfirmAndRestoreTest {
         override suspend fun setPendingExpiredTrashCount(count: Int) {}
     }
 
-    private class FakeVaultRepo : LockedVaultRepository {
-        override fun observeVaultItems(): Flow<List<VaultMediaItem>> = flowOf(emptyList())
-        override suspend fun refreshFromDisk() {}
-        override suspend fun stageEncryptMedia(items: List<MediaItem>): List<VaultMediaItem> = emptyList()
-        override suspend fun stageEncryptMediaDetailed(items: List<MediaItem>): List<Pair<MediaItem, VaultMediaItem>> = emptyList()
-        override suspend fun rollbackStaged(vaultIds: List<String>) {}
-        override suspend fun restoreToPublicGallery(items: List<VaultMediaItem>): Int = 0
-        override suspend fun deletePermanently(vaultIds: List<String>) {}
-        override suspend fun decryptThumbnailBytes(vaultId: String): ByteArray? = null
-        override suspend fun decryptMediaBytes(vaultId: String): ByteArray? = null
-        override fun getEncryptedBlobFile(vaultId: String): File = File("/dev/null")
-    }
-
     private fun testDispatchers() = object : DispatcherProvider {
         override val main: CoroutineDispatcher = testDispatcher
         override val io: CoroutineDispatcher = testDispatcher
@@ -189,13 +173,6 @@ class TrashConfirmAndRestoreTest {
             ),
         )
         val prefsRepo = FakePrefsRepo()
-        val coordinator = VaultMoveCoordinator(
-            appContext = context,
-            securityStore = SecurityPreferencesStore(context),
-            vaultRepository = FakeVaultRepo(),
-            mediaRepository = mediaRepo,
-            dispatchers = dispatchers,
-        )
 
         shadowOf(context).grantPermissions(Manifest.permission.MANAGE_MEDIA)
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -243,7 +220,6 @@ class TrashConfirmAndRestoreTest {
             appContext = context,
             mediaRepository = mediaRepo,
             preferencesRepository = prefsRepo,
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         val photosEffects = mutableListOf<PhotosEffect>()
@@ -264,7 +240,6 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Camera",
             appContext = context,
             mediaRepository = mediaRepo,
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         val detailEffects = mutableListOf<AlbumDetailEffect>()
@@ -287,7 +262,6 @@ class TrashConfirmAndRestoreTest {
             preferencesRepository = prefsRepo,
             exifResolver = LocalExifResolver(context, dispatchers),
             motionPhotoExtractor = MotionPhotoExtractor(context, dispatchers),
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         val viewerEffects = mutableListOf<MediaViewerEffect>()
@@ -308,13 +282,6 @@ class TrashConfirmAndRestoreTest {
         val dispatchers = testDispatchers()
         val mediaRepo = FakeMediaRepo(listOf(item(10L, trashed = true), item(11L, trashed = true)))
         val prefsRepo = FakePrefsRepo()
-        val coordinator = VaultMoveCoordinator(
-            appContext = context,
-            securityStore = SecurityPreferencesStore(context),
-            vaultRepository = FakeVaultRepo(),
-            mediaRepository = mediaRepo,
-            dispatchers = dispatchers,
-        )
 
         val trashDetailVm = AlbumDetailViewModel(
             target = CollectionTarget.QUICK_TRASH,
@@ -322,7 +289,6 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Trash",
             appContext = context,
             mediaRepository = mediaRepo,
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         runCurrent()
@@ -341,7 +307,6 @@ class TrashConfirmAndRestoreTest {
             preferencesRepository = prefsRepo,
             exifResolver = LocalExifResolver(context, dispatchers),
             motionPhotoExtractor = MotionPhotoExtractor(context, dispatchers),
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         val effects = mutableListOf<MediaViewerEffect>()
@@ -387,20 +352,12 @@ class TrashConfirmAndRestoreTest {
         val mediaRepo = FakeMediaRepo(
             listOf(item(1L, trashed = false), item(2L, trashed = false), item(3L, trashed = false)),
         )
-        val coordinator = VaultMoveCoordinator(
-            appContext = context,
-            securityStore = SecurityPreferencesStore(context),
-            vaultRepository = FakeVaultRepo(),
-            mediaRepository = mediaRepo,
-            dispatchers = dispatchers,
-        )
         val detailVm = AlbumDetailViewModel(
             target = CollectionTarget.BUCKET,
             bucketId = 10L,
             initialTitle = "Camera",
             appContext = context,
             mediaRepository = mediaRepo,
-            vaultMoveCoordinator = coordinator,
             dispatchers = dispatchers,
         )
         runCurrent()

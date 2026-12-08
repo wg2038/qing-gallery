@@ -106,7 +106,7 @@ internal fun DeviceFoldersSectionHeader(
 
 /**
  * Compact M3E full-capsule pill for the top 2x3 quick entry grid
- * (Favorites, Videos, Screenshots, Places, Safe Folder, Trash)
+ * (Favorites, Videos, Screenshots, Places, Trash)
  * resting on `surfaceContainerLow` with `spatialFast()` spring press feedback.
  */
 @Composable

@@ -74,8 +74,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
-import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import io.github.wg2038.qinggallery.ui.viewer.components.ActivePageHeroSource
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.HeroDismissTrigger
@@ -136,7 +134,6 @@ fun MediaViewerScreen(
     var dragDismissProgress by remember { mutableFloatStateOf(0f) }
     var currentDisplayedMediaId by remember { mutableStateOf<Long?>(null) }
     var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
-    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
     var isApplyingWallpaper by remember { mutableStateOf(false) }
     val sharedPlayerHolder = remember(context) {
         object {
@@ -507,7 +504,6 @@ fun MediaViewerScreen(
     PredictiveBackHandler(
         enabled = !state.showExifSheet &&
             !state.showShareSheet &&
-            !state.showPinSetupForVault &&
             state.pendingPermanentDeleteItem == null &&
             state.wallpaperPreviewItem == null &&
             !heroState.isClosing,
@@ -539,21 +535,6 @@ fun MediaViewerScreen(
                 }
             }
             throw cancelled
-        }
-    }
-
-    val vaultDeleteLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        val pending = pendingVaultMove
-        pendingVaultMove = null
-        if (pending != null) {
-            viewModel.onIntent(
-                MediaViewerIntent.VaultMoveCompleted(
-                    pending = pending,
-                    approved = result.resultCode == Activity.RESULT_OK,
-                ),
-            )
         }
     }
 
@@ -618,10 +599,6 @@ fun MediaViewerScreen(
                 is MediaViewerEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingViewerWrite(effect.action, effect.targetId)
                     intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
-                }
-                is MediaViewerEffect.LaunchVaultDeleteIntentSender -> {
-                    pendingVaultMove = effect.pending
-                    vaultDeleteLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
                 }
                 is MediaViewerEffect.CopyToClipboard -> {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -868,7 +845,6 @@ fun MediaViewerScreen(
                         onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },
                         onExportMotionVideoClick = { viewModel.onIntent(MediaViewerIntent.ExportMotionVideoClicked) },
                         onExtractStillFrameClick = { viewModel.onIntent(MediaViewerIntent.ExtractStillFrameClicked) },
-                        onMoveToVaultClick = { viewModel.onIntent(MediaViewerIntent.MoveCurrentToVaultClicked) },
                     )
                 }
             }
@@ -1036,13 +1012,6 @@ fun MediaViewerScreen(
         )
     }
 
-    if (state.showPinSetupForVault) {
-        PinSetupDialog(
-            isChangingExisting = false,
-            onPinConfirmed = { pin -> viewModel.onIntent(MediaViewerIntent.PinConfiguredForVault(pin)) },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.DismissVaultPinSetup) },
-        )
-    }
 
     state.pendingPermanentDeleteItem?.let { item ->
         PermanentDeleteConfirmDialog(

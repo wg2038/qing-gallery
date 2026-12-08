@@ -8,7 +8,6 @@ import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.TimelineFeed
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.util.Locale
 
 enum class MediaActionType {
@@ -27,7 +26,6 @@ data class PhotosUiState(
     val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val timelineFeed: TimelineFeed = TimelineFeed(),
     val selectedIds: Set<Long> = emptySet(),
-    val showPinSetupForVault: Boolean = false,
 ) : UiState {
     val isSelectionMode: Boolean
         get() = selectedIds.isNotEmpty()
@@ -60,13 +58,6 @@ sealed interface PhotosIntent : UiIntent {
     data object FavoriteSelectedClicked : PhotosIntent
     data object TrashSelectedClicked : PhotosIntent
     data class UndoTrash(val items: List<MediaItem>) : PhotosIntent
-    data object MoveSelectedToVaultClicked : PhotosIntent
-    data class PinConfiguredForVault(val pin: String) : PhotosIntent
-    data object DismissVaultPinSetup : PhotosIntent
-    data class VaultMoveCompleted(
-        val pending: PendingVaultMove,
-        val approved: Boolean,
-    ) : PhotosIntent
     data class SystemWriteCompleted(
         val action: MediaActionType,
         val targetIds: List<Long>,
@@ -84,10 +75,6 @@ sealed interface PhotosEffect : UiEffect {
         val intentSender: IntentSender,
         val action: MediaActionType,
         val targetIds: List<Long>,
-    ) : PhotosEffect
-    data class LaunchVaultDeleteIntentSender(
-        val intentSender: IntentSender,
-        val pending: PendingVaultMove,
     ) : PhotosEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : PhotosEffect
     data class ShowMessage(

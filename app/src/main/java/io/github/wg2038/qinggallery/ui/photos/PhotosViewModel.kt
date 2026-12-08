@@ -14,8 +14,6 @@ import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
-import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +36,6 @@ class PhotosViewModel(
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
-    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
 ) : MviViewModel<PhotosUiState, PhotosIntent, PhotosEffect>(
@@ -324,28 +321,6 @@ class PhotosViewModel(
                 }
             }
 
-            PhotosIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
-
-            is PhotosIntent.PinConfiguredForVault -> {
-                setState { copy(showPinSetupForVault = false) }
-                viewModelScope.launch {
-                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) {
-                        startMoveSelectedToVault()
-                    }
-                }
-            }
-
-            PhotosIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
-
-            is PhotosIntent.VaultMoveCompleted -> {
-                viewModelScope.launch {
-                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
-                    if (moved > 0) {
-                        setState { copy(selectedIds = emptySet()) }
-                    }
-                }
-            }
-
             is PhotosIntent.SystemWriteCompleted -> {
                 handleSystemWriteResult(intent)
             }
@@ -387,23 +362,6 @@ class PhotosViewModel(
                 targetIds = ids,
             ),
         )
-    }
-
-    private fun startMoveSelectedToVault() {
-        val selectedItems = selectedMediaItems()
-        if (selectedItems.isEmpty()) return
-        viewModelScope.launch {
-            when (val res = vaultMoveCoordinator.prepareMove(selectedItems)) {
-                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
-                VaultMovePrepResult.Failed -> sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
-                is VaultMovePrepResult.CompletedDirectly -> {
-                    setState { copy(selectedIds = emptySet()) }
-                }
-                is VaultMovePrepResult.Ready -> sendEffect(
-                    PhotosEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
-                )
-            }
-        }
     }
 
     private fun updateDensityMode(mode: GridDensityMode) {

@@ -15,8 +15,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
-import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -35,7 +33,6 @@ class MediaViewerViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val exifResolver: LocalExifResolver,
     private val motionPhotoExtractor: MotionPhotoExtractor,
-    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(
@@ -319,20 +316,6 @@ class MediaViewerViewModel(
             MediaViewerIntent.ExportMotionVideoClicked -> exportMotionAsset(extractStillOnly = false)
             MediaViewerIntent.ExtractStillFrameClicked -> exportMotionAsset(extractStillOnly = true)
 
-            MediaViewerIntent.MoveCurrentToVaultClicked -> startMoveCurrentToVault()
-            is MediaViewerIntent.PinConfiguredForVault -> {
-                setState { copy(showPinSetupForVault = false) }
-                viewModelScope.launch {
-                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) startMoveCurrentToVault()
-                }
-            }
-            MediaViewerIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
-            is MediaViewerIntent.VaultMoveCompleted -> {
-                viewModelScope.launch {
-                    vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
-                }
-            }
-
             is MediaViewerIntent.CopyTextClicked -> {
                 sendEffect(MediaViewerEffect.CopyToClipboard("QingGallery", intent.text))
             }
@@ -456,20 +439,6 @@ class MediaViewerViewModel(
                 targetId = item.id,
             ),
         )
-    }
-
-    private fun startMoveCurrentToVault() {
-        val item = currentState.currentMedia ?: return
-        viewModelScope.launch {
-            when (val res = vaultMoveCoordinator.prepareMove(listOf(item))) {
-                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
-                VaultMovePrepResult.Failed -> sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
-                is VaultMovePrepResult.CompletedDirectly -> Unit
-                is VaultMovePrepResult.Ready -> sendEffect(
-                    MediaViewerEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
-                )
-            }
-        }
     }
 
     private fun exportMotionAsset(extractStillOnly: Boolean) {

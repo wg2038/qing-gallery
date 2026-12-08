@@ -8,6 +8,7 @@ enum class QuickCollectionType {
     VIDEOS,
     SCREENSHOTS,
     GIFS,
+    DOWNLOADS,
 }
 
 /**

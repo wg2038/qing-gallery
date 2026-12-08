@@ -63,8 +63,6 @@ import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
-import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.util.Locale
 
 private data class PendingSystemAction(
@@ -123,22 +121,6 @@ fun PhotosScreen(
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
     var pendingAction by remember { mutableStateOf<PendingSystemAction?>(null) }
-    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
-
-    val vaultDeleteLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        val pending = pendingVaultMove
-        pendingVaultMove = null
-        if (pending != null) {
-            viewModel.onIntent(
-                PhotosIntent.VaultMoveCompleted(
-                    pending = pending,
-                    approved = result.resultCode == Activity.RESULT_OK,
-                ),
-            )
-        }
-    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -258,10 +240,6 @@ fun PhotosScreen(
                 is PhotosEffect.LaunchSystemIntentSender -> {
                     pendingAction = PendingSystemAction(effect.action, effect.targetIds)
                     intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
-                }
-                is PhotosEffect.LaunchVaultDeleteIntentSender -> {
-                    pendingVaultMove = effect.pending
-                    vaultDeleteLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
                 }
                 is PhotosEffect.ShowTrashUndoSnackbar -> {
                     onShowUndoSnackbar(
@@ -466,13 +444,6 @@ fun PhotosScreen(
         }
     }
 
-    if (state.showPinSetupForVault) {
-        PinSetupDialog(
-            isChangingExisting = false,
-            onPinConfirmed = { pin -> viewModel.onIntent(PhotosIntent.PinConfiguredForVault(pin)) },
-            onDismiss = { viewModel.onIntent(PhotosIntent.DismissVaultPinSetup) },
-        )
-    }
 }
 
 private fun captureTimelineScrollAnchor(

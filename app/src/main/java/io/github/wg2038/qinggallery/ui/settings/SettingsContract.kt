@@ -32,7 +32,6 @@ sealed interface SettingsIntent : UiIntent {
     data class AppLockChanged(val enabled: Boolean) : SettingsIntent
     data class BiometricChanged(val enabled: Boolean) : SettingsIntent
     data class AppLockTimeoutSelected(val timeout: AppLockTimeout) : SettingsIntent
-    data object OpenPinSetupDialog : SettingsIntent
     data object ClosePinSetupDialog : SettingsIntent
     data class SavePin(val pin: String) : SettingsIntent
     data class UnhideBucket(val bucketId: Long) : SettingsIntent

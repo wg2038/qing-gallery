@@ -157,6 +157,8 @@ data class QuickCollectionSummaryRow(
     val screenshotsCover: String?,
     val gifsCount: Int,
     val gifsCover: String?,
+    val downloadsCount: Int,
+    val downloadsCover: String?,
 )
 
 /**

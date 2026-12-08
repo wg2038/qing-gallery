@@ -180,7 +180,9 @@ fun AppLockOverlay(
     ) {
         PinKeypadPanel(
             title = stringResource(R.string.app_lock_title),
-            subtitle = stringResource(R.string.app_lock_subtitle),
+            subtitle = stringResource(
+                if (canBiometric) R.string.app_lock_subtitle else R.string.app_lock_subtitle_pin_only,
+            ),
             pin = pin,
             errorMessage = displayedError,
             showBiometricButton = canBiometric,

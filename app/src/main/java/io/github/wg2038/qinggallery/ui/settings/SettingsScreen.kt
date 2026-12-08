@@ -31,7 +31,7 @@ private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
  * Streamlined Material 3 Expressive Settings screen organized into 4 clean segmented groups:
  * 1. Appearance & Theme (6 items, single-row 6-palette swatch bar)
  * 2. Video Playback (2 items)
- * 3. Privacy & Library (EXIF strip, App Lock, conditional Biometric/Timeout, PIN, Safe Folder, Hidden, Trash Retention)
+ * 3. Privacy & Library (EXIF strip, App Lock, conditional Biometric/Timeout, Hidden, Trash Retention)
  * 4. About (minimal single-row entry)
  *
  * The route host wraps this screen in `QingPredictiveBackRouteContainer`, so [onNavigateBack] runs the
@@ -43,7 +43,6 @@ private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
-    onOpenLockedVault: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenAbout: () -> Unit = {},
 ) {
@@ -143,8 +142,6 @@ fun SettingsScreen(
                     onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
                     onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
                     onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
-                    onSetupOrChangePinClick = { viewModel.onIntent(SettingsIntent.OpenPinSetupDialog) },
-                    onOpenLockedVaultClick = onOpenLockedVault,
                     onManageHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
                     onTrashRetentionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
                 )
@@ -180,7 +177,6 @@ fun SettingsScreen(
 
     if (state.showPinSetupDialog) {
         PinSetupDialog(
-            isChangingExisting = state.privacySettings.hasPin,
             onPinConfirmed = { pin -> viewModel.onIntent(SettingsIntent.SavePin(pin)) },
             onDismiss = { viewModel.onIntent(SettingsIntent.ClosePinSetupDialog) },
         )

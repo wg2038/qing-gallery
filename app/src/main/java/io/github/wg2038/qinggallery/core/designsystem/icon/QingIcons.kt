@@ -145,7 +145,6 @@ object QingIcons {
     val Fingerprint: ImageVector get() = Icons.Rounded.Fingerprint
     val Backspace: ImageVector get() = Icons.AutoMirrored.Rounded.Backspace
     val Key: ImageVector get() = Icons.Rounded.Key
-    val Encrypted: ImageVector get() = Icons.Rounded.EnhancedEncryption
     val Globe: ImageVector get() = Icons.Rounded.Public
     val Crop: ImageVector get() = Icons.Rounded.Crop
     val CropPortrait: ImageVector get() = Icons.Rounded.CropPortrait

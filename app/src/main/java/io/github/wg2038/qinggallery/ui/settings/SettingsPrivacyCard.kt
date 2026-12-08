@@ -30,8 +30,6 @@ internal fun SettingsPrivacyAndLibraryGroup(
     onAppLockToggle: (Boolean) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onTimeoutSelected: (AppLockTimeout) -> Unit,
-    onSetupOrChangePinClick: () -> Unit,
-    onOpenLockedVaultClick: () -> Unit,
     onManageHiddenClick: () -> Unit,
     onTrashRetentionSelected: (Int) -> Unit,
 ) {
@@ -77,28 +75,6 @@ internal fun SettingsPrivacyAndLibraryGroup(
                 selectedOption = privacy.appLockTimeout,
                 onOptionSelected = onTimeoutSelected,
                 labelOf = { timeout -> stringResource(TimeoutLabels.getValue(timeout)) },
-            )
-        }
-
-        item(key = "privacy_pin") { shape ->
-            SettingsActionCard(
-                shape = shape,
-                icon = QingIcons.Key,
-                title = stringResource(
-                    if (privacy.hasPin) R.string.settings_change_pin else R.string.settings_set_pin,
-                ),
-                subtitle = null,
-                onClick = onSetupOrChangePinClick,
-            )
-        }
-
-        item(key = "privacy_vault") { shape ->
-            SettingsActionCard(
-                shape = shape,
-                icon = QingIcons.Encrypted,
-                title = stringResource(R.string.vault_title),
-                subtitle = null,
-                onClick = onOpenLockedVaultClick,
             )
         }
 

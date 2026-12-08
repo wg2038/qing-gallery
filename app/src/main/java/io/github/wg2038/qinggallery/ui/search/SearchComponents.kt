@@ -272,6 +272,7 @@ private fun CategoryPill(
         QuickCollectionType.GIFS -> R.string.collection_gifs to QingIcons.Gif
         QuickCollectionType.FAVORITES -> R.string.collection_favorites to QingIcons.Favorite
         QuickCollectionType.TRASH -> R.string.collection_trash to QingIcons.Delete
+        QuickCollectionType.DOWNLOADS -> R.string.collection_downloads to QingIcons.Download
     }
     Surface(
         shape = QingShapeTokens.Pill,

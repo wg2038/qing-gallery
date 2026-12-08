@@ -88,6 +88,7 @@
     <string name="collection_videos">视频</string>
     <string name="collection_screenshots">截图</string>
     <string name="collection_gifs">动图</string>
+    <string name="collection_downloads">下载</string>
     <string name="albums_more_privacy_title">更多与隐私</string>
     <string name="collections_albums_title">设备上的相册</string>
     <plurals name="album_grid_columns_label">
@@ -169,29 +170,11 @@
     <string name="crash_copied_toast">报错信息已复制</string>
     <string name="crash_restart_app">重启应用</string>
 
-    <!-- Milestone 2: 应用锁、隐私保护与安全文件夹 -->
-    <string name="action_lock_short">锁定</string>
-    <string name="action_move_to_vault">移入安全文件夹</string>
-    <string name="vault_title">安全文件夹</string>
-    <string name="vault_unlock_title">验证以进入安全文件夹</string>
-    <string name="vault_unlock_subtitle">请通过生物识别或隐私 PIN 码解锁加密空间</string>
-    <string name="vault_biometric_title">安全文件夹</string>
-    <string name="vault_biometric_subtitle">验证身份以查看加密媒体</string>
-    <string name="vault_setup_title">启用安全文件夹保护</string>
-    <string name="vault_setup_desc">请先设置 4 位数字隐私密码。移入的内容会流式加密保存至应用私有目录，并从公共相册安全移除。</string>
-    <string name="vault_setup_cta">设置隐私密码</string>
-    <string name="vault_empty_title">安全文件夹为空</string>
-    <string name="vault_empty_desc">多选照片/视频或看图时点击“锁定”，即可加密隔离至此。</string>
-    <string name="vault_restore_action">移出到相册</string>
-    <string name="vault_delete_confirm_title">彻底销毁确认</string>
-    <plurals name="vault_delete_confirm_desc">
-        <item quantity="other">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</item>
-    </plurals>
-    <string name="vault_index_corrupt_msg">保险柜索引无法读取，为保护文件本次未做任何更改。</string>
-    <string name="vault_operation_failed_msg">保险柜操作失败，本次未做任何更改。</string>
+    <!-- Milestone 2: 应用锁与隐私保护 -->
 
     <string name="app_lock_title">Qing Gallery 已锁定</string>
     <string name="app_lock_subtitle">请输入隐私密码或使用生物识别解锁</string>
+    <string name="app_lock_subtitle_pin_only">请输入隐私密码</string>
     <string name="app_lock_biometric_title">解锁 Qing Gallery</string>
     <string name="app_lock_biometric_subtitle">请验证身份以继续浏览</string>
     <string name="security_use_pin">改用密码</string>
@@ -204,7 +187,6 @@
         <item quantity="other">密码不正确，还可再试 %1$d 次</item>
     </plurals>
     <string name="security_pin_create_title">设置隐私密码</string>
-    <string name="security_pin_change_title">修改隐私密码</string>
     <string name="security_pin_confirm_title">再次确认密码</string>
     <string name="security_pin_error_mismatch">两次输入的密码不一致</string>
 
@@ -215,8 +197,6 @@
     <string name="timeout_20s">20 秒</string>
     <string name="timeout_1m">1 分钟</string>
     <string name="timeout_5m">5 分钟</string>
-    <string name="settings_set_pin">设置隐私密码</string>
-    <string name="settings_change_pin">修改隐私密码</string>
 
     <string name="map_places_title">地点</string>
     <string name="search_open_places_map">全部地点</string>
@@ -355,6 +335,6 @@
     <string name="changelog_v1_m3e_desc">自定义 MediaStoreThumbnailFetcher + Fling 85ms 节流、扁平零重组网格格子、三大核心导航重构（照片/相册/工具与收藏）、SIL OFL 可变字体排版以及应用内 GitHub 检查更新。</string>
     <string name="changelog_m3_tools_title">地点足迹地图与 M3E 创作工具箱</string>
     <string name="changelog_m3_tools_desc">异步反向地理编码、osmdroid 足迹地图与城市网格、带局部马赛克的照片编辑器、Media3 视频剪辑抽帧、网格拼图、长图拼接与相似重复照片清理。</string>
-    <string name="changelog_m1_core_title">媒体内核补全与 AES-GCM 锁定文件夹</string>
+    <string name="changelog_m1_core_title">媒体内核补全</string>
     <string name="changelog_m1_core_desc">M3E 异形封面自定义相册、Motion Photo 动态照片、分片放大、分享 EXIF 脱敏、连拍堆叠、生物识别/PIN 应用锁以及 Keystore 分块加密锁定文件夹。</string>
 </resources>

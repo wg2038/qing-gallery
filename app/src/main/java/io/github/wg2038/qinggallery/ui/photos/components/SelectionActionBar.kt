@@ -89,7 +89,6 @@ fun SelectionFloatingActionBar(
     onFavoriteClick: () -> Unit,
     onTrashClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onMoveToVaultClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier,
@@ -114,13 +113,6 @@ fun SelectionFloatingActionBar(
                 ),
                 onClick = onFavoriteClick,
             )
-            if (onMoveToVaultClick != null) {
-                SelectionActionPill(
-                    icon = QingIcons.Lock,
-                    label = stringResource(R.string.action_lock_short),
-                    onClick = onMoveToVaultClick,
-                )
-            }
             SelectionActionPill(
                 icon = QingIcons.Delete,
                 label = stringResource(R.string.action_move_to_trash),

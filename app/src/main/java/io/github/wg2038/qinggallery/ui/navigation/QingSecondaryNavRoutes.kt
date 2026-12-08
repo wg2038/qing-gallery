@@ -20,8 +20,6 @@ import io.github.wg2038.qinggallery.ui.search.SearchRouteScreen
 import io.github.wg2038.qinggallery.ui.search.SearchViewModel
 import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
 import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
-import io.github.wg2038.qinggallery.ui.vault.LockedVaultScreen
-import io.github.wg2038.qinggallery.ui.vault.LockedVaultViewModel
 
 internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     navController: NavHostController,
@@ -76,7 +74,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             SettingsScreen(
                 viewModel = settingsViewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                 onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
             )
         }
@@ -116,25 +113,6 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         QingPredictiveBackRouteContainer {
             UpdateLogScreen(
                 viewModel = updateLogViewModel,
-                onNavigateBack = { navController.popBackStack() },
-            )
-        }
-    }
-
-    composable(QingRoute.LOCKED_VAULT) {
-        val vaultViewModel = qingViewModel(key = QingRoute.LOCKED_VAULT) {
-            LockedVaultViewModel(
-                appContext = appContext,
-                vaultRepository = appContainer.lockedVaultRepository,
-                mediaRepository = appContainer.mediaRepository,
-                securityStore = appContainer.securityPreferencesStore,
-            )
-        }
-        QingPredictiveBackRouteContainer {
-            LockedVaultScreen(
-                viewModel = vaultViewModel,
-                vaultRepository = appContainer.lockedVaultRepository,
-                keyProvider = appContainer.keystoreVaultKeyProvider,
                 onNavigateBack = { navController.popBackStack() },
             )
         }

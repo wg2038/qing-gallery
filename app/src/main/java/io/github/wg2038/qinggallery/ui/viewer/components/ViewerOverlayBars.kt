@@ -99,7 +99,6 @@ fun ViewerTopOverlayBar(
     onSetWallpaperClick: () -> Unit,
     onExportMotionVideoClick: () -> Unit,
     onExtractStillFrameClick: () -> Unit,
-    onMoveToVaultClick: () -> Unit,
     modifier: Modifier = Modifier,
     showOverflowMenu: Boolean = true,
 ) {
@@ -244,14 +243,6 @@ fun ViewerTopOverlayBar(
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_move_to_vault)) },
-                            leadingIcon = { Icon(QingIcons.Lock, contentDescription = null) },
-                            onClick = {
-                                showOverflow = false
-                                onMoveToVaultClick()
-                            },
-                        )
                     }
                 }
             }

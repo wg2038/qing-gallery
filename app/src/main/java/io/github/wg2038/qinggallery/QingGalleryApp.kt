@@ -31,18 +31,13 @@ import io.github.wg2038.qinggallery.data.mediastore.MediaStoreScanner
 import io.github.wg2038.qinggallery.data.repository.MediaRepositoryImpl
 import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
-import io.github.wg2038.qinggallery.data.security.KeystoreVaultKeyProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateManager
-import io.github.wg2038.qinggallery.data.vault.LockedVaultRepositoryImpl
-import io.github.wg2038.qinggallery.data.vault.VaultThumbnailFetcher
-import io.github.wg2038.qinggallery.data.vault.VaultThumbnailKeyer
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
-import io.github.wg2038.qinggallery.domain.repository.LockedVaultRepository
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.crash.CrashRecoveryActivity
@@ -101,16 +96,6 @@ class QingAppContainer(
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {
         SecurityPreferencesStore(appContext)
-    }
-    val keystoreVaultKeyProvider: KeystoreVaultKeyProvider by lazy {
-        KeystoreVaultKeyProvider(appContext)
-    }
-    val lockedVaultRepository: LockedVaultRepository by lazy {
-        LockedVaultRepositoryImpl(
-            context = appContext,
-            keyProvider = keystoreVaultKeyProvider,
-            dispatchers = dispatchers,
-        )
     }
     val appLockManager: AppLockManager by lazy {
         AppLockManager(
@@ -272,8 +257,6 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                 add(AnimatedImageDecoder.Factory())
                 add(SvgDecoder.Factory())
                 add(RawImageDecoder.Factory())
-                add(VaultThumbnailKeyer())
-                add(VaultThumbnailFetcher.Factory(container.lockedVaultRepository))
             }
             .crossfade(false)
             .build()

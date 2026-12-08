@@ -88,6 +88,7 @@
     <string name="collection_videos">影片</string>
     <string name="collection_screenshots">截圖</string>
     <string name="collection_gifs">動圖</string>
+    <string name="collection_downloads">下載</string>
     <string name="albums_more_privacy_title">更多與隱私</string>
     <string name="collections_albums_title">裝置上的相簿</string>
     <plurals name="album_grid_columns_label">
@@ -169,29 +170,11 @@
     <string name="crash_copied_toast">錯誤資訊已複製</string>
     <string name="crash_restart_app">重新啟動應用程式</string>
 
-    <!-- Milestone 2: App Lock, Privacy & Safe Folder -->
-    <string name="action_lock_short">鎖定</string>
-    <string name="action_move_to_vault">移至安全資料夾</string>
-    <string name="vault_title">安全資料夾</string>
-    <string name="vault_unlock_title">驗證以進入安全資料夾</string>
-    <string name="vault_unlock_subtitle">請透過生物辨識或隱私 PIN 碼解鎖加密空間</string>
-    <string name="vault_biometric_title">安全資料夾</string>
-    <string name="vault_biometric_subtitle">驗證身分以檢視加密媒體</string>
-    <string name="vault_setup_title">啟用安全資料夾保護</string>
-    <string name="vault_setup_desc">請先設定 4 位數字隱私密碼。移入的內容會串流加密儲存至應用程式私人目錄，並從公開相簿安全移除。</string>
-    <string name="vault_setup_cta">設定隱私密碼</string>
-    <string name="vault_empty_title">安全資料夾為空</string>
-    <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
-    <string name="vault_restore_action">移出至相簿</string>
-    <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
-    <plurals name="vault_delete_confirm_desc">
-        <item quantity="other">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</item>
-    </plurals>
-    <string name="vault_index_corrupt_msg">保險櫃索引無法讀取，為保護檔案本次未做任何變更。</string>
-    <string name="vault_operation_failed_msg">保險櫃操作失敗，本次未做任何變更。</string>
+    <!-- Milestone 2: 應用鎖與隱私保護 -->
 
     <string name="app_lock_title">Qing Gallery 已鎖定</string>
     <string name="app_lock_subtitle">請輸入隱私密碼或使用生物辨識解鎖</string>
+    <string name="app_lock_subtitle_pin_only">請輸入隱私密碼</string>
     <string name="app_lock_biometric_title">解鎖 Qing Gallery</string>
     <string name="app_lock_biometric_subtitle">請驗證身分以繼續瀏覽</string>
     <string name="security_use_pin">改用密碼</string>
@@ -204,7 +187,6 @@
         <item quantity="other">密碼不正確，還可再試 %1$d 次</item>
     </plurals>
     <string name="security_pin_create_title">設定隱私密碼</string>
-    <string name="security_pin_change_title">變更隱私密碼</string>
     <string name="security_pin_confirm_title">再次確認密碼</string>
     <string name="security_pin_error_mismatch">兩次輸入的密碼不一致</string>
 
@@ -215,8 +197,6 @@
     <string name="timeout_20s">20 秒</string>
     <string name="timeout_1m">1 分鐘</string>
     <string name="timeout_5m">5 分鐘</string>
-    <string name="settings_set_pin">設定隱私密碼</string>
-    <string name="settings_change_pin">變更隱私密碼</string>
 
     <string name="map_places_title">地點</string>
     <string name="search_open_places_map">全部地點</string>
@@ -355,6 +335,6 @@
     <string name="changelog_v1_m3e_desc">自訂 MediaStoreThumbnailFetcher + Fling 85ms 節流、扁平零重組網格、三大核心導覽重構（照片／相簿／工具與合集）、SIL OFL 可變字型排版以及應用程式內 GitHub 檢查更新。</string>
     <string name="changelog_m3_tools_title">地點足跡地圖與 M3E 創作工具箱</string>
     <string name="changelog_m3_tools_desc">非同步反向地理編碼、osmdroid 足跡地圖與城市網格、含局部馬賽克的照片編輯器、Media3 影片剪輯擷取畫格、網格拼圖、長圖拼接與相似重複照片清理。</string>
-    <string name="changelog_m1_core_title">媒體核心與 AES-GCM 已鎖定資料夾</string>
+    <string name="changelog_m1_core_title">媒體核心補全</string>
     <string name="changelog_m1_core_desc">Motion Photo 動態照片、分片放大、分享 EXIF 清除、連拍堆疊、生物辨識／PIN 應用程式鎖以及 Keystore 分塊加密已鎖定資料夾。</string>
 </resources>

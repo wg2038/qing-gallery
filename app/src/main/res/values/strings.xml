@@ -95,6 +95,7 @@
     <string name="collection_videos">Videos</string>
     <string name="collection_screenshots">Screenshots</string>
     <string name="collection_gifs">GIFs</string>
+    <string name="collection_downloads">Downloads</string>
     <string name="albums_more_privacy_title">More &amp; Privacy</string>
     <string name="collections_albums_title">Albums on device</string>
     <plurals name="album_grid_columns_label">
@@ -182,30 +183,11 @@
     <string name="crash_copied_toast">Error report copied</string>
     <string name="crash_restart_app">Restart app</string>
 
-    <!-- Milestone 2: App Lock, Privacy & Safe Folder -->
-    <string name="action_lock_short">Lock</string>
-    <string name="action_move_to_vault">Move to Safe Folder</string>
-    <string name="vault_title">Safe Folder</string>
-    <string name="vault_unlock_title">Unlock Safe Folder</string>
-    <string name="vault_unlock_subtitle">Verify with biometric or privacy PIN to access locked items</string>
-    <string name="vault_biometric_title">Safe Folder</string>
-    <string name="vault_biometric_subtitle">Verify your identity to view encrypted media</string>
-    <string name="vault_setup_title">Protect your Safe Folder</string>
-    <string name="vault_setup_desc">Create a 4-digit privacy PIN first. Files moved here are encrypted inside app-private storage and removed from public gallery.</string>
-    <string name="vault_setup_cta">Set privacy PIN</string>
-    <string name="vault_empty_title">Safe Folder is empty</string>
-    <string name="vault_empty_desc">Select any photo or video and choose Lock to encrypt and isolate it here.</string>
-    <string name="vault_restore_action">Move out</string>
-    <string name="vault_delete_confirm_title">Destroy permanently?</string>
-    <plurals name="vault_delete_confirm_desc">
-        <item quantity="one">Permanently delete %1$d locked item? This cannot be undone.</item>
-        <item quantity="other">Permanently delete %1$d locked items? This cannot be undone.</item>
-    </plurals>
-    <string name="vault_index_corrupt_msg">Safe Folder index is unreadable. Nothing was changed to protect your files.</string>
-    <string name="vault_operation_failed_msg">Safe Folder operation failed. Nothing was changed.</string>
+    <!-- Milestone 2: App Lock & Privacy -->
 
     <string name="app_lock_title">Qing Gallery is locked</string>
     <string name="app_lock_subtitle">Enter your privacy PIN or verify with biometrics</string>
+    <string name="app_lock_subtitle_pin_only">Enter your privacy PIN</string>
     <string name="app_lock_biometric_title">Unlock Qing Gallery</string>
     <string name="app_lock_biometric_subtitle">Verify your identity to continue</string>
     <string name="security_use_pin">Use PIN</string>
@@ -219,7 +201,6 @@
         <item quantity="other">Incorrect PIN, %1$d attempts left</item>
     </plurals>
     <string name="security_pin_create_title">Create privacy PIN</string>
-    <string name="security_pin_change_title">Change privacy PIN</string>
     <string name="security_pin_confirm_title">Confirm privacy PIN</string>
     <string name="security_pin_error_mismatch">PINs do not match</string>
 
@@ -230,8 +211,6 @@
     <string name="timeout_20s">20s</string>
     <string name="timeout_1m">1 min</string>
     <string name="timeout_5m">5 min</string>
-    <string name="settings_set_pin">Set privacy PIN</string>
-    <string name="settings_change_pin">Change privacy PIN</string>
 
     <string name="map_places_title">Places</string>
     <string name="search_open_places_map">All places</string>
@@ -380,6 +359,6 @@
     <string name="changelog_v1_m3e_desc">Custom MediaStoreThumbnailFetcher with fling throttling, flat zero-recomposition grid tiles, 3-tab M3E navigation (Photos / Albums / Toolbox), SIL OFL variable typography, and in-app GitHub updater.</string>
     <string name="changelog_m3_tools_title">Places Footprint Map &amp; Creative Toolbox</string>
     <string name="changelog_m3_tools_desc">Async Geocoder reverse geocoding, osmdroid footprint map with offline city grid, photo editor with privacy mosaic, Media3 video studio, collage, long stitch &amp; duplicate cleaner.</string>
-    <string name="changelog_m1_core_title">Media Kernel &amp; Encrypted Locked Vault</string>
+    <string name="changelog_m1_core_title">Media Kernel</string>
     <string name="changelog_m1_core_desc">Custom polygon-shaped virtual albums, Motion Photo sniffer, deep-zoom tiling, EXIF stripping, burst Photo Stacks, Biometric/PBKDF2 PIN App Lock, and AES-256-GCM chunked Locked Folder.</string>
 </resources>

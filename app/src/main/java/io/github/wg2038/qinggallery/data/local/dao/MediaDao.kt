@@ -102,6 +102,21 @@ interface MediaDao {
         """
         SELECT * FROM media_items
         WHERE isTrashed = 0 AND (
+            LOWER(relativePath) LIKE 'download/%'
+            OR LOWER(relativePath) LIKE '%/download/%'
+            OR LOWER(bucketName) = 'download'
+            OR bucketName LIKE '%下载%'
+            OR bucketName LIKE '%下載%'
+        )
+        ORDER BY effectiveDateMillis DESC, id DESC
+        """,
+    )
+    fun observeDownloadsMedia(): Flow<List<MediaEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTrashed = 0 AND (
             (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
             OR (latitude IS NOT NULL AND longitude IS NOT NULL)
         )
@@ -153,7 +168,21 @@ interface MediaDao {
             (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
-            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS gifsCover
+            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS gifsCover,
+            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(relativePath) LIKE 'download/%'
+                OR LOWER(relativePath) LIKE '%/download/%'
+                OR LOWER(bucketName) = 'download'
+                OR bucketName LIKE '%下载%'
+                OR bucketName LIKE '%下載%'
+            )) AS downloadsCount,
+            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+                LOWER(relativePath) LIKE 'download/%'
+                OR LOWER(relativePath) LIKE '%/download/%'
+                OR LOWER(bucketName) = 'download'
+                OR bucketName LIKE '%下载%'
+                OR bucketName LIKE '%下載%'
+            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS downloadsCover
         """,
     )
     fun observeQuickCollectionSummary(): Flow<QuickCollectionSummaryRow>

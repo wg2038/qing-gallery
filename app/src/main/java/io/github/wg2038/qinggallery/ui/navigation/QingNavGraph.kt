@@ -49,7 +49,6 @@ import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingScreen
 import io.github.wg2038.qinggallery.ui.onboarding.PermissionOnboardingViewModel
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.shell.QingMainShell
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
 import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
@@ -114,14 +113,6 @@ fun QingNavGraph(
         latestOnAtRootChanged(navAtRoot && viewerSession == null)
     }
 
-    val vaultMoveCoordinator = remember(appContainer) {
-        VaultMoveCoordinator(
-            appContext = context.applicationContext,
-            securityStore = appContainer.securityPreferencesStore,
-            vaultRepository = appContainer.lockedVaultRepository,
-            mediaRepository = appContainer.mediaRepository,
-        )
-    }
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
     val startDestination = remember(initialSnapshot) {
         if (initialSnapshot.canBrowseLibrary) QingRoute.MAIN else QingRoute.ONBOARDING
@@ -196,7 +187,6 @@ fun QingNavGraph(
                             appContext = context.applicationContext,
                             mediaRepository = appContainer.mediaRepository,
                             preferencesRepository = appContainer.preferencesRepository,
-                            vaultMoveCoordinator = vaultMoveCoordinator,
                             dispatchers = appContainer.dispatchers,
                         )
                     }
@@ -233,7 +223,6 @@ fun QingNavGraph(
                                 ),
                             )
                         },
-                        onOpenLockedVault = { navController.navigate(QingRoute.LOCKED_VAULT) },
                         onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
                         onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
                         onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
@@ -276,7 +265,6 @@ fun QingNavGraph(
                             initialTitle = title,
                             appContext = context.applicationContext,
                             mediaRepository = appContainer.mediaRepository,
-                            vaultMoveCoordinator = vaultMoveCoordinator,
                             dispatchers = appContainer.dispatchers,
                             placeKey = placeKey,
                         )
@@ -341,8 +329,7 @@ fun QingNavGraph(
                                 preferencesRepository = appContainer.preferencesRepository,
                                 exifResolver = appContainer.exifResolver,
                                 motionPhotoExtractor = appContainer.motionPhotoExtractor,
-                                vaultMoveCoordinator = vaultMoveCoordinator,
-                                dispatchers = appContainer.dispatchers,
+                                    dispatchers = appContainer.dispatchers,
                             )
                         }
                         if (isEditorOnTop) {

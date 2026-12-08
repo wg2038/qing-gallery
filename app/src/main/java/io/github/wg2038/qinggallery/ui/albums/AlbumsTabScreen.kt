@@ -64,7 +64,7 @@ private data class AlbumScrollAnchor(
  * 1. Top 2x3 capsule pill quick entry grid:
  *    Row 1: Favorites | Videos
  *    Row 2: Screenshots | Places
- *    Row 3: Safe Folder | Trash
+ *    Row 3: Downloads | Trash
  * 2. Pinchable 2 / 3 / 4-column device folders grid with header toggle & pin/hide controls
  */
 @Composable
@@ -73,7 +73,6 @@ fun AlbumsTabScreen(
     onOpenQuickCollection: (QuickCollectionType) -> Unit,
     onOpenAlbumBucket: (AlbumBucket) -> Unit,
     onOpenPlaces: () -> Unit,
-    onOpenLockedVault: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
@@ -235,12 +234,13 @@ fun AlbumsTabScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AlbumsQuickPill(
-                            title = stringResource(R.string.vault_title),
-                            icon = QingIcons.Lock,
+                            title = stringResource(R.string.collection_downloads),
+                            count = quickCountOf(state.quickCards, QuickCollectionType.DOWNLOADS),
+                            icon = QingIcons.Download,
                             badgeShape = QingExpressiveShapes.cloverEmblem(),
                             badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = onOpenLockedVault,
+                            onClick = { onOpenQuickCollection(QuickCollectionType.DOWNLOADS) },
                             modifier = Modifier.weight(1f),
                         )
                         AlbumsQuickPill(

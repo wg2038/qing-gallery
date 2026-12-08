@@ -11,7 +11,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.util.Locale
 
 data class CollectionsUiState(
@@ -41,6 +40,7 @@ enum class CollectionTarget {
     QUICK_VIDEOS,
     QUICK_SCREENSHOTS,
     QUICK_GIFS,
+    QUICK_DOWNLOADS,
     PLACE,
     BUCKET,
     ;
@@ -52,6 +52,7 @@ enum class CollectionTarget {
             QuickCollectionType.VIDEOS -> QUICK_VIDEOS
             QuickCollectionType.SCREENSHOTS -> QUICK_SCREENSHOTS
             QuickCollectionType.GIFS -> QUICK_GIFS
+            QuickCollectionType.DOWNLOADS -> QUICK_DOWNLOADS
         }
     }
 }
@@ -71,7 +72,6 @@ data class AlbumDetailUiState(
     val fastScrollSections: List<FastScrollSection> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val isSelectionActive: Boolean = false,
-    val showPinSetupForVault: Boolean = false,
     val pendingPermanentDeleteItems: List<MediaItem> = emptyList(),
 ) : UiState {
     val isSelectionMode: Boolean get() = isSelectionActive || selectedIds.isNotEmpty()
@@ -97,13 +97,6 @@ sealed interface AlbumDetailIntent : UiIntent {
     data object EmptyTrashClicked : AlbumDetailIntent
     data object ConfirmPermanentDelete : AlbumDetailIntent
     data object DismissPermanentDeleteDialog : AlbumDetailIntent
-    data object MoveSelectedToVaultClicked : AlbumDetailIntent
-    data class PinConfiguredForVault(val pin: String) : AlbumDetailIntent
-    data object DismissVaultPinSetup : AlbumDetailIntent
-    data class VaultMoveCompleted(
-        val pending: PendingVaultMove,
-        val approved: Boolean,
-    ) : AlbumDetailIntent
     data class SystemWriteCompleted(
         val action: DetailWriteAction,
         val targetIds: List<Long>,
@@ -118,10 +111,6 @@ sealed interface AlbumDetailEffect : UiEffect {
         val intentSender: IntentSender,
         val action: DetailWriteAction,
         val targetIds: List<Long>,
-    ) : AlbumDetailEffect
-    data class LaunchVaultDeleteIntentSender(
-        val intentSender: IntentSender,
-        val pending: PendingVaultMove,
     ) : AlbumDetailEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : AlbumDetailEffect
     data class ShowMessage(

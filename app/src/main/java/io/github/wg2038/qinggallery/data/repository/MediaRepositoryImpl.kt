@@ -103,6 +103,10 @@ class MediaRepositoryImpl(
         mediaDao.observeGeotaggedMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
 
+    override fun observeDownloadsMedia(): Flow<List<MediaItem>> =
+        mediaDao.observeDownloadsMedia()
+            .map { entities -> entities.map(MediaEntity::toDomain) }
+
     override fun observeAlbumBucketSummaries(): Flow<List<AlbumBucket>> =
         mediaDao.observeAlbumBucketRows()
             .map { rows ->
@@ -148,6 +152,11 @@ class MediaRepositoryImpl(
                         type = QuickCollectionType.GIFS,
                         count = row.gifsCount,
                         coverUri = row.gifsCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.DOWNLOADS,
+                        count = row.downloadsCount,
+                        coverUri = row.downloadsCover,
                     ),
                 )
             }

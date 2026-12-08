@@ -121,6 +121,19 @@ class SecurityPreferencesStore(
         dataStore.edit { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
     }
 
+    /**
+     * Turning App Lock off drops the credential with it: re-enabling the switch later starts from
+     * a fresh PIN setup instead of silently reviving an old code nobody remembers.
+     */
+    suspend fun clearPin() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_PIN_SALT)
+            prefs.remove(KEY_PIN_HASH)
+            prefs.remove(KEY_PIN_FAILED_ATTEMPTS)
+            prefs.remove(KEY_PIN_LOCKOUT_UNTIL)
+        }
+    }
+
     suspend fun setAppLockTimeout(timeout: AppLockTimeout) {
         dataStore.edit { prefs -> prefs[KEY_APP_LOCK_TIMEOUT] = timeout.name }
     }

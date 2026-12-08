@@ -50,6 +50,10 @@ interface MediaRepository {
     fun observeGifsMedia(): Flow<List<MediaItem>> =
         observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.isAnimatedOrGif } }
 
+    /** Media living in the device Download folder. */
+    fun observeDownloadsMedia(): Flow<List<MediaItem>> =
+        observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && AlbumAggregationUseCase.isDownload(it) } }
+
     fun observeGeotaggedMedia(): Flow<List<MediaItem>> =
         observeAllIndexedMedia().map { items ->
             items.filter { !it.isTrashed && LocationClusterUseCase.resolvePlaceKey(it) != null }

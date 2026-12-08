@@ -15,8 +15,6 @@ import io.github.wg2038.qinggallery.domain.usecase.FastScrollSection
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
-import io.github.wg2038.qinggallery.ui.vault.VaultMoveCoordinator
-import io.github.wg2038.qinggallery.ui.vault.VaultMovePrepResult
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +33,6 @@ class AlbumDetailViewModel(
     private val initialTitle: String,
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
-    private val vaultMoveCoordinator: VaultMoveCoordinator,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
@@ -127,6 +124,7 @@ class AlbumDetailViewModel(
         CollectionTarget.QUICK_VIDEOS -> mediaRepository.observeMediaByType(MediaType.VIDEO)
         CollectionTarget.QUICK_SCREENSHOTS -> mediaRepository.observeScreenshotsMedia()
         CollectionTarget.QUICK_GIFS -> mediaRepository.observeGifsMedia()
+        CollectionTarget.QUICK_DOWNLOADS -> mediaRepository.observeDownloadsMedia()
         CollectionTarget.PLACE -> mediaRepository.observeGeotaggedMedia().map { items ->
             LocationClusterUseCase.filterByPlaceKey(items, placeKey)
         }
@@ -325,28 +323,6 @@ class AlbumDetailViewModel(
                 setState { copy(pendingPermanentDeleteItems = emptyList()) }
             }
 
-            AlbumDetailIntent.MoveSelectedToVaultClicked -> startMoveSelectedToVault()
-
-            is AlbumDetailIntent.PinConfiguredForVault -> {
-                setState { copy(showPinSetupForVault = false) }
-                viewModelScope.launch {
-                    if (vaultMoveCoordinator.saveNewPin(intent.pin)) {
-                        startMoveSelectedToVault()
-                    }
-                }
-            }
-
-            AlbumDetailIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
-
-            is AlbumDetailIntent.VaultMoveCompleted -> {
-                viewModelScope.launch {
-                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
-                    if (moved > 0) {
-                        setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    }
-                }
-            }
-
             is AlbumDetailIntent.SystemWriteCompleted -> handleWriteCompleted(intent)
         }
     }
@@ -384,23 +360,6 @@ class AlbumDetailViewModel(
                 targetIds = items.map { it.id },
             ),
         )
-    }
-
-    private fun startMoveSelectedToVault() {
-        val selected = selectedItems()
-        if (selected.isEmpty()) return
-        viewModelScope.launch {
-            when (val res = vaultMoveCoordinator.prepareMove(selected)) {
-                VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
-                VaultMovePrepResult.Failed -> sendEffect(AlbumDetailEffect.ShowMessage(R.string.viewer_action_failed))
-                is VaultMovePrepResult.CompletedDirectly -> {
-                    setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                }
-                is VaultMovePrepResult.Ready -> sendEffect(
-                    AlbumDetailEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
-                )
-            }
-        }
     }
 
     private fun launchPermanentDelete(items: List<MediaItem>) {

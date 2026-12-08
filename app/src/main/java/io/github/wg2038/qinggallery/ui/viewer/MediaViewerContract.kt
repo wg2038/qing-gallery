@@ -9,7 +9,6 @@ import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.io.File
 
 enum class ViewerWriteAction {
@@ -42,7 +41,6 @@ data class MediaViewerUiState(
     val isMotionLoop: Boolean = false,
     val stripExifOnShare: Boolean = false,
     val showShareSheet: Boolean = false,
-    val showPinSetupForVault: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
     val pendingPermanentDeleteItem: MediaItem? = null,
 ) : UiState {
@@ -83,13 +81,6 @@ sealed interface MediaViewerIntent : UiIntent {
     data object StopMotionPlayback : MediaViewerIntent
     data object ExportMotionVideoClicked : MediaViewerIntent
     data object ExtractStillFrameClicked : MediaViewerIntent
-    data object MoveCurrentToVaultClicked : MediaViewerIntent
-    data class PinConfiguredForVault(val pin: String) : MediaViewerIntent
-    data object DismissVaultPinSetup : MediaViewerIntent
-    data class VaultMoveCompleted(
-        val pending: PendingVaultMove,
-        val approved: Boolean,
-    ) : MediaViewerIntent
     data class CopyTextClicked(val text: String) : MediaViewerIntent
     data class CopyExifSummaryClicked(val metadata: ExifMetadata) : MediaViewerIntent
     data class SystemWriteCompleted(
@@ -109,10 +100,6 @@ sealed interface MediaViewerEffect : UiEffect {
         val intentSender: IntentSender,
         val action: ViewerWriteAction,
         val targetId: Long,
-    ) : MediaViewerEffect
-    data class LaunchVaultDeleteIntentSender(
-        val intentSender: IntentSender,
-        val pending: PendingVaultMove,
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : MediaViewerEffect

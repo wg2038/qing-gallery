@@ -1,12 +1,6 @@
 package io.github.wg2038.qinggallery.ui.security
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,53 +36,56 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import kotlinx.coroutines.delay
 
+/** Delay after the last digit so the filled dots finish their spring before the step advances. */
+private const val PIN_STEP_ADVANCE_DELAY_MS = 120L
+
 /**
- * Full-screen M3E numeric keypad flow guiding the user through creating or updating
- * a 4-digit privacy PIN with automatic step advancement and verification.
+ * Full-screen M3E numeric keypad guiding the user through creating a 4-digit privacy PIN.
+ *
+ * Entry and confirmation share one panel: the second pass swaps the title and clears the dots in
+ * place instead of sliding a new page in, and backing out of the confirmation returns to an empty
+ * first pass so the two entries can never drift apart.
  */
 @Composable
 fun PinSetupDialog(
-    isChangingExisting: Boolean,
     onPinConfirmed: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDarkTheme = LocalQingIsDarkTheme.current
+    var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
     var stepConfirm by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(firstPin, stepConfirm) {
-        if (!stepConfirm && firstPin.length == PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
-            delay(120L)
-            stepConfirm = true
-            confirmPin = ""
-            errorRes = null
-        }
-    }
-
-    LaunchedEffect(confirmPin, stepConfirm) {
-        if (stepConfirm && confirmPin.length == PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) {
-            delay(100L)
-            if (confirmPin == firstPin) {
+    LaunchedEffect(pin, stepConfirm) {
+        if (pin.length != PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH) return@LaunchedEffect
+        delay(PIN_STEP_ADVANCE_DELAY_MS)
+        if (stepConfirm) {
+            if (pin == firstPin) {
                 onPinConfirmed(firstPin)
             } else {
                 errorRes = R.string.security_pin_error_mismatch
                 shakeTrigger++
-                confirmPin = ""
+                pin = ""
             }
+        } else {
+            firstPin = pin
+            stepConfirm = true
+            pin = ""
         }
     }
 
     val handleBack: () -> Unit = {
         if (stepConfirm) {
+            // Restart the pair from scratch: keeping a half-confirmed first PIN around would leave
+            // the two entries out of sync.
             stepConfirm = false
-            confirmPin = ""
+            firstPin = ""
+            pin = ""
             errorRes = null
         } else {
             onDismiss()
@@ -112,7 +109,7 @@ fun PinSetupDialog(
             }
         }
 
-        BackHandler(enabled = stepConfirm, onBack = handleBack)
+        BackHandler(onBack = handleBack)
 
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -148,61 +145,41 @@ fun PinSetupDialog(
                         .padding(bottom = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AnimatedContent(
-                        targetState = stepConfirm,
-                        transitionSpec = {
-                            if (targetState) {
-                                (slideInHorizontally(QingMotionTokens.spatialNoBouncy()) { it / 4 } +
-                                    fadeIn(QingMotionTokens.effectsFast())) togetherWith
-                                    (slideOutHorizontally(QingMotionTokens.spatialNoBouncy()) { -it / 4 } +
-                                        fadeOut(QingMotionTokens.effectsFast()))
+                    PinKeypadPanel(
+                        title = stringResource(
+                            if (stepConfirm) {
+                                R.string.security_pin_confirm_title
                             } else {
-                                (slideInHorizontally(QingMotionTokens.spatialNoBouncy()) { -it / 4 } +
-                                    fadeIn(QingMotionTokens.effectsFast())) togetherWith
-                                    (slideOutHorizontally(QingMotionTokens.spatialNoBouncy()) { it / 4 } +
-                                        fadeOut(QingMotionTokens.effectsFast()))
-                            }
+                                R.string.security_pin_create_title
+                            },
+                        ),
+                        subtitle = null,
+                        pin = pin,
+                        errorMessage = errorRes?.let { stringResource(it) },
+                        showBiometricButton = false,
+                        badgeIcon = if (stepConfirm) QingIcons.Verified else QingIcons.Key,
+                        badgeShape = if (stepConfirm) {
+                            QingExpressiveShapes.cloverEmblem()
+                        } else {
+                            QingExpressiveShapes.sunnyBadge()
                         },
-                        label = "pin_setup_step",
-                    ) { confirming ->
-                        val activePin = if (confirming) confirmPin else firstPin
-                        PinKeypadPanel(
-                            title = stringResource(
-                                when {
-                                    confirming -> R.string.security_pin_confirm_title
-                                    isChangingExisting -> R.string.security_pin_change_title
-                                    else -> R.string.security_pin_create_title
-                                },
-                            ),
-                            subtitle = null,
-                            pin = activePin,
-                            errorMessage = errorRes?.let { stringResource(it) },
-                            showBiometricButton = false,
-                            badgeIcon = if (confirming) QingIcons.Verified else QingIcons.Key,
-                            badgeShape = if (confirming) {
-                                QingExpressiveShapes.cloverEmblem()
-                            } else {
-                                QingExpressiveShapes.sunnyBadge()
-                            },
-                            slotCount = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
-                            maxPinLength = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
-                            showActionButton = false,
-                            stepIndicatorText = null,
-                            shakeTrigger = shakeTrigger,
-                            bottomStartIcon = if (activePin.isNotEmpty()) QingIcons.Close else null,
-                            bottomStartDescription = stringResource(R.string.action_clear),
-                            onBottomStartClick = {
-                                errorRes = null
-                                if (confirming) confirmPin = "" else firstPin = ""
-                            },
-                            onPinChange = { next ->
-                                errorRes = null
-                                if (confirming) confirmPin = next else firstPin = next
-                            },
-                            onSubmitPin = {},
-                            onBiometricClick = {},
-                        )
-                    }
+                        slotCount = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
+                        maxPinLength = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
+                        showActionButton = false,
+                        shakeTrigger = shakeTrigger,
+                        bottomStartIcon = if (pin.isNotEmpty()) QingIcons.Close else null,
+                        bottomStartDescription = stringResource(R.string.action_clear),
+                        onBottomStartClick = {
+                            errorRes = null
+                            pin = ""
+                        },
+                        onPinChange = { next ->
+                            errorRes = null
+                            pin = next
+                        },
+                        onSubmitPin = {},
+                        onBiometricClick = {},
+                    )
                 }
             }
         }

@@ -71,8 +71,6 @@ import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
-import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
-import io.github.wg2038.qinggallery.ui.vault.PendingVaultMove
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -115,22 +113,6 @@ fun AlbumDetailScreen(
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
     var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
-    var pendingVaultMove by remember { mutableStateOf<PendingVaultMove?>(null) }
-
-    val vaultDeleteLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        val pending = pendingVaultMove
-        pendingVaultMove = null
-        if (pending != null) {
-            viewModel.onIntent(
-                AlbumDetailIntent.VaultMoveCompleted(
-                    pending = pending,
-                    approved = result.resultCode == Activity.RESULT_OK,
-                ),
-            )
-        }
-    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -172,12 +154,6 @@ fun AlbumDetailScreen(
                     )
                 }
 
-                is AlbumDetailEffect.LaunchVaultDeleteIntentSender -> {
-                    pendingVaultMove = effect.pending
-                    vaultDeleteLauncher.launch(
-                        IntentSenderRequest.Builder(effect.intentSender).build(),
-                    )
-                }
 
                 is AlbumDetailEffect.ShowTrashUndoSnackbar -> {
                     coroutineScope.launch {
@@ -294,9 +270,6 @@ fun AlbumDetailScreen(
                             areAllSelectedFavorite = allFav,
                             onShareClick = { viewModel.onIntent(AlbumDetailIntent.ShareSelectedClicked) },
                             onFavoriteClick = { viewModel.onIntent(AlbumDetailIntent.FavoriteSelectedClicked) },
-                            onMoveToVaultClick = {
-                                viewModel.onIntent(AlbumDetailIntent.MoveSelectedToVaultClicked)
-                            },
                             onTrashClick = { viewModel.onIntent(AlbumDetailIntent.TrashSelectedClicked) },
                         )
                     }
@@ -374,13 +347,6 @@ fun AlbumDetailScreen(
         }
     }
 
-    if (state.showPinSetupForVault) {
-        PinSetupDialog(
-            isChangingExisting = false,
-            onPinConfirmed = { pin -> viewModel.onIntent(AlbumDetailIntent.PinConfiguredForVault(pin)) },
-            onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissVaultPinSetup) },
-        )
-    }
 
     if (state.pendingPermanentDeleteItems.isNotEmpty()) {
         PermanentDeleteConfirmDialog(

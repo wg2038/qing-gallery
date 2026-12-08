@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Qing Gallery keeps everything on-device: backups and device-to-device transfers are fully
-  disabled so gallery media, the encrypted Safe Folder and PIN material never leave the device.
+  disabled so gallery media and PIN material never leave the device.
 -->
 <data-extraction-rules>
     <cloud-backup>

@@ -114,6 +114,7 @@ class AlbumAggregationUseCase {
         QuickCollectionType.VIDEOS -> allItems.filter { !it.isTrashed && it.mediaType == MediaType.VIDEO }
         QuickCollectionType.SCREENSHOTS -> allItems.filter { !it.isTrashed && isScreenshot(it) }
         QuickCollectionType.GIFS -> allItems.filter { !it.isTrashed && it.isAnimatedOrGif }
+        QuickCollectionType.DOWNLOADS -> allItems.filter { !it.isTrashed && isDownload(it) }
     }
 
     companion object {
@@ -121,6 +122,13 @@ class AlbumAggregationUseCase {
             .thenByDescending { !it.isPinned && isDefaultCameraBucket(it) }
             .thenByDescending { it.latestDateMillis }
             .thenBy { it.bucketName.lowercase() }
+
+        fun isDownload(item: MediaItem): Boolean {
+            val path = item.relativePath.lowercase()
+            val bucket = item.bucketName.lowercase()
+            return path.startsWith("download/") || path.contains("/download/") ||
+                bucket == "download" || bucket.contains("下載") || bucket.contains("下载")
+        }
 
         fun isDefaultCameraBucket(album: AlbumBucket): Boolean =
             album.bucketName.equals("Camera", ignoreCase = true) ||

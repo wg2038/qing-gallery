@@ -103,4 +103,5 @@ internal fun quickCollectionTitleRes(type: QuickCollectionType): Int = when (typ
     QuickCollectionType.VIDEOS -> R.string.collection_videos
     QuickCollectionType.SCREENSHOTS -> R.string.collection_screenshots
     QuickCollectionType.GIFS -> R.string.collection_gifs
+    QuickCollectionType.DOWNLOADS -> R.string.collection_downloads
 }
