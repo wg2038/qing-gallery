@@ -2,7 +2,6 @@ package io.github.wg2038.qinggallery.domain.usecase
 
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +13,7 @@ class PinAttemptPolicyTest {
         repeat(PinAttemptPolicy.FREE_ATTEMPTS - 1) {
             state = PinAttemptPolicy.registerFailure(state, nowMillis = 1_000L)
             assertEquals(0L, state.lockoutUntilMillis)
-            assertFalse(PinAttemptPolicy.isLockedOut(state, 1_000L))
+            assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 1_000L))
         }
         assertEquals(1, PinAttemptPolicy.attemptsBeforeDelay(state))
     }
@@ -25,7 +24,7 @@ class PinAttemptPolicyTest {
         repeat(PinAttemptPolicy.FREE_ATTEMPTS) {
             state = PinAttemptPolicy.registerFailure(state, nowMillis = 1_000L)
         }
-        assertTrue(PinAttemptPolicy.isLockedOut(state, nowMillis = 1_000L))
+        assertTrue(PinAttemptPolicy.remainingLockoutMillis(state, 1_000L) > 0L)
         assertEquals(10_000L, PinAttemptPolicy.remainingLockoutMillis(state, 1_000L))
         assertEquals(0, PinAttemptPolicy.attemptsBeforeDelay(state))
     }
@@ -50,8 +49,8 @@ class PinAttemptPolicyTest {
         assertEquals(15_000L, state.lockoutUntilMillis)
         assertEquals(10_000L, PinAttemptPolicy.remainingLockoutMillis(state, 5_000L))
         assertEquals(1L, PinAttemptPolicy.remainingLockoutMillis(state, 14_999L))
-        assertTrue(PinAttemptPolicy.isLockedOut(state, 14_999L))
-        assertFalse(PinAttemptPolicy.isLockedOut(state, 15_000L))
+        assertTrue(PinAttemptPolicy.remainingLockoutMillis(state, 14_999L) > 0L)
+        assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 15_000L))
         assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 60_000L))
     }
 
@@ -59,7 +58,7 @@ class PinAttemptPolicyTest {
     fun `reset clears the throttle`() {
         val state = PinAttemptState(failedAttempts = 9, lockoutUntilMillis = 999_999L)
         assertEquals(PinAttemptState(), PinAttemptPolicy.reset())
-        assertFalse(PinAttemptPolicy.isLockedOut(PinAttemptPolicy.reset(), 0L))
-        assertTrue(PinAttemptPolicy.isLockedOut(state, 0L))
+        assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(PinAttemptPolicy.reset(), 0L))
+        assertTrue(PinAttemptPolicy.remainingLockoutMillis(state, 0L) > 0L)
     }
 }

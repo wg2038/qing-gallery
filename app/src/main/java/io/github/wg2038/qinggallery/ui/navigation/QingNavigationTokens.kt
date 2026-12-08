@@ -13,18 +13,12 @@ object QingRoute {
     const val UPDATE_LOG = "update_log"
     const val PLACES_MAP = "places_map"
 
-    const val VIEWER_ARG_ID = "mediaId"
-    const val VIEWER_ARG_SCOPE = "scope"
-
     const val DETAIL_ARG_TARGET = "target"
     const val DETAIL_ARG_BUCKET = "bucketId"
     const val DETAIL_ARG_TITLE = "title"
     const val DETAIL_ARG_PLACE_KEY = "placeKey"
     const val DETAIL_PATTERN =
         "collection/{$DETAIL_ARG_TARGET}/{$DETAIL_ARG_BUCKET}?title={$DETAIL_ARG_TITLE}&placeKey={$DETAIL_ARG_PLACE_KEY}"
-
-    fun viewer(mediaId: Long, scope: String = "timeline"): String =
-        "viewer/$mediaId?scope=${Uri.encode(scope)}"
 
     fun collectionDetail(
         target: CollectionTarget,

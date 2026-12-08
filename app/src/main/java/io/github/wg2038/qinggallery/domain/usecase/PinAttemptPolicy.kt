@@ -29,9 +29,6 @@ object PinAttemptPolicy {
     fun remainingLockoutMillis(state: PinAttemptState, nowMillis: Long): Long =
         (state.lockoutUntilMillis - nowMillis).coerceAtLeast(0L)
 
-    fun isLockedOut(state: PinAttemptState, nowMillis: Long): Boolean =
-        remainingLockoutMillis(state, nowMillis) > 0L
-
     fun registerFailure(state: PinAttemptState, nowMillis: Long): PinAttemptState {
         val attempts = state.failedAttempts + 1
         val lockout = lockoutMillisFor(attempts)

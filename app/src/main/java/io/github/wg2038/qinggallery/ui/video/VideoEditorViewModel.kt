@@ -55,7 +55,6 @@ class VideoEditorViewModel(
 ) : MviViewModel<VideoEditorUiState, VideoEditorIntent, VideoEditorEffect>(
     VideoEditorUiState(showMediaPicker = initialMediaId <= 0L),
 ) {
-    private var initialLoaded = false
     private var exportJob: Job? = null
     private var thumbnailJob: Job? = null
     private var pickerObserverJob: Job? = null
@@ -75,10 +74,8 @@ class VideoEditorViewModel(
             val found = mediaRepository.getMediaByIds(listOf(mediaId))
                 .firstOrNull { !it.isTrashed && it.mediaType == MediaType.VIDEO }
             if (found != null) {
-                initialLoaded = true
                 selectVideo(found)
             } else {
-                initialLoaded = true
                 setState { copy(showMediaPicker = true) }
                 ensureAvailableVideosObserved()
             }

@@ -12,7 +12,6 @@ import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
-import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.prewarmPrimaryFonts
@@ -20,7 +19,6 @@ import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
-import io.github.wg2038.qinggallery.data.media.HttpUrlCoilFetcher
 import io.github.wg2038.qinggallery.data.media.MediaStoreThumbnailFetcher
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailKeyer
 import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
@@ -280,12 +278,10 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .components {
-                add(HttpUrlCoilFetcher.Factory())
                 add(MediaThumbnailKeyer())
                 add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
                 add(VideoFrameDecoder.Factory())
                 add(AnimatedImageDecoder.Factory())
-                add(SvgDecoder.Factory())
                 add(RawImageDecoder.Factory())
             }
             .crossfade(false)

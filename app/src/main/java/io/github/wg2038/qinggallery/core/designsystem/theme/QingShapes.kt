@@ -208,13 +208,6 @@ object QingExpressiveShapes {
         ).normalized()
     }
 
-    val RoundedRectPolygon: RoundedPolygon by lazy {
-        RoundedPolygon(
-            numVertices = 4,
-            rounding = CornerRounding(radius = 0.26f, smoothing = 0.55f),
-        ).normalized()
-    }
-
     val SunnyBadgeShape: Shape by lazy { RoundedPolygonShape(SunnyPolygon) }
 
     val CloverEmblemShape: Shape by lazy { RoundedPolygonShape(CloverFourPolygon, rotationDegrees = 45f) }
@@ -233,17 +226,5 @@ object QingExpressiveShapes {
             end = CookieNinePolygon,
         )
     }
-
-    fun sunnyBadge(): Shape = SunnyBadgeShape
-
-    fun cloverEmblem(): Shape = CloverEmblemShape
-
-    fun cookieNine(): Shape = CookieNineShape
-
-    fun gem(): Shape = GemShape
-
-    fun diamond(): Shape = DiamondShape
-
-    fun softCircle(): Shape = SoftCircleShape
 
 }

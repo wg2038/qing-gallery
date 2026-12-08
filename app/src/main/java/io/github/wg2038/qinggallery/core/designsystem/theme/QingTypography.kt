@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.sp
  */
 fun buildQingTypography(
     useSystemFont: Boolean,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean = false,
 ): Typography {
     val primaryFamily = if (useSystemFont) FontFamily.SansSerif else GoogleSansFlexFontFamily
 
@@ -133,11 +132,6 @@ fun buildQingTypography(
 }
 
 /**
- * Default light typography scale instance for non-themed static fallbacks.
- */
-val QingTypography: Typography = buildQingTypography(useSystemFont = false, isDark = false)
-
-/**
  * Specialized expressive text styles backed by unified cached [FontFamily] singletons with
  * explicit discrete [FontWeight]s so Latin and CJK fallbacks stay visually synchronized.
  */
@@ -148,7 +142,6 @@ object QingTextStyles {
 
     fun mainScreenTitleStyle(
         useSystemFont: Boolean,
-        @Suppress("UNUSED_PARAMETER") isDark: Boolean,
     ): TextStyle = TextStyle(
         fontFamily = googleFamily(useSystemFont),
         fontWeight = FontWeight.Bold,
@@ -159,33 +152,12 @@ object QingTextStyles {
 
     fun timelineDateHeaderStyle(
         useSystemFont: Boolean,
-        @Suppress("UNUSED_PARAMETER") isDark: Boolean,
     ): TextStyle = TextStyle(
         fontFamily = googleFamily(useSystemFont),
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.5.sp,
         lineHeight = 22.sp,
         letterSpacing = 0.05.sp,
-    )
-
-    fun navCapsuleLabelStyle(
-        useSystemFont: Boolean,
-        @Suppress("UNUSED_PARAMETER") isDark: Boolean,
-    ): TextStyle = TextStyle(
-        fontFamily = googleFamily(useSystemFont),
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.1.sp,
-    )
-
-    fun exifTechnicalStyle(useSystemFont: Boolean): TextStyle = TextStyle(
-        fontFamily = if (useSystemFont) FontFamily.SansSerif else PlusJakartaFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
-        fontFeatureSettings = "tnum",
     )
 
     fun outfitAccentLabelStyle(useSystemFont: Boolean): TextStyle = TextStyle(
@@ -201,14 +173,12 @@ object QingTextStyles {
     @ReadOnlyComposable
     fun mainScreenTitle(): TextStyle = mainScreenTitleStyle(
         useSystemFont = LocalQingThemeConfig.current.useSystemFont,
-        isDark = LocalQingIsDarkTheme.current,
     )
 
     @Composable
     @ReadOnlyComposable
     fun timelineDateHeader(): TextStyle = timelineDateHeaderStyle(
         useSystemFont = LocalQingThemeConfig.current.useSystemFont,
-        isDark = LocalQingIsDarkTheme.current,
     )
 
     @Composable

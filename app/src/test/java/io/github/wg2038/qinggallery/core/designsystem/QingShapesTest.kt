@@ -15,7 +15,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.transformCubicY
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,7 +29,6 @@ class QingShapesTest {
             QingExpressiveShapes.GemPolygon,
             QingExpressiveShapes.SoftCirclePolygon,
             QingExpressiveShapes.DiamondPolygon,
-            QingExpressiveShapes.RoundedRectPolygon,
         )
 
         polygons.forEach { polygon ->
@@ -44,17 +42,6 @@ class QingShapesTest {
         assertTrue(morph.asCubics(0f).isNotEmpty())
         assertTrue(morph.asCubics(0.5f).isNotEmpty())
         assertTrue(morph.asCubics(1f).isNotEmpty())
-    }
-
-    @Test
-    fun `expressive shape accessors and palette swatch morph return cached singletons`() {
-        assertSame(QingExpressiveShapes.SunnyBadgeShape, QingExpressiveShapes.sunnyBadge())
-        assertSame(QingExpressiveShapes.CloverEmblemShape, QingExpressiveShapes.cloverEmblem())
-        assertSame(QingExpressiveShapes.CookieNineShape, QingExpressiveShapes.cookieNine())
-        assertSame(QingExpressiveShapes.GemShape, QingExpressiveShapes.gem())
-        assertSame(QingExpressiveShapes.DiamondShape, QingExpressiveShapes.diamond())
-        assertSame(QingExpressiveShapes.SoftCircleShape, QingExpressiveShapes.softCircle())
-        assertSame(QingExpressiveShapes.PaletteSwatchMorph, QingExpressiveShapes.PaletteSwatchMorph)
     }
 
     @Test

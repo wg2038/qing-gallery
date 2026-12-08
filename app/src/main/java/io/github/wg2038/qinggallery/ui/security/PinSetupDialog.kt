@@ -159,9 +159,9 @@ fun PinSetupDialog(
                         showBiometricButton = false,
                         badgeIcon = if (stepConfirm) QingIcons.Verified else QingIcons.Key,
                         badgeShape = if (stepConfirm) {
-                            QingExpressiveShapes.cloverEmblem()
+                            QingExpressiveShapes.CloverEmblemShape
                         } else {
-                            QingExpressiveShapes.sunnyBadge()
+                            QingExpressiveShapes.SunnyBadgeShape
                         },
                         slotCount = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
                         maxPinLength = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,

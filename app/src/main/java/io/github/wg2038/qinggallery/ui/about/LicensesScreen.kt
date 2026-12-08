@@ -76,12 +76,6 @@ internal object LicenseAttributions {
             licenseSpdx = "SIL OFL 1.1",
             category = LicenseCategory.FONT,
         ),
-        LicenseAttributionItem(
-            name = "Plus Jakarta Sans",
-            descriptionRes = R.string.licenses_desc_font_jakarta,
-            licenseSpdx = "SIL OFL 1.1",
-            category = LicenseCategory.FONT,
-        ),
     )
 
     val libraries: List<LicenseAttributionItem> = listOf(
@@ -100,12 +94,6 @@ internal object LicenseAttributions {
         LicenseAttributionItem(
             name = "AndroidX Room",
             descriptionRes = R.string.licenses_desc_lib_room,
-            licenseSpdx = "Apache-2.0",
-            category = LicenseCategory.LIBRARY,
-        ),
-        LicenseAttributionItem(
-            name = "AndroidX Paging 3",
-            descriptionRes = R.string.licenses_desc_lib_paging,
             licenseSpdx = "Apache-2.0",
             category = LicenseCategory.LIBRARY,
         ),

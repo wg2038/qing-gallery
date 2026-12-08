@@ -46,7 +46,6 @@ class ImageEditorViewModel(
     private var previewRenderJob: Job? = null
     private var pickerObserverJob: Job? = null
     private var nextStrokeId = 1L
-    private var initialLoaded = false
 
     init {
         if (initialMediaId > 0L) {
@@ -61,10 +60,8 @@ class ImageEditorViewModel(
             val target = mediaRepository.getMediaByIds(listOf(mediaId))
                 .firstOrNull { !it.isTrashed && it.mediaType == MediaType.IMAGE }
             if (target != null) {
-                initialLoaded = true
                 loadImage(target)
             } else {
-                initialLoaded = true
                 setState { copy(isLoading = false, showMediaPicker = true) }
                 ensureAvailableImagesObserved()
             }

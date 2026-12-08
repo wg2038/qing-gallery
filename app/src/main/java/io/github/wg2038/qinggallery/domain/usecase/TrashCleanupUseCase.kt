@@ -1,10 +1,9 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import kotlin.math.ceil
 
 /**
- * Pure trash retention calculator determining expired trashed media and remaining days.
+ * Pure trash retention calculator determining expired trashed media.
  */
 object TrashCleanupUseCase {
 
@@ -24,19 +23,5 @@ object TrashCleanupUseCase {
                 ?: return@filter false
             (nowMillis - trashedAt) >= cutoffMillis
         }
-    }
-
-    fun remainingDays(
-        item: MediaItem,
-        retentionDays: Int,
-        nowMillis: Long,
-    ): Int? {
-        if (!item.isTrashed || retentionDays <= 0) return null
-        val trashedAt = item.trashedAtMillis
-            ?: item.dateModifiedSeconds.takeIf { it > 0L }?.times(1000L)
-            ?: return retentionDays
-        val expireAt = trashedAt + retentionDays.toLong() * MILLIS_PER_DAY
-        val remainingMillis = (expireAt - nowMillis).coerceAtLeast(0L)
-        return ceil(remainingMillis.toDouble() / MILLIS_PER_DAY.toDouble()).toInt()
     }
 }

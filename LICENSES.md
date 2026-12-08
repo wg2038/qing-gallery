@@ -20,11 +20,6 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
    - License: SIL Open Font License, Version 1.1
    - Variable Axes: `wght`
 
-3. **Plus Jakarta Sans** (`app/src/main/res/font/plus_jakarta_sans.ttf`)
-   - Copyright 2020 The Plus Jakarta Sans Project Authors (`https://github.com/tokotype/PlusJakartaSans`)
-   - License: SIL Open Font License, Version 1.1
-   - Variable Axes: `wght`
-
 ---
 
 ## Third-Party Libraries
@@ -32,7 +27,6 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 - **Jetpack Compose & Material 3** — Apache License 2.0
 - **AndroidX Navigation** — Apache License 2.0
 - **AndroidX Room** — Apache License 2.0
-- **AndroidX Paging 3** — Apache License 2.0
 - **AndroidX DataStore** — Apache License 2.0
 - **AndroidX WorkManager** — Apache License 2.0
 - **AndroidX Biometric** — Apache License 2.0
@@ -41,5 +35,5 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 - **AndroidX ProfileInstaller** — Apache License 2.0
 - **Kotlinx Coroutines** — Apache License 2.0
 - **AndroidX Media3** (`common`, `effect`, `exoplayer`, `transformer`, `ui`) — Apache License 2.0
-- **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`, `coil-svg`) — Apache License 2.0
+- **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`) — Apache License 2.0
 - **MaterialKolor** — MIT License

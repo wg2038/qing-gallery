@@ -1,9 +1,5 @@
 package io.github.wg2038.qinggallery.data.repository
 
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingData
-import androidx.paging.map
 import androidx.sqlite.db.SimpleSQLiteQuery
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.local.QingDatabase
@@ -178,22 +174,6 @@ class MediaRepositoryImpl(
                 keys.size
             }
 
-    override fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>> =
-        preferencesRepository.hiddenBucketIds.flatMapLatest { hiddenIds ->
-            val hasHidden = if (hiddenIds.isEmpty()) 0 else 1
-            val safeHidden = hiddenIds.toList().ifEmpty { listOf(Long.MIN_VALUE) }
-            Pager(
-                config = PagingConfig(
-                    pageSize = 60,
-                    prefetchDistance = 30,
-                    enablePlaceholders = false,
-                ),
-                pagingSourceFactory = {
-                    mediaDao.pagingSourceTimeline(hasHidden, safeHidden)
-                },
-            ).flow.map { pagingData -> pagingData.map(MediaEntity::toDomain) }
-        }
-
     override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
         val clean = rawQuery.trim()
         if (clean.isEmpty()) return observeActiveMedia()
@@ -246,10 +226,9 @@ class MediaRepositoryImpl(
                                     longitude = item.longitude ?: prev?.longitude,
                                     locationLabel = item.locationLabel ?: prev?.locationLabel,
                                     trashedAtMillis = resolvedTrashedAt,
-                                    dHash = item.dHash ?: prev?.dHash,
                                     geocodeStatus = prev?.geocodeStatus ?: item.geocodeStatus,
                                 ),
-                            )
+                            ).copy(dHash = prev?.dHash)
                         }
                         mediaDao.applySyncDelta(
                             upserts = enrichedUpserts,
@@ -318,17 +297,6 @@ class MediaRepositoryImpl(
             )
         }
     }
-
-    override suspend fun updateDHash(id: Long, dHash: Long) {
-        withContext(dispatchers.io) {
-            mediaDao.updateDHash(id, dHash)
-        }
-    }
-
-    override suspend fun getImagesMissingDHash(limit: Int): List<MediaItem> =
-        withContext(dispatchers.io) {
-            mediaDao.getImagesMissingDHash(limit).map(MediaEntity::toDomain)
-        }
 
     override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> =
         withContext(dispatchers.io) {

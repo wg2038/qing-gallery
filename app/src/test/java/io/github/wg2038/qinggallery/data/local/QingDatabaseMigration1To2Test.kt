@@ -30,6 +30,7 @@ class QingDatabaseMigration1To2Test {
         QingDatabase::class.java,
     )
 
+    @Suppress("DEPRECATION")
     @Test
     fun `migrates v1 to v2 preserving media rows and carries the chain up to the latest version`() = runTest {
         helper.createDatabase(testDbName, 1).apply {

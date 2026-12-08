@@ -3,18 +3,13 @@ package io.github.wg2038.qinggallery.ui.navigation
 import android.content.res.Configuration
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
-import coil3.ImageLoader
-import coil3.request.Options
-import coil3.toUri
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.data.media.HttpUrlCoilFetcher
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 import io.github.wg2038.qinggallery.ui.settings.QingAppLanguage
 import io.github.wg2038.qinggallery.ui.shell.QingMainTab
 import io.github.wg2038.qinggallery.ui.shell.computeFloatingNavMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +35,6 @@ class QingRouteAndNavTabTest {
         assertEquals("about", QingRoute.ABOUT)
         assertEquals("licenses", QingRoute.LICENSES)
         assertEquals("update_log", QingRoute.UPDATE_LOG)
-        assertEquals("viewer/42?scope=timeline", QingRoute.viewer(42L, "timeline"))
         assertEquals(
             "collection/BUCKET/9?title=Travel%202026",
             QingRoute.collectionDetail(CollectionTarget.BUCKET, 9L, "Travel 2026"),
@@ -166,17 +160,6 @@ class QingRouteAndNavTabTest {
         assertEquals(QingAppLanguage.SIMPLIFIED_CHINESE, QingAppLanguage.current(contextForLocale(Locale.SIMPLIFIED_CHINESE)))
         assertEquals(QingAppLanguage.TRADITIONAL_CHINESE, QingAppLanguage.current(contextForLocale(Locale.forLanguageTag("zh-Hant-TW"))))
         assertEquals(QingAppLanguage.ENGLISH, QingAppLanguage.current(contextForLocale(Locale.JAPANESE)))
-    }
-
-    @Test
-    fun `http coil fetcher accepts https urls and skips content uris`() {
-        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val loader = ImageLoader(context)
-        val options = Options(context)
-        val factory = HttpUrlCoilFetcher.Factory()
-
-        assertNotNull(factory.create("https://github.com/wg2038.png".toUri(), options, loader))
-        assertNull(factory.create("content://media/external/images/media/1".toUri(), options, loader))
     }
 
     @Test

@@ -293,14 +293,13 @@
     <string name="licenses_section_fonts">内置字体</string>
     <string name="licenses_section_libraries">开源组件</string>
     <string name="licenses_view_full_license">查看完整 LICENSE</string>
+    <string name="licenses_view_full_subtitle">GitHub · 开源许可</string>
     <string name="licenses_desc_qing_gallery">本地离线优先的 Material 3 Expressive 图库应用</string>
     <string name="licenses_desc_font_google_sans_flex">可变字体（wght · wdth · opsz · ROND · slnt）</string>
     <string name="licenses_desc_font_outfit">可变强调字体（wght）</string>
-    <string name="licenses_desc_font_jakarta">可变技术与 EXIF 参数字体（wght）</string>
     <string name="licenses_desc_lib_compose">声明式 UI 工具包与 Material 3 组件库</string>
     <string name="licenses_desc_lib_navigation">应用内页面路由与预测性返回转场</string>
     <string name="licenses_desc_lib_room">本地 SQLite 数据库与 FTS5 媒体索引</string>
-    <string name="licenses_desc_lib_paging">海量本地图库的分页加载支持</string>
     <string name="licenses_desc_lib_datastore">异步键值型应用配置持久化</string>
     <string name="licenses_desc_lib_work">后台媒体索引、地理编码与回收站清理任务</string>
     <string name="licenses_desc_lib_biometric">系统级生物识别身份验证弹窗</string>

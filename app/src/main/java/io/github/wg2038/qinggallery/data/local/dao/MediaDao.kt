@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.data.local.dao
 
-import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.RawQuery
@@ -214,19 +213,6 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT * FROM media_items
-        WHERE isTrashed = 0
-          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
-        ORDER BY effectiveDateMillis DESC, id DESC
-        """,
-    )
-    fun pagingSourceTimeline(
-        hasHidden: Int,
-        hiddenBucketIds: List<Long>,
-    ): PagingSource<Int, MediaEntity>
-
-    @Query(
-        """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
                latitude, longitude, locationLabel, trashedAtMillis, dHash, geocodeStatus
         FROM media_items
@@ -293,19 +279,6 @@ interface MediaDao {
 
     @Query("SELECT * FROM media_items WHERE id IN (:ids)")
     suspend fun getMediaByIds(ids: List<Long>): List<MediaEntity>
-
-    @Query(
-        """
-        SELECT * FROM media_items
-        WHERE isTrashed = 0 AND mediaType = 'IMAGE' AND dHash IS NULL
-        ORDER BY effectiveDateMillis DESC
-        LIMIT :limit
-        """,
-    )
-    suspend fun getImagesMissingDHash(limit: Int): List<MediaEntity>
-
-    @Query("UPDATE media_items SET dHash = :dHash WHERE id = :id")
-    suspend fun updateDHash(id: Long, dHash: Long)
 
     @Query("SELECT COUNT(*) FROM media_items WHERE isTrashed = 0")
     suspend fun countActiveMedia(): Int

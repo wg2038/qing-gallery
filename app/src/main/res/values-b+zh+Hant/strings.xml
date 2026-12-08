@@ -293,14 +293,13 @@
     <string name="licenses_section_fonts">內建字型</string>
     <string name="licenses_section_libraries">開源元件</string>
     <string name="licenses_view_full_license">檢視完整 LICENSE</string>
+    <string name="licenses_view_full_subtitle">GitHub · 開源授權</string>
     <string name="licenses_desc_qing_gallery">本機離線優先的 Material 3 Expressive 圖庫應用程式</string>
     <string name="licenses_desc_font_google_sans_flex">可變字型（wght · wdth · opsz · ROND · slnt）</string>
     <string name="licenses_desc_font_outfit">可變強調字型（wght）</string>
-    <string name="licenses_desc_font_jakarta">可變技術與 EXIF 參數字型（wght）</string>
     <string name="licenses_desc_lib_compose">宣告式 UI 工具包與 Material 3 元件庫</string>
     <string name="licenses_desc_lib_navigation">應用程式內頁面路由與預測性返回轉場</string>
     <string name="licenses_desc_lib_room">本機 SQLite 資料庫與 FTS5 媒體索引</string>
-    <string name="licenses_desc_lib_paging">大量本機圖庫的分頁載入支援</string>
     <string name="licenses_desc_lib_datastore">非同步鍵值型應用程式設定儲存</string>
     <string name="licenses_desc_lib_work">背景媒體索引、地理編碼與垃圾桶清理任務</string>
     <string name="licenses_desc_lib_biometric">系統級生物辨識身分驗證對話框</string>

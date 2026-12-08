@@ -407,7 +407,7 @@ fun AboutQingCard(
         ) {
             Surface(
                 modifier = Modifier.size(44.dp),
-                shape = QingExpressiveShapes.cookieNine(),
+                shape = QingExpressiveShapes.CookieNineShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {

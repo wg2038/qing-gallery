@@ -316,15 +316,13 @@
     <string name="licenses_section_fonts">Bundled Fonts</string>
     <string name="licenses_section_libraries">Open-Source Libraries</string>
     <string name="licenses_view_full_license">View full LICENSE</string>
-    <string name="licenses_view_full_subtitle" translatable="false">GitHub · LICENSE</string>
+    <string name="licenses_view_full_subtitle">GitHub · LICENSE</string>
     <string name="licenses_desc_qing_gallery">Local-first Material 3 Expressive photo gallery</string>
     <string name="licenses_desc_font_google_sans_flex">Variable font (wght, wdth, opsz, ROND, slnt)</string>
     <string name="licenses_desc_font_outfit">Variable accent font (wght)</string>
-    <string name="licenses_desc_font_jakarta">Variable technical &amp; EXIF font (wght)</string>
     <string name="licenses_desc_lib_compose">Declarative UI toolkit &amp; Material 3 components</string>
     <string name="licenses_desc_lib_navigation">In-app screen routing &amp; back stack transitions</string>
     <string name="licenses_desc_lib_room">Local SQLite database &amp; FTS5 media search index</string>
-    <string name="licenses_desc_lib_paging">Incremental paging for large media libraries</string>
     <string name="licenses_desc_lib_datastore">Asynchronous key-value preferences storage</string>
     <string name="licenses_desc_lib_work">Background indexing, geocoding &amp; trash cleanup</string>
     <string name="licenses_desc_lib_biometric">System biometric authentication prompt</string>

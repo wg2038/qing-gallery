@@ -271,7 +271,7 @@ fun EmptyTimelineState(
 
         Surface(
             modifier = Modifier.size(88.dp),
-            shape = QingExpressiveShapes.cloverEmblem(),
+            shape = QingExpressiveShapes.CloverEmblemShape,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {

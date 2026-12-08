@@ -27,7 +27,7 @@ class AboutScreenTest {
         assertEquals("MIT", LicenseAttributions.application.first().licenseSpdx)
 
         assertEquals(
-            listOf("Google Sans Flex", "Outfit", "Plus Jakarta Sans"),
+            listOf("Google Sans Flex", "Outfit"),
             LicenseAttributions.fonts.map { it.name },
         )
         assertTrue(LicenseAttributions.fonts.all { it.licenseSpdx == "SIL OFL 1.1" })
@@ -36,7 +36,6 @@ class AboutScreenTest {
             "Jetpack Compose & Material 3" to "Apache-2.0",
             "AndroidX Navigation" to "Apache-2.0",
             "AndroidX Room" to "Apache-2.0",
-            "AndroidX Paging 3" to "Apache-2.0",
             "AndroidX DataStore" to "Apache-2.0",
             "AndroidX WorkManager" to "Apache-2.0",
             "AndroidX Biometric" to "Apache-2.0",

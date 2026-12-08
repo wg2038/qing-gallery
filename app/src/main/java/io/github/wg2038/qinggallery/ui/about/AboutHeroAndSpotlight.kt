@@ -64,7 +64,7 @@ internal fun AboutHeroSection() {
     ) {
         Surface(
             modifier = Modifier.size(80.dp),
-            shape = QingExpressiveShapes.cookieNine(),
+            shape = QingExpressiveShapes.CookieNineShape,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {

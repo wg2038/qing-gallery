@@ -43,15 +43,12 @@ class PlacesMapViewModelTest {
         override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
         override fun observeTimelineMedia(): Flow<List<MediaItem>> = itemsFlow
         override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = itemsFlow
-        override fun observePagedTimelineMedia() = throw UnsupportedOperationException()
         override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = itemsFlow
         override suspend fun syncWithMediaStore(forceFullScan: Boolean) {}
         override suspend fun applyFavoriteState(ids: List<Long>, isFavorite: Boolean) {}
         override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {}
         override suspend fun removeDeletedIds(ids: List<Long>) {}
         override suspend fun updateLocationMetadata(id: Long, latitude: Double?, longitude: Double?, locationLabel: String?) {}
-        override suspend fun updateDHash(id: Long, dHash: Long) {}
-        override suspend fun getImagesMissingDHash(limit: Int): List<MediaItem> = emptyList()
         override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> = emptyList()
         override suspend fun updateLocationScanResult(id: Long, latitude: Double?, longitude: Double?, locationLabel: String?, geocodeStatus: Int) {}
         override suspend fun resetMissingLocationFlags() {}

@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.core.designsystem.component
 
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer

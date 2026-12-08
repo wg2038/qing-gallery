@@ -25,14 +25,13 @@ import androidx.compose.ui.text.font.FontListFontFamily
 
 /**
  * Pure-Kotlin clamped variable font axis descriptor for Material 3 Expressive typography.
- * Axes are normalized to the bundled SIL OFL 1.1 variable TTF bounds (`wght`, `wdth`, `opsz`, `ROND`, `GRAD`).
+ * Axes are normalized to the bundled SIL OFL 1.1 variable TTF bounds (`wght`, `wdth`, `opsz`, `ROND`).
  */
 data class QingFontAxisSpec(
     val weight: Float,
     val width: Float,
     val opticalSizeSp: Float,
     val roundness: Float,
-    val grade: Float,
 )
 
 /**
@@ -50,13 +49,10 @@ object QingFontAxisBuilder {
 
     const val DEFAULT_OPTICAL_SIZE_SP = 18f
     const val DEFAULT_ROUNDNESS = 100f
-    const val LIGHT_GRADE = 0f
-    const val DARK_GRADE = 25f
 
     fun resolveAxes(
         weight: Int,
         opticalSizeSp: Float,
-        isDark: Boolean,
         width: Float = 100f,
         roundness: Float = DEFAULT_ROUNDNESS,
     ): QingFontAxisSpec = QingFontAxisSpec(
@@ -64,7 +60,6 @@ object QingFontAxisBuilder {
         width = width.coerceIn(25f, 151f),
         opticalSizeSp = opticalSizeSp.coerceIn(8f, 144f),
         roundness = roundness.coerceIn(0f, 100f),
-        grade = if (isDark) DARK_GRADE else LIGHT_GRADE,
     )
 
     internal fun formatGoogleSansFlexAxes(spec: QingFontAxisSpec): String = String.format(
@@ -88,8 +83,7 @@ object QingFontAxisBuilder {
  * Latin `.ttf` while leaving the underlying native `Typeface.getWeight()` at `400`, causing
  * Minikin to render Chinese fallback glyphs at 400 Regular even on `SemiBold`/`Bold`. Constructing
  * each weight tier with `.setStyle(PlatformFontStyle(weight, UPRIGHT)).setSystemFallback("sans-serif")`
- * forces Skia/Minikin to synchronize the system CJK fallback weight with the Latin variable weight,
- * and reserves [cjkFallbackResId] to prepend an explicit bundled CJK font per weight.
+ * forces Skia/Minikin to synchronize the system CJK fallback weight with the Latin variable weight.
  */
 internal class QingVariableFont(
     @param:FontRes val resId: Int,
@@ -97,8 +91,6 @@ internal class QingVariableFont(
     override val style: FontStyle = FontStyle.Normal,
     variationSettings: FontVariation.Settings,
     val axisString: String,
-    @param:FontRes val cjkFallbackResId: Int? = null,
-    val cjkAxisString: String = "",
 ) : AndroidFont(
     loadingStrategy = FontLoadingStrategy.Async,
     typefaceLoader = QingVariableTypefaceLoader,
@@ -110,9 +102,7 @@ internal class QingVariableFont(
         return resId == other.resId &&
             weight == other.weight &&
             style == other.style &&
-            axisString == other.axisString &&
-            cjkFallbackResId == other.cjkFallbackResId &&
-            cjkAxisString == other.cjkAxisString
+            axisString == other.axisString
     }
 
     override fun hashCode(): Int {
@@ -120,8 +110,6 @@ internal class QingVariableFont(
         result = 31 * result + weight.hashCode()
         result = 31 * result + style.hashCode()
         result = 31 * result + axisString.hashCode()
-        result = 31 * result + (cjkFallbackResId ?: 0)
-        result = 31 * result + cjkAxisString.hashCode()
         return result
     }
 }
@@ -169,21 +157,7 @@ internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
             .build()
         val primaryFamily = PlatformFontFamily.Builder(primaryFont).build()
 
-        val builder = Typeface.CustomFallbackBuilder(primaryFamily)
-        if (qingFont.cjkFallbackResId != null) {
-            val cjkFont = PlatformFont.Builder(context.resources, qingFont.cjkFallbackResId)
-                .apply {
-                    if (qingFont.cjkAxisString.isNotEmpty()) {
-                        setFontVariationSettings(qingFont.cjkAxisString)
-                    }
-                }
-                .setWeight(targetWeight)
-                .setSlant(slant)
-                .build()
-            builder.addCustomFallback(PlatformFontFamily.Builder(cjkFont).build())
-        }
-
-        return builder
+        return Typeface.CustomFallbackBuilder(primaryFamily)
             .setStyle(PlatformFontStyle(targetWeight, slant))
             .setSystemFallback("sans-serif")
             .build()
@@ -201,8 +175,6 @@ internal fun buildUnifiedVariableFontFamily(
     variationSettingsForWeight: (FontWeight) -> FontVariation.Settings = { w ->
         FontVariation.Settings(FontVariation.weight(w.weight))
     },
-    cjkFallbackProvider: ((FontWeight) -> Int?)? = null,
-    cjkAxisStringForWeight: ((FontWeight) -> String)? = null,
 ): FontFamily = FontFamily(
     QingStandardFontWeights.map { standardWeight ->
         QingVariableFont(
@@ -211,8 +183,6 @@ internal fun buildUnifiedVariableFontFamily(
             style = FontStyle.Normal,
             variationSettings = variationSettingsForWeight(standardWeight),
             axisString = axisStringForWeight(standardWeight),
-            cjkFallbackResId = cjkFallbackProvider?.invoke(standardWeight),
-            cjkAxisString = cjkAxisStringForWeight?.invoke(standardWeight).orEmpty(),
         )
     },
 )
@@ -229,7 +199,6 @@ val GoogleSansFlexFontFamily: FontFamily by lazy {
             val spec = QingFontAxisBuilder.resolveAxes(
                 weight = weight.weight,
                 opticalSizeSp = QingFontAxisBuilder.DEFAULT_OPTICAL_SIZE_SP,
-                isDark = false,
             )
             QingFontAxisBuilder.formatGoogleSansFlexAxes(spec)
         },
@@ -237,7 +206,6 @@ val GoogleSansFlexFontFamily: FontFamily by lazy {
             val spec = QingFontAxisBuilder.resolveAxes(
                 weight = weight.weight,
                 opticalSizeSp = QingFontAxisBuilder.DEFAULT_OPTICAL_SIZE_SP,
-                isDark = false,
             )
             FontVariation.Settings(
                 FontVariation.weight(weight.weight),
@@ -246,16 +214,7 @@ val GoogleSansFlexFontFamily: FontFamily by lazy {
                 FontVariation.Setting("ROND", spec.roundness),
             )
         },
-        // Future bundled CJK slot: e.g. { w -> when (w) { FontWeight.Normal -> R.font.noto_sc_regular ... } }
-        cjkFallbackProvider = null,
     )
-}
-
-/**
- * Unified Plus Jakarta Sans variable font family (`W400..W700`) for technical/EXIF typography.
- */
-val PlusJakartaFontFamily: FontFamily by lazy {
-    buildUnifiedVariableFontFamily(latinResId = R.font.plus_jakarta_sans)
 }
 
 /**

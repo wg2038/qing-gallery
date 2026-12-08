@@ -127,7 +127,7 @@ private fun CrashRecoveryScreen(
             ) {
                 Surface(
                     modifier = Modifier.size(56.dp),
-                    shape = QingExpressiveShapes.cloverEmblem(),
+                    shape = QingExpressiveShapes.CloverEmblemShape,
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 ) {

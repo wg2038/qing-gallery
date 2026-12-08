@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.data.security
 
 import android.os.SystemClock
-import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.usecase.AppLockPolicy
@@ -27,19 +26,11 @@ class AppLockManager(
     private val _privacySettings = MutableStateFlow(PrivacySettings())
     val privacySettings: StateFlow<PrivacySettings> = _privacySettings.asStateFlow()
 
-    private val _pinAttemptState = MutableStateFlow(PinAttemptState())
-    val pinAttemptState: StateFlow<PinAttemptState> = _pinAttemptState.asStateFlow()
-
     private var latestSettings = PrivacySettings()
     private var backgroundedAtElapsedMs: Long? = null
     private var initializedInitialLock = false
 
     init {
-        scope.launch {
-            securityStore.pinAttemptState.collect { state ->
-                _pinAttemptState.value = state
-            }
-        }
         scope.launch {
             securityStore.privacySettings.collect { settings ->
                 latestSettings = settings

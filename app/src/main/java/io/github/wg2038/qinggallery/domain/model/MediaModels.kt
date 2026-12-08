@@ -55,7 +55,6 @@ data class MediaItem(
     val longitude: Double? = null,
     val locationLabel: String? = null,
     val trashedAtMillis: Long? = null,
-    val dHash: Long? = null,
     val geocodeStatus: Int = GEOCODE_UNCHECKED,
 ) {
     /** Effective timestamp in milliseconds prioritizing DATE_TAKEN over DATE_ADDED. */

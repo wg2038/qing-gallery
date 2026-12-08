@@ -115,7 +115,7 @@ fun PinKeypadPanel(
     onBiometricClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeIcon: ImageVector = QingIcons.Lock,
-    badgeShape: Shape = QingExpressiveShapes.cloverEmblem(),
+    badgeShape: Shape = QingExpressiveShapes.CloverEmblemShape,
     slotCount: Int = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
     maxPinLength: Int = PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH,
     actionLabel: String = stringResource(R.string.security_unlock_action),

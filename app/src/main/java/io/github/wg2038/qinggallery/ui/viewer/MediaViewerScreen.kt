@@ -60,7 +60,7 @@ import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
-import io.github.wg2038.qinggallery.ui.security.findHostActivity
+import io.github.wg2038.qinggallery.core.findHostActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme

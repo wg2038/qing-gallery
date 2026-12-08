@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.domain.repository
 
-import androidx.paging.PagingData
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
@@ -80,7 +79,6 @@ interface MediaRepository {
     fun observePlacesCount(): Flow<Int> =
         observeAllIndexedMedia().map { items -> LocationClusterUseCase.countDistinctPlaces(items) }
 
-    fun observePagedTimelineMedia(): Flow<PagingData<MediaItem>>
 
     fun searchFtsText(rawQuery: String): Flow<List<MediaItem>>
 
@@ -98,10 +96,6 @@ interface MediaRepository {
         longitude: Double?,
         locationLabel: String?,
     )
-
-    suspend fun updateDHash(id: Long, dHash: Long)
-
-    suspend fun getImagesMissingDHash(limit: Int = 120): List<MediaItem>
 
     suspend fun getMediaNeedingLocationScan(limit: Int = 120): List<MediaItem>
 

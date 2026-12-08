@@ -3,7 +3,6 @@ package io.github.wg2038.qinggallery.domain.usecase
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,20 +30,12 @@ class TrashCleanupUseCaseTest {
     }
 
     @Test
-    fun `never retention returns empty expired list and null remaining days`() {
+    fun `zero retention day budget disables cleanup entirely`() {
         val now = 100L * dayMs
         val item = sample(id = 1L, trashed = true, trashedAt = now - 45L * dayMs)
 
         val expired = TrashCleanupUseCase.findExpiredTrashedItems(listOf(item), retentionDays = 0, nowMillis = now)
         assertTrue(expired.isEmpty())
-        assertNull(TrashCleanupUseCase.remainingDays(item, retentionDays = 0, nowMillis = now))
-    }
-
-    @Test
-    fun `remainingDays rounds up partial days accurately`() {
-        val now = 100L * dayMs
-        val item = sample(id = 1L, trashed = true, trashedAt = now - (10L * dayMs + 1_000L))
-        assertEquals(20, TrashCleanupUseCase.remainingDays(item, retentionDays = 30, nowMillis = now))
     }
 
     private fun sample(id: Long, trashed: Boolean, trashedAt: Long?): MediaItem = MediaItem(

@@ -117,7 +117,7 @@ internal fun UpdateLogGradientHeaderCard(
         ) {
             Surface(
                 modifier = Modifier.size(52.dp),
-                shape = QingExpressiveShapes.cloverEmblem(),
+                shape = QingExpressiveShapes.CloverEmblemShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {

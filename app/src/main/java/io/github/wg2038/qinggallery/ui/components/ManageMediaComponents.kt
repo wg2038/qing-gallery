@@ -117,7 +117,7 @@ private fun MediaDestructiveConfirmDialog(
             ) {
                 Surface(
                     modifier = Modifier.size(52.dp),
-                    shape = QingExpressiveShapes.cookieNine(),
+                    shape = QingExpressiveShapes.CookieNineShape,
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 ) {

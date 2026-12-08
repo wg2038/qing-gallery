@@ -2,7 +2,6 @@ package io.github.wg2038.qinggallery.ui.settings
 
 import android.content.Context
 import androidx.lifecycle.viewModelScope
-import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
