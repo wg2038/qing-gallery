@@ -354,11 +354,18 @@ fun AlbumDetailScreen(
                     }
                 }
 
+                // The grid viewport starts below the top bar, so the track has to be inset the same
+                // way; a full-height track put the thumb above the first row and stretched its travel.
                 TimelineFastScroller(
                     gridState = gridState,
                     sections = state.fastScrollSections,
                     gridIndexOffset = 0,
                     totalEntriesCount = state.items.size,
+                    modifier = Modifier.padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                    ),
                     onFastScrubbingChanged = { dragging ->
                         throttleController?.updateFastScrubbing(dragging)
                     },

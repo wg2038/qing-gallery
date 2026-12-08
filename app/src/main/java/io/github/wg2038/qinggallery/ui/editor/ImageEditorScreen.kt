@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
@@ -48,9 +51,19 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
+
+/** Swallows touches so the dimmed control panel cannot be operated while the decode runs. */
+private fun Modifier.editorInputBlocker(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +71,7 @@ fun ImageEditorScreen(
     viewModel: ImageEditorViewModel,
     onNavigateBack: () -> Unit,
     onSavedExit: () -> Unit,
+    initialPreviewUri: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -145,10 +159,20 @@ fun ImageEditorScreen(
             )
         },
         bottomBar = {
-            if (state.selectedMedia != null && !state.isLoading) {
+            // Reserved from the first frame: mounting the panel only after the decode finished used
+            // to shrink the canvas and shove the photo upward, which read as a hard jump.
+            if (state.selectedMedia != null || initialPreviewUri != null) {
+                val panelAlpha by animateFloatAsState(
+                    targetValue = if (state.isLoading) 0.45f else 1f,
+                    animationSpec = QingMotionTokens.effectsDefault(),
+                    label = "editor_panel_alpha",
+                )
                 ImageEditorControlsPanel(
                     state = state,
                     onIntent = viewModel::onIntent,
+                    modifier = Modifier
+                        .alpha(panelAlpha)
+                        .then(if (state.isLoading) Modifier.editorInputBlocker() else Modifier),
                 )
             }
         },
@@ -160,9 +184,12 @@ fun ImageEditorScreen(
         ) {
             when {
                 state.isLoading -> {
-                    state.selectedMedia?.let { media ->
+                    // The editor decode takes a beat, so paint the already cached thumbnail (or the
+                    // content uri handed in by the caller) instead of a spinner on an empty surface.
+                    val preview = state.selectedMedia?.contentUri ?: initialPreviewUri
+                    if (preview != null) {
                         AsyncImage(
-                            model = media.contentUri.toUri(),
+                            model = preview.toUri(),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -170,7 +197,6 @@ fun ImageEditorScreen(
                                 .padding(14.dp),
                         )
                     }
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 state.selectedMedia == null -> {
                     Column(

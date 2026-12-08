@@ -1,5 +1,7 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
+import android.content.ContentUris
+import android.provider.MediaStore
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.platform.LocalContext
@@ -37,9 +39,9 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
         // The editor paints its own full-bleed surface, so a quick fade reads faster than the
         // spatial spring that the gallery destinations use.
-        enterTransition = { fadeIn(QingMotionTokens.effectsFast()) },
+        enterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
         exitTransition = { fadeOut(QingMotionTokens.effectsFast()) },
-        popEnterTransition = { fadeIn(QingMotionTokens.effectsFast()) },
+        popEnterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
         popExitTransition = { fadeOut(QingMotionTokens.effectsFast()) },
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
@@ -55,6 +57,12 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         QingPredictiveBackRouteContainer {
             ImageEditorScreen(
                 viewModel = vm,
+                initialPreviewUri = if (mediaId > 0L) {
+                    ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
+                        .toString()
+                } else {
+                    null
+                },
                 onNavigateBack = { navController.popBackStack() },
                 onSavedExit = { navController.popBackStack() },
             )
@@ -64,9 +72,9 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     composable(
         route = QingToolboxRoute.VIDEO_EDITOR_PATTERN,
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
-        enterTransition = { fadeIn(QingMotionTokens.effectsFast()) },
+        enterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
         exitTransition = { fadeOut(QingMotionTokens.effectsFast()) },
-        popEnterTransition = { fadeIn(QingMotionTokens.effectsFast()) },
+        popEnterTransition = { fadeIn(QingMotionTokens.effectsDefault()) },
         popExitTransition = { fadeOut(QingMotionTokens.effectsFast()) },
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
