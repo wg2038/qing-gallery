@@ -1,8 +1,9 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.photos.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,13 +23,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
@@ -80,7 +81,8 @@ fun SelectionTopBar(
 }
 
 /**
- * M3E floating capsule action bar substituting the bottom navigation bar in selection mode.
+ * Official M3E [HorizontalFloatingToolbar] action bar substituting the bottom navigation bar in
+ * selection mode. Every action is a 48dp circular IconButton; no square tray buttons remain.
  */
 @Composable
 fun SelectionFloatingActionBar(
@@ -90,69 +92,55 @@ fun SelectionFloatingActionBar(
     onTrashClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    HorizontalFloatingToolbar(
+        expanded = true,
         modifier = modifier,
-        shape = QingShapeTokens.FloatingNavBar,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 2.dp,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SelectionActionPill(
-                icon = QingIcons.Share,
-                label = stringResource(R.string.action_share),
-                onClick = onShareClick,
-            )
-            SelectionActionPill(
-                icon = if (areAllSelectedFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                label = stringResource(
-                    if (areAllSelectedFavorite) R.string.action_unfavorite else R.string.action_favorite,
-                ),
-                onClick = onFavoriteClick,
-            )
-            SelectionActionPill(
-                icon = QingIcons.Delete,
-                label = stringResource(R.string.action_move_to_trash),
-                isDestructive = true,
-                onClick = onTrashClick,
-            )
-        }
+        SelectionToolbarAction(
+            icon = QingIcons.Share,
+            label = stringResource(R.string.action_share),
+            onClick = onShareClick,
+        )
+        SelectionToolbarAction(
+            icon = if (areAllSelectedFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
+            label = stringResource(
+                if (areAllSelectedFavorite) R.string.action_unfavorite else R.string.action_favorite,
+            ),
+            onClick = onFavoriteClick,
+        )
+        SelectionToolbarAction(
+            icon = QingIcons.Delete,
+            label = stringResource(R.string.action_move_to_trash),
+            isDestructive = true,
+            onClick = onTrashClick,
+        )
     }
 }
 
 @Composable
-private fun SelectionActionPill(
-    icon: ImageVector,
+private fun SelectionToolbarAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val contentColor = if (isDestructive) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    Column(
+    IconButton(
+        onClick = onClick,
         modifier = Modifier
-            .clip(QingShapeTokens.ThumbnailChip)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .size(48.dp)
+            .heightIn(min = 48.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.emphasized(),
-            color = contentColor,
+            tint = if (isDestructive) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.size(24.dp),
         )
     }
 }

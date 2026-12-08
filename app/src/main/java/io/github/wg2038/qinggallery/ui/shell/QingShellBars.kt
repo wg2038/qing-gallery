@@ -2,6 +2,12 @@
 
 package io.github.wg2038.qinggallery.ui.shell
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -67,6 +73,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import kotlin.math.max
+
+internal val LocalQingNavigationBottomInset = compositionLocalOf { 0.dp }
 
 private val NavBarHeight = 64.dp
 private val NavTrayPadding = 6.dp
@@ -251,34 +259,29 @@ fun QingFloatingNavBar(
         val selectedBounds = tabBounds[selectedTab]
         val pillColor = MaterialTheme.colorScheme.secondaryContainer
         val innerHeightPx = with(density) { NavBarInnerHeight.toPx() }
-        val pillOffsetXState = selectedBounds?.let { bounds ->
-            animateFloatAsState(
-                targetValue = bounds.leftPx,
-                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                label = "nav_pill_offset_x",
-            )
-        }
-        val pillWidthPxState = selectedBounds?.let { bounds ->
-            animateFloatAsState(
-                targetValue = bounds.widthPx,
-                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                label = "nav_pill_width_px",
-            )
-        }
+        val pillOffsetX by animateFloatAsState(
+            targetValue = selectedBounds?.leftPx ?: 0f,
+            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+            label = "nav_pill_offset_x",
+        )
+        val pillWidthPx by animateFloatAsState(
+            targetValue = selectedBounds?.widthPx ?: 0f,
+            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+            label = "nav_pill_width_px",
+        )
 
         Surface(
             modifier = Modifier.height(NavBarHeight),
             shape = QingShapeTokens.FloatingNavBar,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp,
         ) {
             Box(
                 modifier = Modifier
                     .padding(NavTrayPadding)
                     .drawBehind {
-                        val rawOffsetX = pillOffsetXState?.value ?: return@drawBehind
-                        val rawWidthPx = pillWidthPxState?.value ?: return@drawBehind
+                        if (selectedBounds == null) return@drawBehind
+                        val rawOffsetX = pillOffsetX
+                        val rawWidthPx = pillWidthPx
                         val safeWidthPx = rawWidthPx.coerceAtLeast(0f)
                         if (safeWidthPx <= 0.5f) return@drawBehind
                         val maxRightBoundPx = max(
@@ -371,6 +374,69 @@ fun QingFloatingNavBar(
 }
 
 /**
+ * Adaptive navigation rail for medium and expanded windows so the floating bottom capsule does not
+ * float alone on wide screens. Search moves into the rail header and both tabs keep 48dp targets.
+ */
+@Composable
+fun QingNavigationRail(
+    selectedTab: QingMainTab,
+    onTabSelected: (QingMainTab) -> Unit,
+    onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavigationRail(
+        modifier = modifier
+            .fillMaxHeight()
+            .navigationBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        header = {
+            FilledTonalIconButton(
+                onClick = onSearchClick,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = QingIcons.Search,
+                    contentDescription = stringResource(R.string.action_search),
+                )
+            }
+        },
+    ) {
+        Spacer(modifier = Modifier.weight(1f))
+        QingMainTab.entries.forEach { tab ->
+            NavigationRailItem(
+                selected = tab == selectedTab,
+                onClick = { onTabSelected(tab) },
+                icon = {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        FilledTonalIconButton(
+            onClick = onSettingsClick,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = QingIcons.Settings,
+                contentDescription = stringResource(R.string.action_settings),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+/**
  * Detached M3E expressive floating Search action button sitting alongside [QingFloatingNavBar],
  * featuring spring press feedback and organic corner-radius morphing.
  */
@@ -410,8 +476,6 @@ fun QingFloatingSearchButton(
         shape = shape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

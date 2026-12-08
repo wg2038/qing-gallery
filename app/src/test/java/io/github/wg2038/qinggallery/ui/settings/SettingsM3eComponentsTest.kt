@@ -33,23 +33,12 @@ class SettingsM3eComponentsTest {
     }
 
     @Test
-    fun `connected button group morphs all corners to full capsule when selected`() {
-        assertEquals(
-            ConnectedButtonCorners(20.dp, 6.dp, 20.dp, 6.dp),
-            computeConnectedButtonTargetCorners(index = 0, count = 3, selected = false),
-        )
-        assertEquals(
-            ConnectedButtonCorners(6.dp, 6.dp, 6.dp, 6.dp),
-            computeConnectedButtonTargetCorners(index = 1, count = 3, selected = false),
-        )
-        assertEquals(
-            ConnectedButtonCorners(6.dp, 20.dp, 6.dp, 20.dp),
-            computeConnectedButtonTargetCorners(index = 2, count = 3, selected = false),
-        )
-        assertEquals(
-            ConnectedButtonCorners(24.dp, 24.dp, 24.dp, 24.dp),
-            computeConnectedButtonTargetCorners(index = 1, count = 3, selected = true),
-        )
+    fun `appearance group positions derive from the registered item list`() {
+        assertEquals(6, AppearanceGroupKeys.size)
+        assertEquals(0, appearancePosition(AppearanceGroupKeys.first()))
+        assertEquals(5, appearancePosition(AppearanceGroupKeys.last()))
+        assertEquals(SegmentedItemPosition.FIRST, resolveSegmentedPosition(appearancePosition("appearance_dynamic_color"), AppearanceGroupKeys.size))
+        assertEquals(SegmentedItemPosition.LAST, resolveSegmentedPosition(appearancePosition("appearance_language"), AppearanceGroupKeys.size))
     }
 
     @Test

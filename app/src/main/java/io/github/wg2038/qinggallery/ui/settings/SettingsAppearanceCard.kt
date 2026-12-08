@@ -77,7 +77,16 @@ private val ThemeModeLabels = mapOf(
     QingThemeMode.DARK to R.string.theme_mode_dark,
 )
 
-private const val APPEARANCE_GROUP_COUNT = 6
+internal val AppearanceGroupKeys = listOf(
+    "appearance_dynamic_color",
+    "appearance_theme_mode",
+    "appearance_palette",
+    "appearance_amoled",
+    "appearance_system_font",
+    "appearance_language",
+)
+
+internal fun appearancePosition(key: String): Int = AppearanceGroupKeys.indexOf(key)
 
 internal fun LazyListScope.settingsAppearanceGroupItems(
     theme: QingThemeConfig,
@@ -91,7 +100,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 ) {
     item(key = "appearance_dynamic_color", contentType = "settings_switch") {
         SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(0, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_dynamic_color"), AppearanceGroupKeys.size)),
             icon = QingIcons.Sparkle,
             title = stringResource(R.string.theme_dynamic_color),
             checked = theme.useDynamicColor,
@@ -101,7 +110,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 
     item(key = "appearance_theme_mode", contentType = "settings_choice") {
         SettingsChoiceCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(1, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_theme_mode"), AppearanceGroupKeys.size)),
             icon = QingIcons.ThemeAuto,
             title = stringResource(R.string.settings_theme_mode),
             options = QingThemeMode.entries,
@@ -113,7 +122,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 
     item(key = "appearance_palette", contentType = "settings_palette") {
         SettingsSegmentedCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(2, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_palette"), AppearanceGroupKeys.size)),
         ) {
             Column(
                 modifier = Modifier
@@ -149,7 +158,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 
     item(key = "appearance_amoled", contentType = "settings_switch") {
         SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(3, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_amoled"), AppearanceGroupKeys.size)),
             icon = QingIcons.Amoled,
             title = stringResource(R.string.theme_amoled_black),
             checked = theme.amoledPureBlack,
@@ -159,7 +168,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 
     item(key = "appearance_system_font", contentType = "settings_switch") {
         SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(4, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_system_font"), AppearanceGroupKeys.size)),
             icon = QingIcons.FontText,
             title = stringResource(R.string.theme_use_system_font),
             checked = theme.useSystemFont,
@@ -169,7 +178,7 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
 
     item(key = "appearance_language", contentType = "settings_choice") {
         SettingsChoiceCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(5, APPEARANCE_GROUP_COUNT)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_language"), AppearanceGroupKeys.size)),
             icon = QingIcons.Globe,
             title = stringResource(R.string.settings_language),
             options = QingAppLanguage.entries,

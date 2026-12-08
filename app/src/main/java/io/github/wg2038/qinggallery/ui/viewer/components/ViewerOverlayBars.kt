@@ -4,11 +4,8 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,8 +16,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,32 +65,11 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
 private const val TopOverlayScrimAlpha = 0.48f
 private val ActionTouchTargetSize = 48.dp
-private val ConnectedTrayPadding = 6.dp
-private val ConnectedButtonSpacing = 4.dp
-private val ConnectedButtonWidth = 60.dp
-private val ConnectedButtonHeight = 50.dp
-private val ConnectedOuterCornerRadius = 25.dp
-private val ConnectedInnerCornerRadius = 10.dp
-
-private val ConnectedStartShape = RoundedCornerShape(
-    topStart = ConnectedOuterCornerRadius,
-    bottomStart = ConnectedOuterCornerRadius,
-    topEnd = ConnectedInnerCornerRadius,
-    bottomEnd = ConnectedInnerCornerRadius,
-)
-private val ConnectedMiddleShape = RoundedCornerShape(ConnectedInnerCornerRadius)
-private val ConnectedEndShape = RoundedCornerShape(
-    topStart = ConnectedInnerCornerRadius,
-    bottomStart = ConnectedInnerCornerRadius,
-    topEnd = ConnectedOuterCornerRadius,
-    bottomEnd = ConnectedOuterCornerRadius,
-)
 
 /**
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
@@ -253,9 +238,8 @@ fun ViewerTopOverlayBar(
 }
 
 /**
- * M3E 4-key Connected Button Group floating capsule (Share -> Edit -> Favorite -> Delete)
- * featuring outer-pill / inner-squircle geometry, shape-morphing Favorite activation,
- * semantic error-tinted Trash action, native M3 ripple, and tactile spring press scale.
+ * Official M3E [HorizontalFloatingToolbar] viewer action bar. Favorite uses the official
+ * connected [ToggleButton] shape morph instead of a hand-written press scale.
  */
 @Composable
 fun ViewerBottomActionCapsule(
@@ -267,133 +251,134 @@ fun ViewerBottomActionCapsule(
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    HorizontalFloatingToolbar(
+        expanded = true,
         modifier = modifier,
-        shape = QingShapeTokens.Pill,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
     ) {
-        Row(
-            modifier = Modifier.padding(ConnectedTrayPadding),
-            horizontalArrangement = Arrangement.spacedBy(ConnectedButtonSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        FilledIconButton(
+            onClick = onShareClick,
+            modifier = Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+            ),
         ) {
-            ViewerConnectedIconButton(
-                icon = QingIcons.Share,
-                label = stringResource(R.string.action_share),
-                shape = ConnectedStartShape,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                onClick = onShareClick,
+            Icon(
+                imageVector = QingIcons.Share,
+                contentDescription = stringResource(R.string.action_share),
+                modifier = Modifier.size(22.dp),
             )
-            ViewerConnectedIconButton(
-                icon = if (isImage) QingIcons.Tune else QingIcons.Trim,
-                label = stringResource(
+        }
+        FilledIconButton(
+            onClick = onEditClick,
+            modifier = Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+            ),
+        ) {
+            Icon(
+                imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
+                contentDescription = stringResource(
                     if (isImage) R.string.action_edit else R.string.viewer_edit_video,
                 ),
-                shape = ConnectedMiddleShape,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                onClick = onEditClick,
+                modifier = Modifier.size(22.dp),
             )
-            ViewerFavoriteMorphButton(
-                isFavorite = isFavorite,
-                onClick = onFavoriteClick,
+        }
+        val favoriteLabel = stringResource(
+            if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
+        )
+        ToggleButton(
+            checked = isFavorite,
+            onCheckedChange = { checked -> if (checked) onFavoriteClick() },
+            shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+            modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+                checkedContainerColor = scheme.secondaryContainer,
+                checkedContentColor = scheme.onSecondaryContainer,
+            ),
+        ) {
+            Icon(
+                imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                contentDescription = favoriteLabel,
+                modifier = Modifier.size(22.dp),
             )
-            ViewerConnectedIconButton(
-                icon = QingIcons.Delete,
-                label = stringResource(R.string.action_move_to_trash),
-                shape = ConnectedEndShape,
-                contentColor = MaterialTheme.colorScheme.error,
-                onClick = onTrashClick,
+        }
+        FilledIconButton(
+            onClick = onTrashClick,
+            modifier = Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.error,
+            ),
+        ) {
+            Icon(
+                imageVector = QingIcons.Delete,
+                contentDescription = stringResource(R.string.action_move_to_trash),
+                modifier = Modifier.size(22.dp),
             )
         }
     }
 }
 
-/**
- * M3E 2-key Connected Button Group capsule for Trash items (Restore & Permanent Delete).
- */
+/** Official M3E [HorizontalFloatingToolbar] tray for trash restore and permanent delete. */
 @Composable
 fun ViewerTrashBottomCapsule(
     onRestoreClick: () -> Unit,
     onDeleteForeverClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    HorizontalFloatingToolbar(
+        expanded = true,
         modifier = modifier,
-        shape = QingShapeTokens.Pill,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
     ) {
-        Row(
-            modifier = Modifier.padding(ConnectedTrayPadding),
-            horizontalArrangement = Arrangement.spacedBy(ConnectedButtonSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ViewerTrashCapsuleButton(
-                icon = QingIcons.Restore,
-                label = stringResource(R.string.trash_restore_action),
-                shape = ConnectedStartShape,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = onRestoreClick,
-            )
-            ViewerTrashCapsuleButton(
-                icon = QingIcons.DeleteForever,
-                label = stringResource(R.string.trash_delete_forever_action),
-                shape = ConnectedEndShape,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.error,
-                onClick = onDeleteForeverClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ViewerTrashCapsuleButton(
-    icon: ImageVector,
-    label: String,
-    shape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "viewer_trash_btn_press_scale",
-    )
-
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier
-            .height(ConnectedButtonHeight)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FilledTonalButton(
+            onClick = onRestoreClick,
+            modifier = Modifier.heightIn(min = 48.dp),
+            shape = QingShapeTokens.Pill,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
+            ),
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = QingIcons.Restore,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = label,
+                text = stringResource(R.string.trash_restore_action),
                 style = MaterialTheme.typography.labelLarge.emphasized(),
                 maxLines = 1,
-                softWrap = false,
+            )
+        }
+        FilledTonalButton(
+            onClick = onDeleteForeverClick,
+            modifier = Modifier.heightIn(min = 48.dp),
+            shape = QingShapeTokens.Pill,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.error,
+            ),
+        ) {
+            Icon(
+                imageVector = QingIcons.DeleteForever,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.trash_delete_forever_action),
+                style = MaterialTheme.typography.labelLarge.emphasized(),
+                maxLines = 1,
             )
         }
     }
@@ -421,133 +406,6 @@ private fun ViewerTopIconButton(
                 tint = Color.White,
                 modifier = Modifier.size(24.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun ViewerConnectedIconButton(
-    icon: ImageVector,
-    label: String,
-    shape: Shape,
-    contentColor: Color,
-    onClick: () -> Unit,
-) {
-    ViewerConnectedActionButton(
-        label = label,
-        shape = shape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = contentColor,
-        onClick = onClick,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-@Composable
-private fun ViewerFavoriteMorphButton(
-    isFavorite: Boolean,
-    onClick: () -> Unit,
-) {
-    val label = stringResource(
-        if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
-    )
-    val morphCornerRadius by animateDpAsState(
-        targetValue = if (isFavorite) ConnectedOuterCornerRadius else ConnectedInnerCornerRadius,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "viewer_fav_corner_radius",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (isFavorite) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "viewer_fav_container_color",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (isFavorite) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "viewer_fav_content_color",
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.08f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "viewer_fav_icon_scale",
-    )
-
-    ViewerConnectedActionButton(
-        label = label,
-        shape = RoundedCornerShape(morphCornerRadius.coerceAtLeast(0.dp)),
-        containerColor = containerColor,
-        contentColor = contentColor,
-        onClick = onClick,
-    ) {
-        Crossfade(
-            targetState = isFavorite,
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            label = "viewer_fav_icon_crossfade",
-        ) { favorited ->
-            Icon(
-                imageVector = if (favorited) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                contentDescription = label,
-                modifier = Modifier
-                    .size(22.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ViewerConnectedActionButton(
-    label: String,
-    shape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-    iconContent: @Composable () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "viewer_connected_btn_press_scale",
-    )
-
-    ViewerActionTooltip(
-        label = label,
-        above = true,
-    ) {
-        Surface(
-            onClick = onClick,
-            interactionSource = interactionSource,
-            shape = shape,
-            color = containerColor,
-            contentColor = contentColor,
-            modifier = Modifier
-                .size(width = ConnectedButtonWidth, height = ConnectedButtonHeight)
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                iconContent()
-            }
         }
     }
 }

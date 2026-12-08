@@ -3,8 +3,6 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,17 +24,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TonalToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -91,49 +93,6 @@ internal fun segmentedItemShape(position: SegmentedItemPosition): RoundedCornerS
     )
 }
 
-internal data class ConnectedButtonCorners(
-    val topStart: Dp,
-    val topEnd: Dp,
-    val bottomStart: Dp,
-    val bottomEnd: Dp,
-)
-
-internal fun computeConnectedButtonTargetCorners(
-    index: Int,
-    count: Int,
-    selected: Boolean,
-    outerRadius: Dp = 20.dp,
-    innerRadius: Dp = 6.dp,
-    selectedRadius: Dp = 24.dp,
-): ConnectedButtonCorners {
-    if (selected) {
-        return ConnectedButtonCorners(
-            topStart = selectedRadius,
-            topEnd = selectedRadius,
-            bottomStart = selectedRadius,
-            bottomEnd = selectedRadius,
-        )
-    }
-    if (count <= 1) {
-        return ConnectedButtonCorners(outerRadius, outerRadius, outerRadius, outerRadius)
-    }
-    return when (index) {
-        0 -> ConnectedButtonCorners(
-            topStart = outerRadius,
-            topEnd = innerRadius,
-            bottomStart = outerRadius,
-            bottomEnd = innerRadius,
-        )
-        count - 1 -> ConnectedButtonCorners(
-            topStart = innerRadius,
-            topEnd = outerRadius,
-            bottomStart = innerRadius,
-            bottomEnd = outerRadius,
-        )
-        else -> ConnectedButtonCorners(innerRadius, innerRadius, innerRadius, innerRadius)
-    }
-}
-
 internal data class SegmentedEntry(
     val key: Any,
     val visible: Boolean,
@@ -171,7 +130,13 @@ fun SettingsSegmentedGroup(
             } else {
                 SegmentedItemPosition.MIDDLE
             }
-            val shape = segmentedItemShape(currentPos)
+            // Keep the last visible position while an item animates out so its corners do not
+            // snap to MIDDLE for one frame at the start of the shrink transition.
+            val rememberedPos = remember(entry.key) { mutableStateOf(currentPos) }
+            if (entry.visible && rememberedPos.value != currentPos) {
+                rememberedPos.value = currentPos
+            }
+            val shape = segmentedItemShape(if (entry.visible) currentPos else rememberedPos.value)
             val addTrailingGap = entry.visible && visibleIndex < visibleCount
             key(entry.key) {
                 AnimatedVisibility(
@@ -202,9 +167,7 @@ fun SettingsSegmentedCard(
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape),
+        modifier = modifier.fillMaxWidth(),
         content = content,
     )
 }
@@ -235,9 +198,9 @@ internal fun SettingsItemHeader(
 }
 
 /**
- * M3E Connected Button Group with equal-width segments, 2dp gaps, spring corner morphing into a
- * full capsule pill on selection, and unified [MaterialTheme.colorScheme.primary] emphasis matching
- * active Switches.
+ * Official M3E connected [ButtonGroup] of [TonalToggleButton]s. Selected segments use the calm
+ * secondary container pair, while unselected segments sit on surfaceContainerHigh so primary is
+ * reserved for the page's single core CTA.
  */
 @Composable
 fun <T> M3eConnectedButtonGroup(
@@ -247,83 +210,46 @@ fun <T> M3eConnectedButtonGroup(
     labelOf: @Composable (T) -> String,
     modifier: Modifier = Modifier,
 ) {
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
-    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableGroup(),
+    ButtonGroup(
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
     ) {
         options.forEachIndexed { index, option ->
             val selected = option == selectedOption
-            val targets = computeConnectedButtonTargetCorners(
-                index = index,
-                count = options.size,
-                selected = selected,
-            )
-            val topStart by animateDpAsState(targets.topStart, spatialSpec, label = "cbg_ts")
-            val topEnd by animateDpAsState(targets.topEnd, spatialSpec, label = "cbg_te")
-            val bottomStart by animateDpAsState(targets.bottomStart, spatialSpec, label = "cbg_bs")
-            val bottomEnd by animateDpAsState(targets.bottomEnd, spatialSpec, label = "cbg_be")
-
-            val containerColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
+            val shapes = when {
+                options.size <= 1 -> ToggleButtonDefaults.shapes()
+                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            TonalToggleButton(
+                checked = selected,
+                onCheckedChange = { isChecked ->
+                    if (isChecked) onOptionSelected(option)
                 },
-                animationSpec = effectsSpec,
-                label = "cbg_container",
-            )
-            val contentColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = effectsSpec,
-                label = "cbg_content",
-            )
-
-            val shape = RoundedCornerShape(
-                topStart = topStart,
-                topEnd = topEnd,
-                bottomEnd = bottomEnd,
-                bottomStart = bottomStart,
-            )
-
-            Surface(
-                shape = shape,
-                color = containerColor,
-                contentColor = contentColor,
+                shapes = shapes,
+                colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 42.dp)
-                    .clip(shape)
-                    .selectable(
-                        selected = selected,
-                        role = Role.RadioButton,
-                        onClick = { onOptionSelected(option) },
-                    ),
+                    .heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = labelOf(option),
-                        style = if (selected) {
-                            MaterialTheme.typography.labelLarge.emphasized()
-                        } else {
-                            MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = labelOf(option),
+                    style = if (selected) {
+                        MaterialTheme.typography.labelLarge.emphasized()
+                    } else {
+                        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

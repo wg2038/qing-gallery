@@ -7,6 +7,8 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,12 +55,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private const val MIN_RESUME_SYNC_COOLDOWN_MS = 3_000L
+private val NavigationRailBreakpoint = 600.dp
+
+internal fun shouldUseNavigationRail(width: Dp): Boolean = width >= NavigationRailBreakpoint
 
 /**
  * Primary 2-tab M3E navigation architecture:
@@ -233,9 +237,14 @@ fun QingMainShell(
 
     val inSelectionMode = selectedTab == QingMainTab.PHOTOS && selectionCount > 0
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useNavigationRail = shouldUseNavigationRail(maxWidth)
+        CompositionLocalProvider(
+            LocalQingNavigationBottomInset provides if (useNavigationRail) 0.dp else 96.dp,
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { QingM3eSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             AnimatedContent(
@@ -266,7 +275,7 @@ fun QingMainShell(
         },
         bottomBar = {
             AnimatedVisibility(
-                visible = inSelectionMode || isNavBarScrollVisible,
+                visible = inSelectionMode || (!useNavigationRail && isNavBarScrollVisible),
                 enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
                     animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
                     initialOffsetY = { it / 2 },
@@ -304,7 +313,7 @@ fun QingMainShell(
                                     photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked)
                                 },
                             )
-                        } else {
+                        } else if (!useNavigationRail) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -322,16 +331,29 @@ fun QingMainShell(
             }
         },
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
-                )
-                .nestedScroll(nestedScrollConnection),
+                ),
         ) {
+            if (useNavigationRail) {
+                QingNavigationRail(
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it },
+                    onSearchClick = onOpenSearch,
+                    onSettingsClick = onOpenSettings,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .nestedScroll(nestedScrollConnection),
+            ) {
             val isPhotosActive = selectedTab == QingMainTab.PHOTOS
             val isAlbumsActive = selectedTab == QingMainTab.ALBUMS
             val tabShiftPx = with(density) { 24.dp.toPx() }
@@ -411,6 +433,9 @@ fun QingMainShell(
                     )
                 }
             }
+            }
+        }
+        }
         }
     }
 }
@@ -433,21 +458,7 @@ private fun KeepAliveTabLayer(
             }
             .background(surfaceColor)
             .then(
-                if (!isActive) {
-                    Modifier
-                        .clearAndSetSemantics {}
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
-                                        it.consume()
-                                    }
-                                }
-                            }
-                        }
-                } else {
-                    Modifier
-                },
+                if (!isActive) Modifier.clearAndSetSemantics {} else Modifier,
             ),
     ) {
         content()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -147,8 +148,8 @@ fun ViewerVideoPlayer(
                 Surface(
                     modifier = Modifier.size(56.dp),
                     shape = QingShapeTokens.Pill,
-                    color = Color.Black.copy(alpha = 0.55f),
-                    contentColor = Color.White,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -312,8 +313,8 @@ fun ViewerVideoPlayer(
                 },
                 modifier = Modifier.size(64.dp),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.56f),
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
                 Icon(
@@ -430,8 +431,8 @@ private fun ViewerVideoControlsOverlay(
 
     Surface(
         shape = QingShapeTokens.AlbumCard,
-        color = Color.Black.copy(alpha = 0.58f),
-        contentColor = Color.White,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier,
     ) {
         Column(
@@ -458,9 +459,9 @@ private fun ViewerVideoControlsOverlay(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp),
                 colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                    thumbColor = MaterialTheme.colorScheme.onSurface,
+                    activeTrackColor = MaterialTheme.colorScheme.onSurface,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
                 ),
             )
 
@@ -471,7 +472,7 @@ private fun ViewerVideoControlsOverlay(
                 Text(
                     text = "${formatVideoDuration(displayedPos)} / ${formatVideoDuration(safeDur)}",
                     style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
                     modifier = Modifier.weight(1f),
                 )
 
@@ -483,16 +484,17 @@ private fun ViewerVideoControlsOverlay(
                 }
                 Surface(
                     shape = QingShapeTokens.Pill,
-                    color = Color.White.copy(alpha = 0.16f),
-                    contentColor = Color.White,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .clip(QingShapeTokens.Pill)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable {
                             speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
                         },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -512,10 +514,11 @@ private fun ViewerVideoControlsOverlay(
 
                 Surface(
                     shape = QingShapeTokens.Pill,
-                    color = Color.White.copy(alpha = 0.16f),
-                    contentColor = Color.White,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .clip(QingShapeTokens.Pill)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable(onClick = onToggleMute),
                 ) {
                     Icon(
@@ -524,8 +527,8 @@ private fun ViewerVideoControlsOverlay(
                             if (isMuted) R.string.viewer_unmute else R.string.viewer_mute,
                         ),
                         modifier = Modifier
-                            .padding(7.dp)
-                            .size(18.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .size(20.dp),
                     )
                 }
             }

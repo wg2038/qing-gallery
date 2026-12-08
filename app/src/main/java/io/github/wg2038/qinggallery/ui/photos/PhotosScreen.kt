@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.wg2038.qinggallery.ui.shell.LocalQingNavigationBottomInset
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
 import androidx.compose.material3.LoadingIndicator
@@ -285,7 +286,9 @@ fun PhotosScreen(
 
             else -> {
                 val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
+                val floatingNavInset = LocalQingNavigationBottomInset.current
+                val gridBottomPadding = navBottomPadding + floatingNavInset +
+                    if (state.isSelectionMode) 88.dp else 12.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(displayedColumns),
                     state = gridState,
