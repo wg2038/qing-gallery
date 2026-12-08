@@ -11,7 +11,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -357,9 +359,14 @@ fun QingMainShell(
             val isPhotosActive = selectedTab == QingMainTab.PHOTOS
             val isAlbumsActive = selectedTab == QingMainTab.ALBUMS
             val tabShiftPx = with(density) { 24.dp.toPx() }
+            // Tab switching must land exactly once: an overshooting spring would push the whole
+            // grid past 0px and bounce it back before settling.
             val tabSlideProgressState = animateFloatAsState(
                 targetValue = if (isPhotosActive) 0f else 1f,
-                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
                 label = "main_tab_slide",
             )
             val photosAlphaState = animateFloatAsState(

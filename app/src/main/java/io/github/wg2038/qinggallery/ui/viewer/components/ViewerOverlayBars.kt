@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,9 +73,14 @@ private val ActionTouchTargetSize = 48.dp
 
 /**
  * Inner corner radius of an M3E connected button group. The public defaults expose only the
- * leading/trailing resting shapes, so the middle segment reuses the small inner corner token.
+ * leading/trailing resting shapes, so the middle segments use the small inner corner token that
+ * keeps them visually joined to their neighbours.
  */
-private val ConnectedButtonGroupMiddleShape = RoundedCornerShape(16.dp)
+private val ConnectedButtonGroupMiddleShape = RoundedCornerShape(8.dp)
+
+/** Connected-segment touch target: comfortable width, full 48dp height per M3E minimum. */
+private val ConnectedButtonWidth = 52.dp
+private val ConnectedButtonHeight = 48.dp
 
 /**
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
@@ -208,6 +212,10 @@ fun ViewerTopOverlayBar(
                     DropdownMenu(
                         expanded = showOverflow,
                         onDismissRequest = { showOverflow = false },
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 6.dp,
                     ) {
                         if (isImage) {
                             DropdownMenuItem(
@@ -245,9 +253,11 @@ fun ViewerTopOverlayBar(
 }
 
 /**
- * Official M3E [ButtonGroup] viewer action bar inside a [HorizontalFloatingToolbar]. The four
- * connected segments share the leading / inner / trailing group shapes, and Favorite is an
- * [FilledIconToggleButton] so checked and unchecked taps both reach the view model.
+ * Frameless M3E connected button group for the viewer actions.
+ *
+ * The four segments are directly connected with [ButtonGroupDefaults.ConnectedSpaceBetween]; the
+ * group deliberately has no surrounding capsule/toolbar container so the connected shapes read as a
+ * single control instead of a group nested inside a second pill.
  */
 @Composable
 fun ViewerBottomActionCapsule(
@@ -260,25 +270,22 @@ fun ViewerBottomActionCapsule(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val leadingShape = ButtonGroupDefaults.connectedLeadingButtonShape
-    val trailingShape = ButtonGroupDefaults.connectedTrailingButtonShape
-    val middleShape = ConnectedButtonGroupMiddleShape
     val leadingShapes = IconButtonDefaults.shapes(
-        shape = leadingShape,
+        shape = ButtonGroupDefaults.connectedLeadingButtonShape,
         pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
     )
     val middleShapes = IconButtonDefaults.shapes(
-        shape = middleShape,
+        shape = ConnectedButtonGroupMiddleShape,
         pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
     )
     val trailingShapes = IconButtonDefaults.shapes(
-        shape = trailingShape,
+        shape = ButtonGroupDefaults.connectedTrailingButtonShape,
         pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
     )
     val favoriteShapes = IconButtonDefaults.toggleableShapes(
-        shape = middleShape,
+        shape = ConnectedButtonGroupMiddleShape,
         pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
-        checkedShape = middleShape,
+        checkedShape = ButtonGroupDefaults.connectedButtonCheckedShape,
     )
     val actionColors = IconButtonDefaults.filledIconButtonColors(
         containerColor = scheme.surfaceContainerHigh,
@@ -294,67 +301,71 @@ fun ViewerBottomActionCapsule(
         if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
     )
 
-    HorizontalFloatingToolbar(
-        expanded = true,
+    ButtonGroup(
         modifier = modifier,
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        ButtonGroup {
-            FilledIconButton(
-                onClick = onShareClick,
-                shapes = leadingShapes,
-                modifier = Modifier.size(48.dp),
-                colors = actionColors,
-            ) {
-                Icon(
-                    imageVector = QingIcons.Share,
-                    contentDescription = stringResource(R.string.action_share),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            FilledIconButton(
-                onClick = onEditClick,
-                shapes = middleShapes,
-                modifier = Modifier.size(48.dp),
-                colors = actionColors,
-            ) {
-                Icon(
-                    imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
-                    contentDescription = stringResource(
-                        if (isImage) R.string.action_edit else R.string.viewer_edit_video,
-                    ),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            FilledIconToggleButton(
-                checked = isFavorite,
-                onCheckedChange = { onFavoriteClick() },
-                shapes = favoriteShapes,
-                modifier = Modifier.size(48.dp),
-                colors = favoriteColors,
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                    contentDescription = favoriteLabel,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            FilledIconButton(
-                onClick = onTrashClick,
-                shapes = trailingShapes,
-                modifier = Modifier.size(48.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = scheme.surfaceContainerHigh,
-                    contentColor = scheme.error,
+        FilledIconButton(
+            onClick = onShareClick,
+            shapes = leadingShapes,
+            modifier = Modifier
+                .width(ConnectedButtonWidth)
+                .height(ConnectedButtonHeight),
+            colors = actionColors,
+        ) {
+            Icon(
+                imageVector = QingIcons.Share,
+                contentDescription = stringResource(R.string.action_share),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        FilledIconButton(
+            onClick = onEditClick,
+            shapes = middleShapes,
+            modifier = Modifier
+                .width(ConnectedButtonWidth)
+                .height(ConnectedButtonHeight),
+            colors = actionColors,
+        ) {
+            Icon(
+                imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
+                contentDescription = stringResource(
+                    if (isImage) R.string.action_edit else R.string.viewer_edit_video,
                 ),
-            ) {
-                Icon(
-                    imageVector = QingIcons.Delete,
-                    contentDescription = stringResource(R.string.action_move_to_trash),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        FilledIconToggleButton(
+            checked = isFavorite,
+            onCheckedChange = { onFavoriteClick() },
+            shapes = favoriteShapes,
+            modifier = Modifier
+                .width(ConnectedButtonWidth)
+                .height(ConnectedButtonHeight),
+            colors = favoriteColors,
+        ) {
+            Icon(
+                imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                contentDescription = favoriteLabel,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        FilledIconButton(
+            onClick = onTrashClick,
+            shapes = trailingShapes,
+            modifier = Modifier
+                .width(ConnectedButtonWidth)
+                .height(ConnectedButtonHeight),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.error,
+            ),
+        ) {
+            Icon(
+                imageVector = QingIcons.Delete,
+                contentDescription = stringResource(R.string.action_move_to_trash),
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

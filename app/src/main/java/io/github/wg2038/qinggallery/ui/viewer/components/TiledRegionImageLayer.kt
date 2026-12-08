@@ -16,8 +16,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -31,23 +34,32 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.RegionRequestSpec
 import io.github.wg2038.qinggallery.domain.usecase.TileRegionCalculator
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.math.max
-import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 /** Single serial lane for every `BitmapRegionDecoder` creation, decode and recycle. */
 private val REGION_DECODER_DISPATCHER = Dispatchers.IO.limitedParallelism(1)
 
 private const val TILE_ZOOM_THRESHOLD = 1.35f
+
+/** Delay before the decoder is opened for an active page, so fast paging does not waste IO. */
+private const val DECODER_PREWARM_DELAY_MS = 200L
+
+/** Coalescing window for pinch-driven decode requests; keeps one decode in flight per gesture. */
+private const val TILE_DECODE_THROTTLE_MS = 64L
 
 private data class DecodedTileState(
     val spec: RegionRequestSpec,
@@ -90,21 +102,17 @@ private class SerialRegionDecoder(private val context: Context) {
             return@withLock OpenedRegionDecoder(rotationDegrees, existing.width, existing.height)
         }
 
+        val resolver = context.contentResolver
+        // One stream for the EXIF orientation, one for the decoder. The probe pass with
+        // `inJustDecodeBounds` is gone: the region decoder already reports the full image size.
         val rotation = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            resolver.openInputStream(uri)?.use { stream ->
                 ExifInterface(stream).rotationDegrees
             } ?: 0
         }.getOrDefault(0)
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            }
-        }
-
         val created = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            resolver.openInputStream(uri)?.use { stream ->
                 BitmapRegionDecoder.newInstance(stream)
             }
         }.getOrNull()
@@ -113,13 +121,14 @@ private class SerialRegionDecoder(private val context: Context) {
             runCatching { created?.recycle() }
             return@withLock null
         }
+        if (created == null) return@withLock null
 
         rotationDegrees = rotation
         decoder = created
         OpenedRegionDecoder(
             rotationDegrees = rotation,
-            width = created?.width ?: bounds.outWidth,
-            height = created?.height ?: bounds.outHeight,
+            width = created.width,
+            height = created.height,
         )
     }
 
@@ -170,6 +179,9 @@ private class SerialRegionDecoder(private val context: Context) {
         } else {
             rawBmp
         }
+        // Prime the texture upload on this worker thread instead of leaving it to RenderThread,
+        // which would otherwise stall the first frame that draws a freshly decoded large tile.
+        runCatching { orientedBmp.prepareToDraw() }
         DecodedTileState(
             spec = displayedSpec,
             imageBitmap = orientedBmp.asImageBitmap(),
@@ -191,14 +203,22 @@ private class SerialRegionDecoder(private val context: Context) {
 /**
  * Viewport-driven `BitmapRegionDecoder` overlay rendering sharp high-resolution image tiles
  * when zoomed into large/panoramic images without triggering OOM.
+ *
+ * The layer stays mounted for as long as its page is active so the native decoder is opened once
+ * (pre-warmed in the background) and survives zooming back out. Zoom and pan are supplied as
+ * lambdas rather than a `ViewerTransform` snapshot: pinch gestures are read through
+ * [snapshotFlow] inside this composable, so a moving gesture no longer recomposes the layer (and
+ * restarts its decode coroutines) on every touch frame.
  */
 @Composable
 fun TiledRegionImageLayer(
     media: MediaItem,
-    transform: ViewerTransform,
+    scaleProvider: () -> Float,
+    offsetProvider: () -> Offset,
     viewportWidth: Int,
     viewportHeight: Int,
     modifier: Modifier = Modifier,
+    isActivePage: Boolean = true,
 ) {
     if (media.mediaType != MediaType.IMAGE || media.isAnimatedOrGif || media.isRaw) return
     if (max(media.width, media.height) <= 2048) return
@@ -206,16 +226,15 @@ fun TiledRegionImageLayer(
 
     val context = LocalContext.current
     val decoderSession = remember(media.id, context) { SerialRegionDecoder(context) }
+    val currentScaleProvider by rememberUpdatedState(scaleProvider)
+    val currentOffsetProvider by rememberUpdatedState(offsetProvider)
 
     var rawWidth by remember(media.id) { mutableIntStateOf(0) }
     var rawHeight by remember(media.id) { mutableIntStateOf(0) }
     var rotationDegrees by remember(media.id) { mutableIntStateOf(0) }
     var isDecoderReady by remember(media.id) { mutableStateOf(false) }
     var activeTile by remember(media.id) { mutableStateOf<DecodedTileState?>(null) }
-
-    // Zooming out must not tear down the decoder: it stays alive (and serialized) until the page
-    // or media changes, so crossing the threshold no longer rebuilds the native decoder repeatedly.
-    val isTileZoomActive = transform.scale > TILE_ZOOM_THRESHOLD
+    var isTileZoomActive by remember(media.id) { mutableStateOf(false) }
 
     DisposableEffect(decoderSession) {
         onDispose {
@@ -224,9 +243,17 @@ fun TiledRegionImageLayer(
         }
     }
 
-    LaunchedEffect(decoderSession, isTileZoomActive) {
-        if (!isTileZoomActive || decoderSession.isOpen) return@LaunchedEffect
-        val opened = decoderSession.open(media.contentUri.toUri()) ?: return@LaunchedEffect
+    // Pre-warm off the main thread once the page has settled: by the time the user starts a pinch
+    // the decoder is already open, so crossing the zoom threshold never opens it on the gesture path.
+    // A failed open is retried the next time the zoom threshold is crossed.
+    LaunchedEffect(decoderSession, isActivePage, isTileZoomActive) {
+        if (!isActivePage || isDecoderReady || decoderSession.isOpen) return@LaunchedEffect
+        // Only wait out the settle delay while the page is still at rest; a pinch opens immediately.
+        if (!isTileZoomActive) delay(DECODER_PREWARM_DELAY_MS)
+        if (decoderSession.isOpen) return@LaunchedEffect
+        val opened = withContext(REGION_DECODER_DISPATCHER) {
+            decoderSession.open(media.contentUri.toUri())
+        } ?: return@LaunchedEffect
         rotationDegrees = opened.rotationDegrees
         rawWidth = opened.width
         rawHeight = opened.height
@@ -237,44 +264,64 @@ fun TiledRegionImageLayer(
     val displayW = if (swapAxes) rawHeight else rawWidth
     val displayH = if (swapAxes) rawWidth else rawHeight
 
-    val requestedDisplayedSpec = remember(
-        isTileZoomActive,
+    LaunchedEffect(media.id) {
+        snapshotFlow { currentScaleProvider() > TILE_ZOOM_THRESHOLD }
+            .distinctUntilChanged()
+            .collect { isTileZoomActive = it }
+    }
+
+    LaunchedEffect(
+        decoderSession,
         isDecoderReady,
-        transform,
         viewportWidth,
         viewportHeight,
         displayW,
         displayH,
     ) {
-        if (!isTileZoomActive || !isDecoderReady || displayW <= 0 || displayH <= 0) {
-            null
-        } else {
-            TileRegionCalculator.computeDisplayedRegion(
-                transform = transform,
-                viewportWidth = viewportWidth.toFloat(),
-                viewportHeight = viewportHeight.toFloat(),
-                displayImageWidth = displayW,
-                displayImageHeight = displayH,
-            )
+        if (!isDecoderReady || displayW <= 0 || displayH <= 0) return@LaunchedEffect
+        snapshotFlow {
+            if (currentScaleProvider() <= TILE_ZOOM_THRESHOLD) {
+                null
+            } else {
+                val offset = currentOffsetProvider()
+                ViewerTransform(
+                    scale = currentScaleProvider(),
+                    offsetX = offset.x,
+                    offsetY = offset.y,
+                )
+            }
         }
-    }
+            .distinctUntilChanged()
+            .collectLatest { transform ->
+                if (transform == null) return@collectLatest
+                // Debounce: a still-moving pinch cancels the pending decode instead of queueing one
+                // per touch frame. Zooming out only stops drawing; the decoder is left alone.
+                delay(TILE_DECODE_THROTTLE_MS)
+                val displayedSpec = TileRegionCalculator.computeDisplayedRegion(
+                    transform = transform,
+                    viewportWidth = viewportWidth.toFloat(),
+                    viewportHeight = viewportHeight.toFloat(),
+                    displayImageWidth = displayW,
+                    displayImageHeight = displayH,
+                ) ?: return@collectLatest
 
-    LaunchedEffect(decoderSession, requestedDisplayedSpec, rawWidth, rawHeight, rotationDegrees) {
-        val displayedSpec = requestedDisplayedSpec ?: return@LaunchedEffect
-        delay(28L)
-        val decoded = decoderSession.decode(
-            displayedSpec = displayedSpec,
-            rawWidth = rawWidth,
-            rawHeight = rawHeight,
-            rotationDegrees = rotationDegrees,
-        ) ?: return@LaunchedEffect
+                val decoded = withContext(REGION_DECODER_DISPATCHER) {
+                    decoderSession.decode(
+                        displayedSpec = displayedSpec,
+                        rawWidth = rawWidth,
+                        rawHeight = rawHeight,
+                        rotationDegrees = rotationDegrees,
+                    )
+                } ?: return@collectLatest
 
-        if (currentCoroutineContext().isActive) {
-            // Release old tile reference for GC rather than synchronously recycling while RenderThread may still draw it.
-            activeTile = decoded
-        } else {
-            decoded.rawBitmap.recycle()
-        }
+                if (currentCoroutineContext().isActive) {
+                    // Release old tile reference for GC rather than synchronously recycling while
+                    // RenderThread may still draw it.
+                    activeTile = decoded
+                } else {
+                    decoded.rawBitmap.recycle()
+                }
+            }
     }
 
     val tile = activeTile ?: return

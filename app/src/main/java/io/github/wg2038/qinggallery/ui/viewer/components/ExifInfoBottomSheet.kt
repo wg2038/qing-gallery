@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,153 +66,158 @@ fun ExifInfoBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // The app-wide Expressive motion scheme overshoots and trails on sheet enter/exit, which makes
+    // the drawer bounce and leaves gestures unresponsive until the spring settles. Sheet transitions
+    // use the standard (critically damped) scheme instead so the drawer lands in one quick, bounce
+    // free motion and can be dismissed again immediately, even while it is still opening.
+    MaterialExpressiveTheme(motionScheme = MotionScheme.standard()) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            shape = QingShapeTokens.SheetTop,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            if (isLoading || metadata == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    QingMorphingIndicator(modifier = Modifier.size(36.dp))
+                }
+                return@ModalBottomSheet
+            }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = QingShapeTokens.SheetTop,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        if (isLoading || metadata == null) {
-            Box(
+            val formatBadge = remember(metadata.mimeType, metadata.displayName) {
+                ExifFormatter.formatMediaBadge(metadata.mimeType, metadata.displayName)
+            }
+            val cameraSpecs = remember(metadata) {
+                listOfNotNull(
+                    metadata.apertureFormatted,
+                    metadata.shutterSpeedFormatted?.replace(" s", "s"),
+                    metadata.isoFormatted,
+                    metadata.focalLengthFormatted,
+                )
+            }
+            val locationLocale = LocalConfiguration.current.locales[0]
+            val displayLocation = remember(metadata.resolvedLocation, locationLocale) {
+                LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
+            }
+            val dimensionLine = remember(metadata) {
+                listOfNotNull(
+                    metadata.megapixelsText,
+                    metadata.resolutionText.takeIf { it.isNotBlank() && it != "—" },
+                    metadata.fileSizeFormatted.takeIf { it.isNotBlank() },
+                ).joinToString(" · ").ifEmpty { metadata.resolutionText }
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
-                    .navigationBarsPadding(),
-                contentAlignment = Alignment.Center,
-            ) {
-                QingMorphingIndicator(modifier = Modifier.size(36.dp))
-            }
-            return@ModalBottomSheet
-        }
-
-        val formatBadge = remember(metadata.mimeType, metadata.displayName) {
-            ExifFormatter.formatMediaBadge(metadata.mimeType, metadata.displayName)
-        }
-        val cameraSpecs = remember(metadata) {
-            listOfNotNull(
-                metadata.apertureFormatted,
-                metadata.shutterSpeedFormatted?.replace(" s", "s"),
-                metadata.isoFormatted,
-                metadata.focalLengthFormatted,
-            )
-        }
-        val locationLocale = LocalConfiguration.current.locales[0]
-        val displayLocation = remember(metadata.resolvedLocation, locationLocale) {
-            LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
-        }
-        val dimensionLine = remember(metadata) {
-            listOfNotNull(
-                metadata.megapixelsText,
-                metadata.resolutionText.takeIf { it.isNotBlank() && it != "—" },
-                metadata.fileSizeFormatted.takeIf { it.isNotBlank() },
-            ).joinToString(" · ").ifEmpty { metadata.resolutionText }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Text(
-                text = metadata.dateTimeFormatted,
-                style = MaterialTheme.typography.titleLarge.emphasized().tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
                 Text(
-                    text = metadata.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    text = metadata.dateTimeFormatted,
+                    style = MaterialTheme.typography.titleLarge.emphasized().tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (formatBadge.isNotEmpty() && !(metadata.isRaw && formatBadge == "RAW")) {
-                        HeaderToneBadge(
-                            text = formatBadge,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (metadata.isRaw) {
-                        HeaderToneBadge(
-                            text = stringResource(R.string.badge_raw),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    if (metadata.isUltraHdr) {
-                        HeaderToneBadge(
-                            text = stringResource(R.string.badge_ultra_hdr),
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            SettingsSegmentedGroup {
-                if (metadata.cameraName != null || cameraSpecs.isNotEmpty()) {
-                    item { shape ->
-                        CameraSpecsSegmentedCard(
-                            shape = shape,
-                            cameraName = metadata.cameraName ?: stringResource(R.string.exif_camera_section),
-                            cameraSpecs = cameraSpecs,
-                        )
-                    }
-                }
-
-                item { shape ->
-                    CompactMetadataRowCard(
-                        shape = shape,
-                        icon = QingIcons.Photos,
-                        title = dimensionLine,
-                        titleTabular = true,
-                        singleLineTitle = true,
+                    Text(
+                        text = metadata.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (formatBadge.isNotEmpty() && !(metadata.isRaw && formatBadge == "RAW")) {
+                            HeaderToneBadge(
+                                text = formatBadge,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (metadata.isRaw) {
+                            HeaderToneBadge(
+                                text = stringResource(R.string.badge_raw),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        if (metadata.isUltraHdr) {
+                            HeaderToneBadge(
+                                text = stringResource(R.string.badge_ultra_hdr),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
 
-                // No coordinates means there is nothing to say: keep the row out entirely.
-                if (metadata.coordinatesFormatted != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                SettingsSegmentedGroup {
+                    if (metadata.cameraName != null || cameraSpecs.isNotEmpty()) {
+                        item { shape ->
+                            CameraSpecsSegmentedCard(
+                                shape = shape,
+                                cameraName = metadata.cameraName ?: stringResource(R.string.exif_camera_section),
+                                cameraSpecs = cameraSpecs,
+                            )
+                        }
+                    }
+
                     item { shape ->
                         CompactMetadataRowCard(
                             shape = shape,
-                            icon = QingIcons.Location,
-                            title = displayLocation
-                                ?: stringResource(R.string.exif_location_section),
-                            subtitle = metadata.coordinatesFormatted,
-                            subtitleTabular = true,
-                            copyContentDescription = stringResource(R.string.exif_copy_info),
-                            onCopyClick = { onCopyPath(metadata.coordinatesFormatted) },
+                            icon = QingIcons.Photos,
+                            title = dimensionLine,
+                            titleTabular = true,
+                            singleLineTitle = true,
                         )
                     }
-                }
 
-                item { shape ->
-                    CompactMetadataRowCard(
-                        shape = shape,
-                        icon = QingIcons.Folder,
-                        title = stringResource(R.string.exif_path_section),
-                        subtitle = metadata.storagePathText,
-                        subtitleMaxLines = 2,
-                        copyContentDescription = stringResource(R.string.exif_copy_path),
-                        onCopyClick = { onCopyPath(metadata.storagePathText) },
-                    )
+                    // No coordinates means there is nothing to say: keep the row out entirely.
+                    if (metadata.coordinatesFormatted != null) {
+                        item { shape ->
+                            CompactMetadataRowCard(
+                                shape = shape,
+                                icon = QingIcons.Location,
+                                title = displayLocation
+                                    ?: stringResource(R.string.exif_location_section),
+                                subtitle = metadata.coordinatesFormatted,
+                                subtitleTabular = true,
+                                copyContentDescription = stringResource(R.string.exif_copy_info),
+                                onCopyClick = { onCopyPath(metadata.coordinatesFormatted) },
+                            )
+                        }
+                    }
+
+                    item { shape ->
+                        CompactMetadataRowCard(
+                            shape = shape,
+                            icon = QingIcons.Folder,
+                            title = stringResource(R.string.exif_path_section),
+                            subtitle = metadata.storagePathText,
+                            subtitleMaxLines = 2,
+                            copyContentDescription = stringResource(R.string.exif_copy_path),
+                            onCopyClick = { onCopyPath(metadata.storagePathText) },
+                        )
+                    }
                 }
             }
         }

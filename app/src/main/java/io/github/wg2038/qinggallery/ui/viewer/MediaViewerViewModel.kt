@@ -16,11 +16,18 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Settle time before the current page's EXIF is warmed in the background; fast paging never pays
+ * for metadata it swipes past.
+ */
+private const val EXIF_PRELOAD_DEBOUNCE_MS = 220L
 
 /**
  * Maps a viewer source scope to the exact library stream it was opened from.
@@ -76,6 +83,8 @@ class MediaViewerViewModel(
 ) {
 
     private var exifJob: Job? = null
+    private var exifPreloadJob: Job? = null
+    private var exifPreloadMediaId: Long? = null
     private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
 
@@ -114,6 +123,7 @@ class MediaViewerViewModel(
                 lastAnchorId = items[resolvedIdx].id
                 setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
                 probeMotionPhotoFor(items[resolvedIdx])
+                scheduleExifPreload()
                 if (currentState.showExifSheet) loadExifForCurrent()
             }
         }
@@ -140,6 +150,7 @@ class MediaViewerViewModel(
                 if (item != null) {
                     probeMotionPhotoFor(item)
                 }
+                scheduleExifPreload()
                 if (currentState.showExifSheet) {
                     loadExifForCurrent()
                 }
@@ -495,10 +506,42 @@ class MediaViewerViewModel(
         }
     }
 
+    /**
+     * Warms the current page's metadata after a short settle delay, so opening the EXIF sheet finds
+     * a ready value and expands once at its final height instead of growing from the placeholder.
+     */
+    private fun scheduleExifPreload() {
+        val item = currentState.currentMedia ?: return
+        if (currentState.currentExif?.mediaId == item.id) return
+        // Library re-emissions (favorites, location sync, ...) must not restart a warm-up that is
+        // already running for this page.
+        if (exifPreloadJob?.isActive == true && exifPreloadMediaId == item.id) return
+
+        exifPreloadJob?.cancel()
+        exifPreloadMediaId = item.id
+        exifPreloadJob = viewModelScope.launch {
+            delay(EXIF_PRELOAD_DEBOUNCE_MS)
+            if (currentState.currentMedia?.id != item.id) return@launch
+            if (currentState.currentExif?.mediaId == item.id) return@launch
+            val resolved = MediaViewerHelpers.resolveExifAndSyncLocation(
+                exifResolver = exifResolver,
+                mediaRepository = mediaRepository,
+                item = item,
+            )
+            if (currentState.currentMedia?.id == item.id &&
+                currentState.currentExif?.mediaId != item.id
+            ) {
+                setState { copy(currentExif = resolved) }
+            }
+        }
+    }
+
     private fun loadExifForCurrent() {
         val item = currentState.currentMedia ?: return
         if (currentState.currentExif?.mediaId == item.id) return
 
+        // The user asked for the sheet now: drop the pending preload instead of racing it.
+        exifPreloadJob?.cancel()
         exifJob?.cancel()
         exifJob = viewModelScope.launch {
             setState { copy(isLoadingExif = true) }

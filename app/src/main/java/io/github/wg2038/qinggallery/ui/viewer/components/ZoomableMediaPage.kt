@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -76,6 +77,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.max
 
 /** Full-resolution decode ceiling used for the base viewer layer; tiled zoom takes over past it. */
 private const val MAX_VIEWER_DECODE_PX = 2048
@@ -382,9 +384,14 @@ fun ZoomableMediaPage(
             if (animDismiss.value != startOffset) {
                 animDismiss.snapTo(startOffset)
             }
+            // Non-overshooting spring: the image behind the EXIF drawer must settle once instead of
+            // bouncing back and forth while the sheet is open.
             animDismiss.animateTo(
                 targetValue = Offset.Zero,
-                animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
             ) {
                 reportDismissProgress(value.y)
             }
@@ -998,13 +1005,24 @@ fun ZoomableMediaPage(
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (isActivePage && !effectiveClosing && !(isMotionPlaying && motionPreviewFile != null)) {
-                        LiveZoomedTiledRegionLayer(
+                    if (isActivePage &&
+                        !effectiveClosing &&
+                        !(isMotionPlaying && motionPreviewFile != null) &&
+                        media.mediaType == MediaType.IMAGE &&
+                        !media.isAnimatedOrGif &&
+                        !media.isRaw &&
+                        max(media.width, media.height) > 2048
+                    ) {
+                        // Stays mounted for the whole active page: the decoder is pre-warmed in the
+                        // background and survives zooming back out, so pinching never mounts or
+                        // tears down a native BitmapRegionDecoder mid-gesture.
+                        TiledRegionImageLayer(
                             media = media,
-                            animScale = animScale,
-                            animOffset = animOffset,
+                            scaleProvider = { animScale.value },
+                            offsetProvider = { animOffset.value },
                             viewportWidth = viewportW,
                             viewportHeight = viewportH,
+                            isActivePage = isActivePage,
                         )
                     }
                     if (isActivePage && !effectiveClosing && isMotionPlaying && motionPreviewFile != null) {
@@ -1019,27 +1037,4 @@ fun ZoomableMediaPage(
             }
         }
     }
-}
-
-@Composable
-private fun LiveZoomedTiledRegionLayer(
-    media: MediaItem,
-    animScale: Animatable<Float, *>,
-    animOffset: Animatable<Offset, *>,
-    viewportWidth: Int,
-    viewportHeight: Int,
-) {
-    val liveScale = animScale.value
-    if (liveScale <= 1.35f) return
-    val liveOffset = animOffset.value
-    TiledRegionImageLayer(
-        media = media,
-        transform = ViewerTransform(
-            scale = liveScale,
-            offsetX = liveOffset.x,
-            offsetY = liveOffset.y,
-        ),
-        viewportWidth = viewportWidth,
-        viewportHeight = viewportHeight,
-    )
 }

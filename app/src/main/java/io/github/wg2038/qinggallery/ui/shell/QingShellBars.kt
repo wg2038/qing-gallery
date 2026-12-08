@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -41,9 +43,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
@@ -73,6 +78,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import kotlin.math.max
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 internal val LocalQingNavigationBottomInset = compositionLocalOf { 0.dp }
 
@@ -175,6 +182,12 @@ fun QingMainTopBar(
     onSettingsClick: () -> Unit,
 ) {
     val titleShiftPx = with(LocalDensity.current) { 24.dp.roundToPx() }
+    // Top-level tab switches are decisive: the title slides on a non-overshooting spring so it lands
+    // exactly once instead of springing past its resting position.
+    val titleSlideSpec = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -187,11 +200,11 @@ fun QingMainTopBar(
             transitionSpec = {
                 val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
                 (
-                    slideInHorizontally(animationSpec = MotionScheme.expressive().defaultSpatialSpec()) {
+                    slideInHorizontally(animationSpec = titleSlideSpec) {
                         direction * titleShiftPx
                     } + fadeIn(animationSpec = MotionScheme.expressive().fastEffectsSpec())
                 ) togetherWith (
-                    slideOutHorizontally(animationSpec = MotionScheme.expressive().defaultSpatialSpec()) {
+                    slideOutHorizontally(animationSpec = titleSlideSpec) {
                         -direction * titleShiftPx
                     } + fadeOut(animationSpec = MotionScheme.expressive().fastEffectsSpec())
                 ) using SizeTransform(clip = false)
@@ -259,16 +272,34 @@ fun QingFloatingNavBar(
         val selectedBounds = tabBounds[selectedTab]
         val pillColor = MaterialTheme.colorScheme.secondaryContainer
         val innerHeightPx = with(density) { NavBarInnerHeight.toPx() }
-        val pillOffsetX by animateFloatAsState(
-            targetValue = selectedBounds?.leftPx ?: 0f,
-            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-            label = "nav_pill_offset_x",
-        )
-        val pillWidthPx by animateFloatAsState(
-            targetValue = selectedBounds?.widthPx ?: 0f,
-            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-            label = "nav_pill_width_px",
-        )
+        // The pill is driven by hand instead of `animateFloatAsState` so the first measurement after
+        // the shell re-enters composition snaps into place: a restored ALBUMS selection must not
+        // slide in from x = 0 every time the user comes back from Settings.
+        val pillOffsetX = remember { Animatable(0f) }
+        val pillWidthPx = remember { Animatable(0f) }
+        var hasInitializedPill by remember { mutableStateOf(false) }
+        // Non-overshooting spring: a bouncing offset would overshoot the tray edge and get clamped,
+        // squeezing the pill against the border while the width kept springing.
+        val pillSpec = remember {
+            spring<Float>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium,
+            )
+        }
+
+        LaunchedEffect(selectedBounds) {
+            val bounds = selectedBounds ?: return@LaunchedEffect
+            if (!hasInitializedPill) {
+                pillOffsetX.snapTo(bounds.leftPx)
+                pillWidthPx.snapTo(bounds.widthPx)
+                hasInitializedPill = true
+            } else {
+                coroutineScope {
+                    launch { pillOffsetX.animateTo(bounds.leftPx, pillSpec) }
+                    launch { pillWidthPx.animateTo(bounds.widthPx, pillSpec) }
+                }
+            }
+        }
 
         Surface(
             modifier = Modifier.height(NavBarHeight),
@@ -279,9 +310,9 @@ fun QingFloatingNavBar(
                 modifier = Modifier
                     .padding(NavTrayPadding)
                     .drawBehind {
-                        if (selectedBounds == null) return@drawBehind
-                        val rawOffsetX = pillOffsetX
-                        val rawWidthPx = pillWidthPx
+                        if (!hasInitializedPill) return@drawBehind
+                        val rawOffsetX = pillOffsetX.value
+                        val rawWidthPx = pillWidthPx.value
                         val safeWidthPx = rawWidthPx.coerceAtLeast(0f)
                         if (safeWidthPx <= 0.5f) return@drawBehind
                         val maxRightBoundPx = max(

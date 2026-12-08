@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,12 +21,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -97,27 +95,18 @@ fun UpdateLogScreen(
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.onIntent(UpdateLogIntent.RefreshClicked) },
+            state = pullState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
-            // The official M3E morphing silhouette grows out of the pull distance instead of
-            // appearing as a separate circular progress ring.
+            // Official M3E pull-to-refresh loading indicator: its morphing silhouette grows with the
+            // pull distance and keeps the container visible while the refresh is in flight.
             indicator = {
-                val pullProgress = if (isRefreshing) 1f else pullState.distanceFraction
-                if (pullProgress > 0.01f) {
-                    QingMorphingIndicator(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer {
-                                val scaled = 0.4f + 0.6f * pullProgress.coerceIn(0f, 1f)
-                                scaleX = scaled
-                                scaleY = scaled
-                                alpha = pullProgress.coerceIn(0f, 1f)
-                                translationY = size.height * 0.35f
-                            },
-                    )
-                }
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = pullState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             },
         ) {
             LazyColumn(

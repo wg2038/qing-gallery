@@ -295,9 +295,9 @@ private fun StaggeredReveal(
 }
 
 /**
- * Brand badge: a continuously rotating MaterialShapes silhouette that gently morphs between the
- * circle and the nine-sided cookie. The shared indicator has no loading-indicator hold between
- * morph cycles, so the brand mark stays in uninterrupted motion.
+ * Brand badge: a continuously rotating MaterialShapes silhouette that walks the official
+ * seven-shape M3E loading sequence. The shared indicator has no loading-indicator hold between
+ * morph segments, so the brand mark rotates and deforms without ever pausing.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -312,8 +312,8 @@ private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .clearAndSetSemantics { contentDescription = appName },
             color = MaterialTheme.colorScheme.primaryContainer,
-            rotationDurationMillis = 14000,
-            morphDurationMillis = 2800,
+            rotationDurationMillis = 6500,
+            morphDurationMillis = 750,
         )
 
         Icon(
