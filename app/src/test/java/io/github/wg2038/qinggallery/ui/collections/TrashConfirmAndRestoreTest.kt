@@ -297,7 +297,7 @@ class TrashConfirmAndRestoreTest {
         viewerVm.onIntent(MediaViewerIntent.TrashCurrentClicked)
         runCurrent()
         assertTrue(mediaRepo.itemsFlow.value.first { it.id == 3L }.isTrashed)
-        assertTrue(viewerEffects.any { it is MediaViewerEffect.ShowMessage && it.messageRes == R.string.msg_moved_to_trash })
+        assertTrue(viewerEffects.none { it is MediaViewerEffect.ShowMessage })
         assertEquals(3, updatedUris.size)
         viewerEffectsJob.cancel()
     }
@@ -365,11 +365,7 @@ class TrashConfirmAndRestoreTest {
         runCurrent()
         assertEquals(listOf(10L), mediaRepo.restoredIds)
         assertEquals(listOf(11L), viewerVm.uiState.value.items.map { it.id })
-        assertTrue(
-            effects.any {
-                it is MediaViewerEffect.ShowMessage && it.messageRes == R.plurals.msg_restored_confirmed
-            },
-        )
+        assertTrue(effects.none { it is MediaViewerEffect.ShowMessage })
 
         // Simulate approved OS restore for last item 11 -> closes viewer cleanly
         viewerVm.onIntent(

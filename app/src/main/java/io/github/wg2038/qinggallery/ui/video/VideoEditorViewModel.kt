@@ -292,7 +292,6 @@ class VideoEditorViewModel(
             }
             if (saved != null) {
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
-                sendEffect(VideoEditorEffect.ShowMessage(R.string.video_frame_saved))
             } else {
                 sendEffect(VideoEditorEffect.ShowMessage(R.string.video_frame_failed))
             }
@@ -335,7 +334,6 @@ class VideoEditorViewModel(
                 )
                 if (savedUri != null) {
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_saved))
                     sendEffect(VideoEditorEffect.VideoExportedExit)
                 } else {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))

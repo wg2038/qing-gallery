@@ -1,6 +1,5 @@
 package io.github.wg2038.qinggallery.ui.settings
 
-import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
@@ -41,11 +40,8 @@ sealed interface SettingsIntent : UiIntent {
     data object CloseHiddenSheet : SettingsIntent
 }
 
-sealed interface SettingsEffect : UiEffect {
-    data class ShowMessage(
-        @param:AnyRes val messageRes: Int,
-        val arg: Int? = null,
-        /** Set when [messageRes] points at a `<plurals>` resource and [arg] is its quantity. */
-        val isPlural: Boolean = false,
-    ) : SettingsEffect
-}
+/**
+ * Settings surfaces no transient messages, so the effect channel stays empty by design.
+ */
+@Suppress("unused")
+sealed interface SettingsEffect : UiEffect

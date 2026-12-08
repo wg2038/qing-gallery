@@ -342,9 +342,6 @@ class PhotosViewModel(
                     val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
                     if (moved > 0) {
                         setState { copy(selectedIds = emptySet()) }
-                        sendEffect(PhotosEffect.ShowMessage(R.plurals.vault_moved_in_msg, moved, isPlural = true))
-                    } else {
-                        sendEffect(PhotosEffect.ShowMessage(R.string.msg_system_action_cancelled))
                     }
                 }
             }
@@ -401,7 +398,6 @@ class PhotosViewModel(
                 VaultMovePrepResult.Failed -> sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
                 is VaultMovePrepResult.CompletedDirectly -> {
                     setState { copy(selectedIds = emptySet()) }
-                    sendEffect(PhotosEffect.ShowMessage(R.plurals.vault_moved_in_msg, res.movedCount, isPlural = true))
                 }
                 is VaultMovePrepResult.Ready -> sendEffect(
                     PhotosEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
@@ -444,7 +440,6 @@ class PhotosViewModel(
 
     private fun handleSystemWriteResult(intent: PhotosIntent.SystemWriteCompleted) {
         if (!intent.approved) {
-            sendEffect(PhotosEffect.ShowMessage(R.string.msg_system_action_cancelled))
             return
         }
 
@@ -452,33 +447,19 @@ class PhotosViewModel(
             when (intent.action) {
                 MediaActionType.FAVORITE -> {
                     mediaRepository.applyFavoriteState(intent.targetIds, isFavorite = true)
-                    sendEffect(PhotosEffect.ShowMessage(R.string.msg_favorite_confirmed))
                 }
 
                 MediaActionType.UNFAVORITE -> {
                     mediaRepository.applyFavoriteState(intent.targetIds, isFavorite = false)
-                    sendEffect(PhotosEffect.ShowMessage(R.string.msg_favorite_confirmed))
                 }
 
                 MediaActionType.TRASH -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = true)
                     setState { copy(selectedIds = emptySet()) }
-                    sendEffect(
-                        PhotosEffect.ShowMessage(
-                            messageRes = R.plurals.msg_trash_confirmed,
-                            arg = intent.targetIds.size,
-                        ),
-                    )
                 }
 
                 MediaActionType.RESTORE -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
-                    sendEffect(
-                        PhotosEffect.ShowMessage(
-                            messageRes = R.plurals.msg_restored_confirmed,
-                            arg = intent.targetIds.size,
-                        ),
-                    )
                 }
             }
             mediaRepository.syncWithMediaStore(forceFullScan = false)

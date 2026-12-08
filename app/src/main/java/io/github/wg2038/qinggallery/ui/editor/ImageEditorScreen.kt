@@ -62,10 +62,7 @@ fun ImageEditorScreen(
                 is ImageEditorEffect.ShowMessage -> {
                     snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 }
-                is ImageEditorEffect.SavedAndFinished -> {
-                    snackbarHostState.showSnackbar(resources.getString(R.string.editor_saved_copy_msg))
-                    onSavedExit()
-                }
+                is ImageEditorEffect.SavedAndFinished -> onSavedExit()
             }
         }
     }

@@ -64,22 +64,15 @@
     <string name="exif_copy_info">複製資訊</string>
     <string name="exif_copy_path">複製路徑</string>
     <string name="exif_set_wallpaper">設為桌布</string>
-    <string name="exif_copied_message">已複製到剪貼簿</string>
     <string name="wallpaper_target_home">設為主螢幕</string>
     <string name="wallpaper_target_lock">設為鎖定畫面</string>
     <string name="wallpaper_target_both">同時設為主螢幕與鎖定畫面</string>
-    <string name="wallpaper_set_success">桌布已設定</string>
     <string name="wallpaper_set_failed">桌布設定失敗</string>
     <string name="wallpaper_preview_hint">雙指縮放或拖曳調整構圖</string>
     <string name="wallpaper_applying">正在套用桌布…</string>
     <string name="wallpaper_reset_crop">重設</string>
-    <plurals name="msg_trash_confirmed">
-        <item quantity="other">已將 %1$d 項移至垃圾桶</item>
-    </plurals>
     <string name="msg_moved_to_trash">已移至垃圾桶</string>
     <string name="action_undo">復原</string>
-    <string name="msg_favorite_confirmed">已更新收藏狀態</string>
-    <string name="msg_system_action_cancelled">已取消系統操作</string>
     <string name="delete_forever_title_photo">永久刪除這張照片？</string>
     <string name="delete_forever_title_video">永久刪除這段影片？</string>
     <plurals name="delete_forever_title_multiple">
@@ -116,12 +109,6 @@
     <string name="trash_delete_forever_action">永久刪除</string>
     <string name="trash_empty_state">垃圾桶為空</string>
     <string name="collection_empty_state">此合集尚無內容</string>
-    <plurals name="msg_restored_confirmed">
-        <item quantity="other">已還原 %1$d 項</item>
-    </plurals>
-    <plurals name="msg_deleted_forever_confirmed">
-        <item quantity="other">已徹底刪除 %1$d 項</item>
-    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜尋相片與影片</string>
@@ -168,8 +155,6 @@
     <string name="viewer_action_failed">操作未成功</string>
     <string name="motion_export_video">匯出動態影片</string>
     <string name="motion_extract_still">擷取高畫質靜格</string>
-    <string name="motion_export_video_success">已儲存動態影片到 Movies/QingGallery</string>
-    <string name="motion_extract_still_success">已擷取靜格到 Pictures/QingGallery</string>
     <string name="motion_export_failed">匯出失敗</string>
 
     <string name="share_privacy_title">隱私分享選項</string>
@@ -198,15 +183,6 @@
     <string name="vault_empty_title">安全資料夾為空</string>
     <string name="vault_empty_desc">多選照片或影片並點選「鎖定」，即可加密隔離至此處。</string>
     <string name="vault_restore_action">移出至相簿</string>
-    <plurals name="vault_moved_in_msg">
-        <item quantity="other">已加密並移入保險櫃 %1$d 項</item>
-    </plurals>
-    <plurals name="vault_restored_msg">
-        <item quantity="other">已還原 %1$d 項至相簿</item>
-    </plurals>
-    <plurals name="vault_deleted_msg">
-        <item quantity="other">已徹底銷毀 %1$d 項加密內容</item>
-    </plurals>
     <string name="vault_delete_confirm_title">確定徹底銷毀？</string>
     <plurals name="vault_delete_confirm_desc">
         <item quantity="other">確定要徹底銷毀選取的 %1$d 項已鎖定內容嗎？此操作無法復原。</item>
@@ -241,7 +217,6 @@
     <string name="timeout_5m">5 分鐘</string>
     <string name="settings_set_pin">設定隱私密碼</string>
     <string name="settings_change_pin">變更隱私密碼</string>
-    <string name="settings_pin_saved">隱私密碼已更新</string>
 
     <string name="map_places_title">地點</string>
     <string name="search_open_places_map">全部地點</string>
@@ -266,7 +241,6 @@
     <string name="editor_redo">重做</string>
     <string name="editor_reset">重設</string>
     <string name="editor_save_copy">存為副本</string>
-    <string name="editor_saved_copy_msg">已儲存副本至 Pictures/QingGallery</string>
     <string name="editor_save_failed">圖片儲存失敗</string>
     <string name="editor_load_failed">圖片解碼失敗</string>
     <string name="editor_pick_prompt">請選擇要編輯的照片</string>
@@ -311,9 +285,7 @@
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
     <string name="video_mute_short">靜音</string>
     <string name="video_rotate_chip">旋轉</string>
-    <string name="video_frame_saved">目前畫格已儲存至 Pictures/QingGallery</string>
     <string name="video_frame_failed">無法擷取該時間點的畫面</string>
-    <string name="video_export_saved">剪輯影片已儲存至 Movies/QingGallery</string>
     <string name="video_export_failed">影片匯出失敗</string>
 
     <string name="theme_use_system_font">使用系統預設字型</string>

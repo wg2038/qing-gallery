@@ -329,24 +329,17 @@ class MediaViewerViewModel(
             MediaViewerIntent.DismissVaultPinSetup -> setState { copy(showPinSetupForVault = false) }
             is MediaViewerIntent.VaultMoveCompleted -> {
                 viewModelScope.launch {
-                    val moved = vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
-                    if (moved > 0) {
-                        sendEffect(MediaViewerEffect.ShowMessage(R.plurals.vault_moved_in_msg, moved, isPlural = true))
-                    } else {
-                        sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_system_action_cancelled))
-                    }
+                    vaultMoveCoordinator.finishMove(intent.pending, intent.approved)
                 }
             }
 
             is MediaViewerIntent.CopyTextClicked -> {
                 sendEffect(MediaViewerEffect.CopyToClipboard("QingGallery", intent.text))
-                sendEffect(MediaViewerEffect.ShowMessage(R.string.exif_copied_message))
             }
 
             is MediaViewerIntent.CopyExifSummaryClicked -> {
                 val summary = MediaViewerHelpers.formatSummaryForClipboard(intent.metadata)
                 sendEffect(MediaViewerEffect.CopyToClipboard("ExifDetails", summary))
-                sendEffect(MediaViewerEffect.ShowMessage(R.string.exif_copied_message))
             }
 
             is MediaViewerIntent.SystemWriteCompleted -> {
@@ -370,9 +363,7 @@ class MediaViewerViewModel(
                     val nextAnchor = currentState.items.getOrNull(idx + 1)
                         ?: currentState.items.getOrNull(idx - 1)
                     if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                    if (nextAnchor == null) {
-                        sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_moved_to_trash))
-                    } else {
+                    if (nextAnchor != null) {
                         sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
                     }
                     mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
@@ -399,7 +390,6 @@ class MediaViewerViewModel(
                     val nextAnchor = currentState.items.getOrNull(idx + 1)
                         ?: currentState.items.getOrNull(idx - 1)
                     if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                    sendEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_restored_confirmed, 1, isPlural = true))
                     mediaRepository.applyTrashedState(listOf(item.id), isTrashed = false)
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     return@launch
@@ -434,7 +424,6 @@ class MediaViewerViewModel(
                     val nextAnchor = currentState.items.getOrNull(idx + 1)
                         ?: currentState.items.getOrNull(idx - 1)
                     if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                    sendEffect(MediaViewerEffect.ShowMessage(R.plurals.msg_deleted_forever_confirmed, 1, isPlural = true))
                     mediaRepository.removeDeletedIds(listOf(item.id))
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     return@launch
@@ -475,9 +464,7 @@ class MediaViewerViewModel(
             when (val res = vaultMoveCoordinator.prepareMove(listOf(item))) {
                 VaultMovePrepResult.NeedsPinSetup -> setState { copy(showPinSetupForVault = true) }
                 VaultMovePrepResult.Failed -> sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
-                is VaultMovePrepResult.CompletedDirectly -> sendEffect(
-                    MediaViewerEffect.ShowMessage(R.plurals.vault_moved_in_msg, res.movedCount, isPlural = true),
-                )
+                is VaultMovePrepResult.CompletedDirectly -> Unit
                 is VaultMovePrepResult.Ready -> sendEffect(
                     MediaViewerEffect.LaunchVaultDeleteIntentSender(res.intentSender, res.pending),
                 )
@@ -489,14 +476,14 @@ class MediaViewerViewModel(
         val item = currentState.currentMedia ?: return
         val info = currentState.currentMotionInfo ?: return
         viewModelScope.launch {
-            val msgRes = MediaViewerHelpers.exportMotionAsset(
+            val failureRes = MediaViewerHelpers.exportMotionAsset(
                 extractor = motionPhotoExtractor,
                 mediaRepository = mediaRepository,
                 item = item,
                 info = info,
                 extractStillOnly = extractStillOnly,
             )
-            sendEffect(MediaViewerEffect.ShowMessage(msgRes))
+            if (failureRes != null) sendEffect(MediaViewerEffect.ShowMessage(failureRes))
         }
     }
 
@@ -548,7 +535,6 @@ class MediaViewerViewModel(
 
     private fun handleSystemWriteResult(intent: MediaViewerIntent.SystemWriteCompleted) {
         if (!intent.approved) {
-            sendEffect(MediaViewerEffect.ShowMessage(R.string.msg_system_action_cancelled))
             return
         }
         viewModelScope.launch {

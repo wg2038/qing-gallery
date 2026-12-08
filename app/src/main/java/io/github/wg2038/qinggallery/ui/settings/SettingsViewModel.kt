@@ -148,7 +148,6 @@ class SettingsViewModel(
                 viewModelScope.launch {
                     if (securityStore.saveNewPin(intent.pin)) {
                         if (enableAppLock) securityStore.setAppLockEnabled(true)
-                        sendEffect(SettingsEffect.ShowMessage(R.string.settings_pin_saved))
                     }
                 }
             }

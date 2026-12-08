@@ -222,7 +222,6 @@ class LockedVaultViewModel(
                 }
             if (restoredCount > 0) {
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
-                sendEffect(LockedVaultEffect.ShowMessage(R.plurals.vault_restored_msg, restoredCount, isPlural = true))
             }
             setState { copy(isLoading = false) }
         }
@@ -233,9 +232,7 @@ class LockedVaultViewModel(
         viewModelScope.launch {
             setState { copy(isLoading = true) }
             val deleted = runCatching { vaultRepository.deletePermanently(ids) }.isSuccess
-            if (deleted) {
-                sendEffect(LockedVaultEffect.ShowMessage(R.plurals.vault_deleted_msg, ids.size, isPlural = true))
-            } else {
+            if (!deleted) {
                 reportVaultFailure(null)
             }
             setState { copy(isLoading = false) }

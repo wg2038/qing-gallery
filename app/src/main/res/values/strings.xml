@@ -68,25 +68,17 @@
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>
     <string name="exif_set_wallpaper">Set wallpaper</string>
-    <string name="exif_copied_message">Copied to clipboard</string>
     <string name="wallpaper_target_home">Home screen</string>
     <string name="wallpaper_target_lock">Lock screen</string>
     <string name="wallpaper_target_both">Home &amp; lock screens</string>
-    <string name="wallpaper_set_success">Wallpaper updated</string>
     <string name="wallpaper_set_failed">Could not set wallpaper</string>
     <string name="wallpaper_preview_hint">Pinch or drag to adjust framing</string>
     <string name="wallpaper_applying">Applying wallpaper…</string>
     <string name="wallpaper_reset_crop">Reset</string>
     <string name="badge_raw" translatable="false">RAW</string>
     <string name="badge_ultra_hdr" translatable="false">Ultra HDR</string>
-    <plurals name="msg_trash_confirmed">
-        <item quantity="one">Moved %1$d item to Trash</item>
-        <item quantity="other">Moved %1$d items to Trash</item>
-    </plurals>
     <string name="msg_moved_to_trash">Moved to Trash</string>
     <string name="action_undo">Undo</string>
-    <string name="msg_favorite_confirmed">Updated favorite status</string>
-    <string name="msg_system_action_cancelled">Action cancelled</string>
     <string name="delete_forever_title_photo">Permanently delete this photo?</string>
     <string name="delete_forever_title_video">Permanently delete this video?</string>
     <plurals name="delete_forever_title_multiple">
@@ -126,14 +118,6 @@
     <string name="trash_delete_forever_action">Delete</string>
     <string name="trash_empty_state">Trash is empty</string>
     <string name="collection_empty_state">No items in this collection</string>
-    <plurals name="msg_restored_confirmed">
-        <item quantity="one">Restored %1$d item(s)</item>
-        <item quantity="other">Restored %1$d items</item>
-    </plurals>
-    <plurals name="msg_deleted_forever_confirmed">
-        <item quantity="one">Permanently deleted %1$d item</item>
-        <item quantity="other">Permanently deleted %1$d items</item>
-    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">Search photos &amp; videos</string>
@@ -184,8 +168,6 @@
     <string name="viewer_action_failed">Action could not be completed</string>
     <string name="motion_export_video">Export motion video</string>
     <string name="motion_extract_still">Save still frame</string>
-    <string name="motion_export_video_success">Saved motion video to Movies/QingGallery</string>
-    <string name="motion_extract_still_success">Saved still frame to Pictures/QingGallery</string>
     <string name="motion_export_failed">Export failed</string>
 
     <string name="share_privacy_title">Share options</string>
@@ -214,18 +196,6 @@
     <string name="vault_empty_title">Safe Folder is empty</string>
     <string name="vault_empty_desc">Select any photo or video and choose Lock to encrypt and isolate it here.</string>
     <string name="vault_restore_action">Move out</string>
-    <plurals name="vault_moved_in_msg">
-        <item quantity="one">Encrypted &amp; moved %1$d item to Safe Folder</item>
-        <item quantity="other">Encrypted &amp; moved %1$d items to Safe Folder</item>
-    </plurals>
-    <plurals name="vault_restored_msg">
-        <item quantity="one">Restored %1$d item to gallery</item>
-        <item quantity="other">Restored %1$d items to gallery</item>
-    </plurals>
-    <plurals name="vault_deleted_msg">
-        <item quantity="one">Permanently destroyed %1$d locked item</item>
-        <item quantity="other">Permanently destroyed %1$d locked items</item>
-    </plurals>
     <string name="vault_delete_confirm_title">Destroy permanently?</string>
     <plurals name="vault_delete_confirm_desc">
         <item quantity="one">Permanently delete %1$d locked item? This cannot be undone.</item>
@@ -262,7 +232,6 @@
     <string name="timeout_5m">5 min</string>
     <string name="settings_set_pin">Set privacy PIN</string>
     <string name="settings_change_pin">Change privacy PIN</string>
-    <string name="settings_pin_saved">Privacy PIN updated</string>
 
     <string name="map_places_title">Places</string>
     <string name="search_open_places_map">All places</string>
@@ -288,7 +257,6 @@
     <string name="editor_redo">Redo</string>
     <string name="editor_reset">Reset</string>
     <string name="editor_save_copy">Save copy</string>
-    <string name="editor_saved_copy_msg">Saved edited copy to Pictures/QingGallery</string>
     <string name="editor_save_failed">Failed to export image</string>
     <string name="editor_load_failed">Unable to decode image</string>
     <string name="editor_pick_prompt">Select a photo to edit</string>
@@ -340,9 +308,7 @@
     <string name="video_trim_range_label">Clip %1$s – %2$s</string>
     <string name="video_mute_short">Mute</string>
     <string name="video_rotate_chip">Rotate</string>
-    <string name="video_frame_saved">Captured frame saved to Pictures/QingGallery</string>
     <string name="video_frame_failed">Could not extract frame at this position</string>
-    <string name="video_export_saved">Trimmed video saved to Movies/QingGallery</string>
     <string name="video_export_failed">Failed to export video clip</string>
 
     <string name="theme_use_system_font">Use system default font</string>

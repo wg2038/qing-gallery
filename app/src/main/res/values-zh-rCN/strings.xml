@@ -64,22 +64,15 @@
     <string name="exif_copy_info">复制信息</string>
     <string name="exif_copy_path">复制路径</string>
     <string name="exif_set_wallpaper">设为壁纸</string>
-    <string name="exif_copied_message">已复制到剪贴板</string>
     <string name="wallpaper_target_home">设为主屏幕</string>
     <string name="wallpaper_target_lock">设为锁屏</string>
     <string name="wallpaper_target_both">同时设为主屏幕和锁屏</string>
-    <string name="wallpaper_set_success">壁纸已设置</string>
     <string name="wallpaper_set_failed">壁纸设置失败</string>
     <string name="wallpaper_preview_hint">双指缩放或拖拽调整构图</string>
     <string name="wallpaper_applying">正在应用壁纸…</string>
     <string name="wallpaper_reset_crop">重置</string>
-    <plurals name="msg_trash_confirmed">
-        <item quantity="other">已将 %1$d 项移到回收站</item>
-    </plurals>
     <string name="msg_moved_to_trash">已移入回收站</string>
     <string name="action_undo">撤销</string>
-    <string name="msg_favorite_confirmed">已更新收藏状态</string>
-    <string name="msg_system_action_cancelled">已取消系统操作</string>
     <string name="delete_forever_title_photo">永久删除这张照片？</string>
     <string name="delete_forever_title_video">永久删除这段视频？</string>
     <plurals name="delete_forever_title_multiple">
@@ -116,12 +109,6 @@
     <string name="trash_delete_forever_action">永久删除</string>
     <string name="trash_empty_state">回收站为空</string>
     <string name="collection_empty_state">此合集暂无内容</string>
-    <plurals name="msg_restored_confirmed">
-        <item quantity="other">已恢复 %1$d 项</item>
-    </plurals>
-    <plurals name="msg_deleted_forever_confirmed">
-        <item quantity="other">已彻底删除 %1$d 项</item>
-    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜索照片与视频</string>
@@ -168,8 +155,6 @@
     <string name="viewer_action_failed">操作未成功</string>
     <string name="motion_export_video">导出动态视频</string>
     <string name="motion_extract_still">提取高清静帧</string>
-    <string name="motion_export_video_success">已保存动态视频到 Movies/QingGallery</string>
-    <string name="motion_extract_still_success">已提取静帧到 Pictures/QingGallery</string>
     <string name="motion_export_failed">导出失败</string>
 
     <string name="share_privacy_title">隐私分享选项</string>
@@ -198,15 +183,6 @@
     <string name="vault_empty_title">安全文件夹为空</string>
     <string name="vault_empty_desc">多选照片/视频或看图时点击“锁定”，即可加密隔离至此。</string>
     <string name="vault_restore_action">移出到相册</string>
-    <plurals name="vault_moved_in_msg">
-        <item quantity="other">已加密并移入保险柜 %1$d 项</item>
-    </plurals>
-    <plurals name="vault_restored_msg">
-        <item quantity="other">已恢复 %1$d 项到相册</item>
-    </plurals>
-    <plurals name="vault_deleted_msg">
-        <item quantity="other">已彻底销毁 %1$d 项加密内容</item>
-    </plurals>
     <string name="vault_delete_confirm_title">彻底销毁确认</string>
     <plurals name="vault_delete_confirm_desc">
         <item quantity="other">确定要彻底销毁选中的 %1$d 项锁定内容吗？此操作无法撤销。</item>
@@ -241,7 +217,6 @@
     <string name="timeout_5m">5 分钟</string>
     <string name="settings_set_pin">设置隐私密码</string>
     <string name="settings_change_pin">修改隐私密码</string>
-    <string name="settings_pin_saved">隐私密码已保存</string>
 
     <string name="map_places_title">地点</string>
     <string name="search_open_places_map">全部地点</string>
@@ -266,7 +241,6 @@
     <string name="editor_redo">重做</string>
     <string name="editor_reset">重置</string>
     <string name="editor_save_copy">存为副本</string>
-    <string name="editor_saved_copy_msg">已保存副本到 Pictures/QingGallery</string>
     <string name="editor_save_failed">图片保存失败</string>
     <string name="editor_load_failed">图片解码失败</string>
     <string name="editor_pick_prompt">请选择要编辑的照片</string>
@@ -311,9 +285,7 @@
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
     <string name="video_mute_short">静音</string>
     <string name="video_rotate_chip">旋转</string>
-    <string name="video_frame_saved">当前帧已保存到 Pictures/QingGallery</string>
     <string name="video_frame_failed">无法提取该时间点画面帧</string>
-    <string name="video_export_saved">剪辑视频已保存到 Movies/QingGallery</string>
     <string name="video_export_failed">视频导出失败</string>
 
     <string name="theme_use_system_font">使用系统默认字体</string>

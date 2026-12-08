@@ -935,9 +935,6 @@ fun MediaViewerScreen(
                                         WallpaperApplyResult.Success -> {
                                             viewModel.onIntent(MediaViewerIntent.CloseWallpaperPreview)
                                             snackbarHostState.currentSnackbarData?.dismiss()
-                                            snackbarHostState.showSnackbar(
-                                                resources.getString(R.string.wallpaper_set_success),
-                                            )
                                         }
 
                                         WallpaperApplyResult.FallbackToSystemChooser -> {
