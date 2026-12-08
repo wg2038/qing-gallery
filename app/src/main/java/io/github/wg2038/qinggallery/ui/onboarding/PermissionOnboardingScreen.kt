@@ -8,22 +8,31 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,13 +43,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,14 +64,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.GoogleSansFlexFontFamily
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingExpressiveShapes
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberMorphLoadingState
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
+import kotlinx.coroutines.delay
 
 /**
- * Minimalist Material 3 Expressive permission onboarding screen with Edge-to-Edge layout.
+ * Material 3 Expressive welcome and permission screen.
+ *
+ * Centered, quiet skeleton: one morphing organic badge, the wordmark, one subtitle line pair and a
+ * single shape-morphing action, with a staggered spring reveal for each block.
  */
 @Composable
 fun PermissionOnboardingScreen(
@@ -124,7 +143,7 @@ fun PermissionOnboardingScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
         Column(
@@ -136,41 +155,52 @@ fun PermissionOnboardingScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            // Weighted and nudged up so the block reads as optically centered above the action,
+            // not as a mathematically centered group that looks bottom heavy.
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .offset(y = (-12).dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    OnboardingHeroArtwork()
+                    StaggeredReveal(index = 0) { WelcomeHeroBadge() }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(30.dp))
 
-                    Text(
-                        text = stringResource(R.string.brand_name_en),
-                        style = MaterialTheme.typography.displaySmall.emphasized().copy(
-                            fontFamily = GoogleSansFlexFontFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                    StaggeredReveal(index = 1) {
+                        Text(
+                            text = stringResource(R.string.brand_name_en),
+                            style = MaterialTheme.typography.displaySmall
+                                .emphasized()
+                                .copy(
+                                    fontFamily = GoogleSansFlexFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.5).sp,
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Text(
-                        text = stringResource(R.string.onboarding_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    StaggeredReveal(index = 2) {
+                        Text(
+                            text = stringResource(R.string.welcome_subtitle),
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
                 }
             }
 
@@ -198,23 +228,16 @@ fun PermissionOnboardingScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        viewModel.onIntent(PermissionOnboardingIntent.GrantAccessClicked)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = QingShapeTokens.Pill,
-                    contentPadding = ButtonDefaults.ContentPadding,
-                ) {
-                    Text(
+                StaggeredReveal(index = 4, riseDistanceDp = 24) {
+                    GrantAccessButton(
                         text = if (state.showSettingsFallback) {
                             stringResource(R.string.onboarding_open_settings_cta)
                         } else {
                             stringResource(R.string.onboarding_grant_cta)
                         },
-                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                        onClick = {
+                            viewModel.onIntent(PermissionOnboardingIntent.GrantAccessClicked)
+                        },
                     )
                 }
 
@@ -239,32 +262,107 @@ fun PermissionOnboardingScreen(
     }
 }
 
+/**
+ * Spring reveal used by every block of the screen; the small overshoot of the low-damping spring
+ * gives the entrance its Expressive character without a visible bounce.
+ */
 @Composable
-private fun OnboardingHeroArtwork(
+private fun StaggeredReveal(
+    index: Int,
     modifier: Modifier = Modifier,
+    riseDistanceDp: Int = 18,
+    content: @Composable () -> Unit,
 ) {
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(index * 60L)
+        started = true
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.74f,
+            stiffness = Spring.StiffnessLow,
+        ),
+        label = "welcome_reveal_$index",
+    )
     Box(
-        modifier = modifier.size(92.dp),
+        modifier = modifier.graphicsLayer {
+            alpha = progress.coerceIn(0f, 1f)
+            translationY = (1f - progress) * riseDistanceDp.dp.toPx()
+        },
+    ) {
+        content()
+    }
+}
+
+/**
+ * Organic M3E badge: the silhouette morphs through the Expressive shape family while the whole
+ * badge rotates at a glacial pace; the album mark inside stays perfectly static and centered.
+ *
+ * The outline is rebuilt in the draw phase from the animation state, so the morph costs a redraw
+ * instead of a recomposition every frame.
+ */
+@Composable
+private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
+    val morphState = rememberMorphLoadingState()
+    val containerColor = MaterialTheme.colorScheme.primaryContainer
+
+    // The disc is gone, so the mark sits directly on the morphing silhouette. Both grew together
+    // (silhouette 176 -> 200, mark 52 -> 68) to keep the mark at roughly a third of the shape.
+    Box(
+        modifier = modifier.size(200.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.size(92.dp),
-            shape = QingExpressiveShapes.sunnyBadge(),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {}
-        Surface(
-            modifier = Modifier.size(66.dp),
-            shape = QingShapeTokens.AlbumCard,
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = QingIcons.brandMarkPainter(),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind { morphState.draw(this, containerColor) },
+        )
+
+        Icon(
+            painter = QingIcons.brandMarkPainter(),
+            contentDescription = stringResource(R.string.app_name),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(68.dp),
+        )
+    }
+}
+
+/**
+ * Primary action with M3E shape morphing: a full pill at rest that contracts into a large rounded
+ * rectangle while the finger is down, driven by a spring instead of a fixed tween.
+ */
+@Composable
+private fun GrantAccessButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 16.dp else 30.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "welcome_cta_corner",
+    )
+
+    Button(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        contentPadding = PaddingValues(horizontal = 22.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(60.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.emphasized(),
+            maxLines = 1,
+        )
     }
 }

@@ -17,8 +17,8 @@
     <string name="nav_search">搜尋</string>
 
     <!-- Onboarding & Permissions -->
-    <string name="onboarding_subtitle">純粹流暢，將回憶留在本機。</string>
     <string name="onboarding_grant_cta">授權存取照片</string>
+    <string name="welcome_subtitle">追求極緻，輕易不説完美。</string>
     <string name="onboarding_open_settings_cta">前往系統設定</string>
     <string name="onboarding_denied_hint">相簿存取權限已被拒絕，請前往系統設定開啟媒體權限。</string>
 

@@ -17,8 +17,8 @@
     <string name="nav_search">搜索</string>
 
     <!-- Onboarding & Permissions -->
-    <string name="onboarding_subtitle">纯粹流畅，把回忆留在本地。</string>
     <string name="onboarding_grant_cta">授权访问照片</string>
+    <string name="welcome_subtitle">追求极致，轻易不说完美。</string>
     <string name="onboarding_open_settings_cta">前往系统设置</string>
     <string name="onboarding_denied_hint">相册访问权限已被拒绝，请前往系统设置开启媒体权限。</string>
 
