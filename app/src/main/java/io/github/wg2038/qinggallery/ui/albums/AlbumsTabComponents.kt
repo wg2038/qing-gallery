@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -106,18 +104,22 @@ internal fun DeviceFoldersSectionHeader(
     }
 }
 
+/** Bare quick-entry glyph size, matched to the pill's `titleSmall` line so icon and text read as one row. */
+private val AlbumsQuickPillIconSize = 20.dp
+
 /**
  * Compact M3E full-capsule pill for the top 2x3 quick entry grid
  * (Favorites, Videos, Screenshots, Places, Trash)
  * resting on `surfaceContainerLow` with `spatialFast()` spring press feedback.
+ *
+ * The leading glyph is drawn bare: no badge container or polygon frame, so the pill stays a single
+ * quiet surface and the icon is sized against the title instead of inside its own shape.
  */
 @Composable
 internal fun AlbumsQuickPill(
     title: String,
     icon: ImageVector,
-    badgeShape: Shape,
-    badgeContainerColor: Color,
-    badgeContentColor: Color,
+    iconTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     count: Int? = null,
@@ -155,24 +157,18 @@ internal fun AlbumsQuickPill(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 10.dp, end = 14.dp),
+                .padding(start = 16.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = badgeShape,
-                color = badgeContainerColor,
-                contentColor = badgeContentColor,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            // Bare glyph: no badge container or polygon frame, so the icon simply sits on the pill's
+            // surface and is sized against the title instead of floating inside its own shape.
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(AlbumsQuickPillIconSize),
+            )
 
             Text(
                 text = title,

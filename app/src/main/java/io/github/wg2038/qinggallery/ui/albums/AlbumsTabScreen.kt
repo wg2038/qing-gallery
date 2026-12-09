@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,9 +186,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_favorites),
                             count = quickCountOf(state.quickCards, QuickCollectionType.FAVORITES),
                             icon = QingIcons.Favorite,
-                            badgeShape = MaterialShapes.Heart.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.FAVORITES) },
                             modifier = Modifier.weight(1f),
                         )
@@ -198,9 +194,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_videos),
                             count = quickCountOf(state.quickCards, QuickCollectionType.VIDEOS),
                             icon = QingIcons.VideoCam,
-                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.secondary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.VIDEOS) },
                             modifier = Modifier.weight(1f),
                         )
@@ -214,9 +208,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_screenshots),
                             count = quickCountOf(state.quickCards, QuickCollectionType.SCREENSHOTS),
                             icon = QingIcons.Screenshot,
-                            badgeShape = MaterialShapes.Slanted.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.SCREENSHOTS) },
                             modifier = Modifier.weight(1f),
                         )
@@ -224,9 +216,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.map_places_title),
                             count = state.placesCount,
                             icon = QingIcons.Location,
-                            badgeShape = MaterialShapes.Gem.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
                             onClick = onOpenPlaces,
                             modifier = Modifier.weight(1f),
                         )
@@ -240,9 +230,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_downloads),
                             count = quickCountOf(state.quickCards, QuickCollectionType.DOWNLOADS),
                             icon = QingIcons.Download,
-                            badgeShape = MaterialShapes.SoftBurst.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.secondary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.DOWNLOADS) },
                             modifier = Modifier.weight(1f),
                         )
@@ -250,9 +238,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_trash),
                             count = quickCountOf(state.quickCards, QuickCollectionType.TRASH),
                             icon = QingIcons.Delete,
-                            badgeShape = MaterialShapes.Ghostish.toShape(),
-                            badgeContainerColor = MaterialTheme.colorScheme.errorContainer,
-                            badgeContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            iconTint = MaterialTheme.colorScheme.error,
                             countColor = MaterialTheme.colorScheme.error,
                             onClick = { onOpenQuickCollection(QuickCollectionType.TRASH) },
                             modifier = Modifier.weight(1f),
