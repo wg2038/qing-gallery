@@ -4,7 +4,10 @@ package io.github.wg2038.qinggallery.core.designsystem.theme
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -143,4 +146,21 @@ internal fun cubicsToPath(
     }
     path.close()
     return path
+}
+
+private var brandEmblemShapeCache: Shape? = null
+
+/**
+ * Official scalloped brand emblem outline (`Cookie9Sided`).
+ *
+ * Material 3's `toShape()` is remember-ed per polygon; keeping the resolved instance for the process
+ * as well means neither a scroll frame nor a route restart ever rebuilds the polygon path.
+ */
+@Composable
+fun rememberQingBrandEmblemShape(): Shape {
+    val cached = brandEmblemShapeCache
+    if (cached != null) return cached
+    val resolved = MaterialShapes.Cookie9Sided.toShape()
+    brandEmblemShapeCache = resolved
+    return resolved
 }

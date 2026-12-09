@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.search
 
+import androidx.compose.runtime.Immutable
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
@@ -8,6 +9,11 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
 
+/**
+ * Immutable by contract: every field is replaced (never mutated) by the view model, so the screen and
+ * its lazy items keep skipping while the discovery bundle or a live query lands.
+ */
+@Immutable
 data class SearchUiState(
     val query: String = "",
     val isSearchActive: Boolean = false,

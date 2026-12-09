@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +43,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -58,6 +57,9 @@ import java.io.File
  */
 @Composable
 internal fun AboutHeroSection() {
+    // The scalloped emblem outline is a generated polygon path: build it once per hero, not per
+    // recomposition (this surface recomposes on every scroll/offset frame).
+    val emblemShape = rememberQingBrandEmblemShape()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -67,7 +69,7 @@ internal fun AboutHeroSection() {
     ) {
         Surface(
             modifier = Modifier.size(80.dp),
-            shape = MaterialShapes.Cookie9Sided.toShape(),
+            shape = emblemShape,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {

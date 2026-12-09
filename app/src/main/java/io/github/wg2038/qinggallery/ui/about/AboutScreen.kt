@@ -63,10 +63,17 @@ fun AboutScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     DisposableEffect(lifecycleOwner) {
+        var hasSkippedInitialResume = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.onIntent(AboutIntent.EnsureAvatarLoaded)
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            if (!hasSkippedInitialResume) {
+                // Adding the observer right after composition replays ON_RESUME; the view model
+                // already ensured the avatar on init, so re-probing here would only queue work on
+                // the frames the enter transition is animating.
+                hasSkippedInitialResume = true
+                return@LifecycleEventObserver
             }
+            viewModel.onIntent(AboutIntent.EnsureAvatarLoaded)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

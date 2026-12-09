@@ -13,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -126,7 +125,12 @@ class MainActivity : FragmentActivity() {
             }
 
             QingGalleryTheme(config = themeConfig) {
-                var isAtRootDestination by remember { mutableStateOf(true) }
+                // Held as state and only read by the lock overlay's back handler: navigation inside
+                // the graph must not recompose the activity content (and the whole gallery with it).
+                val isAtRootDestination = remember { mutableStateOf(true) }
+                val onAtRootDestinationChanged = remember {
+                    { atRoot: Boolean -> isAtRootDestination.value = atRoot }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -137,7 +141,7 @@ class MainActivity : FragmentActivity() {
                     if (shouldMountGalleryContent(isThemeLoaded, isLockReady, timedOut)) {
                         QingNavGraph(
                             appContainer = appContainer,
-                            onAtRootDestinationChanged = { isAtRootDestination = it },
+                            onAtRootDestinationChanged = onAtRootDestinationChanged,
                         )
                         if (isAppLocked) {
                             AppLockOverlay(

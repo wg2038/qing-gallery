@@ -100,7 +100,10 @@ fun SearchScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             LazyColumn {
-                items(state.suggestions) { suggestion ->
+                items(
+                    items = state.suggestions,
+                    key = { suggestion -> suggestion },
+                ) { suggestion ->
                     ListItem(
                         headlineContent = { Text(suggestion) },
                         leadingContent = {

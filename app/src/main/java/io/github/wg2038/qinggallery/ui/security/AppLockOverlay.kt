@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,7 +44,7 @@ fun AppLockOverlay(
     biometricEnabled: Boolean,
     onVerifyPin: suspend (String) -> PinVerificationResult,
     onBiometricUnlocked: () -> Unit,
-    isAtRootDestination: Boolean = true,
+    isAtRootDestination: State<Boolean>,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -89,9 +90,10 @@ fun AppLockOverlay(
 
     // Allow Android 14+ predictive Back-to-Home when at a root destination;
     // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
-    BackHandler(enabled = !isAtRootDestination) {
-        activity?.moveTaskToBack(true)
-    }
+    RootDestinationBackHandler(
+        isAtRootDestination = isAtRootDestination,
+        onBack = { activity?.moveTaskToBack(true) },
+    )
 
     val launchBiometric = {
         if (canBiometric && activity != null) {
@@ -199,4 +201,17 @@ fun AppLockOverlay(
             onBiometricClick = launchBiometric,
         )
     }
+}
+
+/**
+ * Reads the root-destination flag in its own tiny scope so a navigation change only recomposes this
+ * back handler instead of the whole lock overlay (and the activity content above it).
+ */
+@Composable
+private fun RootDestinationBackHandler(
+    isAtRootDestination: State<Boolean>,
+    onBack: () -> Unit,
+) {
+    val atRoot = isAtRootDestination.value
+    BackHandler(enabled = !atRoot, onBack = onBack)
 }

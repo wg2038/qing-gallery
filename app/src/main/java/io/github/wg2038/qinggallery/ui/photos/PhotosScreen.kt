@@ -94,7 +94,7 @@ fun PhotosScreen(
     onOpenMediaViewer: (Long) -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
-    isTabActive: Boolean = true,
+    isTabActive: () -> Boolean = { true },
     onShowUndoSnackbar: (message: String, actionLabel: String, onUndo: () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
@@ -225,9 +225,11 @@ fun PhotosScreen(
         }
     }
 
-    BackHandler(enabled = isTabActive && state.isSelectionMode) {
-        viewModel.onIntent(PhotosIntent.ClearSelectionClicked)
-    }
+    SelectionBackHandler(
+        isTabActive = isTabActive,
+        enabled = state.isSelectionMode,
+        onBack = { viewModel.onIntent(PhotosIntent.ClearSelectionClicked) },
+    )
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -495,4 +497,18 @@ private fun captureTimelineScrollAnchor(
         scrollOffsetPx = 0,
         headerVisibleAbove = true,
     )
+}
+
+/**
+ * Isolates the "is this tab in the foreground" read from [PhotosScreen]: the screen itself only
+ * passes a provider, so covering the shell never recomposes the timeline grid.
+ */
+@Composable
+private fun SelectionBackHandler(
+    isTabActive: () -> Boolean,
+    enabled: Boolean,
+    onBack: () -> Unit,
+) {
+    val tabActive = isTabActive()
+    BackHandler(enabled = tabActive && enabled, onBack = onBack)
 }

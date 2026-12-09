@@ -11,10 +11,13 @@ import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(
     private val appContext: Context,
@@ -25,17 +28,35 @@ class SettingsViewModel(
     private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
     initialSettings: UserGallerySettings = UserGallerySettings(),
     initialPrivacySettings: PrivacySettings = PrivacySettings(),
+    initialAppLanguage: QingAppLanguage = QingAppLanguage.fromConfiguration(appContext),
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(
     initialState = SettingsUiState(
         settings = initialSettings,
         privacySettings = initialPrivacySettings,
+        appLanguage = initialAppLanguage,
     ),
 ) {
 
+    private var hiddenAlbumsJob: Job? = null
+
     init {
         observeSettings()
-        observeHiddenAlbums()
         observePrivacySettings()
+        resolveDeviceCapabilities()
+    }
+
+    /**
+     * Locale and biometric lookups cross a Binder boundary, so they run off the first frame while
+     * the screen composes from a cheap configuration-based guess.
+     */
+    private fun resolveDeviceCapabilities() {
+        viewModelScope.launch {
+            val language = withContext(dispatchers.io) { QingAppLanguage.current(appContext) }
+            val canUseBiometric = withContext(dispatchers.io) {
+                BiometricAuthHelper.canUseBiometric(appContext)
+            }
+            setState { copy(appLanguage = language, canUseBiometric = canUseBiometric) }
+        }
     }
 
     private fun observePrivacySettings() {
@@ -56,8 +77,13 @@ class SettingsViewModel(
         }
     }
 
-    private fun observeHiddenAlbums() {
-        viewModelScope.launch {
+    /**
+     * Hidden folders are only needed once the sheet opens: subscribing at construction queried the
+     * media provider while the settings route was still animating in.
+     */
+    private fun ensureHiddenAlbumsObserved() {
+        if (hiddenAlbumsJob != null) return
+        hiddenAlbumsJob = viewModelScope.launch {
             combine(
                 mediaRepository.observeAlbumBucketSummaries(),
                 preferencesRepository.pinnedBucketIds.distinctUntilChanged(),
@@ -157,7 +183,10 @@ class SettingsViewModel(
                 viewModelScope.launch { preferencesRepository.setBucketHidden(intent.bucketId, false) }
             }
 
-            SettingsIntent.OpenHiddenSheet -> setState { copy(showHiddenSheet = true) }
+            SettingsIntent.OpenHiddenSheet -> {
+                ensureHiddenAlbumsObserved()
+                setState { copy(showHiddenSheet = true) }
+            }
             SettingsIntent.CloseHiddenSheet -> setState { copy(showHiddenSheet = false) }
         }
     }

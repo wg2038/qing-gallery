@@ -29,7 +29,6 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -38,14 +37,18 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,9 +70,12 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
+import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,14 +247,30 @@ internal data class PaletteSwatchColors(
 internal object PaletteSwatchColorCache {
     private val cache = ConcurrentHashMap<Triple<QingSeedPalette, Boolean, Boolean>, PaletteSwatchColors>()
 
+    /**
+     * Bumped whenever a background warm-up stores a real scheme. Swatches read it so they swap their
+     * placeholder for the resolved palette without the first frame ever running MaterialKolor on the
+     * main thread.
+     */
+    var generation by mutableIntStateOf(0)
+        private set
+
+    private fun key(
+        palette: QingSeedPalette,
+        isDark: Boolean,
+        amoled: Boolean,
+    ): Triple<QingSeedPalette, Boolean, Boolean> {
+        val effectiveAmoled = amoled && isDark
+        return Triple(palette, isDark, effectiveAmoled)
+    }
+
     fun get(
         palette: QingSeedPalette,
         isDark: Boolean,
         amoled: Boolean,
     ): PaletteSwatchColors {
         val effectiveAmoled = amoled && isDark
-        val key = Triple(palette, isDark, effectiveAmoled)
-        return cache.computeIfAbsent(key) {
+        return cache.computeIfAbsent(key(palette, isDark, amoled)) {
             val baseScheme = dynamicColorScheme(
                 seedColor = palette.seedColor,
                 isDark = isDark,
@@ -267,6 +289,42 @@ internal object PaletteSwatchColorCache {
                 onPrimary = scheme.onPrimary,
             )
         }
+    }
+
+    /** Cached colors only: never computes, so it is safe on the composition thread. */
+    fun peek(
+        palette: QingSeedPalette,
+        isDark: Boolean,
+        amoled: Boolean,
+    ): PaletteSwatchColors? = cache[key(palette, isDark, amoled)]
+
+    /**
+     * Seed-based approximation drawn until the real tonal palette is ready. Cheap enough for the
+     * first frame and close enough that the swap is imperceptible.
+     */
+    fun placeholder(palette: QingSeedPalette, isDark: Boolean): PaletteSwatchColors {
+        val seed = palette.seedColor
+        val toneTarget = if (isDark) Color.Black else Color.White
+        return PaletteSwatchColors(
+            primary = seed,
+            primaryContainer = lerp(seed, toneTarget, 0.52f),
+            surfaceContainerHighest = lerp(seed, toneTarget, 0.82f),
+            onPrimary = if (isDark) Color.Black else Color.White,
+        )
+    }
+
+    /**
+     * Resolves one swatch palette on [Dispatchers.Default] and publishes it. MaterialKolor builds a
+     * full tonal palette (several HCT conversions), so this must never run during composition.
+     */
+    suspend fun warm(
+        palette: QingSeedPalette,
+        isDark: Boolean,
+        amoled: Boolean,
+    ) {
+        if (peek(palette, isDark, amoled) != null) return
+        withContext(Dispatchers.Default) { get(palette, isDark, amoled) }
+        generation++
     }
 
     internal fun size(): Int = cache.size
@@ -296,8 +354,18 @@ fun SettingsPaletteSwatch(
 ) {
     val isDark = LocalQingIsDarkTheme.current
     val amoled = LocalQingThemeConfig.current.amoledPureBlack && isDark
-    val swatchColors = remember(palette, isDark, amoled) {
-        PaletteSwatchColorCache.get(
+    // Reading the cache generation re-runs this remember once a background warm-up lands; until then
+    // the cheap seed approximation is drawn instead of blocking composition on MaterialKolor.
+    val cacheGeneration = PaletteSwatchColorCache.generation
+    val swatchColors = remember(palette, isDark, amoled, cacheGeneration) {
+        PaletteSwatchColorCache.peek(
+            palette = palette,
+            isDark = isDark,
+            amoled = amoled,
+        ) ?: PaletteSwatchColorCache.placeholder(palette = palette, isDark = isDark)
+    }
+    LaunchedEffect(palette, isDark, amoled) {
+        PaletteSwatchColorCache.warm(
             palette = palette,
             isDark = isDark,
             amoled = amoled,
@@ -401,6 +469,8 @@ fun AboutQingCard(
     shape: RoundedCornerShape = QingShapeTokens.AlbumCard,
     onClick: () -> Unit = {},
 ) {
+    // Built once: the polygon outline is a generated path, not something to rebuild per recompose.
+    val brandShape = rememberQingBrandEmblemShape()
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -418,7 +488,7 @@ fun AboutQingCard(
         ) {
             Surface(
                 modifier = Modifier.size(44.dp),
-                shape = MaterialShapes.Cookie9Sided.toShape(),
+                shape = brandShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {

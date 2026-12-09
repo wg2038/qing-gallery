@@ -11,10 +11,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
-import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
 private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
@@ -37,6 +34,9 @@ private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
  * The route host wraps this screen in `QingPredictiveBackRouteContainer`, so [onNavigateBack] runs the
  * shared M3E card-out choreography (scale to 90% + 28dp corner + scrim) for both the top bar button
  * and the system predictive back gesture.
+ *
+ * Everything the first frame needs comes from the view model: the locale and biometric probes are
+ * resolved off the composition thread so entering the route never blocks on Binder calls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,11 +47,10 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val currentLanguage = remember(configuration) { QingAppLanguage.current(context) }
-    val canBiometric = remember(context) { BiometricAuthHelper.canUseBiometric(context) }
+    val currentLanguage = state.appLanguage
+    val canBiometric = state.canUseBiometric
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(

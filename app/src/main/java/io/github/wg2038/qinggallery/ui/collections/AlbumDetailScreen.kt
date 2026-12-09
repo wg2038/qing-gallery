@@ -114,6 +114,12 @@ fun AlbumDetailScreen(
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
+    // The route is revealed with a scale/fade transition; staggering the first thumbnail cache
+    // misses keeps the decode burst from landing inside those frames.
+    LaunchedEffect(viewModel, throttleController) {
+        throttleController?.holdThumbnailBurst()
+    }
+
     var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
@@ -267,7 +273,11 @@ fun AlbumDetailScreen(
                             },
                         )
                     } else {
-                        val allFav = state.items.filter { it.id in state.selectedIds }.all { it.isFavorite }
+                        val allFav = remember(state.items, state.selectedIds) {
+                            state.items
+                                .filter { it.id in state.selectedIds }
+                                .all { it.isFavorite }
+                        }
                         SelectionFloatingActionBar(
                             areAllSelectedFavorite = allFav,
                             onShareClick = { viewModel.onIntent(AlbumDetailIntent.ShareSelectedClicked) },

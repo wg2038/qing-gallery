@@ -56,6 +56,14 @@ enum class QingAppLanguage(
             if (appLocales != null && !appLocales.isEmpty) {
                 return fromLanguageTag(appLocales.get(0)?.toLanguageTag())
             }
+            return fromConfiguration(context)
+        }
+
+        /**
+         * Cheap configuration-only mapping with no locale-manager IPC, used for the first frame
+         * while [current] is resolved on a background dispatcher.
+         */
+        fun fromConfiguration(context: Context): QingAppLanguage {
             val locales = context.resources.configuration.locales
             val systemLocale = if (!locales.isEmpty) locales.get(0) else Locale.getDefault()
             return fromLanguageTag(systemLocale?.toLanguageTag())

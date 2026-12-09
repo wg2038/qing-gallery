@@ -14,6 +14,13 @@ data class SettingsUiState(
     val settings: UserGallerySettings = UserGallerySettings(),
     val privacySettings: PrivacySettings = PrivacySettings(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
+    /**
+     * Resolved off the composition thread: [QingAppLanguage.current] reads the per-app locale over
+     * IPC, so the screen starts from a configuration-only guess and refines it asynchronously.
+     */
+    val appLanguage: QingAppLanguage = QingAppLanguage.ENGLISH,
+    /** Biometric hardware capability, probed once in the view model instead of on the first frame. */
+    val canUseBiometric: Boolean = false,
     val showHiddenSheet: Boolean = false,
     val showPinSetupDialog: Boolean = false,
     val pendingEnableAppLockAfterPin: Boolean = false,

@@ -126,10 +126,11 @@ fun QingMainShell(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     /**
-     * False while a secondary page covers the shell. The shell keeps rendering (it is a persistent
-     * layer) but must not react to system back or run foreground side effects.
+     * Reads whether a secondary page covers the shell. A provider instead of a plain value so the
+     * shell body is not recomposed when it flips: only the leaf that needs it (the photos
+     * selection back handler) re-reads it.
      */
-    isForeground: Boolean = true,
+    isForeground: () -> Boolean = { true },
     modifier: Modifier = Modifier,
     photosGridState: LazyGridState = rememberLazyGridState(),
     albumsGridState: LazyGridState = rememberLazyGridState(),
@@ -450,7 +451,7 @@ fun QingMainShell(
                         gridState = photosGridState,
                         // A covered shell keeps its grid mounted but drops its BackHandler, so back
                         // presses close the secondary page instead of leaving selection mode.
-                        isTabActive = isPhotosActive && isForeground,
+                        isTabActive = { isPhotosActive && isForeground() },
                     )
                 }
             }

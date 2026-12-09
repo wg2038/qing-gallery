@@ -9,8 +9,11 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CancellationException
@@ -248,26 +251,34 @@ fun Modifier.qingPredictiveBackCard(state: QingPredictiveBackState): Modifier =
  *
  * The NavHost seekable transition owns the whole pop: the back gesture seeks it, the surface scales
  * `100% -> 90%` on the official `(.1, .1, 0, 1)` curve, fades out at the 35% handoff threshold and
- * springs back when the gesture is cancelled. This wrapper only makes the surface opaque and gives
- * it the rounded card edge, and it flips that clip once per gesture instead of animating the shape
- * every frame, so it never competes with the gesture for the frame budget.
+ * springs back when the gesture is cancelled. This wrapper only makes the surface opaque and eases
+ * the rounded card edge in on the same curve, so the corner follows the shrink instead of snapping
+ * `0dp -> 28dp` on the first exit frame (which cost an extra offscreen clip right at gesture start).
  */
 @Composable
 fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // The rounded clip lives in a single, permanently installed graphics layer instead of a
-    // conditionally rebuilt `Modifier.clip` chain: swapping modifiers on the first exit frame
-    // recreated the layer and forced an extra measure pass right at the start of the transition.
-    // Reading the transition target inside the layer block only invalidates draw.
+    // Corner radius is driven by a single tween that mirrors the pop transition, read only inside
+    // the graphics layer so per-frame updates invalidate draw and never recomposition.
+    val exitFraction by animateFloatAsState(
+        targetValue = if (transition.targetState == EnterExitState.PostExit) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = QingMotionTokens.NAV_PREDICTIVE_DURATION_MS,
+            easing = QingMotionTokens.NavPredictiveEasing,
+        ),
+        label = "predictive_back_corner",
+    )
+    val scrimInteractionSource = remember { MutableInteractionSource() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                if (transition.targetState == EnterExitState.PostExit) {
+                if (exitFraction > 0.01f) {
                     shape = QingPredictiveBackDefaults.cachedRoundedShape(
-                        QingPredictiveBackDefaults.MAX_CORNER_RADIUS_DP,
+                        exitFraction * QingPredictiveBackDefaults.MAX_CORNER_RADIUS_DP,
                     )
                     clip = true
                 } else {
@@ -277,12 +288,17 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         // Opaque page: swallow taps that land on areas this page does not handle itself so they can
-        // never reach a screen mounted underneath. Same scrim pattern as a modal sheet: the page
-        // content is the later sibling, so it receives gestures first.
+        // never reach a screen mounted underneath. A bare clickable consumes the gesture without
+        // installing a full tap recognizer, and the empty semantics keep it out of the a11y tree.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { } },
+                .clearAndSetSemantics {}
+                .clickable(
+                    interactionSource = scrimInteractionSource,
+                    indication = null,
+                    onClick = {},
+                ),
         )
         content()
     }

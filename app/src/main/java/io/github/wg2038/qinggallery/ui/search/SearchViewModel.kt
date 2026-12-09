@@ -15,6 +15,7 @@ import io.github.wg2038.qinggallery.domain.usecase.SearchMediaMatcher
 import io.github.wg2038.qinggallery.domain.usecase.SearchQueryParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -51,6 +52,10 @@ class SearchViewModel(
 
     private fun observeDiscoveryMetadata() {
         viewModelScope.launch {
+            // The discovery bundle scans the whole library and re-emits a brand new chip set. Giving
+            // the route's enter transition the first frames keeps that scan and the resulting
+            // recomposition from landing mid-animation.
+            delay(DISCOVERY_SETTLE_DELAY_MS)
             combine(
                 mediaRepository.observeActiveMedia(),
                 preferencesRepository.hiddenBucketIds,
@@ -105,6 +110,11 @@ class SearchViewModel(
                     }
                 }
         }
+    }
+
+    private companion object {
+        /** Roughly the length of the secondary-route enter transition. */
+        const val DISCOVERY_SETTLE_DELAY_MS = 180L
     }
 
     private data class DiscoveryMetadataBundle(
