@@ -103,6 +103,7 @@ sealed interface MediaViewerEffect : UiEffect {
     ) : MediaViewerEffect
     data class CopyToClipboard(val label: String, val text: String) : MediaViewerEffect
     data class ShowTrashUndoSnackbar(val items: List<MediaItem>) : MediaViewerEffect
+    data class ScrollToPage(val pageIndex: Int) : MediaViewerEffect
     data class ShowMessage(
         @param:AnyRes val messageRes: Int,
         val arg: Int? = null,

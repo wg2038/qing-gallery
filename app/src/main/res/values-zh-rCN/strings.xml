@@ -49,6 +49,7 @@
     <string name="action_move_to_trash">移入回收站</string>
     <string name="action_edit">编辑</string>
     <string name="share_chooser_title">分享媒体</string>
+    <string name="share_prepare_failed">无法准备要分享的文件</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">返回</string>
     <string name="viewer_more">更多选项</string>

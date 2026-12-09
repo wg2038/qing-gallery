@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.CancellationSignal
 import android.util.Size
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.asImage
@@ -53,8 +54,27 @@ data class MediaThumbnailModel(
 
 class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
     override fun key(data: MediaThumbnailModel, options: Options): String =
-        "ms_thumb_${data.mediaId}_${data.dateModifiedSeconds}_${data.targetPx}"
+        mediaThumbnailCacheKey(data.mediaId, data.dateModifiedSeconds, data.targetPx, data.mediaType)
 }
+
+/**
+ * Single source of truth for thumbnail memory/disk keys across the grid,
+ * album covers, and viewer placeholders. Video keys carry the `f0` version
+ * marker: they hold first-frame extractions, so they must never collide
+ * with the legacy system representative-frame thumbnails (`loadThumbnail`
+ * picks a mid-stream frame that jumps to frame 0 when playback starts).
+ */
+fun mediaThumbnailCacheKey(
+    mediaId: Long,
+    dateModifiedSeconds: Long,
+    targetPx: Int,
+    mediaType: MediaType,
+): String =
+    if (mediaType == MediaType.VIDEO) {
+        "ms_vthumb_f0_${mediaId}_${dateModifiedSeconds}_$targetPx"
+    } else {
+        "ms_thumb_${mediaId}_${dateModifiedSeconds}_$targetPx"
+    }
 
 /**
  * High-throughput Coil 3 [Fetcher] that leverages [android.content.ContentResolver.loadThumbnail]
@@ -237,6 +257,20 @@ class MediaStoreThumbnailFetcher(
                 }
             }
 
+            // Videos: the system thumbnail is a mid-stream representative
+            // frame, which visibly jumps to frame 0 when playback starts.
+            // Extract the actual first frame instead and only fall back to
+            // the system thumbnail when extraction fails entirely.
+            if (data.mediaType == MediaType.VIDEO) {
+                val firstFrame = videoFallbackSemaphore.withPermit {
+                    if (signal.isCanceled) return@withPermit null
+                    extractVideoFirstFrame(uri, dim, signal)
+                }
+                if (firstFrame != null || signal.isCanceled) {
+                    return@withContext firstFrame
+                }
+            }
+
             val osThumb = try {
                 context.contentResolver.loadThumbnail(uri, Size(dim, dim), signal)
             } catch (ce: CancellationException) {
@@ -253,10 +287,7 @@ class MediaStoreThumbnailFetcher(
             }
 
             if (data.mediaType == MediaType.VIDEO) {
-                videoFallbackSemaphore.withPermit {
-                    if (signal.isCanceled) return@withPermit null
-                    extractVideoFrameFallback(uri, dim, signal)
-                }
+                null
             } else {
                 decodeImageFallback(uri, dim, signal)
             }
@@ -265,7 +296,12 @@ class MediaStoreThumbnailFetcher(
         }
     }
 
-    private fun extractVideoFrameFallback(
+    /**
+     * Extracts the video's actual first frame (time 0) so thumbnails match
+     * what playback starts with. Prefers the synchronously scaled decode;
+     * falls back to a full-size closest-frame grab scaled down proportionally.
+     */
+    private fun extractVideoFirstFrame(
         uri: Uri,
         dim: Int,
         signal: CancellationSignal,
@@ -277,12 +313,34 @@ class MediaStoreThumbnailFetcher(
             if (signal.isCanceled) {
                 null
             } else {
-                retriever.getScaledFrameAtTime(
+                val scaled = retriever.getScaledFrameAtTime(
                     0L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     dim,
                     dim,
                 )
+                if (scaled != null) {
+                    scaled
+                } else {
+                    val raw = retriever.getFrameAtTime(
+                        0L,
+                        MediaMetadataRetriever.OPTION_CLOSEST,
+                    )
+                    if (raw == null || signal.isCanceled) {
+                        raw
+                    } else {
+                        val scaleFactor = dim.toFloat() / max(raw.width, raw.height).toFloat()
+                        if (scaleFactor >= 1f) {
+                            raw
+                        } else {
+                            val scaledW = (raw.width * scaleFactor).roundToInt().coerceAtLeast(1)
+                            val scaledH = (raw.height * scaleFactor).roundToInt().coerceAtLeast(1)
+                            val scaledDown = raw.scale(scaledW, scaledH)
+                            if (scaledDown !== raw) raw.recycle()
+                            scaledDown
+                        }
+                    }
+                }
             }
         } catch (_: RuntimeException) {
             null

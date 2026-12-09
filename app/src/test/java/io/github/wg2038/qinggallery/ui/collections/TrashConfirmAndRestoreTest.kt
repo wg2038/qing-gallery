@@ -332,7 +332,8 @@ class TrashConfirmAndRestoreTest {
             motionPhotoExtractor = MotionPhotoExtractor(context, dispatchers),
             dispatchers = dispatchers,
         )
-        val viewerEffectsJob = launch { viewerVm.effects.collect {} }
+        val viewerEffects = mutableListOf<MediaViewerEffect>()
+        val viewerEffectsJob = launch { viewerVm.effects.collect { viewerEffects += it } }
         runCurrent()
         assertEquals(2L, viewerVm.uiState.value.currentMedia?.id)
 
@@ -351,6 +352,8 @@ class TrashConfirmAndRestoreTest {
         // Undoing the trash must jump back to the restored item, not stay on 3.
         assertEquals(2L, viewerVm.uiState.value.currentMedia?.id)
         assertEquals(1, viewerVm.uiState.value.currentIndex)
+        // The pager itself is told to scroll to the restored page.
+        assertTrue(viewerEffects.any { it is MediaViewerEffect.ScrollToPage && it.pageIndex == 1 })
         viewerEffectsJob.cancel()
     }
 

@@ -4,12 +4,17 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -41,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
@@ -73,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -331,6 +339,27 @@ private fun ViewerMotionCapsule(
         }
     }
 }
+
+/**
+ * Shared enter transition for the viewer's bottom overlay bars (the action
+ * capsule and the video playback capsule) so both rise, scale, and fade in
+ * with exactly the same M3E motion.
+ */
+internal fun viewerBottomOverlayEnter(): EnterTransition =
+    fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
+        animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
+        initialOffsetY = { it / 2 },
+    ) + scaleIn(
+        initialScale = 0.92f,
+        animationSpec = QingMotionTokens.heroEnterSpec(),
+    )
+
+/** Shared exit transition paired with [viewerBottomOverlayEnter]. */
+internal fun viewerBottomOverlayExit(): ExitTransition =
+    fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
+        animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+        targetOffsetY = { it },
+    )
 
 /**
  * Frameless M3E connected button group for the viewer actions.

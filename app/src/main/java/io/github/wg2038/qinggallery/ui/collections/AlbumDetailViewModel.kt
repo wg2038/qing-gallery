@@ -16,6 +16,7 @@ import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -53,6 +54,7 @@ class AlbumDetailViewModel(
     )
 
     private val localeFormatterSpec = MutableStateFlow(readLocaleFormatterSpec())
+    private var shareJob: Job? = null
 
     init {
         observeCollectionItems()
@@ -163,9 +165,10 @@ class AlbumDetailViewModel(
             }
 
             AlbumDetailIntent.ShareSelectedClicked -> {
+                if (shareJob?.isActive == true) return
                 val selected = selectedItems()
                 if (selected.isNotEmpty()) {
-                    viewModelScope.launch {
+                    shareJob = viewModelScope.launch {
                         val stripExif = preferencesRepository.stripExifOnShare.first()
                         val prepared = ExifStripper.prepareShareSelection(
                             context = appContext,
@@ -180,6 +183,8 @@ class AlbumDetailViewModel(
                                     uris = prepared.uris,
                                 ),
                             )
+                        } else {
+                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.share_prepare_failed))
                         }
                     }
                 }

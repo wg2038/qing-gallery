@@ -10,11 +10,9 @@ import android.view.TextureView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -35,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,8 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -70,16 +68,15 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
-
-private val PLAYBACK_SPEEDS = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 /**
  * Embedded Media3 ExoPlayer surface for video items inside the fullscreen viewer.
@@ -103,15 +100,11 @@ fun ViewerVideoPlayer(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // Playback speed lives here, above the controls overlay: the overlay is
-    // disposed whenever AnimatedVisibility hides it, which used to reset the
-    // remembered speed index to 1.0x on every hide/show cycle.
-    var speedIndex by remember(media.id) { mutableIntStateOf(1) } // 1.0f
     val thumbCacheKey = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
-        val key320 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_320"
-        val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
-        val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
+        val key320 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 320, media.mediaType)
+        val key360 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 360, media.mediaType)
+        val key240 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 240, media.mediaType)
         when {
             memoryCache?.get(MemoryCache.Key(key320)) != null -> key320
             memoryCache?.get(MemoryCache.Key(key360)) != null -> key360
@@ -124,235 +117,219 @@ fun ViewerVideoPlayer(
     // cached thumbnail instead of synchronously building another ExoPlayer instance.
     val awaitingSharedPlayer = sharedPlayerPending && sharedExoPlayer == null
 
-    if (!isActivePage || awaitingSharedPlayer) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AsyncImage(
-                model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
-                    ImageRequest.Builder(context)
-                        .data(
-                            MediaThumbnailModel(
-                                mediaId = media.id,
-                                contentUri = media.contentUri,
-                                mediaType = media.mediaType,
-                                dateModifiedSeconds = media.dateModifiedSeconds,
-                                targetPx = 320,
-                                width = media.width,
-                                height = media.height,
-                            ),
-                        )
-                        .memoryCacheKey(thumbCacheKey)
-                        .diskCacheKey(thumbCacheKey)
-                        .placeholderMemoryCacheKey(thumbCacheKey)
-                        .build()
-                },
-                contentDescription = media.displayName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (!isActivePage) {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = QingIcons.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
+    // First-frame guard state hoisted above the player branch: the shared
+    // player may still be finishing the previous item when this page binds to
+    // it, and that stale frame's onRenderedFirstFrame must not retire this
+    // page's cover before this item renders its own first frame.
+    var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
+    val targetUri = remember(media.id) { media.contentUri.toUri() }
+    val showThumbnail = !isActivePage || awaitingSharedPlayer || !hasRenderedFirstFrame || preferThumbnailSurface
+    // Short fade instead of a hard swap: the first decoded frame and the
+    // thumbnail still differ slightly in resolution/color range.
+    val thumbnailAlpha by animateFloatAsState(
+        targetValue = if (showThumbnail) 1f else 0f,
+        animationSpec = tween(100),
+        label = "videoThumbnailFade",
+    )
 
+    // Playback flags hoisted out of the player branch so the always-mounted
+    // controls capsule below can read them (and animate its exit) even after
+    // the branch — and with it the surface — has left the composition.
     var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
     var isEnded by remember(media.id) { mutableStateOf(false) }
-    var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
-    var videoWidth by remember(media.id) {
-        mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.width.toFloat() else 16f)
-    }
-    var videoHeight by remember(media.id) {
-        mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.height.toFloat() else 9f)
-    }
-    var unappliedRotationDegrees by remember(media.id) { mutableIntStateOf(0) }
-
-    val ownsPlayer = sharedExoPlayer == null
-    val exoPlayer = remember(media.id, sharedExoPlayer) {
-        sharedExoPlayer ?: newGalleryExoPlayer(context)
-    }
-
-    // Media preparation must not run inside composition: shared players keep playback state
-    // (speed included) across items, so every page switch resets 1.0x before preparing.
-    LaunchedEffect(media.id, exoPlayer) {
-        exoPlayer.setPlaybackSpeed(1.0f)
-        exoPlayer.setMediaItem(Media3Item.fromUri(media.contentUri.toUri()))
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = autoPlay
-    }
-
-    // Keep the display awake only while pixels are actually moving.
-    val hostView = LocalView.current
-    DisposableEffect(isPlaying) {
-        hostView.keepScreenOn = isPlaying
-        onDispose { hostView.keepScreenOn = false }
-    }
-
-    LaunchedEffect(isClosing) {
-        if (isClosing) {
-            exoPlayer.pause()
-        }
-    }
-
-    LaunchedEffect(isMuted) {
-        exoPlayer.volume = if (isMuted) 0f else 1f
-    }
-
-    DisposableEffect(exoPlayer, ownsPlayer) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
-
-            override fun onRenderedFirstFrame() {
-                hasRenderedFirstFrame = true
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                isEnded = playbackState == Player.STATE_ENDED
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    val correctedW = videoSize.width * videoSize.pixelWidthHeightRatio
-                    val rawH = videoSize.height.toFloat()
-                    val swapped = (videoSize.unappliedRotationDegrees % 180) != 0
-                    val resolvedW = if (swapped) rawH else correctedW
-                    val resolvedH = if (swapped) correctedW else rawH
-                    videoWidth = resolvedW
-                    videoHeight = resolvedH
-                    unappliedRotationDegrees = videoSize.unappliedRotationDegrees
-                    onVideoSizeResolved(resolvedW, resolvedH)
-                }
-            }
-        }
-        exoPlayer.addListener(listener)
-        onDispose {
-            exoPlayer.removeListener(listener)
-            if (ownsPlayer) {
-                exoPlayer.release()
-            } else {
-                exoPlayer.playWhenReady = false
-                exoPlayer.pause()
-            }
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, exoPlayer) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                exoPlayer.pause()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var boundExoPlayer by remember(media.id) { mutableStateOf<ExoPlayer?>(null) }
+    val controlsVisible = isActivePage && !awaitingSharedPlayer && !isClosing && (showControls || isEnded)
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (!preferThumbnailSurface) {
-            ViewerVideoSurface(
-                exoPlayer = exoPlayer,
-                videoWidth = videoWidth,
-                videoHeight = videoHeight,
-                unappliedRotationDegrees = unappliedRotationDegrees,
-            )
-        }
-
-        if (!hasRenderedFirstFrame || preferThumbnailSurface) {
-            AsyncImage(
-                model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
-                    ImageRequest.Builder(context)
-                        .data(
-                            MediaThumbnailModel(
-                                mediaId = media.id,
-                                contentUri = media.contentUri,
-                                mediaType = media.mediaType,
-                                dateModifiedSeconds = media.dateModifiedSeconds,
-                                targetPx = 320,
-                                width = media.width,
-                                height = media.height,
-                            ),
-                        )
-                        .memoryCacheKey(thumbCacheKey)
-                        .diskCacheKey(thumbCacheKey)
-                        .placeholderMemoryCacheKey(thumbCacheKey)
-                        .build()
-                },
-                contentDescription = media.displayName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showControls || isEnded,
-            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        // The cover stays in this slot for the page's whole composition life;
+        // the player surface mounting below it must never recreate it (that
+        // recreation was the one-frame flash on every page switch). It only
+        // stops being drawn (alpha 0) once this item's real first frame lands.
+        AsyncImage(
+            model = remember(media.id, media.dateModifiedSeconds, thumbCacheKey) {
+                ImageRequest.Builder(context)
+                    .data(
+                        MediaThumbnailModel(
+                            mediaId = media.id,
+                            contentUri = media.contentUri,
+                            mediaType = media.mediaType,
+                            dateModifiedSeconds = media.dateModifiedSeconds,
+                            targetPx = 320,
+                            width = media.width,
+                            height = media.height,
+                        ),
+                    )
+                    .memoryCacheKey(thumbCacheKey)
+                    .diskCacheKey(thumbCacheKey)
+                    .placeholderMemoryCacheKey(thumbCacheKey)
+                    .build()
+            },
+            contentDescription = media.displayName,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
-                .align(Alignment.Center),
-        ) {
-            FilledTonalIconButton(
-                onClick = {
-                    if (exoPlayer.isPlaying) {
-                        exoPlayer.pause()
-                    } else {
-                        // Clips no longer loop, so replaying a finished one needs a rewind:
-                        // Player.play() is a no-op once playback reached STATE_ENDED.
-                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                            exoPlayer.seekTo(0L)
-                        }
-                        exoPlayer.play()
+                .fillMaxSize()
+                .graphicsLayer { alpha = thumbnailAlpha },
+        )
+
+        if (isActivePage && !awaitingSharedPlayer) {
+            var videoWidth by remember(media.id) {
+                mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.width.toFloat() else 16f)
+            }
+            var videoHeight by remember(media.id) {
+                mutableFloatStateOf(if (media.width > 0 && media.height > 0) media.height.toFloat() else 9f)
+            }
+            var unappliedRotationDegrees by remember(media.id) { mutableIntStateOf(0) }
+
+            val ownsPlayer = sharedExoPlayer == null
+            val exoPlayer = remember(media.id, sharedExoPlayer) {
+                sharedExoPlayer ?: newGalleryExoPlayer(context)
+            }
+            SideEffect { boundExoPlayer = exoPlayer }
+            // True only after this item is staged on this player instance.
+            // The surface below mounts exclusively in this state, so a fresh
+            // TextureView can never bind to the previous item's last frame.
+            var isMediaBoundToPlayer by remember(media.id, exoPlayer) { mutableStateOf(false) }
+
+            // Media preparation must not run inside composition: shared players
+            // keep playback state across items, so restage this page's item
+            // before any frame of it can render.
+            LaunchedEffect(media.id, exoPlayer, isActivePage) {
+                if (!isActivePage || awaitingSharedPlayer) return@LaunchedEffect
+                isMediaBoundToPlayer = false
+                if (exoPlayer.currentMediaItem?.mediaId != media.id.toString()) {
+                    exoPlayer.stop()
+                    exoPlayer.clearMediaItems()
+                    exoPlayer.setPlaybackSpeed(1.0f)
+                    exoPlayer.setMediaItem(
+                        Media3Item.Builder()
+                            .setMediaId(media.id.toString())
+                            .setUri(targetUri)
+                            .build(),
+                    )
+                    exoPlayer.prepare()
+                }
+                exoPlayer.playWhenReady = autoPlay
+                isMediaBoundToPlayer = true
+            }
+
+            // Keep the display awake only while pixels are actually moving.
+            val hostView = LocalView.current
+            DisposableEffect(isPlaying) {
+                hostView.keepScreenOn = isPlaying
+                onDispose { hostView.keepScreenOn = false }
+            }
+
+            LaunchedEffect(isClosing) {
+                if (isClosing) {
+                    exoPlayer.pause()
+                }
+            }
+
+            LaunchedEffect(isMuted) {
+                exoPlayer.volume = if (isMuted) 0f else 1f
+            }
+
+            DisposableEffect(exoPlayer, ownsPlayer) {
+                val listener = object : Player.Listener {
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
                     }
-                },
-                modifier = Modifier.size(64.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) QingIcons.Pause else QingIcons.Play,
-                    contentDescription = stringResource(
-                        if (isPlaying) R.string.viewer_pause else R.string.viewer_play,
-                    ),
-                    modifier = Modifier.size(34.dp),
+
+                    override fun onRenderedFirstFrame() {
+                        if (isMediaBoundToPlayer &&
+                            exoPlayer.currentMediaItem?.mediaId == media.id.toString()
+                        ) {
+                            hasRenderedFirstFrame = true
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        isEnded = playbackState == Player.STATE_ENDED
+                    }
+
+                    override fun onVideoSizeChanged(videoSize: VideoSize) {
+                        if (videoSize.width > 0 && videoSize.height > 0) {
+                            val correctedW = videoSize.width * videoSize.pixelWidthHeightRatio
+                            val rawH = videoSize.height.toFloat()
+                            val swapped = (videoSize.unappliedRotationDegrees % 180) != 0
+                            val resolvedW = if (swapped) rawH else correctedW
+                            val resolvedH = if (swapped) correctedW else rawH
+                            videoWidth = resolvedW
+                            videoHeight = resolvedH
+                            unappliedRotationDegrees = videoSize.unappliedRotationDegrees
+                            onVideoSizeResolved(resolvedW, resolvedH)
+                        }
+                    }
+                }
+                exoPlayer.addListener(listener)
+                onDispose {
+                    exoPlayer.removeListener(listener)
+                    hasRenderedFirstFrame = false
+                    isMediaBoundToPlayer = false
+                    if (ownsPlayer) {
+                        boundExoPlayer = null
+                        exoPlayer.release()
+                    } else {
+                        exoPlayer.playWhenReady = false
+                        exoPlayer.pause()
+                    }
+                }
+            }
+
+            DisposableEffect(lifecycleOwner, exoPlayer) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_PAUSE) {
+                        exoPlayer.pause()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            if (isActivePage && !awaitingSharedPlayer && !preferThumbnailSurface && isMediaBoundToPlayer) {
+                ViewerVideoSurface(
+                    exoPlayer = exoPlayer,
+                    videoWidth = videoWidth,
+                    videoHeight = videoHeight,
+                    unappliedRotationDegrees = unappliedRotationDegrees,
                 )
             }
+
         }
 
+        // Always mounted at the root: entering the player branch must not be
+        // the moment the capsule first appears (a first-composition visible
+        // AnimatedVisibility skips its enter transition and pops in hard).
+        // Visibility flips false -> true as this page activates and settles,
+        // so the capsule rises/fades/scales in with the shared bottom-bar
+        // motion, and it animates out when the page is left or chrome hides.
         AnimatedVisibility(
-            visible = showControls,
-            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            visible = controlsVisible,
+            enter = viewerBottomOverlayEnter(),
+            exit = viewerBottomOverlayExit(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, bottom = 92.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
         ) {
-            ViewerVideoControlsOverlay(
-                mediaId = media.id,
-                fallbackDurationMillis = media.durationMillis,
-                exoPlayer = exoPlayer,
-                isPlaying = isPlaying,
-                isMuted = isMuted,
-                onToggleMute = onToggleMute,
-                speedIndex = speedIndex,
-                onSpeedIndexChange = { speedIndex = it },
-            )
+            // During the exit animation the player branch may already be
+            // unmounted; boundExoPlayer keeps the last instance reachable so
+            // the capsule fades out with its final position/duration frozen
+            // (the overlay polling skips updates once the player is IDLE).
+            val player = boundExoPlayer
+            if (player != null) {
+                QingDarkOverlayTheme {
+                    ViewerVideoControlsOverlay(
+                        mediaId = media.id,
+                        fallbackDurationMillis = media.durationMillis,
+                        exoPlayer = player,
+                        isPlaying = isPlaying,
+                        isMuted = isMuted,
+                        onToggleMute = onToggleMute,
+                    )
+                }
+            }
         }
     }
 }
@@ -415,21 +392,18 @@ private fun ViewerVideoControlsOverlay(
     isPlaying: Boolean,
     isMuted: Boolean,
     onToggleMute: () -> Unit,
-    speedIndex: Int,
-    onSpeedIndexChange: (Int) -> Unit,
 ) {
     var durationMs by remember(mediaId) { mutableLongStateOf(fallbackDurationMillis.coerceAtLeast(1L)) }
     var positionMs by remember(mediaId) { mutableLongStateOf(0L) }
     var isScrubbing by remember(mediaId) { mutableStateOf(false) }
     var scrubPositionMs by remember(mediaId) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(exoPlayer, speedIndex) {
-        exoPlayer.setPlaybackSpeed(PLAYBACK_SPEEDS[speedIndex])
-    }
-
     LaunchedEffect(exoPlayer, isPlaying, isScrubbing) {
         while (true) {
-            if (!isScrubbing) {
+            // Once the shared player has been handed to the next page it is
+            // IDLE with no media: freeze the last position/duration instead
+            // of snapping the thumb to zero during the exit animation.
+            if (!isScrubbing && exoPlayer.playbackState != Player.STATE_IDLE) {
                 positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val dur = exoPlayer.duration
                 if (dur > 0L) durationMs = dur
@@ -439,18 +413,60 @@ private fun ViewerVideoControlsOverlay(
     }
 
     Surface(
-        shape = QingShapeTokens.AlbumCard,
+        shape = QingShapeTokens.Pill,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        val displayedPos = if (isScrubbing) scrubPositionMs else positionMs
+        val safeDur = durationMs.coerceAtLeast(1L)
+        val currentFraction = (displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+        var scrubFraction by remember(mediaId) { mutableFloatStateOf(0f) }
+
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val displayedPos = if (isScrubbing) scrubPositionMs else positionMs
-            val safeDur = durationMs.coerceAtLeast(1L)
-            val currentFraction = (displayedPos.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
-            var scrubFraction by remember(mediaId) { mutableFloatStateOf(0f) }
+            FilledTonalIconButton(
+                onClick = {
+                    if (exoPlayer.isPlaying) {
+                        exoPlayer.pause()
+                    } else {
+                        // Clips no longer loop, so replaying a finished one needs a rewind:
+                        // Player.play() is a no-op once playback reached STATE_ENDED.
+                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                            exoPlayer.seekTo(0L)
+                        }
+                        exoPlayer.play()
+                    }
+                },
+                modifier = Modifier.size(44.dp),
+                shape = QingShapeTokens.Pill,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) QingIcons.Pause else QingIcons.Play,
+                    contentDescription = stringResource(
+                        if (isPlaying) R.string.viewer_pause else R.string.viewer_play,
+                    ),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = formatVideoDuration(displayedPos),
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Slider(
                 value = if (isScrubbing) scrubFraction else currentFraction,
@@ -464,82 +480,42 @@ private fun ViewerVideoControlsOverlay(
                     positionMs = scrubPositionMs
                     isScrubbing = false
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp),
+                modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.onSurface,
-                    activeTrackColor = MaterialTheme.colorScheme.onSurface,
-                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
                 ),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = formatVideoDuration(safeDur),
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            FilledTonalIconButton(
+                onClick = onToggleMute,
+                modifier = Modifier.size(44.dp),
+                shape = QingShapeTokens.Pill,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
             ) {
-                Text(
-                    text = "${formatVideoDuration(displayedPos)} / ${formatVideoDuration(safeDur)}",
-                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    imageVector = if (isMuted) QingIcons.VolumeOff else QingIcons.VolumeUp,
+                    contentDescription = stringResource(
+                        if (isMuted) R.string.viewer_unmute else R.string.viewer_mute,
+                    ),
+                    modifier = Modifier.size(20.dp),
                 )
-
-                val currentSpeed = PLAYBACK_SPEEDS[speedIndex]
-                val speedText = if (currentSpeed % 1f == 0f) {
-                    "${currentSpeed.toInt()}"
-                } else {
-                    currentSpeed.toString()
-                }
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clip(QingShapeTokens.Pill)
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable {
-                            onSpeedIndexChange((speedIndex + 1) % PLAYBACK_SPEEDS.size)
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = QingIcons.Speed,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.viewer_speed_label, speedText),
-                            style = MaterialTheme.typography.labelSmall.emphasized().tabularNumbers(),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clip(QingShapeTokens.Pill)
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable(onClick = onToggleMute),
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) QingIcons.VolumeOff else QingIcons.VolumeUp,
-                        contentDescription = stringResource(
-                            if (isMuted) R.string.viewer_unmute else R.string.viewer_mute,
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
-                            .size(20.dp),
-                    )
-                }
             }
         }
     }

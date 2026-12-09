@@ -16,7 +16,9 @@ import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +54,7 @@ class PhotosViewModel(
     private val dateFormatterSpec = MutableStateFlow(readLocaleFormatterSpec(appContext))
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
+    private var shareJob: Job? = null
 
     private data class LocaleFormatterSpec(
         val todayLabel: String,
@@ -248,9 +251,10 @@ class PhotosViewModel(
             }
 
             PhotosIntent.ShareSelectedClicked -> {
+                if (shareJob?.isActive == true) return
                 val selectedItems = selectedMediaItems()
                 if (selectedItems.isNotEmpty()) {
-                    viewModelScope.launch {
+                    shareJob = viewModelScope.launch {
                         val stripExif = preferencesRepository.stripExifOnShare.first()
                         val prepared = ExifStripper.prepareShareSelection(
                             context = appContext,
@@ -265,6 +269,8 @@ class PhotosViewModel(
                                     uris = prepared.uris,
                                 ),
                             )
+                        } else {
+                            sendEffect(PhotosEffect.ShowMessage(R.string.share_prepare_failed))
                         }
                     }
                 }

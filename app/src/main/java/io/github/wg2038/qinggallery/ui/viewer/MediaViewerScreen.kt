@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -85,6 +87,8 @@ import io.github.wg2038.qinggallery.ui.viewer.components.HeroDismissTrigger
 import io.github.wg2038.qinggallery.ui.viewer.components.HeroViewerTransitionState
 import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
+import io.github.wg2038.qinggallery.ui.viewer.components.viewerBottomOverlayEnter
+import io.github.wg2038.qinggallery.ui.viewer.components.viewerBottomOverlayExit
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTopOverlayBar
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerTrashBottomCapsule
 import io.github.wg2038.qinggallery.ui.viewer.components.WallpaperApplyResult
@@ -599,10 +603,22 @@ fun MediaViewerScreen(
         }
     }
 
+    // The pager is only created inside the content-ready block below; the
+    // effect collector is declared before it, so it reaches the pager
+    // through this holder once initialized.
+    var pagerStateRef by remember { mutableStateOf<PagerState?>(null) }
+
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 MediaViewerEffect.CloseViewer -> requestHeroDismiss(trigger = null)
+
+                is MediaViewerEffect.ScrollToPage -> {
+                    val pager = pagerStateRef
+                    if (pager != null && state.items.isNotEmpty()) {
+                        pager.scrollToPage(effect.pageIndex.coerceIn(0, state.items.lastIndex))
+                    }
+                }
 
                 is MediaViewerEffect.LaunchShareChooser -> {
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
@@ -700,6 +716,7 @@ fun MediaViewerScreen(
                 initialPage = state.currentIndex.coerceIn(0, state.items.lastIndex),
                 pageCount = { state.items.size },
             )
+            SideEffect { pagerStateRef = pagerState }
 
             // Page gating is derived once so page composition never reads the raw pager scroll
             // flags (isScrollInProgress / settledPage) directly inside the pager content lambda.
@@ -725,10 +742,24 @@ fun MediaViewerScreen(
                         val settledItem = state.items.getOrNull(settled)
                         if (settledItem?.mediaType == MediaType.VIDEO) {
                             withFrameNanos {}
-                            preparedVideoPlayer = sharedPlayerHolder.obtain()
+                            val player = sharedPlayerHolder.obtain()
+                            // Handing the shared player to a new page: when it
+                            // still carries a different item, tear its decode
+                            // pipeline down first so no frame of the previous
+                            // video can render inside the new page's TextureView.
+                            if (player.currentMediaItem?.mediaId != settledItem.id.toString()) {
+                                player.pause()
+                                player.stop()
+                                player.clearMediaItems()
+                            }
+                            preparedVideoPlayer = player
                             preparedVideoPage = settled
                         } else {
-                            sharedPlayerHolder.pauseIfCreated()
+                            sharedPlayerHolder.player?.let { player ->
+                                player.pause()
+                                player.stop()
+                                player.clearMediaItems()
+                            }
                             preparedVideoPlayer = null
                             preparedVideoPage = -1
                         }
@@ -775,12 +806,15 @@ fun MediaViewerScreen(
             ) { page ->
                 val item = state.items[page]
                 val isCurrent = page == currentPageState.value
-                // currentPage only: a drag never flips this flag, so the AndroidView stays mounted
-                // for the whole gesture and is only rebound once the pager actually settles.
-                val isCurrentVideoPage = item.mediaType == MediaType.VIDEO && isCurrent
-                val pageExoPlayer =
-                    if (isCurrentVideoPage && preparedVideoPage == page) preparedVideoPlayer else null
-                val isVideoPlayerPending = isCurrentVideoPage && pageExoPlayer == null
+                // Playback ownership follows the prepared page, not currentPage:
+                // currentPage flips mid-drag past the halfway point, which used
+                // to unmount the outgoing page's TextureView mid-swipe. Until
+                // the pager settles, the old page keeps its paused frame sliding
+                // out and the new page keeps showing its first-frame thumbnail.
+                val isPreparedVideoPage = item.mediaType == MediaType.VIDEO && preparedVideoPage == page
+                val pageExoPlayer = if (isPreparedVideoPage) preparedVideoPlayer else null
+                val isVideoPlayerPending = isPreparedVideoPage && pageExoPlayer == null
+                val isCurrentVideoPage = isPreparedVideoPage
                 ZoomableMediaPage(
                     media = item,
                     isActivePage = isCurrent,
@@ -869,17 +903,8 @@ fun MediaViewerScreen(
 
             AnimatedVisibility(
                 visible = chromeVisible && state.currentMedia != null,
-                enter = fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
-                    animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
-                    initialOffsetY = { it / 2 },
-                ) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = QingMotionTokens.heroEnterSpec(),
-                ),
-                exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                    targetOffsetY = { it },
-                ),
+                enter = viewerBottomOverlayEnter(),
+                exit = viewerBottomOverlayExit(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()

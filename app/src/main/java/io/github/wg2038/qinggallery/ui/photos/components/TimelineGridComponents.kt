@@ -50,6 +50,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
@@ -115,7 +116,7 @@ fun MediaGridTile(
     // Dense 5-column grids decode ~44% fewer pixels per tile, which is the dominant scroll cost.
     val targetPx = if (compactMode) COMPACT_THUMBNAIL_TARGET_PX else GRID_THUMBNAIL_TARGET_PX
     val imageRequest = remember(media.id, media.dateModifiedSeconds, media.width, media.height, targetPx) {
-        val cacheKey = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_$targetPx"
+        val cacheKey = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, targetPx, media.mediaType)
         ImageRequest.Builder(context)
             .data(
                 MediaThumbnailModel(

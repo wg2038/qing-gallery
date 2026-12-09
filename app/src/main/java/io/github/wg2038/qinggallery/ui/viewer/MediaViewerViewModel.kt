@@ -136,6 +136,11 @@ class MediaViewerViewModel(
                 val resolvedIdx = if (hitIndex >= 0) hitIndex else currentState.currentIndex.coerceIn(0, items.lastIndex)
                 lastAnchorId = items[resolvedIdx].id
                 setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
+                if (restoreTargetId != null && hitIndex >= 0) {
+                    // The pager itself still sits on the pre-restore page; tell
+                    // the screen to actually scroll to the restored item.
+                    sendEffect(MediaViewerEffect.ScrollToPage(hitIndex))
+                }
                 probeMotionPhotoFor(items[resolvedIdx])
                 scheduleExifPreload()
                 if (currentState.showExifSheet) loadExifForCurrent()

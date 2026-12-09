@@ -62,6 +62,7 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.DragDismissMath
@@ -278,9 +279,9 @@ fun ZoomableMediaPage(
 
     val cachedThumb = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
-        val key320 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_320"
-        val key360 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_360"
-        val key240 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_240"
+        val key320 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 320, media.mediaType)
+        val key360 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 360, media.mediaType)
+        val key240 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 240, media.mediaType)
         val entry320 = memoryCache?.get(MemoryCache.Key(key320))
         val entry360 = memoryCache?.get(MemoryCache.Key(key360))
         val entry240 = memoryCache?.get(MemoryCache.Key(key240))

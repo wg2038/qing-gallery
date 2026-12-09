@@ -53,6 +53,7 @@
     <string name="action_move_to_trash">Trash</string>
     <string name="action_edit">Edit</string>
     <string name="share_chooser_title">Share media</string>
+    <string name="share_prepare_failed">Couldn\'t prepare the files to share</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">Back</string>
     <string name="viewer_more">More options</string>
