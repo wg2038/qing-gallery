@@ -238,6 +238,7 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Camera",
             appContext = context,
             mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
             dispatchers = dispatchers,
         )
         val detailEffects = mutableListOf<AlbumDetailEffect>()
@@ -287,6 +288,7 @@ class TrashConfirmAndRestoreTest {
             initialTitle = "Trash",
             appContext = context,
             mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
             dispatchers = dispatchers,
         )
         runCurrent()
@@ -350,12 +352,14 @@ class TrashConfirmAndRestoreTest {
         val mediaRepo = FakeMediaRepo(
             listOf(item(1L, trashed = false), item(2L, trashed = false), item(3L, trashed = false)),
         )
+        val prefsRepo = FakePrefsRepo()
         val detailVm = AlbumDetailViewModel(
             target = CollectionTarget.BUCKET,
             bucketId = 10L,
             initialTitle = "Camera",
             appContext = context,
             mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
             dispatchers = dispatchers,
         )
         runCurrent()

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.exif.ExifStripper
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -248,7 +250,23 @@ class PhotosViewModel(
             PhotosIntent.ShareSelectedClicked -> {
                 val selectedItems = selectedMediaItems()
                 if (selectedItems.isNotEmpty()) {
-                    sendEffect(PhotosEffect.LaunchShareChooser(selectedItems))
+                    viewModelScope.launch {
+                        val stripExif = preferencesRepository.stripExifOnShare.first()
+                        val prepared = ExifStripper.prepareShareSelection(
+                            context = appContext,
+                            items = selectedItems,
+                            stripExifOnShare = stripExif,
+                            dispatchers = dispatchers,
+                        )
+                        if (prepared.items.isNotEmpty()) {
+                            sendEffect(
+                                PhotosEffect.LaunchShareChooser(
+                                    items = prepared.items,
+                                    uris = prepared.uris,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
 

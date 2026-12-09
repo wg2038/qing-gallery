@@ -151,6 +151,7 @@ fun AlbumDetailScreen(
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
                         chooserTitle = resources.getString(R.string.share_chooser_title),
+                        overrideUris = effect.uris,
                     )
                     if (shareIntent != null) context.startActivity(shareIntent)
                 }

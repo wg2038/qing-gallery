@@ -146,6 +146,7 @@ class MainActivity : FragmentActivity() {
                         if (isAppLocked) {
                             AppLockOverlay(
                                 biometricEnabled = privacySettings.biometricEnabled,
+                                pinAttemptState = appContainer.securityPreferencesStore.pinAttemptState,
                                 isAtRootDestination = isAtRootDestination,
                                 onVerifyPin = { pin ->
                                     appContainer.appLockManager.verifyAndUnlockApp(pin)

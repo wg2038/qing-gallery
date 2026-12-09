@@ -240,6 +240,7 @@ fun PhotosScreen(
                     SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
                         chooserTitle = resources.getString(R.string.share_chooser_title),
+                        overrideUris = effect.uris,
                     )?.let { context.startActivity(it) }
                 }
                 is PhotosEffect.LaunchSystemIntentSender -> {

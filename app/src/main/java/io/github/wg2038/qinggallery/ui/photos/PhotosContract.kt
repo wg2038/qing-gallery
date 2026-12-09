@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.photos
 
 import android.content.IntentSender
+import android.net.Uri
 import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
@@ -70,7 +71,10 @@ sealed interface PhotosIntent : UiIntent {
  */
 sealed interface PhotosEffect : UiEffect {
     data class OpenMediaViewer(val mediaId: Long) : PhotosEffect
-    data class LaunchShareChooser(val items: List<MediaItem>) : PhotosEffect
+    data class LaunchShareChooser(
+        val items: List<MediaItem>,
+        val uris: List<Uri>,
+    ) : PhotosEffect
     data class LaunchSystemIntentSender(
         val intentSender: IntentSender,
         val action: MediaActionType,

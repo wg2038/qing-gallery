@@ -208,6 +208,61 @@ object ExifStripper {
         )
     }
 
+    /** Aligned share payload: mime-adjusted [items] with the exact [uris] to send for them. */
+    data class SharePreparation(
+        val items: List<MediaItem>,
+        val uris: List<Uri>,
+    )
+
+    /**
+     * Prepares share URIs for a whole selection in one place so every entry
+     * point honors the same privacy switch. With stripping enabled, each item
+     * goes through [createShareUri] on the IO dispatcher; items whose clean
+     * copy cannot be produced are dropped instead of being shared with their
+     * metadata intact. HEIC/HEIF items re-encoded to JPEG get an adjusted
+     * `image/jpeg` mime type so chooser intents advertise the right type.
+     * With stripping disabled the original content URIs pass through.
+     */
+    suspend fun prepareShareSelection(
+        context: Context,
+        items: List<MediaItem>,
+        stripExifOnShare: Boolean,
+        dispatchers: DispatcherProvider,
+    ): SharePreparation = withContext(dispatchers.io) {
+        if (!stripExifOnShare) {
+            return@withContext SharePreparation(
+                items = items,
+                uris = items.map { it.contentUri.toUri() },
+            )
+        }
+        val preparedItems = mutableListOf<MediaItem>()
+        val preparedUris = mutableListOf<Uri>()
+        for (item in items) {
+            val uri = createShareUri(
+                context = context,
+                item = item,
+                stripMetadata = true,
+                dispatchers = dispatchers,
+            ) ?: continue
+            preparedItems += shareItemWithAdjustedMime(item, uri)
+            preparedUris += uri
+        }
+        SharePreparation(items = preparedItems, uris = preparedUris)
+    }
+
+    /**
+     * A stripped copy that lands in a `.jpg` file (the HEIC/HEIF re-encode path)
+     * must be advertised as `image/jpeg`, not the source's HEIC mime type.
+     */
+    internal fun shareItemWithAdjustedMime(item: MediaItem, uri: Uri): MediaItem =
+        if (uri.lastPathSegment?.endsWith(".jpg", ignoreCase = true) == true &&
+            !item.mimeType.equals("image/jpeg", ignoreCase = true)
+        ) {
+            item.copy(mimeType = "image/jpeg")
+        } else {
+            item
+        }
+
     private suspend fun reencodeCleanJpegShareUri(
         context: Context,
         cleanDir: File,

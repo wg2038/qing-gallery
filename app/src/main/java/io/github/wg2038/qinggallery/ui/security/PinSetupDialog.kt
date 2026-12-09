@@ -2,6 +2,7 @@
 
 package io.github.wg2038.qinggallery.ui.security
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -103,12 +105,20 @@ fun PinSetupDialog(
         ),
     ) {
         val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
         if (!dialogView.isInEditMode) {
             SideEffect {
-                val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-                val insetsController = WindowCompat.getInsetsController(dialogWindow, dialogView)
+                val window = dialogWindow ?: return@SideEffect
+                // PIN entry must never reach screenshots or the Recents snapshot.
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                val insetsController = WindowCompat.getInsetsController(window, dialogView)
                 insetsController.isAppearanceLightStatusBars = !isDarkTheme
                 insetsController.isAppearanceLightNavigationBars = !isDarkTheme
+            }
+            DisposableEffect(dialogWindow) {
+                onDispose {
+                    dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
             }
         }
 

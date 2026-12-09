@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.collections
 
 import android.content.IntentSender
+import android.net.Uri
 import androidx.annotation.AnyRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
@@ -106,7 +107,10 @@ sealed interface AlbumDetailIntent : UiIntent {
 
 sealed interface AlbumDetailEffect : UiEffect {
     data class OpenViewer(val mediaId: Long) : AlbumDetailEffect
-    data class LaunchShareChooser(val items: List<MediaItem>) : AlbumDetailEffect
+    data class LaunchShareChooser(
+        val items: List<MediaItem>,
+        val uris: List<Uri>,
+    ) : AlbumDetailEffect
     data class LaunchSystemIntentSender(
         val intentSender: IntentSender,
         val action: DetailWriteAction,

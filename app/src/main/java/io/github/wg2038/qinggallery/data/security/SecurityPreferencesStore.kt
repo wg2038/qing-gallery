@@ -15,10 +15,13 @@ import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private val Context.securityDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "qing_security_prefs",
@@ -32,6 +35,7 @@ private val Context.securityDataStore: DataStore<Preferences> by preferencesData
  */
 class SecurityPreferencesStore(
     context: Context,
+    private val hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val dataStore = context.applicationContext.securityDataStore
 
@@ -71,7 +75,9 @@ class SecurityPreferencesStore(
 
     suspend fun saveNewPin(pin: String): Boolean {
         if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return false
-        val hashed = PinCredentialHelper.hashPin(pin)
+        // PBKDF2 at 100k iterations is CPU work callers (usually the main
+        // thread) should never pay for inline.
+        val hashed = withContext(hashDispatcher) { PinCredentialHelper.hashPin(pin) }
         dataStore.edit { prefs ->
             prefs[KEY_PIN_SALT] = hashed.saltBase64
             prefs[KEY_PIN_HASH] = hashed.hashBase64
@@ -119,7 +125,10 @@ class SecurityPreferencesStore(
             return PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
         }
 
-        if (PinCredentialHelper.verifyPin(pin, salt, hash)) {
+        val pinMatches = withContext(hashDispatcher) {
+            PinCredentialHelper.verifyPin(pin, salt, hash)
+        }
+        if (pinMatches) {
             if (attemptState != PinAttemptState()) {
                 persistAttemptState(PinAttemptState())
             }

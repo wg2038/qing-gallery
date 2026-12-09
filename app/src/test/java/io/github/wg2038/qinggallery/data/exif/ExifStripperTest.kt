@@ -355,6 +355,42 @@ class ExifStripperTest {
             val cleanedMotionExif = ExifInterface(cleanedMotion.absolutePath)
             assertNull(cleanedMotionExif.latLong)
             assertNull(cleanedMotionExif.getAttribute(ExifInterface.TAG_MAKE))
+
+            // 7. Multi-selection preparation honors the strip switch for every
+            // item: off passes originals through, on shares only clean copies
+            // (with HEIC re-encoded items advertised as image/jpeg), and an
+            // item whose clean copy fails is dropped rather than shared raw.
+            // Kept here for the same FileProvider reason as scenario 6.
+            val multiItems = listOf(jpegItem, motionItem, goodHeicItem)
+            val unstrippedMulti = ExifStripper.prepareShareSelection(
+                context = context,
+                items = multiItems,
+                stripExifOnShare = false,
+                dispatchers = testDispatchers(),
+            )
+            assertEquals(multiItems.map { it.contentUri.toUri() }, unstrippedMulti.uris)
+            assertEquals(multiItems, unstrippedMulti.items)
+
+            val strippedMulti = ExifStripper.prepareShareSelection(
+                context = context,
+                items = multiItems,
+                stripExifOnShare = true,
+                dispatchers = testDispatchers(),
+            )
+            assertEquals(3, strippedMulti.items.size)
+            assertEquals(3, strippedMulti.uris.size)
+            assertTrue(strippedMulti.uris.none { it.toString().contains(authority) })
+            assertTrue(strippedMulti.uris.all { it.lastPathSegment?.endsWith(".jpg") == true })
+            assertEquals("image/jpeg", strippedMulti.items[2].mimeType)
+
+            val withCorrupt = ExifStripper.prepareShareSelection(
+                context = context,
+                items = listOf(jpegItem, badHeicItem),
+                stripExifOnShare = true,
+                dispatchers = testDispatchers(),
+            )
+            assertEquals(listOf(jpegItem.id), withCorrupt.items.map { it.id })
+            assertEquals(1, withCorrupt.uris.size)
         } finally {
             jpegSrcFile.delete()
             decodableHeicFile.delete()
@@ -363,6 +399,25 @@ class ExifStripperTest {
             motionSrcFile.delete()
             cleanDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `shareItemWithAdjustedMime maps re-encoded heic copies to jpeg`() {
+        val heic = sampleItem(301L, "content://media/301", "IMG_301.heic", "image/heic")
+        assertEquals(
+            "image/jpeg",
+            ExifStripper.shareItemWithAdjustedMime(
+                heic,
+                "content://x.fileprovider/shared_clean/clean_301_IMG_301.jpg".toUri(),
+            ).mimeType,
+        )
+
+        val png = sampleItem(302L, "content://media/302", "IMG_302.png", "image/png")
+        assertEquals(
+            "image/png",
+            ExifStripper.shareItemWithAdjustedMime(png, png.contentUri.toUri()).mimeType,
+        )
+        assertEquals("image/heic", heic.mimeType)
     }
 
     private fun ints(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }

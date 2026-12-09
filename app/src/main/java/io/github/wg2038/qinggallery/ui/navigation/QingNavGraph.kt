@@ -291,6 +291,7 @@ fun QingNavGraph(
                             initialTitle = title,
                             appContext = context.applicationContext,
                             mediaRepository = appContainer.mediaRepository,
+                            preferencesRepository = appContainer.preferencesRepository,
                             dispatchers = appContainer.dispatchers,
                             placeKey = placeKey,
                         )

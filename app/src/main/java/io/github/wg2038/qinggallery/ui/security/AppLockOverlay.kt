@@ -30,8 +30,11 @@ import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
+import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
+import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** Delay after the last digit so the filled dots finish their spring before verification starts. */
@@ -43,6 +46,7 @@ private const val PIN_AUTO_SUBMIT_DELAY_MS = 100L
 @Composable
 fun AppLockOverlay(
     biometricEnabled: Boolean,
+    pinAttemptState: Flow<PinAttemptState>,
     onVerifyPin: suspend (String) -> PinVerificationResult,
     onBiometricUnlocked: () -> Unit,
     isAtRootDestination: State<Boolean>,
@@ -83,6 +87,28 @@ fun AppLockOverlay(
         }
         nowElapsedMillis = SystemClock.elapsedRealtime()
         errorMessage = null
+    }
+
+    // Seed the countdown from the persisted throttle state so a cooldown that
+    // is already running when the overlay mounts (e.g. the process died while
+    // locked out) shows its remaining time and disables input immediately,
+    // instead of starting at zero until the next failed attempt. A persisted
+    // deadline only ever extends the locally shown countdown, never shortens it.
+    LaunchedEffect(pinAttemptState) {
+        pinAttemptState.collect { state ->
+            val remaining = PinAttemptPolicy.remainingLockoutMillis(
+                state = state,
+                nowMillis = System.currentTimeMillis(),
+                nowElapsedMillis = SystemClock.elapsedRealtime(),
+            )
+            if (remaining > 0L) {
+                val untilElapsed = SystemClock.elapsedRealtime() + remaining
+                if (untilElapsed > lockoutUntilElapsedMillis) {
+                    lockoutUntilElapsedMillis = untilElapsed
+                    nowElapsedMillis = SystemClock.elapsedRealtime()
+                }
+            }
+        }
     }
 
     val displayedError = if (lockoutSecondsLeft > 0) {

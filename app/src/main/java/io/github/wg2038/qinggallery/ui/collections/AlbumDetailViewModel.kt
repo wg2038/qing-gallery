@@ -6,10 +6,12 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.exif.ExifStripper
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
@@ -17,6 +19,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -32,6 +35,7 @@ class AlbumDetailViewModel(
     private val initialTitle: String,
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
@@ -161,7 +165,23 @@ class AlbumDetailViewModel(
             AlbumDetailIntent.ShareSelectedClicked -> {
                 val selected = selectedItems()
                 if (selected.isNotEmpty()) {
-                    sendEffect(AlbumDetailEffect.LaunchShareChooser(selected))
+                    viewModelScope.launch {
+                        val stripExif = preferencesRepository.stripExifOnShare.first()
+                        val prepared = ExifStripper.prepareShareSelection(
+                            context = appContext,
+                            items = selected,
+                            stripExifOnShare = stripExif,
+                            dispatchers = dispatchers,
+                        )
+                        if (prepared.items.isNotEmpty()) {
+                            sendEffect(
+                                AlbumDetailEffect.LaunchShareChooser(
+                                    items = prepared.items,
+                                    uris = prepared.uris,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
 
