@@ -123,4 +123,71 @@ class SystemMediaRequestsTest {
         assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
         assertFalse(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri, throwingUri)))
     }
+
+    @Test
+    fun `direct helpers attempt every uri even after an earlier failure`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val okUri = "content://test.qing.media_all/items/1".toUri()
+        val throwingUri = "content://test.qing.media_all/items/fail".toUri()
+        val recordedUpdates = mutableListOf<Uri>()
+        val recordedDeletes = mutableListOf<Uri>()
+
+        val fakeProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+            ): Int {
+                if (uri == throwingUri) throw SecurityException("denied")
+                recordedUpdates += uri
+                return 1
+            }
+
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+                if (uri == throwingUri) throw SecurityException("denied")
+                recordedDeletes += uri
+                return 1
+            }
+        }
+        fakeProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "test.qing.media_all"
+                packageName = context.packageName
+                name = "FakeMediaAllProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("test.qing.media_all", fakeProvider)
+
+        // The failing uri comes first: later uris must still be attempted.
+        assertFalse(
+            SystemMediaRequests.tryDirectUpdateFlag(
+                resolver = context.contentResolver,
+                uris = listOf(throwingUri, okUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 1,
+            ),
+        )
+        assertEquals(listOf(okUri), recordedUpdates)
+
+        assertFalse(
+            SystemMediaRequests.tryDirectDeleteRows(
+                resolver = context.contentResolver,
+                uris = listOf(throwingUri, okUri),
+            ),
+        )
+        assertEquals(listOf(okUri), recordedDeletes)
+    }
 }

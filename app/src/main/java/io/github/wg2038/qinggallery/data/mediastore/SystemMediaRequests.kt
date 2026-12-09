@@ -66,11 +66,19 @@ object SystemMediaRequests {
     ): Boolean {
         if (uris.isEmpty()) return false
         val values = ContentValues().apply { put(column, value) }
-        return uris.all { uri ->
-            runCatching {
+        // Attempt every item: `all {}` short-circuited at the first failure and
+        // left the remaining items untouched even when they would have succeeded
+        // directly. Writes that did land are reconciled into the local index by
+        // the MediaStore content observer even if the caller falls back to the
+        // system confirmation for the rest.
+        var allSucceeded = true
+        for (uri in uris) {
+            val succeeded = runCatching {
                 resolver.update(uri, values, null as Bundle?) > 0
             }.getOrDefault(false)
+            if (!succeeded) allSucceeded = false
         }
+        return allSucceeded
     }
 
     internal fun tryDirectDeleteRows(
@@ -78,11 +86,14 @@ object SystemMediaRequests {
         uris: List<Uri>,
     ): Boolean {
         if (uris.isEmpty()) return false
-        return uris.all { uri ->
-            runCatching {
+        var allSucceeded = true
+        for (uri in uris) {
+            val succeeded = runCatching {
                 resolver.delete(uri, null, null) > 0
             }.getOrDefault(false)
+            if (!succeeded) allSucceeded = false
         }
+        return allSucceeded
     }
 
     fun createTrashIntentSender(

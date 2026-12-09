@@ -276,11 +276,13 @@ class VideoEditorViewModel(
         viewModelScope.launch {
             val saved = withContext(dispatchers.io) {
                 val retriever = MediaMetadataRetriever()
+                var frameToRecycle: Bitmap? = null
                 try {
                     retriever.setDataSource(appContext, media.contentUri.toUri())
                     val rawFrame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: return@withContext null
+                    frameToRecycle = rawFrame
                     val orientedFrame = if (rotationDeg != 0) {
                         val matrix = Matrix().apply { postRotate(rotationDeg.toFloat()) }
                         Bitmap.createBitmap(
@@ -292,18 +294,20 @@ class VideoEditorViewModel(
                             matrix,
                             true,
                         ).also { rotated ->
-                            if (rotated !== rawFrame) rawFrame.recycle()
+                            if (rotated !== rawFrame) {
+                                frameToRecycle = rotated
+                                rawFrame.recycle()
+                            }
                         }
                     } else {
                         rawFrame
                     }
-                    val inserted = MediaStoreExportHelper.saveBitmapToPictures(
+                    frameToRecycle = orientedFrame
+                    MediaStoreExportHelper.saveBitmapToPictures(
                         context = appContext,
                         bitmap = orientedFrame,
                         filePrefix = "QING_FRAME",
                     )
-                    orientedFrame.recycle()
-                    inserted
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: IOException) {
@@ -311,6 +315,7 @@ class VideoEditorViewModel(
                 } catch (_: RuntimeException) {
                     null
                 } finally {
+                    frameToRecycle?.let { if (!it.isRecycled) it.recycle() }
                     try {
                         retriever.release()
                     } catch (_: RuntimeException) {

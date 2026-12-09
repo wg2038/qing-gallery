@@ -50,6 +50,7 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
+import java.util.Locale
 
 private val CompactIconBadgeShape = RoundedCornerShape(10.dp)
 
@@ -101,7 +102,7 @@ fun ExifInfoBottomSheet(
                     metadata.focalLengthFormatted,
                 )
             }
-            val locationLocale = LocalConfiguration.current.locales[0]
+            val locationLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
             val displayLocation = remember(metadata.resolvedLocation, locationLocale) {
                 LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
             }

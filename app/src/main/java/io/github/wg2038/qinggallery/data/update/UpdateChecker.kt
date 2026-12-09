@@ -13,9 +13,14 @@ import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.domain.update.SemanticVersion
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class UpdateCheckResult(
     val release: GitHubReleaseInfo?,
@@ -60,7 +65,7 @@ open class UpdateChecker(
         if (canReachNetwork()) {
             val rawJson = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }.getOrNull()
             if (rawJson != null) {
-                runCatching { latestReleaseCache.writeText(rawJson, Charsets.UTF_8) }
+                writeCachedText(latestReleaseCache, rawJson)
                 val release = GitHubJsonParser.parseRelease(rawJson)
                 return@withContext evaluateRelease(release, currentVersion, fromCache = false)
             }
@@ -68,7 +73,7 @@ open class UpdateChecker(
             // Fallback to the releases list endpoint while `/releases/latest` is not published yet.
             val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (listRaw != null) {
-                runCatching { releasesCache.writeText(listRaw, Charsets.UTF_8) }
+                writeCachedText(releasesCache, listRaw)
                 val first = GitHubJsonParser.parseReleasesList(listRaw).firstOrNull()
                 return@withContext evaluateRelease(first, currentVersion, fromCache = false)
             }
@@ -82,7 +87,7 @@ open class UpdateChecker(
         if (forceNetwork && canReachNetwork()) {
             val raw = runCatching { fetchUrlText(QingRepoConfig.COMMITS_API_URL) }.getOrNull()
             if (raw != null) {
-                runCatching { commitsCache.writeText(raw, Charsets.UTF_8) }
+                writeCachedText(commitsCache, raw)
                 return@withContext CommitsFetchResult(
                     commits = GitHubJsonParser.parseCommitsList(raw),
                     fromCache = false,
@@ -97,7 +102,7 @@ open class UpdateChecker(
         if (canReachNetwork()) {
             val raw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (raw != null) {
-                runCatching { releasesCache.writeText(raw, Charsets.UTF_8) }
+                writeCachedText(releasesCache, raw)
                 return@withContext ReleasesFetchResult(
                     releases = GitHubJsonParser.parseReleasesList(raw),
                     fromCache = false,
@@ -111,8 +116,17 @@ open class UpdateChecker(
     private fun readCachedCommits(): List<GitHubCommitEntry> =
         readCachedText(commitsCache)?.let { GitHubJsonParser.parseCommitsList(it) }.orEmpty()
 
-    private fun readCachedText(file: File): String? =
-        runCatching { file.takeIf { it.exists() }?.readText(Charsets.UTF_8) }.getOrNull()
+    private fun writeCachedText(file: File, text: String) {
+        runCatching { writeTextAtomically(file, text) }
+    }
+
+    private fun readCachedText(file: File): String? = runCatching {
+        if (!file.exists() || file.length() > MAX_JSON_BYTES) {
+            null
+        } else {
+            file.readText(Charsets.UTF_8)
+        }
+    }.getOrNull()
 
     /**
      * Skips the request entirely when the platform reports no internet-capable network, so an
@@ -158,7 +172,11 @@ open class UpdateChecker(
     private fun fetchUrlText(urlString: String): String {
         var currentUrl = urlString
         repeat(4) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val parsedUrl = URL(currentUrl)
+            if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                error("Refusing non-HTTPS GitHub API URL")
+            }
+            val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 instanceFollowRedirects = false
@@ -168,9 +186,13 @@ open class UpdateChecker(
             try {
                 val code = conn.responseCode
                 if (code in 300..399) {
-                    currentUrl = conn.getHeaderField("Location") ?: error("Redirect missing Location")
+                    val location = conn.getHeaderField("Location")
+                        ?: error("Redirect missing Location")
+                    currentUrl = resolveHttpsRedirect(currentUrl, location)
                 } else if (code in 200..299) {
-                    return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    return conn.inputStream.use { input ->
+                        readBoundedUtf8(input, MAX_JSON_BYTES)
+                    }
                 } else {
                     error("HTTP $code")
                 }
@@ -179,5 +201,57 @@ open class UpdateChecker(
             }
         }
         error("Too many redirects")
+    }
+}
+
+/** Upper bound for GitHub API payloads and their on-disk caches. */
+internal const val MAX_JSON_BYTES = 4 * 1024 * 1024
+
+/** Reads [input] fully as UTF-8, failing instead of buffering unbounded bodies. */
+internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) error("Response exceeded $maxBytes bytes")
+        output.write(buffer, 0, read)
+    }
+    return String(output.toByteArray(), Charsets.UTF_8)
+}
+
+/**
+ * Writes [text] via a sibling temp file + rename so a process killed mid-write
+ * can never leave a truncated cache file behind.
+ */
+internal fun writeTextAtomically(file: File, text: String) {
+    val directory = file.parentFile ?: error("Cache file has no parent directory: $file")
+    directory.mkdirs()
+    val tempFile = File(directory, "${file.name}.tmp")
+    try {
+        FileOutputStream(tempFile).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.flush()
+            runCatching { out.fd.sync() }
+        }
+        try {
+            Files.move(
+                tempFile.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: Throwable) {
+            Files.move(
+                tempFile.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    } catch (t: Throwable) {
+        tempFile.delete()
+        throw t
     }
 }

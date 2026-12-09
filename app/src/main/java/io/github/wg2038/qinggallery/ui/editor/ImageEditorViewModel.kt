@@ -20,6 +20,7 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -359,35 +360,48 @@ class ImageEditorViewModel(
         setState { copy(isSaving = true) }
 
         viewModelScope.launch {
-            val savedUri = withContext(dispatchers.io) {
-                val fullResSource = MediaStoreExportHelper.loadOrientedBitmap(
-                    context = appContext,
-                    uri = media.contentUri.toUri(),
-                    maxEdgePx = 3072,
-                ) ?: return@withContext null
+            val savedUri = try {
+                withContext(dispatchers.io) {
+                    val fullResSource = MediaStoreExportHelper.loadOrientedBitmap(
+                        context = appContext,
+                        uri = media.contentUri.toUri(),
+                        maxEdgePx = 3072,
+                    ) ?: return@withContext null
 
-                val rendered = ImageEditorRenderer.renderFullEditedBitmap(
-                    source = fullResSource,
-                    transform = stateSnapshot.transform,
-                    adjustments = stateSnapshot.adjustments,
-                    preset = stateSnapshot.filterPreset,
-                    strokes = stateSnapshot.strokes,
-                )
-                if (fullResSource !== rendered) fullResSource.recycle()
-                val inserted = MediaStoreExportHelper.saveBitmapToPictures(
-                    context = appContext,
-                    bitmap = rendered,
-                    filePrefix = "QING_EDIT",
-                )
-                rendered.recycle()
-                inserted
+                    var rendered: Bitmap? = null
+                    try {
+                        rendered = ImageEditorRenderer.renderFullEditedBitmap(
+                            source = fullResSource,
+                            transform = stateSnapshot.transform,
+                            adjustments = stateSnapshot.adjustments,
+                            preset = stateSnapshot.filterPreset,
+                            strokes = stateSnapshot.strokes,
+                        )
+                        MediaStoreExportHelper.saveBitmapToPictures(
+                            context = appContext,
+                            bitmap = rendered,
+                            filePrefix = "QING_EDIT",
+                        )
+                    } finally {
+                        rendered?.let { if (!it.isRecycled) it.recycle() }
+                        if (fullResSource !== rendered && !fullResSource.isRecycled) {
+                            fullResSource.recycle()
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Rendering or saving failures (including OutOfMemoryError on very
+                // large images, after the finally above released the bitmaps) are a
+                // failed save, not a crash.
+                null
             }
+            setState { copy(isSaving = false) }
             if (savedUri != null) {
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
-                setState { copy(isSaving = false) }
                 sendEffect(ImageEditorEffect.SavedAndFinished(savedUri.toString()))
             } else {
-                setState { copy(isSaving = false) }
                 sendEffect(ImageEditorEffect.ShowMessage(R.string.editor_save_failed))
             }
         }

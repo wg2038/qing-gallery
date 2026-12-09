@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.ui.settings
 
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
@@ -38,6 +39,8 @@ class SettingsViewModel(
 ) {
 
     private var hiddenAlbumsJob: Job? = null
+    private var pendingThemeConfig: QingThemeConfig? = null
+    private var latestThemeRequestId: Long = 0L
 
     init {
         observeSettings()
@@ -72,6 +75,17 @@ class SettingsViewModel(
             preferencesRepository.settings
                 .distinctUntilChanged()
                 .collect { settings ->
+                    // While a theme write is in flight, an older persisted value must
+                    // not overwrite the optimistic state (rapid successive toggles
+                    // would otherwise read a stale base and lose the first change).
+                    val pending = pendingThemeConfig
+                    if (pending != null) {
+                        if (settings.themeConfig == pending) {
+                            pendingThemeConfig = null
+                        } else {
+                            return@collect
+                        }
+                    }
                     setState { copy(settings = settings) }
                 }
         }
@@ -192,11 +206,20 @@ class SettingsViewModel(
     }
 
     private fun updateTheme(
-        transform: io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig.() -> io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig,
+        transform: QingThemeConfig.() -> QingThemeConfig,
     ) {
         val updated = currentState.settings.themeConfig.transform()
+        val requestId = ++latestThemeRequestId
+        pendingThemeConfig = updated
+        setState { copy(settings = settings.copy(themeConfig = updated)) }
         viewModelScope.launch {
-            preferencesRepository.setThemeConfig(updated)
+            try {
+                preferencesRepository.setThemeConfig(updated)
+            } finally {
+                if (latestThemeRequestId == requestId) {
+                    pendingThemeConfig = null
+                }
+            }
         }
     }
 }
