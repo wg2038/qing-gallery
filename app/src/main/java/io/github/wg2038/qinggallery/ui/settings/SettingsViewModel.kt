@@ -75,18 +75,19 @@ class SettingsViewModel(
             preferencesRepository.settings
                 .distinctUntilChanged()
                 .collect { settings ->
-                    // While a theme write is in flight, an older persisted value must
-                    // not overwrite the optimistic state (rapid successive toggles
-                    // would otherwise read a stale base and lose the first change).
+                    // While a theme write is in flight, an older persisted theme
+                    // must not overwrite the optimistic one (rapid successive
+                    // toggles would otherwise read a stale base and lose the
+                    // first change). Only the theme field is held back: every
+                    // other setting in the emission still applies immediately.
                     val pending = pendingThemeConfig
-                    if (pending != null) {
-                        if (settings.themeConfig == pending) {
-                            pendingThemeConfig = null
-                        } else {
-                            return@collect
-                        }
+                    if (pending != null && settings.themeConfig == pending) {
+                        pendingThemeConfig = null
                     }
-                    setState { copy(settings = settings) }
+                    val effectiveSettings = pendingThemeConfig?.let { pendingTheme ->
+                        settings.copy(themeConfig = pendingTheme)
+                    } ?: settings
+                    setState { copy(settings = effectiveSettings) }
                 }
         }
     }

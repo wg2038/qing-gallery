@@ -276,6 +276,85 @@ class TrashConfirmAndRestoreTest {
     }
 
     @Test
+    fun `viewer undo trash jumps back to the restored item`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val dispatchers = testDispatchers()
+        val mediaRepo = FakeMediaRepo(
+            listOf(item(1L, trashed = false), item(2L, trashed = false), item(3L, trashed = false)),
+        )
+        val prefsRepo = FakePrefsRepo()
+
+        shadowOf(context).grantPermissions(Manifest.permission.MANAGE_MEDIA)
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val manageMediaOp = AppOpsManager.permissionToOp(Manifest.permission.MANAGE_MEDIA) ?: "android:manage_media"
+        shadowOf(appOps).setMode(
+            manageMediaOp,
+            Process.myUid(),
+            context.packageName,
+            AppOpsManager.MODE_ALLOWED,
+        )
+        val fakeMediaProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+            ): Int = 1
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 1
+        }
+        fakeMediaProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "media"
+                packageName = context.packageName
+                name = "FakeMediaStoreProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("media", fakeMediaProvider)
+
+        val viewerVm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            exifResolver = LocalExifResolver(context, dispatchers),
+            motionPhotoExtractor = MotionPhotoExtractor(context, dispatchers),
+            dispatchers = dispatchers,
+        )
+        val viewerEffectsJob = launch { viewerVm.effects.collect {} }
+        runCurrent()
+        assertEquals(2L, viewerVm.uiState.value.currentMedia?.id)
+
+        viewerVm.onIntent(MediaViewerIntent.TrashCurrentClicked)
+        runCurrent()
+        assertTrue(mediaRepo.itemsFlow.value.first { it.id == 2L }.isTrashed)
+        // The pager slid to the next item while item 2 was trashed.
+        assertEquals(3L, viewerVm.uiState.value.currentMedia?.id)
+
+        val trashedItem = mediaRepo.itemsFlow.value.first { it.id == 2L }
+        viewerVm.onIntent(MediaViewerIntent.UndoTrashClicked(listOf(trashedItem)))
+        runCurrent()
+        runCurrent()
+
+        assertTrue(!mediaRepo.itemsFlow.value.first { it.id == 2L }.isTrashed)
+        // Undoing the trash must jump back to the restored item, not stay on 3.
+        assertEquals(2L, viewerVm.uiState.value.currentMedia?.id)
+        assertEquals(1, viewerVm.uiState.value.currentIndex)
+        viewerEffectsJob.cancel()
+    }
+
+    @Test
     fun `trash detail supports explicit select button and viewer trash mode supports restore and permanent delete`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val dispatchers = testDispatchers()

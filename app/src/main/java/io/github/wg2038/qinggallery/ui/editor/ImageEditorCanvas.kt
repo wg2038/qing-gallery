@@ -71,6 +71,9 @@ fun ImageEditorCanvas(
     val latestCropRect by rememberUpdatedState(cropRect)
     val latestOnCropDrag by rememberUpdatedState(onCropDrag)
     val latestOnCommit by rememberUpdatedState(onStrokeCommitted)
+    // pointerInput only restarts on its keys, so the drag handler must read
+    // the tool through an updated-state delegate instead of capturing it.
+    val latestMarkupTool by rememberUpdatedState(markupTool)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -157,7 +160,7 @@ fun ImageEditorCanvas(
                                         x = (change.position.x / fitW).coerceIn(0f, 1f),
                                         y = (change.position.y / fitH).coerceIn(0f, 1f),
                                     )
-                                    if (markupTool == MarkupTool.RECTANGLE || markupTool == MarkupTool.ARROW) {
+                                    if (latestMarkupTool == MarkupTool.RECTANGLE || latestMarkupTool == MarkupTool.ARROW) {
                                         if (activePoints.size >= 2) {
                                             activePoints[activePoints.lastIndex] = pt
                                         } else {

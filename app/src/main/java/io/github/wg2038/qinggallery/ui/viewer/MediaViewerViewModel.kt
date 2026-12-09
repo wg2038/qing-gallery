@@ -93,6 +93,10 @@ class MediaViewerViewModel(
     private var exifPreloadMediaId: Long? = null
     private var motionProbeJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
+    // Explicit jump-back target after undoing a trash: the restored item must
+    // win over the page the viewer slid to while it was gone, which the
+    // plain currentMedia/lastAnchor resolution would otherwise keep.
+    private var pendingRestoreTargetId: Long? = null
 
     init {
         loadPreferences()
@@ -123,9 +127,13 @@ class MediaViewerViewModel(
                     setState { copy(items = emptyList(), hasLoadedLibrary = true) }
                     return@collect
                 }
-                val targetId = currentState.currentMedia?.id ?: lastAnchorId
-                val resolvedIdx = items.indexOfFirst { it.id == targetId }
-                    .let { idx -> if (idx >= 0) idx else currentState.currentIndex.coerceIn(0, items.lastIndex) }
+                val restoreTargetId = pendingRestoreTargetId
+                val targetId = restoreTargetId ?: currentState.currentMedia?.id ?: lastAnchorId
+                val hitIndex = items.indexOfFirst { it.id == targetId }
+                if (restoreTargetId != null && hitIndex >= 0) {
+                    pendingRestoreTargetId = null
+                }
+                val resolvedIdx = if (hitIndex >= 0) hitIndex else currentState.currentIndex.coerceIn(0, items.lastIndex)
                 lastAnchorId = items[resolvedIdx].id
                 setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
                 probeMotionPhotoFor(items[resolvedIdx])
@@ -138,6 +146,8 @@ class MediaViewerViewModel(
     override fun onIntent(intent: MediaViewerIntent) {
         when (intent) {
             is MediaViewerIntent.PageChanged -> {
+                // Manual paging supersedes any pending jump-back target.
+                pendingRestoreTargetId = null
                 val safeIdx = intent.pageIndex.coerceIn(0, (currentState.items.size - 1).coerceAtLeast(0))
                 val item = currentState.items.getOrNull(safeIdx)
                 if (item != null) {
@@ -286,6 +296,7 @@ class MediaViewerViewModel(
                 val ids = items.map { it.id }
                 val uris = items.map { it.contentUri.toUri() }
                 lastAnchorId = ids.first()
+                pendingRestoreTargetId = ids.first()
                 viewModelScope.launch {
                     if (SystemMediaRequests.canManageMedia(appContext)) {
                         val ok = withContext(dispatchers.io) {

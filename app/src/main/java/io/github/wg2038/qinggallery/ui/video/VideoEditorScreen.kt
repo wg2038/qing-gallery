@@ -158,16 +158,33 @@ fun VideoEditorScreen(
         exoPlayer.setPlaybackSpeed(state.playbackSpeed)
     }
 
-    LaunchedEffect(exoPlayer, state.trimStartMs, state.trimEndMs) {
+    // Trim bounds are read through updated-state delegates so dragging a trim
+    // handle does not tear down and restart this polling coroutine on every
+    // state change.
+    val latestTrimStartMs by rememberUpdatedState(state.trimStartMs)
+    val latestTrimEndMs by rememberUpdatedState(state.trimEndMs)
+    LaunchedEffect(exoPlayer) {
+        var lastPushedPositionMs = -1L
+        var lastPushedIsPlaying = false
         while (isActive) {
             val dur = exoPlayer.duration
             if (dur > 0L) viewModel.onIntent(VideoEditorIntent.UpdateDurationIfUnknown(dur))
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-            if (exoPlayer.isPlaying && state.trimEndMs > state.trimStartMs && pos >= state.trimEndMs) {
-                exoPlayer.seekTo(state.trimStartMs)
+            val playing = exoPlayer.isPlaying
+            val trimStartMs = latestTrimStartMs
+            val trimEndMs = latestTrimEndMs
+            if (playing && trimEndMs > trimStartMs && pos >= trimEndMs) {
+                exoPlayer.seekTo(trimStartMs)
             }
-            viewModel.onIntent(VideoEditorIntent.UpdatePlaybackPosition(pos, exoPlayer.isPlaying))
-            delay(80L)
+            // While paused the position cannot move on its own: skip the
+            // redundant 80ms state pushes and poll slower until playback or
+            // a seek changes something.
+            if (playing || pos != lastPushedPositionMs || playing != lastPushedIsPlaying) {
+                viewModel.onIntent(VideoEditorIntent.UpdatePlaybackPosition(pos, playing))
+                lastPushedPositionMs = pos
+                lastPushedIsPlaying = playing
+            }
+            delay(if (playing) 80L else 250L)
         }
     }
 

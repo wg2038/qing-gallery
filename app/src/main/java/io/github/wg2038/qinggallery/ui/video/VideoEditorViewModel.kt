@@ -407,22 +407,13 @@ class VideoEditorViewModel(
         rotationDegreesCw: Int,
     ): Boolean = suspendCancellableCoroutine { cont ->
         val progressHolder = ProgressHolder()
-        val pollJob = viewModelScope.launch(dispatchers.main) {
-            while (isActive) {
-                val t = activeTransformer ?: break
-                val state = t.getProgress(progressHolder)
-                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                    setState { copy(exportProgressPercent = progressHolder.progress.coerceIn(0, 99)) }
-                }
-                delay(150L)
-            }
-        }
+        var pollJob: Job? = null
 
         val transformer = Transformer.Builder(appContext)
             .addListener(
                 object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                        pollJob.cancel()
+                        pollJob?.cancel()
                         if (cont.isActive) cont.resume(true)
                     }
 
@@ -431,12 +422,14 @@ class VideoEditorViewModel(
                         exportResult: ExportResult,
                         exportException: ExportException,
                     ) {
-                        pollJob.cancel()
+                        pollJob?.cancel()
                         if (cont.isActive) cont.resume(false)
                     }
                 },
             )
             .build()
+        // Assign before starting so the poller below can never observe a null
+        // transformer and exit (or read a stale one from a previous export).
         activeTransformer = transformer
 
         val mediaBuilder = Media3Item.Builder().setUri(sourceUri)
@@ -475,18 +468,32 @@ class VideoEditorViewModel(
             .build()
 
         cont.invokeOnCancellation {
-            pollJob.cancel()
+            pollJob?.cancel()
             try {
                 transformer.cancel()
             } catch (_: RuntimeException) {
                 // Transformer already stopped.
             }
         }
-        try {
+        val started = try {
             transformer.start(edited, outputFile.absolutePath)
+            true
         } catch (_: RuntimeException) {
-            pollJob.cancel()
+            false
+        }
+        if (!started) {
             if (cont.isActive) cont.resume(false)
+        } else {
+            pollJob = viewModelScope.launch(dispatchers.main) {
+                while (isActive && cont.isActive) {
+                    val t = activeTransformer ?: break
+                    val state = t.getProgress(progressHolder)
+                    if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                        setState { copy(exportProgressPercent = progressHolder.progress.coerceIn(0, 99)) }
+                    }
+                    delay(150L)
+                }
+            }
         }
     }
 

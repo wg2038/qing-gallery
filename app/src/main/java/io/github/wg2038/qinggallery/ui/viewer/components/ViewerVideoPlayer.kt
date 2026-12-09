@@ -103,6 +103,10 @@ fun ViewerVideoPlayer(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // Playback speed lives here, above the controls overlay: the overlay is
+    // disposed whenever AnimatedVisibility hides it, which used to reset the
+    // remembered speed index to 1.0x on every hide/show cycle.
+    var speedIndex by remember(media.id) { mutableIntStateOf(1) } // 1.0f
     val thumbCacheKey = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
         val key320 = "ms_thumb_${media.id}_${media.dateModifiedSeconds}_320"
@@ -137,6 +141,7 @@ fun ViewerVideoPlayer(
                             ),
                         )
                         .memoryCacheKey(thumbCacheKey)
+                        .diskCacheKey(thumbCacheKey)
                         .placeholderMemoryCacheKey(thumbCacheKey)
                         .build()
                 },
@@ -282,6 +287,7 @@ fun ViewerVideoPlayer(
                             ),
                         )
                         .memoryCacheKey(thumbCacheKey)
+                        .diskCacheKey(thumbCacheKey)
                         .placeholderMemoryCacheKey(thumbCacheKey)
                         .build()
                 },
@@ -344,6 +350,8 @@ fun ViewerVideoPlayer(
                 isPlaying = isPlaying,
                 isMuted = isMuted,
                 onToggleMute = onToggleMute,
+                speedIndex = speedIndex,
+                onSpeedIndexChange = { speedIndex = it },
             )
         }
     }
@@ -407,12 +415,13 @@ private fun ViewerVideoControlsOverlay(
     isPlaying: Boolean,
     isMuted: Boolean,
     onToggleMute: () -> Unit,
+    speedIndex: Int,
+    onSpeedIndexChange: (Int) -> Unit,
 ) {
     var durationMs by remember(mediaId) { mutableLongStateOf(fallbackDurationMillis.coerceAtLeast(1L)) }
     var positionMs by remember(mediaId) { mutableLongStateOf(0L) }
     var isScrubbing by remember(mediaId) { mutableStateOf(false) }
     var scrubPositionMs by remember(mediaId) { mutableLongStateOf(0L) }
-    var speedIndex by remember(mediaId) { mutableIntStateOf(1) } // 1.0f
 
     LaunchedEffect(exoPlayer, speedIndex) {
         exoPlayer.setPlaybackSpeed(PLAYBACK_SPEEDS[speedIndex])
@@ -490,7 +499,7 @@ private fun ViewerVideoControlsOverlay(
                         .clip(QingShapeTokens.Pill)
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable {
-                            speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size
+                            onSpeedIndexChange((speedIndex + 1) % PLAYBACK_SPEEDS.size)
                         },
                 ) {
                     Row(

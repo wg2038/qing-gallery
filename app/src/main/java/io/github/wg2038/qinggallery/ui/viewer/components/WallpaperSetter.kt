@@ -18,6 +18,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.WallpaperCropMath
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 sealed interface WallpaperApplyResult {
@@ -102,6 +103,8 @@ object WallpaperSetter {
             } else {
                 WallpaperApplyResult.Success
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Throwable) {
             WallpaperApplyResult.FallbackToSystemChooser
         } finally {

@@ -5,7 +5,10 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -41,11 +44,20 @@ fun MotionPhotoVideoOverlay(
         }
     }
 
+    // Volume was only applied at player creation; toggling mute during
+    // playback now updates the live player.
+    LaunchedEffect(exoPlayer, isMuted) {
+        exoPlayer.volume = if (isMuted) 0f else 1f
+    }
+
+    // The listener outlives single compositions; always invoke the latest callback.
+    val latestOnPlaybackEnded by rememberUpdatedState(onPlaybackEnded)
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && !loopWhilePlaying) {
-                    onPlaybackEnded()
+                    latestOnPlaybackEnded()
                 }
             }
         }
