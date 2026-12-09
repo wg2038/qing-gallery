@@ -1,6 +1,12 @@
 package io.github.wg2038.qinggallery.ui.video
 
+import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoEditorContractTest {
@@ -34,5 +40,150 @@ class VideoEditorContractTest {
         val slowState = state.copy(playbackSpeed = 0.5f, rotationQuarterTurns = 4)
         assertEquals(16_000L, slowState.effectiveDurationMs)
         assertEquals(0, slowState.rotationDegrees)
+    }
+
+    @Test
+    fun `default state is clean, trim only, and has an identity colour matrix`() {
+        val state = VideoEditorUiState(durationMs = 10_000L, trimEndMs = 10_000L)
+        assertFalse(state.hasAnyEdits)
+        assertFalse(state.hasVisualEdits)
+        assertFalse(state.hasColorEdits)
+        assertTrue(state.isTrimOnlyExport)
+        assertTrue(ImageEditorMath.isIdentityColorMatrix4x5(state.colorMatrix4x5))
+    }
+
+    @Test
+    fun `filter and intensity drive colour edits and the derived matrix`() {
+        val filtered = VideoEditorUiState(
+            durationMs = 10_000L,
+            trimEndMs = 10_000L,
+            filterPreset = EditorFilterPreset.L_CLASSIC,
+        )
+        assertTrue(filtered.hasColorEdits)
+        assertTrue(filtered.hasVisualEdits)
+        assertTrue(filtered.hasAnyEdits)
+        assertFalse(filtered.isTrimOnlyExport)
+        assertFalse(ImageEditorMath.isIdentityColorMatrix4x5(filtered.colorMatrix4x5))
+
+        val fadedOut = filtered.copy(filterIntensity = 0f)
+        assertFalse(fadedOut.hasColorEdits)
+        assertTrue(ImageEditorMath.isIdentityColorMatrix4x5(fadedOut.colorMatrix4x5))
+
+        val halfStrength = filtered.copy(filterIntensity = 0.5f)
+        val fullCoeff = filtered.colorMatrix4x5[0]
+        assertEquals((1f + fullCoeff) * 0.5f, halfStrength.colorMatrix4x5[0], 0.001f)
+    }
+
+    @Test
+    fun `mirror is a visual edit outside the colour matrix and compare clears the preview`() {
+        val mirrored = VideoEditorUiState(
+            durationMs = 10_000L,
+            trimEndMs = 10_000L,
+            flipHorizontal = true,
+            filterPreset = EditorFilterPreset.Z_WARM,
+        )
+        assertTrue(mirrored.hasVisualEdits)
+        assertFalse(mirrored.isTrimOnlyExport)
+        assertFalse(ImageEditorMath.isIdentityColorMatrix4x5(mirrored.colorMatrix4x5))
+
+        val comparing = mirrored.copy(isComparingOriginal = true)
+        assertNull(comparing.previewColorMatrix4x5)
+        // Export still uses the edited matrix, not the compare view.
+        assertFalse(ImageEditorMath.isIdentityColorMatrix4x5(comparing.colorMatrix4x5))
+    }
+
+    @Test
+    fun `video adjustments update the shared matrix and clamp to their ranges`() {
+        val brightened = withVideoAdjustmentValue(
+            EditorAdjustments(),
+            VideoAdjustKind.BRIGHTNESS,
+            0.2f,
+        )
+        assertEquals(0.2f, brightened.brightness, 0.001f)
+        val brightState = VideoEditorUiState(adjustments = brightened)
+        assertTrue(brightState.colorMatrix4x5[4] > 0f)
+        assertTrue(brightState.hasColorEdits)
+
+        val contrasted = withVideoAdjustmentValue(
+            EditorAdjustments(),
+            VideoAdjustKind.CONTRAST,
+            1.5f,
+        )
+        assertEquals(1.5f, VideoEditorUiState(adjustments = contrasted).colorMatrix4x5[0], 0.001f)
+
+        val desaturated = withVideoAdjustmentValue(
+            EditorAdjustments(),
+            VideoAdjustKind.SATURATION,
+            0f,
+        )
+        val desatMatrix = VideoEditorUiState(adjustments = desaturated).colorMatrix4x5
+        assertEquals(desatMatrix[0], desatMatrix[5], 0.001f)
+        assertEquals(desatMatrix[0], desatMatrix[10], 0.001f)
+
+        val warmed = withVideoAdjustmentValue(EditorAdjustments(), VideoAdjustKind.WARMTH, 0.5f)
+        val warmMatrix = VideoEditorUiState(adjustments = warmed).colorMatrix4x5
+        assertTrue(warmMatrix[4] > 0f)
+        assertTrue(warmMatrix[14] < 0f)
+
+        val clamped = withVideoAdjustmentValue(
+            EditorAdjustments(),
+            VideoAdjustKind.BRIGHTNESS,
+            10f,
+        )
+        assertEquals(0.45f, clamped.brightness, 0.001f)
+        assertEquals(
+            0.2f,
+            videoAdjustmentValue(brightened, VideoAdjustKind.BRIGHTNESS),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun `only a pure trim qualifies for the lossless export path`() {
+        val base = VideoEditorUiState(
+            durationMs = 12_000L,
+            trimStartMs = 2_000L,
+            trimEndMs = 10_000L,
+        )
+        assertTrue(base.isTrimOnlyExport)
+        assertTrue(base.hasAnyEdits)
+
+        assertFalse(base.copy(playbackSpeed = 2f).isTrimOnlyExport)
+        assertFalse(base.copy(muteAudio = true).isTrimOnlyExport)
+        assertFalse(base.copy(rotationQuarterTurns = 1).isTrimOnlyExport)
+        assertFalse(base.copy(flipHorizontal = true).isTrimOnlyExport)
+        assertFalse(base.copy(exportResolution = VideoExportResolution.HD_720P).isTrimOnlyExport)
+        assertFalse(
+            base.copy(adjustments = EditorAdjustments(brightness = 0.1f)).isTrimOnlyExport,
+        )
+    }
+
+    @Test
+    fun `export resolution caps the long edge, respects rotation, and never upscales`() {
+        assertNull(resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.ORIGINAL))
+        assertEquals(
+            1920 to 1080,
+            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.FULL_HD_1080P),
+        )
+        assertEquals(
+            1280 to 720,
+            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.HD_720P),
+        )
+        // Portrait keeps its orientation under a long-edge cap.
+        assertEquals(
+            720 to 1280,
+            resolveVideoExportSize(1080, 1920, 0, VideoExportResolution.HD_720P),
+        )
+        // A quarter turn swaps the presented axes before resizing.
+        assertEquals(
+            720 to 1280,
+            resolveVideoExportSize(3840, 2160, 1, VideoExportResolution.HD_720P),
+        )
+        assertNull(resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P))
+        assertNull(resolveVideoExportSize(0, 0, 0, VideoExportResolution.HD_720P))
+        // Odd source dimensions floor to even encoder-friendly sizes.
+        val odd = resolveVideoExportSize(1919, 1079, 0, VideoExportResolution.HD_720P)!!
+        assertEquals(0, odd.first % 2)
+        assertEquals(0, odd.second % 2)
     }
 }

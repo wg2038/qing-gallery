@@ -51,6 +51,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
@@ -77,9 +78,15 @@ fun ImageEditorControlsPanel(
             when (state.activeTab) {
                 EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
                 EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
-                EditorTab.FILTER -> FilterPresetsRow(state.filterThumbBitmap, state.filterPreset) {
-                    onIntent(ImageEditorIntent.SelectFilterPreset(it))
-                }
+                EditorTab.FILTER -> EditorFilterControls(
+                    thumbBitmap = state.filterThumbBitmap,
+                    selectedPreset = state.filterPreset,
+                    filterIntensity = state.filterIntensity,
+                    selectedCategory = state.filterCategory,
+                    onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
+                    onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
+                    onIntensityChange = { onIntent(ImageEditorIntent.SetFilterIntensity(it)) },
+                )
                 EditorTab.MARKUP -> MarkupControls(state, onIntent)
             }
 
@@ -248,20 +255,97 @@ private fun AdjustmentsControls(
     }
 }
 
+/**
+ * Shared filter picker for the image and video editors: category chips,
+ * full-strength preset thumbnails, and an intensity slider that only appears
+ * for a non-original preset so the idle panel stays clean.
+ */
+@Composable
+fun EditorFilterControls(
+    thumbBitmap: Bitmap?,
+    selectedPreset: EditorFilterPreset,
+    filterIntensity: Float,
+    selectedCategory: EditorFilterCategory?,
+    onCategorySelected: (EditorFilterCategory?) -> Unit,
+    onSelectPreset: (EditorFilterPreset) -> Unit,
+    onIntensityChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            FilterChip(
+                selected = selectedCategory == null,
+                onClick = { onCategorySelected(null) },
+                label = { Text(stringResource(R.string.editor_filter_category_all)) },
+            )
+            EditorFilterCategory.entries.forEach { category ->
+                FilterChip(
+                    selected = selectedCategory == category,
+                    onClick = { onCategorySelected(category) },
+                    label = { Text(stringResource(filterCategoryLabelRes(category))) },
+                )
+            }
+        }
+        FilterPresetsRow(
+            thumbBitmap = thumbBitmap,
+            selectedPreset = selectedPreset,
+            selectedCategory = selectedCategory,
+            onSelect = onSelectPreset,
+        )
+        AnimatedVisibility(visible = selectedPreset != EditorFilterPreset.ORIGINAL) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.editor_filter_intensity_value,
+                        (filterIntensity.coerceIn(0f, 1f) * 100f).roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(42.dp),
+                )
+                Slider(
+                    value = filterIntensity.coerceIn(0f, 1f),
+                    onValueChange = onIntensityChange,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun FilterPresetsRow(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
+    selectedCategory: EditorFilterCategory?,
     onSelect: (EditorFilterPreset) -> Unit,
 ) {
     val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap?.asImageBitmap() }
+    val presets = remember(selectedCategory) {
+        ImageEditorMath.presetsForCategory(selectedCategory)
+    }
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(EditorFilterPreset.entries) { preset ->
+        items(presets) { preset ->
             val matrix = remember(preset) {
-                ImageEditorMath.buildCombinedColorMatrix4x5(EditorAdjustments(), preset)
+                ImageEditorMath.buildPresetColorMatrix4x5(preset)
             }
             val selected = preset == selectedPreset
             Column(
@@ -412,8 +496,24 @@ private fun adjustLabelRes(kind: AdjustSliderKind): Int = when (kind) {
     AdjustSliderKind.SHARPNESS -> R.string.editor_adj_sharpness
 }
 
+private fun filterCategoryLabelRes(category: EditorFilterCategory): Int = when (category) {
+    EditorFilterCategory.MASTER_OPTIC -> R.string.editor_filter_category_master
+    EditorFilterCategory.FILM -> R.string.editor_filter_category_film
+    EditorFilterCategory.CLASSIC -> R.string.editor_filter_category_classic
+}
+
 private fun filterLabelRes(preset: EditorFilterPreset): Int = when (preset) {
     EditorFilterPreset.ORIGINAL -> R.string.editor_filter_original
+    EditorFilterPreset.L_CLASSIC -> R.string.editor_filter_l_classic
+    EditorFilterPreset.L_VIVID -> R.string.editor_filter_l_vivid
+    EditorFilterPreset.L_MONO -> R.string.editor_filter_l_mono
+    EditorFilterPreset.H_NATURAL -> R.string.editor_filter_h_natural
+    EditorFilterPreset.H_DUSK_BLUE -> R.string.editor_filter_h_dusk_blue
+    EditorFilterPreset.Z_NATURAL -> R.string.editor_filter_z_natural
+    EditorFilterPreset.Z_WARM -> R.string.editor_filter_z_warm
+    EditorFilterPreset.FILM_SLIDE_CLASSIC -> R.string.editor_filter_film_slide
+    EditorFilterPreset.FILM_PORTRAIT_NEGATIVE -> R.string.editor_filter_film_portrait
+    EditorFilterPreset.FILM_STREET_CHROME -> R.string.editor_filter_film_street
     EditorFilterPreset.VIVID -> R.string.editor_filter_vivid
     EditorFilterPreset.WARM_FILM -> R.string.editor_filter_warm_film
     EditorFilterPreset.COOL_CINEMA -> R.string.editor_filter_cool

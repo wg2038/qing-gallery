@@ -2,10 +2,15 @@ package io.github.wg2038.qinggallery.ui.video
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
@@ -14,10 +19,13 @@ import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -30,6 +38,9 @@ import io.github.wg2038.qinggallery.data.media.MediaStoreExportHelper
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -148,6 +159,56 @@ class VideoEditorViewModel(
             VideoEditorIntent.Rotate90Clockwise -> {
                 setState { copy(rotationQuarterTurns = rotationQuarterTurns + 1) }
             }
+            VideoEditorIntent.ToggleFlipHorizontal -> {
+                setState { copy(flipHorizontal = !flipHorizontal) }
+            }
+            is VideoEditorIntent.SelectTab -> setState { copy(activeTab = intent.tab) }
+            is VideoEditorIntent.SetComparingOriginal -> {
+                setState { copy(isComparingOriginal = intent.active) }
+            }
+            is VideoEditorIntent.SelectFilterPreset -> {
+                setState { copy(filterPreset = intent.preset) }
+            }
+            is VideoEditorIntent.SetFilterIntensity -> {
+                setState { copy(filterIntensity = intent.intensity.coerceIn(0f, 1f)) }
+            }
+            is VideoEditorIntent.SelectFilterCategory -> {
+                setState { copy(filterCategory = intent.category) }
+            }
+            is VideoEditorIntent.SelectAdjustKind -> {
+                setState { copy(activeAdjustKind = intent.kind) }
+            }
+            is VideoEditorIntent.UpdateAdjustmentValue -> {
+                val updated = withVideoAdjustmentValue(
+                    currentState.adjustments,
+                    intent.kind,
+                    intent.value,
+                )
+                setState { copy(adjustments = updated) }
+            }
+            is VideoEditorIntent.SelectExportResolution -> {
+                setState { copy(exportResolution = intent.resolution) }
+            }
+            VideoEditorIntent.ResetAllEdits -> {
+                setState {
+                    copy(
+                        trimStartMs = 0L,
+                        trimEndMs = durationMs,
+                        currentPositionMs = 0L,
+                        muteAudio = false,
+                        playbackSpeed = 1f,
+                        rotationQuarterTurns = 0,
+                        flipHorizontal = false,
+                        filterPreset = EditorFilterPreset.ORIGINAL,
+                        filterIntensity = 1f,
+                        filterCategory = null,
+                        adjustments = EditorAdjustments(),
+                        exportResolution = VideoExportResolution.ORIGINAL,
+                        isComparingOriginal = false,
+                    )
+                }
+                sendEffect(VideoEditorEffect.SeekPlayerTo(0L))
+            }
             is VideoEditorIntent.SeekTo -> {
                 val clamped = intent.positionMs.coerceIn(0L, currentState.durationMs.coerceAtLeast(0L))
                 setState { copy(currentPositionMs = clamped) }
@@ -185,6 +246,14 @@ class VideoEditorViewModel(
                 muteAudio = false,
                 playbackSpeed = 1f,
                 rotationQuarterTurns = 0,
+                flipHorizontal = false,
+                filterPreset = EditorFilterPreset.ORIGINAL,
+                filterIntensity = 1f,
+                filterCategory = null,
+                adjustments = EditorAdjustments(),
+                exportResolution = VideoExportResolution.ORIGINAL,
+                isComparingOriginal = false,
+                activeTab = VideoEditorTab.TRIM,
                 timelineThumbnails = emptyList(),
                 isLoadingThumbnails = dur > 0L,
             )
@@ -271,21 +340,30 @@ class VideoEditorViewModel(
         if (currentState.isExtractingFrame) return
         val positionUs = currentState.currentPositionMs.coerceAtLeast(0L) * 1000L
         val rotationDeg = currentState.rotationDegrees
+        val flip = currentState.flipHorizontal
+        // Snapshot the WYSIWYG colour state (filter + adjustments) up front so
+        // the extracted frame matches the preview even if the user keeps
+        // dragging sliders while the retriever runs.
+        val colorMatrix = currentState.colorMatrix4x5.copyOf()
         setState { copy(isExtractingFrame = true) }
 
         viewModelScope.launch {
             val saved = withContext(dispatchers.io) {
                 val retriever = MediaMetadataRetriever()
-                var frameToRecycle: Bitmap? = null
+                val ownedFrames = mutableListOf<Bitmap>()
                 try {
                     retriever.setDataSource(appContext, media.contentUri.toUri())
                     val rawFrame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: return@withContext null
-                    frameToRecycle = rawFrame
-                    val orientedFrame = if (rotationDeg != 0) {
-                        val matrix = Matrix().apply { postRotate(rotationDeg.toFloat()) }
-                        Bitmap.createBitmap(
+                    ownedFrames += rawFrame
+                    var working = rawFrame
+                    if (rotationDeg != 0 || flip) {
+                        val matrix = Matrix().apply {
+                            if (flip) postScale(-1f, 1f)
+                            if (rotationDeg != 0) postRotate(rotationDeg.toFloat())
+                        }
+                        val oriented = Bitmap.createBitmap(
                             rawFrame,
                             0,
                             0,
@@ -293,19 +371,26 @@ class VideoEditorViewModel(
                             rawFrame.height,
                             matrix,
                             true,
-                        ).also { rotated ->
-                            if (rotated !== rawFrame) {
-                                frameToRecycle = rotated
-                                rawFrame.recycle()
-                            }
-                        }
-                    } else {
-                        rawFrame
+                        )
+                        if (oriented !== working) ownedFrames += oriented
+                        working = oriented
                     }
-                    frameToRecycle = orientedFrame
+                    if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix)) {
+                        val filtered = createBitmap(
+                            working.width,
+                            working.height,
+                            Bitmap.Config.ARGB_8888,
+                        )
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                            colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrix))
+                        }
+                        Canvas(filtered).drawBitmap(working, 0f, 0f, paint)
+                        ownedFrames += filtered
+                        working = filtered
+                    }
                     MediaStoreExportHelper.saveBitmapToPictures(
                         context = appContext,
-                        bitmap = orientedFrame,
+                        bitmap = working,
                         filePrefix = "QING_FRAME",
                     )
                 } catch (ce: CancellationException) {
@@ -315,7 +400,7 @@ class VideoEditorViewModel(
                 } catch (_: RuntimeException) {
                     null
                 } finally {
-                    frameToRecycle?.let { if (!it.isRecycled) it.recycle() }
+                    ownedFrames.forEach { if (!it.isRecycled) it.recycle() }
                     try {
                         retriever.release()
                     } catch (_: RuntimeException) {
@@ -340,6 +425,16 @@ class VideoEditorViewModel(
         val mute = currentState.muteAudio
         val speed = currentState.playbackSpeed
         val rotationDeg = currentState.rotationDegrees
+        val flip = currentState.flipHorizontal
+        val colorMatrix = currentState.colorMatrix4x5.copyOf()
+        val hasVisualEdits = currentState.hasVisualEdits
+        val trimOnly = currentState.isTrimOnlyExport
+        val exportSize = resolveVideoExportSize(
+            sourceWidth = media.width,
+            sourceHeight = media.height,
+            rotationQuarterTurns = currentState.rotationQuarterTurns,
+            resolution = currentState.exportResolution,
+        )
         setState { copy(isExportingVideo = true, exportProgressPercent = 0) }
         sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
@@ -361,6 +456,11 @@ class VideoEditorViewModel(
                     muteAudio = mute,
                     playbackSpeed = speed,
                     rotationDegreesCw = rotationDeg,
+                    flipHorizontal = flip,
+                    colorMatrix4x5 = colorMatrix,
+                    exportSize = exportSize,
+                    trimOnly = trimOnly,
+                    hasVisualEdits = hasVisualEdits,
                 )
                 if (!success) {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
@@ -405,11 +505,21 @@ class VideoEditorViewModel(
         muteAudio: Boolean,
         playbackSpeed: Float,
         rotationDegreesCw: Int,
+        flipHorizontal: Boolean,
+        colorMatrix4x5: FloatArray,
+        exportSize: Pair<Int, Int>?,
+        trimOnly: Boolean,
+        hasVisualEdits: Boolean,
     ): Boolean = suspendCancellableCoroutine { cont ->
         val progressHolder = ProgressHolder()
         var pollJob: Job? = null
 
         val transformer = Transformer.Builder(appContext)
+            // Media3 1.3.0 name for the lossless MP4 edit-list trim path
+            // (renamed experimentalSetMp4EditListTrimEnabled in later releases).
+            // Only a pure trim may take it; any visual/speed/mute/resize change
+            // forces a full re-encode below.
+            .experimentalSetTrimOptimizationEnabled(trimOnly)
             .addListener(
                 object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -445,12 +555,27 @@ class VideoEditorViewModel(
         val videoEffects = mutableListOf<Effect>()
         val audioProcessors = mutableListOf<AudioProcessor>()
 
+        // Mirror first, then rotate — the same order the preview applies via
+        // graphicsLayer. Media3 rotation is CCW ( GL y-up ), hence conversion.
         val normalizedCw = ((rotationDegreesCw % 360) + 360) % 360
-        if (normalizedCw != 0) {
+        if (normalizedCw != 0 || flipHorizontal) {
             val ccwDegrees = ((360 - normalizedCw) % 360).toFloat()
             videoEffects += ScaleAndRotateTransformation.Builder()
+                .setScale(if (flipHorizontal) -1f else 1f, 1f)
                 .setRotationDegrees(ccwDegrees)
                 .build()
+        }
+
+        exportSize?.let { (targetWidth, targetHeight) ->
+            videoEffects += Presentation.createForWidthAndHeight(
+                targetWidth,
+                targetHeight,
+                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+            )
+        }
+
+        if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix4x5)) {
+            videoEffects += FixedColorMatrixEffect(colorMatrix4x5)
         }
 
         if (abs(playbackSpeed - 1f) > 0.01f) {
@@ -476,7 +601,17 @@ class VideoEditorViewModel(
             }
         }
         val started = try {
-            transformer.start(edited, outputFile.absolutePath)
+            if (hasVisualEdits) {
+                // Colour/geometry effects on (possibly HDR) input: tone-map
+                // HDR to SDR through OpenGL so the matrix cannot blow out to
+                // washed-out whites. SDR inputs are unaffected.
+                val composition = Composition.Builder(EditedMediaItemSequence(edited))
+                    .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+                    .build()
+                transformer.start(composition, outputFile.absolutePath)
+            } else {
+                transformer.start(edited, outputFile.absolutePath)
+            }
             true
         } catch (_: RuntimeException) {
             false
@@ -513,4 +648,22 @@ class VideoEditorViewModel(
     private companion object {
         const val FILMSTRIP_FRAME_COUNT = 8
     }
+}
+
+/**
+ * Media3 `RgbMatrix` backed by the shared 4x5 editor matrix. The default
+ * `toGlShaderProgram` in `RgbMatrix` uploads [glMatrix] (column-major,
+ * translations normalized to 0..1) as the shader's colour transform.
+ */
+@OptIn(UnstableApi::class)
+private class FixedColorMatrixEffect(colorMatrix4x5: FloatArray) : RgbMatrix {
+    private val matrix4x5: FloatArray = colorMatrix4x5.copyOf()
+    private val glMatrix: FloatArray =
+        ImageEditorMath.colorMatrix4x5ToGlColumnMajor4x4(colorMatrix4x5)
+
+    override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray =
+        glMatrix.copyOf()
+
+    override fun isNoOp(width: Int, height: Int): Boolean =
+        ImageEditorMath.isIdentityColorMatrix4x5(matrix4x5)
 }

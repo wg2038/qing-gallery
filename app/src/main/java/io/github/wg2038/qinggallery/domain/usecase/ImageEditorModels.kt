@@ -267,16 +267,41 @@ data class EditorAdjustments(
             sharpness < 0.005f
 }
 
-enum class EditorFilterPreset {
-    ORIGINAL,
-    VIVID,
-    WARM_FILM,
-    COOL_CINEMA,
-    MORNING_FADE,
-    NOIR_BW,
-    FOREST_GREEN,
-    GOLDEN_HOUR,
+enum class EditorFilterCategory {
+    MASTER_OPTIC,
+    FILM,
+    CLASSIC,
 }
+
+/**
+ * Filter presets shared by the image and video editors. Display names live in
+ * string resources and use neutral codenames (L/H/Z optics, film stocks) and
+ * never a camera brand. [category] only drives the filter-tab category chips;
+ * a null chip selection in the UI means "all presets".
+ */
+enum class EditorFilterPreset(val category: EditorFilterCategory) {
+    ORIGINAL(EditorFilterCategory.CLASSIC),
+    L_CLASSIC(EditorFilterCategory.MASTER_OPTIC),
+    L_VIVID(EditorFilterCategory.MASTER_OPTIC),
+    L_MONO(EditorFilterCategory.MASTER_OPTIC),
+    H_NATURAL(EditorFilterCategory.MASTER_OPTIC),
+    H_DUSK_BLUE(EditorFilterCategory.MASTER_OPTIC),
+    Z_NATURAL(EditorFilterCategory.MASTER_OPTIC),
+    Z_WARM(EditorFilterCategory.MASTER_OPTIC),
+    FILM_SLIDE_CLASSIC(EditorFilterCategory.FILM),
+    FILM_PORTRAIT_NEGATIVE(EditorFilterCategory.FILM),
+    FILM_STREET_CHROME(EditorFilterCategory.FILM),
+    VIVID(EditorFilterCategory.CLASSIC),
+    WARM_FILM(EditorFilterCategory.CLASSIC),
+    COOL_CINEMA(EditorFilterCategory.CLASSIC),
+    MORNING_FADE(EditorFilterCategory.CLASSIC),
+    NOIR_BW(EditorFilterCategory.CLASSIC),
+    FOREST_GREEN(EditorFilterCategory.CLASSIC),
+    GOLDEN_HOUR(EditorFilterCategory.CLASSIC),
+}
+
+fun EditorFilterPreset.matchesCategory(category: EditorFilterCategory?): Boolean =
+    category == null || this.category == category
 
 enum class MarkupTool {
     BRUSH,
@@ -311,11 +336,59 @@ object ImageEditorMath {
         return max(scaleW, scaleH).toFloat().coerceAtLeast(1f)
     }
 
+    fun presetsForCategory(category: EditorFilterCategory?): List<EditorFilterPreset> =
+        EditorFilterPreset.entries.filter { it.matchesCategory(category) }
+
+    /** Full-strength preset matrix (no adjustments), used for filter thumbnails. */
+    fun buildPresetColorMatrix4x5(preset: EditorFilterPreset): FloatArray = presetMatrix(preset)
+
+    fun buildPresetColorMatrix4x5(preset: EditorFilterPreset, intensity: Float): FloatArray =
+        lerpColorMatrix4x5(identity(), presetMatrix(preset), intensity)
+
+    /**
+     * Linear interpolation between two 4x5 matrices. [fraction] is clamped to
+     * 0..1 so slider overshoot can never extrapolate past the preset.
+     */
+    fun lerpColorMatrix4x5(from: FloatArray, to: FloatArray, fraction: Float): FloatArray {
+        require(from.size == 20 && to.size == 20) { "Color matrices must be 4x5 (20 floats)" }
+        val t = fraction.coerceIn(0f, 1f)
+        return FloatArray(20) { index -> from[index] + (to[index] - from[index]) * t }
+    }
+
+    fun isIdentityColorMatrix4x5(matrix: FloatArray, epsilon: Float = 0.001f): Boolean {
+        if (matrix.size != 20) return false
+        val identity = identity()
+        return matrix.indices.all { abs(matrix[it] - identity[it]) <= epsilon }
+    }
+
+    /**
+     * Converts an Android 4x5 (row-major, translations in 0..255 space) color
+     * matrix to the OpenGL column-major 4x4 layout expected by Media3
+     * `RgbMatrix` (translations normalized to 0..1 space). Following Media3's
+     * own brightness/contrast matrices, the RGB translation column replaces
+     * the alpha-input column (video frames are opaque, alpha = 1) while the
+     * alpha row — including the homogeneous 1 at [15] — is preserved.
+     */
+    fun colorMatrix4x5ToGlColumnMajor4x4(matrix4x5: FloatArray): FloatArray {
+        require(matrix4x5.size == 20) { "Color matrix must be 4x5 (20 floats)" }
+        val gl = FloatArray(16)
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                gl[col * 4 + row] = matrix4x5[row * 5 + col]
+            }
+        }
+        gl[12] = matrix4x5[4] / 255f
+        gl[13] = matrix4x5[9] / 255f
+        gl[14] = matrix4x5[14] / 255f
+        return gl
+    }
+
     fun buildCombinedColorMatrix4x5(
         adjustments: EditorAdjustments,
         preset: EditorFilterPreset,
+        filterIntensity: Float = 1f,
     ): FloatArray {
-        var result = presetMatrix(preset)
+        var result = buildPresetColorMatrix4x5(preset, filterIntensity)
         if (abs(adjustments.saturation - 1f) > 0.001f) {
             result = concat(saturationMatrix(adjustments.saturation), result)
         }
@@ -381,6 +454,80 @@ object ImageEditorMath {
             1.18f, 0.08f, 0f, 0f, 14f,
             0.04f, 1.05f, 0f, 0f, 6f,
             0f, 0f, 0.82f, 0f, -10f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Master optics: high-contrast German-style tonality, thick warm
+        // red/yellow midtones, restrained cold shadows.
+        EditorFilterPreset.L_CLASSIC -> floatArrayOf(
+            1.16f, 0.06f, 0f, 0f, 6f,
+            0.03f, 1.06f, 0.02f, 0f, 0f,
+            0f, 0.02f, 0.84f, 0f, -6f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Master optic: transparent, crisp colour with clean highlights.
+        EditorFilterPreset.L_VIVID -> concat(
+            contrastAndBrightnessMatrix(1.10f, 2f),
+            saturationMatrix(1.24f),
+        )
+        // Master optic mono: red-channel-weighted silver-halide monochrome.
+        // Every row is shared, with the red coefficient ahead of green.
+        EditorFilterPreset.L_MONO -> concat(
+            contrastAndBrightnessMatrix(1.28f, 14f),
+            floatArrayOf(
+                0.45f, 0.42f, 0.13f, 0f, 0f,
+                0.45f, 0.42f, 0.13f, 0f, 0f,
+                0.45f, 0.42f, 0.13f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+        // Master optic: gentle skin tones, fresh greens, smooth highlights.
+        EditorFilterPreset.H_NATURAL -> floatArrayOf(
+            1.05f, 0.02f, 0f, 0f, 4f,
+            0f, 1.10f, 0.03f, 0f, 6f,
+            0f, 0.03f, 0.98f, 0f, 2f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Master optic: widescreen cinematic dusk — cold cyan shadows,
+        // desaturated earth tones, lifted blue channel.
+        EditorFilterPreset.H_DUSK_BLUE -> floatArrayOf(
+            0.90f, 0.02f, 0.05f, 0f, -2f,
+            0f, 0.99f, 0.07f, 0f, 4f,
+            0.02f, 0.05f, 1.14f, 0f, 12f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Master optic: optically clear, neutral-cool white balance,
+        // limpid blue-cyan rendering.
+        EditorFilterPreset.Z_NATURAL -> floatArrayOf(
+            0.98f, 0f, 0.02f, 0f, -2f,
+            0f, 1.02f, 0.03f, 0f, 1f,
+            0f, 0.03f, 1.10f, 0f, 6f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Master optic: vintage-lens warm glow with a deep rich green.
+        EditorFilterPreset.Z_WARM -> floatArrayOf(
+            1.12f, 0.04f, 0f, 0f, 10f,
+            0.02f, 1.08f, 0.02f, 0f, 6f,
+            0f, 0.05f, 0.88f, 0f, -4f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Film simulation: punchy classic slide transparency.
+        EditorFilterPreset.FILM_SLIDE_CLASSIC -> concat(
+            contrastAndBrightnessMatrix(1.16f, 2f),
+            saturationMatrix(1.34f),
+        )
+        // Film simulation: soft portrait negative — pastel skin, lifted shadows.
+        EditorFilterPreset.FILM_PORTRAIT_NEGATIVE -> floatArrayOf(
+            1.04f, 0.02f, 0f, 0f, 10f,
+            0.01f, 1.00f, 0.02f, 0f, 8f,
+            0f, 0.02f, 0.94f, 0f, 6f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        // Film simulation: street slide — strong contrast, faded blacks,
+        // cyan-green shadows against warm highlights.
+        EditorFilterPreset.FILM_STREET_CHROME -> floatArrayOf(
+            1.10f, 0.03f, 0f, 0f, 8f,
+            0.01f, 1.05f, 0.04f, 0f, 10f,
+            0f, 0.05f, 1.00f, 0f, 8f,
             0f, 0f, 0f, 1f, 0f,
         )
     }

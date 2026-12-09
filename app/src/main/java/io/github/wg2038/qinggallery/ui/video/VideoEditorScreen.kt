@@ -3,6 +3,9 @@
 package io.github.wg2038.qinggallery.ui.video
 
 import android.graphics.Bitmap
+import android.graphics.ColorMatrix as AndroidColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RenderEffect
 import android.view.TextureView
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -93,7 +98,9 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
+import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -225,6 +232,11 @@ fun VideoEditorScreen(
                     }
                 },
                 actions = {
+                    if (state.hasAnyEdits) {
+                        TextButton(onClick = { viewModel.onIntent(VideoEditorIntent.ResetAllEdits) }) {
+                            Text(stringResource(R.string.editor_reset))
+                        }
+                    }
                     Button(
                         enabled = state.selectedMedia != null && state.durationMs > 0L && !state.isExportingVideo,
                         onClick = { viewModel.onIntent(VideoEditorIntent.ExportTrimmedVideo) },
@@ -241,7 +253,7 @@ fun VideoEditorScreen(
         },
         bottomBar = {
             if (state.selectedMedia != null) {
-                VideoTrimControlsPanel(
+                VideoEditorControlsPanel(
                     state = state,
                     onIntent = viewModel::onIntent,
                 )
@@ -279,11 +291,53 @@ fun VideoEditorScreen(
                     videoWidth = videoWidth,
                     videoHeight = videoHeight,
                     rotationQuarterTurns = state.rotationQuarterTurns,
+                    flipHorizontal = state.flipHorizontal,
+                    previewColorMatrix4x5 = state.previewColorMatrix4x5,
                     onTogglePlayPause = { viewModel.onIntent(VideoEditorIntent.TogglePlayPause) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(14.dp),
                 )
+
+                if (state.hasVisualEdits) {
+                    Surface(
+                        shape = QingShapeTokens.Pill,
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp,
+                        color = if (state.isComparingOriginal) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(18.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        viewModel.onIntent(VideoEditorIntent.SetComparingOriginal(true))
+                                        tryAwaitRelease()
+                                        viewModel.onIntent(VideoEditorIntent.SetComparingOriginal(false))
+                                    },
+                                )
+                            },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = stringResource(
+                                    if (state.isComparingOriginal) R.string.editor_original_badge
+                                    else R.string.video_hold_compare,
+                                ),
+                                style = MaterialTheme.typography.labelMedium.emphasized(),
+                            )
+                        }
+                    }
+                }
 
                 if (state.isExportingVideo) {
                     Surface(
@@ -337,10 +391,32 @@ private fun RotatedVideoStagePreview(
     videoWidth: Float,
     videoHeight: Float,
     rotationQuarterTurns: Int,
+    flipHorizontal: Boolean,
+    previewColorMatrix4x5: FloatArray?,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val context = LocalContext.current
+    // One TextureView for the whole preview: filter/adjust changes only swap
+    // its RenderEffect, never rebuild the ExoPlayer GL pipeline.
+    val textureView = remember { TextureView(context) }
+    // The state derives a fresh FloatArray per read; key on its content so a
+    // playback-position recomposition does not re-apply the same effect.
+    val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
+        previewColorMatrix4x5
+    }
+    LaunchedEffect(textureView, stableMatrix) {
+        textureView.setRenderEffect(
+            stableMatrix
+                ?.takeUnless { ImageEditorMath.isIdentityColorMatrix4x5(it) }
+                ?.let { matrix ->
+                    RenderEffect.createColorFilterEffect(
+                        ColorMatrixColorFilter(AndroidColorMatrix(matrix)),
+                    )
+                },
+        )
+    }
     val animatedRotation by animateFloatAsState(
         targetValue = rotationQuarterTurns * 90f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -382,11 +458,10 @@ private fun RotatedVideoStagePreview(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    TextureView(ctx).also { tv ->
-                        exoPlayer.setVideoTextureView(tv)
-                    }
+                    textureView.also { tv -> exoPlayer.setVideoTextureView(tv) }
                 },
                 onRelease = { tv ->
+                    tv.setRenderEffect(null)
                     exoPlayer.clearVideoTextureView(tv)
                 },
                 modifier = Modifier
@@ -396,6 +471,7 @@ private fun RotatedVideoStagePreview(
                     )
                     .graphicsLayer {
                         rotationZ = animatedRotation
+                        scaleX = if (flipHorizontal) -1f else 1f
                     },
             )
         }
@@ -403,7 +479,7 @@ private fun RotatedVideoStagePreview(
 }
 
 @Composable
-private fun VideoTrimControlsPanel(
+private fun VideoEditorControlsPanel(
     state: VideoEditorUiState,
     onIntent: (VideoEditorIntent) -> Unit,
     modifier: Modifier = Modifier,
@@ -416,162 +492,314 @@ private fun VideoTrimControlsPanel(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(top = 8.dp, bottom = 6.dp),
         ) {
+            when (state.activeTab) {
+                VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
+                VideoEditorTab.FILTER -> EditorFilterControls(
+                    thumbBitmap = state.timelineThumbnails.getOrNull(
+                        state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
+                    ),
+                    selectedPreset = state.filterPreset,
+                    filterIntensity = state.filterIntensity,
+                    selectedCategory = state.filterCategory,
+                    onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
+                    onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
+                    onIntensityChange = { onIntent(VideoEditorIntent.SetFilterIntensity(it)) },
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
+            }
+
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
             ) {
-                FilledIconButton(
-                    onClick = { onIntent(VideoEditorIntent.TogglePlayPause) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) QingIcons.Pause else QingIcons.Play,
-                        contentDescription = stringResource(
-                            if (state.isPlaying) R.string.viewer_pause else R.string.viewer_play,
-                        ),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.video_trim_range_label,
-                            formatTimestampMs(state.trimStartMs),
-                            formatTimestampMs(state.trimEndMs),
-                        ),
-                        style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "${formatTimestampMs(state.currentPositionMs)} / ${formatTimestampMs(state.durationMs)}",
-                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    val speedSuffix = if (abs(state.playbackSpeed - 1f) > 0.01f) {
-                        " · ${formatVideoSpeedLabel(state.playbackSpeed)}"
-                    } else {
-                        ""
+                VideoEditorTab.entries.forEach { tab ->
+                    val (labelRes, icon) = when (tab) {
+                        VideoEditorTab.TRIM -> R.string.video_tab_trim to QingIcons.Trim
+                        VideoEditorTab.FILTER -> R.string.editor_tab_filters to QingIcons.Filter
+                        VideoEditorTab.ADJUST -> R.string.editor_tab_adjust to QingIcons.Tune
                     }
-                    Text(
-                        text = "${formatTimestampMs(state.effectiveDurationMs)}$speedSuffix",
-                        style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        maxLines = 1,
+                    NavigationBarItem(
+                        selected = state.activeTab == tab,
+                        onClick = { onIntent(VideoEditorIntent.SelectTab(tab)) },
+                        icon = { Icon(icon, contentDescription = null) },
+                        label = { Text(stringResource(labelRes), maxLines = 1) },
                     )
                 }
             }
+        }
+    }
+}
 
-            VideoFilmstripTimeline(
-                thumbnails = state.timelineThumbnails,
-                durationMs = state.durationMs,
-                trimStartMs = state.trimStartMs,
-                trimEndMs = state.trimEndMs,
-                currentPositionMs = state.currentPositionMs,
-                onTrimChanged = { startMs, endMs ->
-                    onIntent(VideoEditorIntent.UpdateTrimRange(startMs, endMs))
+@Composable
+private fun VideoTrimTabContent(
+    state: VideoEditorUiState,
+    onIntent: (VideoEditorIntent) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            FilledIconButton(
+                onClick = { onIntent(VideoEditorIntent.TogglePlayPause) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = if (state.isPlaying) QingIcons.Pause else QingIcons.Play,
+                    contentDescription = stringResource(
+                        if (state.isPlaying) R.string.viewer_pause else R.string.viewer_play,
+                    ),
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.video_trim_range_label,
+                        formatTimestampMs(state.trimStartMs),
+                        formatTimestampMs(state.trimEndMs),
+                    ),
+                    style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${formatTimestampMs(state.currentPositionMs)} / ${formatTimestampMs(state.durationMs)}",
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+
+            Surface(
+                shape = QingShapeTokens.Pill,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                val speedSuffix = if (abs(state.playbackSpeed - 1f) > 0.01f) {
+                    " · ${formatVideoSpeedLabel(state.playbackSpeed)}"
+                } else {
+                    ""
+                }
+                Text(
+                    text = "${formatTimestampMs(state.effectiveDurationMs)}$speedSuffix",
+                    style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        VideoFilmstripTimeline(
+            thumbnails = state.timelineThumbnails,
+            durationMs = state.durationMs,
+            trimStartMs = state.trimStartMs,
+            trimEndMs = state.trimEndMs,
+            currentPositionMs = state.currentPositionMs,
+            onTrimChanged = { startMs, endMs ->
+                onIntent(VideoEditorIntent.UpdateTrimRange(startMs, endMs))
+            },
+            onSeekTo = { positionMs ->
+                onIntent(VideoEditorIntent.SeekTo(positionMs))
+            },
+        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            val speedModified = abs(state.playbackSpeed - 1f) > 0.01f
+            FilterChip(
+                selected = speedModified,
+                onClick = { onIntent(VideoEditorIntent.CyclePlaybackSpeed) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = QingIcons.Speed,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
                 },
-                onSeekTo = { positionMs ->
-                    onIntent(VideoEditorIntent.SeekTo(positionMs))
+                label = {
+                    Text(
+                        text = formatVideoSpeedLabel(state.playbackSpeed),
+                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                    )
                 },
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                val speedModified = abs(state.playbackSpeed - 1f) > 0.01f
-                FilterChip(
-                    selected = speedModified,
-                    onClick = { onIntent(VideoEditorIntent.CyclePlaybackSpeed) },
-                    leadingIcon = {
+            val rotated = state.rotationDegrees != 0
+            FilterChip(
+                selected = rotated,
+                onClick = { onIntent(VideoEditorIntent.Rotate90Clockwise) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = QingIcons.RotateRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = if (rotated) "${state.rotationDegrees}°" else stringResource(R.string.video_rotate_chip),
+                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                    )
+                },
+            )
+
+            FilterChip(
+                selected = state.muteAudio,
+                onClick = { onIntent(VideoEditorIntent.SetMuteAudio(!state.muteAudio)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (state.muteAudio) QingIcons.VolumeOff else QingIcons.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = { Text(stringResource(R.string.video_mute_short)) },
+            )
+
+            FilterChip(
+                selected = state.flipHorizontal,
+                onClick = { onIntent(VideoEditorIntent.ToggleFlipHorizontal) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = QingIcons.Flip,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = { Text(stringResource(R.string.video_flip_short)) },
+            )
+
+            // Single cycling chip keeps the trim row to one thumb-reachable
+            // control instead of three separate resolution chips.
+            FilterChip(
+                selected = state.exportResolution != VideoExportResolution.ORIGINAL,
+                onClick = {
+                    val next = VideoExportResolution.entries[
+                        (state.exportResolution.ordinal + 1) % VideoExportResolution.entries.size
+                    ]
+                    onIntent(VideoEditorIntent.SelectExportResolution(next))
+                },
+                label = {
+                    Text(
+                        stringResource(
+                            when (state.exportResolution) {
+                                VideoExportResolution.ORIGINAL ->
+                                    R.string.video_export_resolution_original
+                                VideoExportResolution.FULL_HD_1080P ->
+                                    R.string.video_export_resolution_1080p
+                                VideoExportResolution.HD_720P ->
+                                    R.string.video_export_resolution_720p
+                            },
+                        ),
+                    )
+                },
+            )
+
+            FilterChip(
+                selected = false,
+                enabled = !state.isExtractingFrame && !state.isExportingVideo,
+                onClick = { onIntent(VideoEditorIntent.ExtractCurrentFrame) },
+                leadingIcon = {
+                    if (state.isExtractingFrame) {
+                        QingMorphingIndicator(modifier = Modifier.size(14.dp))
+                    } else {
                         Icon(
-                            imageVector = QingIcons.Speed,
+                            imageVector = QingIcons.CaptureFrame,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                    },
-                    label = {
-                        Text(
-                            text = formatVideoSpeedLabel(state.playbackSpeed),
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                        )
-                    },
-                )
+                    }
+                },
+                label = { Text(stringResource(R.string.video_extract_frame)) },
+            )
+        }
+    }
+}
 
-                val rotated = state.rotationDegrees != 0
-                FilterChip(
-                    selected = rotated,
-                    onClick = { onIntent(VideoEditorIntent.Rotate90Clockwise) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = QingIcons.RotateRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = if (rotated) "${state.rotationDegrees}°" else stringResource(R.string.video_rotate_chip),
-                            style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                        )
-                    },
-                )
+@Composable
+private fun VideoAdjustTabContent(
+    state: VideoEditorUiState,
+    onIntent: (VideoEditorIntent) -> Unit,
+) {
+    val kind = state.activeAdjustKind
+    val value = videoAdjustmentValue(state.adjustments, kind)
+    val range = videoAdjustmentRange(kind)
+    val defaultValue = when (kind) {
+        VideoAdjustKind.BRIGHTNESS, VideoAdjustKind.WARMTH -> 0f
+        VideoAdjustKind.CONTRAST, VideoAdjustKind.SATURATION -> 1f
+    }
 
-                FilterChip(
-                    selected = state.muteAudio,
-                    onClick = { onIntent(VideoEditorIntent.SetMuteAudio(!state.muteAudio)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (state.muteAudio) QingIcons.VolumeOff else QingIcons.VolumeUp,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    label = { Text(stringResource(R.string.video_mute_short)) },
-                )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val pct = (((value - defaultValue) / ((range.endInclusive - range.start) * 0.5f)) * 100f)
+                .roundToLong()
+                .toInt()
+            Text(
+                text = if (pct > 0) "+$pct" else "$pct",
+                style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(42.dp),
+            )
+            Slider(
+                value = value,
+                onValueChange = { onIntent(VideoEditorIntent.UpdateAdjustmentValue(kind, it)) },
+                valueRange = range,
+                modifier = Modifier.weight(1f),
+            )
+        }
 
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            VideoAdjustKind.entries.forEach { itemKind ->
                 FilterChip(
-                    selected = false,
-                    enabled = !state.isExtractingFrame && !state.isExportingVideo,
-                    onClick = { onIntent(VideoEditorIntent.ExtractCurrentFrame) },
-                    leadingIcon = {
-                        if (state.isExtractingFrame) {
-                            QingMorphingIndicator(modifier = Modifier.size(14.dp))
-                        } else {
-                            Icon(
-                                imageVector = QingIcons.CaptureFrame,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    },
-                    label = { Text(stringResource(R.string.video_extract_frame)) },
+                    selected = itemKind == kind,
+                    onClick = { onIntent(VideoEditorIntent.SelectAdjustKind(itemKind)) },
+                    label = { Text(stringResource(videoAdjustLabelRes(itemKind))) },
                 )
             }
         }
     }
+}
+
+private fun videoAdjustLabelRes(kind: VideoAdjustKind): Int = when (kind) {
+    VideoAdjustKind.BRIGHTNESS -> R.string.editor_adj_brightness
+    VideoAdjustKind.CONTRAST -> R.string.editor_adj_contrast
+    VideoAdjustKind.SATURATION -> R.string.editor_adj_saturation
+    VideoAdjustKind.WARMTH -> R.string.editor_adj_warmth
 }
 
 private enum class FilmstripDragTarget {

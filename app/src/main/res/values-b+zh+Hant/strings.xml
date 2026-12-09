@@ -244,6 +244,22 @@
     <string name="editor_adj_warmth">色溫</string>
     <string name="editor_adj_sharpness">銳利度</string>
     <string name="editor_filter_original">原圖</string>
+    <string name="editor_filter_category_all">全部</string>
+    <string name="editor_filter_category_master">大師光學</string>
+    <string name="editor_filter_category_film">膠片</string>
+    <string name="editor_filter_category_classic">經典</string>
+    <string name="editor_filter_intensity">強度</string>
+    <string name="editor_filter_intensity_value">%1$d%%</string>
+    <string name="editor_filter_l_classic">L·經典</string>
+    <string name="editor_filter_l_vivid">L·生動</string>
+    <string name="editor_filter_l_mono">L·黑白</string>
+    <string name="editor_filter_h_natural">H·自然</string>
+    <string name="editor_filter_h_dusk_blue">H·暮藍</string>
+    <string name="editor_filter_z_natural">Z·自然</string>
+    <string name="editor_filter_z_warm">Z·暖韻</string>
+    <string name="editor_filter_film_slide">經典正片</string>
+    <string name="editor_filter_film_portrait">人像負片</string>
+    <string name="editor_filter_film_street">街拍正片</string>
     <string name="editor_filter_vivid">鮮明</string>
     <string name="editor_filter_warm_film">暖陽底片</string>
     <string name="editor_filter_cool">冷調電影</string>
@@ -268,6 +284,12 @@
     <string name="video_rotate_chip">旋轉</string>
     <string name="video_frame_failed">無法擷取該時間點的畫面</string>
     <string name="video_export_failed">影片匯出失敗</string>
+    <string name="video_tab_trim">剪輯</string>
+    <string name="video_flip_short">翻轉</string>
+    <string name="video_hold_compare">長按對比原片</string>
+    <string name="video_export_resolution_original">原畫</string>
+    <string name="video_export_resolution_1080p" translatable="false">1080p</string>
+    <string name="video_export_resolution_720p" translatable="false">720p</string>
 
     <string name="theme_use_system_font">使用系統預設字型</string>
 

@@ -105,11 +105,12 @@ object ImageEditorRenderer {
         adjustments: EditorAdjustments,
         preset: EditorFilterPreset,
         strokes: List<MarkupStroke>,
+        filterIntensity: Float = 1f,
     ): Bitmap {
         val stage = buildTransformedStageBitmap(source, transform, applyCrop = true)
         val out = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset)
+        val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset, filterIntensity)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
         }

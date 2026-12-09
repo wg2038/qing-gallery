@@ -147,15 +147,35 @@ class ImageEditorViewModel(
             is ImageEditorIntent.SelectAdjustKind -> setState { copy(activeAdjustKind = intent.kind) }
             is ImageEditorIntent.UpdateAdjustmentValue -> {
                 val updated = applyAdjustValue(currentState.adjustments, intent.kind, intent.value)
-                val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(updated, currentState.filterPreset)
+                val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(
+                    updated,
+                    currentState.filterPreset,
+                    currentState.filterIntensity,
+                )
                 setState { copy(adjustments = updated, colorMatrix4x5 = matrix) }
                 if (intent.kind == AdjustSliderKind.SHARPNESS) {
                     rebuildStagePreview()
                 }
             }
             is ImageEditorIntent.SelectFilterPreset -> {
-                val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(currentState.adjustments, intent.preset)
+                val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(
+                    currentState.adjustments,
+                    intent.preset,
+                    currentState.filterIntensity,
+                )
                 setState { copy(filterPreset = intent.preset, colorMatrix4x5 = matrix) }
+            }
+            is ImageEditorIntent.SetFilterIntensity -> {
+                val intensity = intent.intensity.coerceIn(0f, 1f)
+                val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(
+                    currentState.adjustments,
+                    currentState.filterPreset,
+                    intensity,
+                )
+                setState { copy(filterIntensity = intensity, colorMatrix4x5 = matrix) }
+            }
+            is ImageEditorIntent.SelectFilterCategory -> {
+                setState { copy(filterCategory = intent.category) }
             }
             is ImageEditorIntent.SelectMarkupTool -> setState { copy(markupTool = intent.tool) }
             is ImageEditorIntent.SelectMarkupColor -> setState { copy(markupColorArgb = intent.argb) }
@@ -206,6 +226,8 @@ class ImageEditorViewModel(
                         transform = EditorTransformState(),
                         adjustments = EditorAdjustments(),
                         filterPreset = EditorFilterPreset.ORIGINAL,
+                        filterIntensity = 1f,
+                        filterCategory = null,
                         strokes = emptyList(),
                         redoStrokes = emptyList(),
                         colorMatrix4x5 = defaultMatrix,
@@ -229,6 +251,8 @@ class ImageEditorViewModel(
                 transform = EditorTransformState(),
                 adjustments = EditorAdjustments(),
                 filterPreset = EditorFilterPreset.ORIGINAL,
+                filterIntensity = 1f,
+                filterCategory = null,
                 strokes = emptyList(),
                 redoStrokes = emptyList(),
                 colorMatrix4x5 = ImageEditorMath.buildCombinedColorMatrix4x5(
@@ -326,6 +350,7 @@ class ImageEditorViewModel(
                         adjustments = stateSnapshot.adjustments,
                         preset = stateSnapshot.filterPreset,
                         strokes = stateSnapshot.strokes,
+                        filterIntensity = stateSnapshot.filterIntensity,
                     )
                     // Bitmaps are deliberately not recycled here: they are only
                     // referenced by these locals and are left for GC on return.

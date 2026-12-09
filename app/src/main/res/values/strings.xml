@@ -266,6 +266,22 @@
     <string name="editor_adj_warmth">Warmth</string>
     <string name="editor_adj_sharpness">Sharpness</string>
     <string name="editor_filter_original">Original</string>
+    <string name="editor_filter_category_all">All</string>
+    <string name="editor_filter_category_master">Master Optics</string>
+    <string name="editor_filter_category_film">Film</string>
+    <string name="editor_filter_category_classic">Classic</string>
+    <string name="editor_filter_intensity">Intensity</string>
+    <string name="editor_filter_intensity_value">%1$d%%</string>
+    <string name="editor_filter_l_classic">L·Classic</string>
+    <string name="editor_filter_l_vivid">L·Vivid</string>
+    <string name="editor_filter_l_mono">L·Mono</string>
+    <string name="editor_filter_h_natural">H·Natural</string>
+    <string name="editor_filter_h_dusk_blue">H·Dusk Blue</string>
+    <string name="editor_filter_z_natural">Z·Natural</string>
+    <string name="editor_filter_z_warm">Z·Warm</string>
+    <string name="editor_filter_film_slide">Classic Slide</string>
+    <string name="editor_filter_film_portrait">Portrait Negative</string>
+    <string name="editor_filter_film_street">Street Chrome</string>
     <string name="editor_filter_vivid">Vivid</string>
     <string name="editor_filter_warm_film">Warm Film</string>
     <string name="editor_filter_cool">Cool Cinema</string>
@@ -290,6 +306,12 @@
     <string name="video_rotate_chip">Rotate</string>
     <string name="video_frame_failed">Could not extract frame at this position</string>
     <string name="video_export_failed">Failed to export video clip</string>
+    <string name="video_tab_trim">Trim</string>
+    <string name="video_flip_short">Mirror</string>
+    <string name="video_hold_compare">Hold to compare original</string>
+    <string name="video_export_resolution_original">Original</string>
+    <string name="video_export_resolution_1080p" translatable="false">1080p</string>
+    <string name="video_export_resolution_720p" translatable="false">720p</string>
 
     <string name="theme_use_system_font">Use system default font</string>
 
