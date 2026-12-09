@@ -86,10 +86,17 @@ import io.github.wg2038.qinggallery.ui.photos.PhotosScreen
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val MIN_RESUME_SYNC_COOLDOWN_MS = 3_000L
+
+/** Settle time before the resume permission probe, so it never lands on a transition frame. */
+private const val RESUME_PERMISSION_SETTLE_MS = 150L
 private val NavigationRailBreakpoint = 600.dp
 
 internal fun shouldUseNavigationRail(width: Dp): Boolean = width >= NavigationRailBreakpoint
@@ -118,6 +125,11 @@ fun QingMainShell(
     onOpenPlacesMap: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    /**
+     * False while a secondary page covers the shell. The shell keeps rendering (it is a persistent
+     * layer) but must not react to system back or run foreground side effects.
+     */
+    isForeground: Boolean = true,
     modifier: Modifier = Modifier,
     photosGridState: LazyGridState = rememberLazyGridState(),
     albumsGridState: LazyGridState = rememberLazyGridState(),
@@ -128,7 +140,9 @@ fun QingMainShell(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedTab by rememberSaveable { mutableStateOf(QingMainTab.PHOTOS) }
-    var hasVisitedAlbums by rememberSaveable { mutableStateOf(selectedTab == QingMainTab.ALBUMS) }
+    // Tabs are mounted lazily and kept alive once visited. Persisting the visited set would make a
+    // restored session cold-build a hidden grid in the same frame as the visible one.
+    var visitedTabs by remember { mutableStateOf(setOf(selectedTab)) }
     var selectionCount by remember { mutableIntStateOf(0) }
     var selectionAllFavorites by remember { mutableStateOf(false) }
 
@@ -147,8 +161,8 @@ fun QingMainShell(
     }
 
     LaunchedEffect(selectedTab) {
+        if (selectedTab !in visitedTabs) visitedTabs = visitedTabs + selectedTab
         if (selectedTab == QingMainTab.ALBUMS) {
-            hasVisitedAlbums = true
             collectionsViewModel.activateIfNeeded()
         }
     }
@@ -212,29 +226,38 @@ fun QingMainShell(
     var lastResumeSyncElapsedMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(lifecycleOwner) {
+        var permissionProbeJob: Job? = null
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            if (!hasSkippedInitialResume) {
+                // Adding the observer right after composition dispatches a synthetic ON_RESUME; the
+                // snapshot was read for the first frame moments ago, so probing again would only
+                // repeat the same Binder round-trip on the frame that is about to be drawn.
+                hasSkippedInitialResume = true
+                return@LifecycleEventObserver
+            }
+            permissionProbeJob?.cancel()
+            permissionProbeJob = coroutineScope.launch {
+                delay(RESUME_PERMISSION_SETTLE_MS)
                 val previousLevel = permissionSnapshot.accessLevel
-                val refreshed = MediaPermissionChecker.readSnapshot(context)
-                permissionSnapshot = refreshed
-                val permissionChanged = refreshed.accessLevel != previousLevel
-                if (!hasSkippedInitialResume) {
-                    hasSkippedInitialResume = true
-                    if (permissionChanged) {
-                        lastResumeSyncElapsedMs = SystemClock.elapsedRealtime()
-                        photosViewModel.onIntent(PhotosIntent.SyncRequested)
-                    }
-                    return@LifecycleEventObserver
+                val refreshed = withContext(Dispatchers.IO) {
+                    MediaPermissionChecker.readSnapshot(context)
                 }
+                permissionSnapshot = refreshed
                 val now = SystemClock.elapsedRealtime()
-                if (permissionChanged || now - lastResumeSyncElapsedMs >= MIN_RESUME_SYNC_COOLDOWN_MS) {
+                if (refreshed.accessLevel != previousLevel ||
+                    now - lastResumeSyncElapsedMs >= MIN_RESUME_SYNC_COOLDOWN_MS
+                ) {
                     lastResumeSyncElapsedMs = now
                     photosViewModel.onIntent(PhotosIntent.SyncRequested)
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            permissionProbeJob?.cancel()
+        }
     }
 
     val inSelectionMode = selectedTab == QingMainTab.PHOTOS && selectionCount > 0
@@ -380,51 +403,59 @@ fun QingMainShell(
                 label = "main_tab_albums_alpha",
             )
             val surfaceColor = MaterialTheme.colorScheme.surface
+            // Only the tab the user can see is composed on the first frame; the other one mounts when
+            // it is first selected, so a returning shell never builds two LazyVerticalGrids at once.
+            val isPhotosMounted = isPhotosActive || QingMainTab.PHOTOS in visitedTabs
+            val isAlbumsMounted = isAlbumsActive || QingMainTab.ALBUMS in visitedTabs
 
-            KeepAliveTabLayer(
-                isActive = isPhotosActive,
-                alphaProvider = { photosAlphaState.value },
-                translationXProvider = { -tabSlideProgressState.value * tabShiftPx },
-                surfaceColor = surfaceColor,
-            ) {
-                PhotosScreen(
-                    viewModel = photosViewModel,
-                    showPartialAccessBanner = permissionSnapshot.accessLevel == MediaAccessLevel.PARTIAL,
-                    onRequestMorePartialAccess = {
-                        partialPickerLauncher.launch(MediaPermissionChecker.requiredPermissions())
-                    },
-                    onSelectionModeChanged = { count, allFav ->
-                        selectionCount = count
-                        selectionAllFavorites = allFav
-                    },
-                    onShowMessage = { msg ->
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(msg)
-                        }
-                    },
-                    onShowUndoSnackbar = { message, actionLabel, onUndo ->
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            val result = snackbarHostState.showSnackbar(
-                                message = message,
-                                actionLabel = actionLabel,
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                onUndo()
+            if (isPhotosMounted) {
+                KeepAliveTabLayer(
+                    isActive = isPhotosActive,
+                    alphaProvider = { photosAlphaState.value },
+                    translationXProvider = { -tabSlideProgressState.value * tabShiftPx },
+                    surfaceColor = surfaceColor,
+                ) {
+                    PhotosScreen(
+                        viewModel = photosViewModel,
+                        showPartialAccessBanner = permissionSnapshot.accessLevel == MediaAccessLevel.PARTIAL,
+                        onRequestMorePartialAccess = {
+                            partialPickerLauncher.launch(MediaPermissionChecker.requiredPermissions())
+                        },
+                        onSelectionModeChanged = { count, allFav ->
+                            selectionCount = count
+                            selectionAllFavorites = allFav
+                        },
+                        onShowMessage = { msg ->
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(msg)
                             }
-                        }
-                    },
-                    onOpenMediaViewer = { mediaId ->
-                        onOpenMediaViewer(mediaId, "timeline")
-                    },
-                    gridState = photosGridState,
-                    isTabActive = isPhotosActive,
-                )
+                        },
+                        onShowUndoSnackbar = { message, actionLabel, onUndo ->
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = message,
+                                    actionLabel = actionLabel,
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onUndo()
+                                }
+                            }
+                        },
+                        onOpenMediaViewer = { mediaId ->
+                            onOpenMediaViewer(mediaId, "timeline")
+                        },
+                        gridState = photosGridState,
+                        // A covered shell keeps its grid mounted but drops its BackHandler, so back
+                        // presses close the secondary page instead of leaving selection mode.
+                        isTabActive = isPhotosActive && isForeground,
+                    )
+                }
             }
 
-            if (hasVisitedAlbums) {
+            if (isAlbumsMounted) {
                 KeepAliveTabLayer(
                     isActive = isAlbumsActive,
                     alphaProvider = { albumsAlphaState.value },

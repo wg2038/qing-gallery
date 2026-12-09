@@ -57,8 +57,13 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+import io.github.wg2038.qinggallery.domain.model.MediaType
+
+/** Album covers are drawn roughly square at 2-5 columns; 480px covers the largest card crisp. */
+private const val ALBUM_COVER_TARGET_PX = 480
 
 private data class AlbumCardVisualSpec(
     val outerShape: RoundedCornerShape,
@@ -79,54 +84,58 @@ private data class AlbumCardVisualSpec(
 @Composable
 private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCardVisualSpec {
     val typography = MaterialTheme.typography
-    return when (gridColumns) {
-        AlbumGridColumns.TWO -> AlbumCardVisualSpec(
-            outerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
-            coverShape = QingShapeTokens.AlbumCard,
-            cardBottomPadding = 6.dp,
-            textTopSpace = 8.dp,
-            textHorizontalPadding = 6.dp,
-            pinOuterPadding = 10.dp,
-            pinInnerPadding = 6.dp,
-            pinIconSize = 14.dp,
-            menuOuterPadding = 6.dp,
-            menuButtonSize = 32.dp,
-            menuIconSize = 18.dp,
-            titleStyle = typography.titleSmall.emphasized(),
-            countStyle = typography.bodySmall.tabularNumbers(),
-        )
+    // Every card used to rebuild its shapes and text styles on each grid recomposition; the spec
+    // is a pure function of the column count and the app typography.
+    return remember(gridColumns, typography) {
+        when (gridColumns) {
+            AlbumGridColumns.TWO -> AlbumCardVisualSpec(
+                outerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
+                coverShape = QingShapeTokens.AlbumCard,
+                cardBottomPadding = 6.dp,
+                textTopSpace = 8.dp,
+                textHorizontalPadding = 6.dp,
+                pinOuterPadding = 10.dp,
+                pinInnerPadding = 6.dp,
+                pinIconSize = 14.dp,
+                menuOuterPadding = 6.dp,
+                menuButtonSize = 32.dp,
+                menuIconSize = 18.dp,
+                titleStyle = typography.titleSmall.emphasized(),
+                countStyle = typography.bodySmall.tabularNumbers(),
+            )
 
-        AlbumGridColumns.THREE -> AlbumCardVisualSpec(
-            outerShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
-            coverShape = RoundedCornerShape(18.dp),
-            cardBottomPadding = 4.dp,
-            textTopSpace = 6.dp,
-            textHorizontalPadding = 4.dp,
-            pinOuterPadding = 7.dp,
-            pinInnerPadding = 5.dp,
-            pinIconSize = 12.dp,
-            menuOuterPadding = 5.dp,
-            menuButtonSize = 26.dp,
-            menuIconSize = 15.dp,
-            titleStyle = typography.labelLarge.emphasized(),
-            countStyle = typography.labelSmall.tabularNumbers(),
-        )
+            AlbumGridColumns.THREE -> AlbumCardVisualSpec(
+                outerShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
+                coverShape = RoundedCornerShape(18.dp),
+                cardBottomPadding = 4.dp,
+                textTopSpace = 6.dp,
+                textHorizontalPadding = 4.dp,
+                pinOuterPadding = 7.dp,
+                pinInnerPadding = 5.dp,
+                pinIconSize = 12.dp,
+                menuOuterPadding = 5.dp,
+                menuButtonSize = 26.dp,
+                menuIconSize = 15.dp,
+                titleStyle = typography.labelLarge.emphasized(),
+                countStyle = typography.labelSmall.tabularNumbers(),
+            )
 
-        AlbumGridColumns.FOUR -> AlbumCardVisualSpec(
-            outerShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-            coverShape = RoundedCornerShape(14.dp),
-            cardBottomPadding = 2.dp,
-            textTopSpace = 4.dp,
-            textHorizontalPadding = 2.dp,
-            pinOuterPadding = 5.dp,
-            pinInnerPadding = 4.dp,
-            pinIconSize = 11.dp,
-            menuOuterPadding = 4.dp,
-            menuButtonSize = 22.dp,
-            menuIconSize = 13.dp,
-            titleStyle = typography.labelMedium.emphasized(),
-            countStyle = typography.labelSmall.copy(fontSize = 10.sp).tabularNumbers(),
-        )
+            AlbumGridColumns.FOUR -> AlbumCardVisualSpec(
+                outerShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+                coverShape = RoundedCornerShape(14.dp),
+                cardBottomPadding = 2.dp,
+                textTopSpace = 4.dp,
+                textHorizontalPadding = 2.dp,
+                pinOuterPadding = 5.dp,
+                pinInnerPadding = 4.dp,
+                pinIconSize = 11.dp,
+                menuOuterPadding = 4.dp,
+                menuButtonSize = 22.dp,
+                menuIconSize = 13.dp,
+                titleStyle = typography.labelMedium.emphasized(),
+                countStyle = typography.labelSmall.copy(fontSize = 10.sp).tabularNumbers(),
+            )
+        }
     }
 }
 
@@ -162,11 +171,36 @@ fun AlbumBucketCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
-                model = remember(album.bucketId, album.coverUri) {
+                model = remember(context, album.bucketId, album.coverUri, album.latestDateMillis) {
+                    val targetPx = ALBUM_COVER_TARGET_PX
+                    // Covers are plain MediaStore items: route them through the shared thumbnail
+                    // fetcher (system thumbnail + bounded IO lane + thumbnail disk cache) instead of
+                    // letting Coil decode the original image for a 480px card.
+                    val coverMediaId = album.coverUri.substringAfterLast('/').toLongOrNull()
+                    val coverModel = coverMediaId?.takeIf { it > 0L }?.let { mediaId ->
+                        MediaThumbnailModel(
+                            mediaId = mediaId,
+                            contentUri = album.coverUri,
+                            mediaType = if (album.coverUri.contains("/video/")) {
+                                MediaType.VIDEO
+                            } else {
+                                MediaType.IMAGE
+                            },
+                            dateModifiedSeconds = album.latestDateMillis / 1_000L,
+                            targetPx = targetPx,
+                        )
+                    }
                     ImageRequest.Builder(context)
-                        .data(album.coverUri)
-                        .size(480)
+                        .data(coverModel ?: album.coverUri)
+                        .size(targetPx, targetPx)
                         .precision(Precision.INEXACT)
+                        .apply {
+                            coverModel?.let {
+                                val cacheKey = "ms_thumb_${it.mediaId}_${it.dateModifiedSeconds}_$targetPx"
+                                memoryCacheKey(cacheKey)
+                                diskCacheKey(cacheKey)
+                            }
+                        }
                         .crossfade(false)
                         .build()
                 },

@@ -159,6 +159,78 @@ class ViewerSharedBoundsRegistryTest {
     }
 
     @Test
+    fun `recycled thumbnail re-registers the slot for the new media and drops the old one`() {
+        val registry = ViewerSharedBoundsRegistry()
+        var mediaId by mutableStateOf(1L)
+
+        runComposeTest(visible = true) { activity, composeView, advanceFrame ->
+            composeView.setContent {
+                CompositionLocalProvider(LocalViewerBoundsRegistry provides registry) {
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .registerViewerThumbnailBounds(mediaId = mediaId),
+                    )
+                }
+            }
+            advanceFrame()
+            val decor = activity.window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, 1080, 1920)
+            advanceFrame()
+
+            val firstBounds = registry.boundsFor(1L)
+            assertNotNull(firstBounds)
+
+            // LazyGrid reuses the same tile composition for a different item without re-measuring.
+            mediaId = 2L
+            advanceFrame()
+
+            assertNull(registry.boundsFor(1L))
+            assertEquals(firstBounds, registry.boundsFor(2L))
+        }
+    }
+
+    @Test
+    fun `hiding the active media does not unregister its slot`() {
+        val registry = ViewerSharedBoundsRegistry()
+
+        runComposeTest(visible = true) { activity, composeView, advanceFrame ->
+            composeView.setContent {
+                CompositionLocalProvider(LocalViewerBoundsRegistry provides registry) {
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .registerViewerThumbnailBounds(mediaId = 8L),
+                    )
+                }
+            }
+            advanceFrame()
+            val decor = activity.window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, 1080, 1920)
+            advanceFrame()
+
+            registry.isViewerActive = true
+            registry.hiddenMediaId = 8L
+            advanceFrame()
+
+            // The tile keeps its slot so the viewer can still fly back to it while it is hidden.
+            assertNotNull(registry.boundsFor(8L))
+
+            registry.hiddenMediaId = null
+            advanceFrame()
+            assertNotNull(registry.boundsFor(8L))
+        }
+    }
+
+    @Test
     fun `overlay ViewModelStore clears ViewModel and resets hiddenMediaId on session close`() {
         val registry = ViewerSharedBoundsRegistry()
         var sessionId by mutableStateOf<Long?>(1L)

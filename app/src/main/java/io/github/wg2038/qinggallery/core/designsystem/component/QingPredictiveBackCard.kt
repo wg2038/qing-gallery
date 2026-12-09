@@ -10,10 +10,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CancellationException
@@ -256,23 +257,33 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // Snapshot state that changes only when the route starts or aborts its exit, so the rounded
-    // clip is a constant outline for the whole gesture and no layer exists while the route is idle.
-    val isExiting = transition.targetState == EnterExitState.PostExit
-    val cardClip = if (isExiting) {
-        Modifier.clip(
-            QingPredictiveBackDefaults.cachedRoundedShape(QingPredictiveBackDefaults.MAX_CORNER_RADIUS_DP),
-        )
-    } else {
-        Modifier
-    }
-
+    // The rounded clip lives in a single, permanently installed graphics layer instead of a
+    // conditionally rebuilt `Modifier.clip` chain: swapping modifiers on the first exit frame
+    // recreated the layer and forced an extra measure pass right at the start of the transition.
+    // Reading the transition target inside the layer block only invalidates draw.
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(cardClip)
+            .graphicsLayer {
+                if (transition.targetState == EnterExitState.PostExit) {
+                    shape = QingPredictiveBackDefaults.cachedRoundedShape(
+                        QingPredictiveBackDefaults.MAX_CORNER_RADIUS_DP,
+                    )
+                    clip = true
+                } else {
+                    clip = false
+                }
+            }
             .background(MaterialTheme.colorScheme.surface),
     ) {
+        // Opaque page: swallow taps that land on areas this page does not handle itself so they can
+        // never reach a screen mounted underneath. Same scrim pattern as a modal sheet: the page
+        // content is the later sibling, so it receives gestures first.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { } },
+        )
         content()
     }
 }

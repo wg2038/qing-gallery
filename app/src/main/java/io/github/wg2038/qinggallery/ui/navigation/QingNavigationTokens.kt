@@ -4,8 +4,13 @@ import android.net.Uri
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 
 object QingRoute {
-    const val ONBOARDING = "onboarding"
-    const val MAIN = "main"
+    /**
+     * Transparent start destination of the secondary-page `NavHost` that is stacked above the
+     * permanently mounted main shell. Being on this route means "no secondary page": the shell owns
+     * the pixels and the touches, so a push or pop never disposes or rebuilds its grids.
+     */
+    const val OVERLAY_EMPTY = "overlay_empty"
+
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
@@ -32,3 +37,6 @@ object QingRoute {
         }
     }
 }
+
+/** True when [route] is a secondary page stacked above the main shell. */
+internal fun isOverlayRoute(route: String?): Boolean = !route.isNullOrEmpty() && route != QingRoute.OVERLAY_EMPTY
