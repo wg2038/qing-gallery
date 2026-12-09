@@ -2,7 +2,6 @@
 
 package io.github.wg2038.qinggallery.ui.shell
 
-import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,7 +73,6 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
-import io.github.wg2038.qinggallery.core.permission.MediaPermissionEvaluator
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
@@ -102,6 +100,14 @@ private val NavigationRailBreakpoint = 600.dp
 internal fun shouldUseNavigationRail(width: Dp): Boolean = width >= NavigationRailBreakpoint
 
 /**
+ * The shell may only stay mounted while some media access remains. Losing it
+ * (revoked in system settings, possibly while the process was gone) sends the
+ * user back to onboarding, which owns the re-request flow.
+ */
+internal fun shouldReturnToOnboarding(level: MediaAccessLevel): Boolean =
+    level == MediaAccessLevel.DENIED
+
+/**
  * Primary 2-tab M3E navigation architecture:
  * - Tab 1: Photos (pure timeline grid)
  * - Tab 2: Albums (quick collections, device folders, places, locked folder & trash)
@@ -125,6 +131,8 @@ fun QingMainShell(
     onOpenPlacesMap: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** Called when the latest permission snapshot shows no media access left. */
+    onPermissionRevoked: () -> Unit = {},
     /**
      * Reads whether a secondary page covers the shell. A provider instead of a plain value so the
      * shell body is not recomposed when it flips: only the leaf that needs it (the photos
@@ -149,6 +157,14 @@ fun QingMainShell(
 
     var permissionSnapshot by remember {
         mutableStateOf(MediaPermissionChecker.readSnapshot(context))
+    }
+
+    // Fires for the initial snapshot too: a session restored after the process
+    // was killed can mount the shell with access already revoked.
+    LaunchedEffect(permissionSnapshot.accessLevel) {
+        if (shouldReturnToOnboarding(permissionSnapshot.accessLevel)) {
+            onPermissionRevoked()
+        }
     }
 
     val density = LocalDensity.current
@@ -215,12 +231,17 @@ fun QingMainShell(
 
     val partialPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) { results ->
-        permissionSnapshot = MediaPermissionEvaluator.fromGrantResults(
-            results = results,
-            sdkInt = Build.VERSION.SDK_INT,
-        )
-        photosViewModel.onIntent(PhotosIntent.SyncRequested)
+    ) { _ ->
+        // Re-read the real grants instead of trusting the result map: cancelling
+        // the picker reports failures for the requested permissions even though
+        // the previously granted access is still in place.
+        coroutineScope.launch {
+            val refreshed = withContext(Dispatchers.IO) {
+                MediaPermissionChecker.readSnapshot(context)
+            }
+            permissionSnapshot = refreshed
+            photosViewModel.onIntent(PhotosIntent.SyncRequested)
+        }
     }
 
     var hasSkippedInitialResume by remember { mutableStateOf(false) }

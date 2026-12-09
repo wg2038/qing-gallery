@@ -16,16 +16,49 @@ class MediaSearchSqlBuilderTest {
 
         assertFalse(spec.sql.contains("media_fts"))
         assertTrue(spec.sql.contains("displayName LIKE ?"))
-        assertEquals(
-            listOf(
-                "%hangzhou sunset%",
-                "%hangzhou sunset%",
-                "%hangzhou sunset%",
-                "%hangzhou sunset%",
-                "%hangzhou sunset%",
-            ),
-            spec.bindArgs,
+        // Each word gets its own five-field OR group, ANDed with the others.
+        assertEquals(10, spec.bindArgs.size)
+        assertEquals("%hangzhou%", spec.bindArgs.first())
+        assertEquals("%hangzhou%", spec.bindArgs[4])
+        assertEquals("%sunset%", spec.bindArgs[5])
+        assertEquals("%sunset%", spec.bindArgs.last())
+        assertTrue(spec.sql.contains("AND (m.displayName LIKE ?"))
+    }
+
+    @Test
+    fun `hyphenated and apostrophe tokens split into index tokens instead of merging`() {
+        val hyphenSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "hello-world",
+            ftsReady = true,
         )
+        assertTrue(hyphenSpec.usesFts)
+        assertEquals(listOf("hello* AND world*"), hyphenSpec.bindArgs)
+
+        val dateSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "2024-01",
+            ftsReady = true,
+        )
+        assertEquals(listOf("2024* AND 01*"), dateSpec.bindArgs)
+
+        val apostropheSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "don't",
+            ftsReady = true,
+        )
+        assertEquals(listOf("don* AND t*"), apostropheSpec.bindArgs)
+    }
+
+    @Test
+    fun `multi word like queries bind one pattern group per word`() {
+        val spec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "北京 天安门",
+            ftsReady = true,
+        )
+
+        assertFalse(spec.usesFts)
+        assertEquals(10, spec.bindArgs.size)
+        assertEquals("%北京%", spec.bindArgs.first())
+        assertEquals("%天安门%", spec.bindArgs.last())
+        assertTrue(spec.sql.contains(") AND (m.displayName LIKE ?"))
     }
 
     @Test
@@ -105,9 +138,9 @@ class MediaSearchSqlBuilderTest {
         val notSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "NOT", ftsReady = true)
         assertEquals(listOf("\"NOT\"*"), notSpec.bindArgs)
 
-        // Punctuation is stripped before the operator check, so this becomes AND too.
+        // Hyphens become token boundaries, so this can no longer merge into AND.
         val mergedSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "A-N-D", ftsReady = true)
-        assertEquals(listOf("\"AND\"*"), mergedSpec.bindArgs)
+        assertEquals(listOf("A* AND N* AND D*"), mergedSpec.bindArgs)
 
         // Lowercase and/or/not are ordinary FTS5 terms and stay bare prefix tokens.
         val lowerSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "and", ftsReady = true)

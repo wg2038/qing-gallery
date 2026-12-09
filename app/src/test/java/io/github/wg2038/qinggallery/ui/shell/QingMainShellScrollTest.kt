@@ -17,6 +17,7 @@ import coil3.annotation.DelicateCoilApi
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingGalleryTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
@@ -115,6 +116,13 @@ class QingMainShellScrollTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `losing all media access returns to onboarding while any access keeps the shell`() {
+        assertEquals(true, shouldReturnToOnboarding(MediaAccessLevel.DENIED))
+        assertEquals(false, shouldReturnToOnboarding(MediaAccessLevel.PARTIAL))
+        assertEquals(false, shouldReturnToOnboarding(MediaAccessLevel.FULL))
     }
 
     @Test

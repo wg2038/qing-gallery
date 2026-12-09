@@ -427,20 +427,34 @@ class MediaRepositoryImpl(
          * ever fails to prepare.
          */
         internal fun buildLikeSearchSqlSpec(rawQuery: String): MediaSearchSqlSpec {
-            val likePattern = "%${escapeLikePattern(rawQuery.trim())}%"
+            // One parenthesised OR-group per whitespace token, ANDed together: a
+            // multi-word query (CJK, accented, ...) then matches when every word
+            // appears in some field, instead of demanding the whole phrase verbatim
+            // inside a single field.
+            val tokens = rawQuery.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val effectiveTokens = tokens.ifEmpty { listOf(rawQuery.trim()) }
+            val fields = listOf(
+                "m.displayName",
+                "m.bucketName",
+                "m.relativePath",
+                "COALESCE(m.locationLabel, '')",
+                "m.mimeType",
+            )
+            val tokenConditions = effectiveTokens.joinToString(" AND ") { _ ->
+                fields.joinToString(" OR ", prefix = "(", postfix = ")") { field ->
+                    "$field LIKE ? ESCAPE '\\'"
+                }
+            }
             return MediaSearchSqlSpec(
                 sql = """
                 SELECT m.* FROM media_items m
-                WHERE m.isTrashed = 0 AND (
-                    m.displayName LIKE ? ESCAPE '\'
-                    OR m.bucketName LIKE ? ESCAPE '\'
-                    OR m.relativePath LIKE ? ESCAPE '\'
-                    OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
-                    OR m.mimeType LIKE ? ESCAPE '\'
-                )
+                WHERE m.isTrashed = 0 AND $tokenConditions
                 ORDER BY m.effectiveDateMillis DESC, m.id DESC
                 """.trimIndent(),
-                bindArgs = listOf(likePattern, likePattern, likePattern, likePattern, likePattern),
+                bindArgs = effectiveTokens.flatMap { token ->
+                    val likePattern = "%${escapeLikePattern(token)}%"
+                    listOf(likePattern, likePattern, likePattern, likePattern, likePattern)
+                },
             )
         }
 
@@ -449,11 +463,14 @@ class MediaRepositoryImpl(
             ftsReady: Boolean,
         ): MediaSearchSqlSpec {
             val clean = rawQuery.trim()
+            // Split on FTS-special punctuation instead of deleting it: the index
+            // tokenizes `hello-world` as `hello` + `world`, so deleting the hyphen
+            // merged the query into a token (`helloworld`) that can never match.
             val sanitizedTokens = clean
                 .split(Regex("\\s+"))
-                .mapNotNull { token ->
-                    token.replace(Regex("[\"'*():^-]"), "").trim().takeIf { it.isNotEmpty() }
-                }
+                .flatMap { token -> token.split(Regex("[\"'*():^-]+")) }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
             val ftsTokens = sanitizedTokens.joinToString(" AND ") { token ->
                 if (token in ftsOperatorTokens) "\"$token\"*" else "$token*"
             }

@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.domain.usecase
 
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,72 @@ class PinAttemptPolicyTest {
         assertTrue(PinAttemptPolicy.remainingLockoutMillis(state, 14_999L) > 0L)
         assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 15_000L))
         assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 60_000L))
+    }
+
+    @Test
+    fun `wall clock jumps cannot shorten or stretch a monotonic lockout`() {
+        val state = PinAttemptPolicy.registerFailure(
+            PinAttemptState(failedAttempts = PinAttemptPolicy.FREE_ATTEMPTS - 1),
+            nowMillis = 1_000_000L,
+            nowElapsedMillis = 500_000L,
+        )
+        assertEquals(
+            10_000L,
+            PinAttemptPolicy.remainingLockoutMillis(state, 1_000_000L, 500_000L),
+        )
+        // Wall clock moved a day forward: only one real second has passed.
+        assertEquals(
+            9_000L,
+            PinAttemptPolicy.remainingLockoutMillis(state, 1_000_000L + 86_400_000L, 501_000L),
+        )
+        // Wall clock moved backwards: the monotonic deadline still expires on schedule.
+        assertEquals(
+            0L,
+            PinAttemptPolicy.remainingLockoutMillis(state, 0L, 510_001L),
+        )
+    }
+
+    @Test
+    fun `reboot is detected from the elapsed clock and reanchor keeps the full duration`() {
+        val state = PinAttemptPolicy.registerFailure(
+            PinAttemptState(failedAttempts = PinAttemptPolicy.FREE_ATTEMPTS - 1),
+            nowMillis = 100_000L,
+            nowElapsedMillis = 50_000L,
+        )
+        assertTrue(PinAttemptPolicy.isFromPreviousBoot(state, 2_000L))
+        assertFalse(PinAttemptPolicy.isFromPreviousBoot(state, 55_000L))
+        // Policy-level fallback after a reboot: wall time clamped to the duration.
+        assertEquals(
+            7_000L,
+            PinAttemptPolicy.remainingLockoutMillis(state, 103_000L, 2_000L),
+        )
+
+        // Even if the wall clock was moved while the device was off, reanchoring
+        // restarts the whole cooldown on the new boot.
+        val reanchored = PinAttemptPolicy.reanchorAfterReboot(
+            state = state,
+            nowMillis = 999_000_000L,
+            nowElapsedMillis = 2_000L,
+        )
+        assertEquals(
+            10_000L,
+            PinAttemptPolicy.remainingLockoutMillis(reanchored, 999_000_000L, 2_000L),
+        )
+        assertEquals(
+            0L,
+            PinAttemptPolicy.remainingLockoutMillis(
+                reanchored,
+                999_000_000L + 86_400_000L,
+                12_001L,
+            ),
+        )
+    }
+
+    @Test
+    fun `legacy wall-only states still expire on wall time`() {
+        val legacy = PinAttemptState(failedAttempts = 5, lockoutUntilMillis = 10_000L)
+        assertEquals(6_000L, PinAttemptPolicy.remainingLockoutMillis(legacy, 4_000L, 123L))
+        assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(legacy, 10_000L, 123L))
     }
 
     @Test

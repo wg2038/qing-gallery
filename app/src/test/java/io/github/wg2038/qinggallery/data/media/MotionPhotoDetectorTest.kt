@@ -1,10 +1,14 @@
 package io.github.wg2038.qinggallery.data.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -40,6 +44,61 @@ class MotionPhotoDetectorTest {
     fun `returns null for standard jpeg without embedded video`() {
         val plainJpeg = buildFakeJpeg(extraText = "normal photo metadata") + ByteArray(256)
         assertNull(MotionPhotoDetector.detect(plainJpeg))
+    }
+
+    @Test
+    fun `pruneMotionPreviewCache keeps the newest previews within the count bound`() {
+        val dir = Files.createTempDirectory("motion_preview_prune_").toFile()
+        try {
+            val now = System.currentTimeMillis()
+            val files = (1..MAX_MOTION_PREVIEW_FILES + 2).map { index ->
+                File(dir, "motion_$index.mp4").apply {
+                    writeBytes(ByteArray(10))
+                    setLastModified(now - index * 1_000L)
+                }
+            }
+            val unrelated = File(dir, "notes.txt").apply { writeBytes(ByteArray(4)) }
+            val newest = files.first()
+
+            pruneMotionPreviewCache(dir, keepFile = newest)
+
+            assertTrue(newest.exists())
+            assertEquals(MAX_MOTION_PREVIEW_FILES, files.count { it.exists() })
+            assertFalse(files.last().exists())
+            assertTrue(unrelated.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `pruneMotionPreviewCache enforces the byte bound and always keeps the requested file`() {
+        val dir = Files.createTempDirectory("motion_preview_prune_bytes_").toFile()
+        try {
+            val now = System.currentTimeMillis()
+            val newest = File(dir, "motion_new.mp4").apply {
+                writeBytes(ByteArray(100))
+                setLastModified(now - 1_000L)
+            }
+            val middle = File(dir, "motion_mid.mp4").apply {
+                writeBytes(ByteArray(100))
+                setLastModified(now - 2_000L)
+            }
+            val oldestKept = File(dir, "motion_old.mp4").apply {
+                writeBytes(ByteArray(100))
+                setLastModified(now - 3_000L)
+            }
+
+            // Byte bound admits only the newest 100-byte preview; the explicitly
+            // kept oldest file survives regardless.
+            pruneMotionPreviewCache(dir, keepFile = oldestKept, maxFiles = 10, maxBytes = 150L)
+
+            assertTrue(newest.exists())
+            assertFalse(middle.exists())
+            assertTrue(oldestKept.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     private fun buildFakeJpeg(extraText: String): ByteArray {

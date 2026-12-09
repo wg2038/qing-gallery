@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
@@ -56,8 +57,10 @@ fun AppLockOverlay(
 
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var lockoutUntilMillis by remember { mutableLongStateOf(0L) }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // The countdown runs on the monotonic clock so moving the wall clock cannot
+    // visually (or actually) end the cooldown early.
+    var lockoutUntilElapsedMillis by remember { mutableLongStateOf(0L) }
+    var nowElapsedMillis by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
     var isVerifying by remember { mutableStateOf(false) }
 
@@ -65,20 +68,20 @@ fun AppLockOverlay(
     // or the Recents snapshot.
     SecureWindowEffect()
 
-    val lockoutSecondsLeft = remember(lockoutUntilMillis, nowMillis) {
-        (((lockoutUntilMillis - nowMillis) + 999L) / 1000L).coerceAtLeast(0L).toInt()
+    val lockoutSecondsLeft = remember(lockoutUntilElapsedMillis, nowElapsedMillis) {
+        (((lockoutUntilElapsedMillis - nowElapsedMillis) + 999L) / 1000L).coerceAtLeast(0L).toInt()
     }
 
-    LaunchedEffect(lockoutUntilMillis) {
-        if (lockoutUntilMillis <= System.currentTimeMillis()) {
-            nowMillis = System.currentTimeMillis()
+    LaunchedEffect(lockoutUntilElapsedMillis) {
+        if (lockoutUntilElapsedMillis <= SystemClock.elapsedRealtime()) {
+            nowElapsedMillis = SystemClock.elapsedRealtime()
             return@LaunchedEffect
         }
-        while (System.currentTimeMillis() < lockoutUntilMillis) {
-            nowMillis = System.currentTimeMillis()
+        while (SystemClock.elapsedRealtime() < lockoutUntilElapsedMillis) {
+            nowElapsedMillis = SystemClock.elapsedRealtime()
             delay(500L)
         }
-        nowMillis = System.currentTimeMillis()
+        nowElapsedMillis = SystemClock.elapsedRealtime()
         errorMessage = null
     }
 
@@ -125,8 +128,9 @@ fun AppLockOverlay(
                         is PinVerificationResult.LockedOut -> {
                             pin = ""
                             shakeTrigger++
-                            lockoutUntilMillis = System.currentTimeMillis() + result.retryAfterMillis
-                            nowMillis = System.currentTimeMillis()
+                            lockoutUntilElapsedMillis =
+                                SystemClock.elapsedRealtime() + result.retryAfterMillis
+                            nowElapsedMillis = SystemClock.elapsedRealtime()
                         }
 
                         is PinVerificationResult.WrongPin -> {

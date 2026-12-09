@@ -203,6 +203,7 @@ fun QingNavGraph(
                             onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
                             onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
                             onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
+                            onPermissionRevoked = { hasCompletedOnboarding = false },
                             // A lambda, not a value: only the screens that care about foreground
                             // state re-read it, so the shell body is not recomposed for it.
                             isForeground = { !overlayActiveState.value },

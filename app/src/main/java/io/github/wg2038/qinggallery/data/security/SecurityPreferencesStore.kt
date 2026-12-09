@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.data.security
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -47,13 +48,26 @@ class SecurityPreferencesStore(
     }
 
     val pinAttemptState: Flow<PinAttemptState> = dataStore.data
-        .map { prefs ->
-            PinAttemptState(
-                failedAttempts = prefs[KEY_PIN_FAILED_ATTEMPTS] ?: 0,
-                lockoutUntilMillis = prefs[KEY_PIN_LOCKOUT_UNTIL] ?: 0L,
-            )
-        }
+        .map { prefs -> prefs.toAttemptState() }
         .distinctUntilChanged()
+
+    private fun Preferences.toAttemptState(): PinAttemptState = PinAttemptState(
+        failedAttempts = this[KEY_PIN_FAILED_ATTEMPTS] ?: 0,
+        lockoutUntilMillis = this[KEY_PIN_LOCKOUT_UNTIL] ?: 0L,
+        lockoutUntilElapsedMillis = this[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] ?: 0L,
+        lockoutStartedElapsedMillis = this[KEY_PIN_LOCKOUT_STARTED_ELAPSED] ?: 0L,
+        lockoutDurationMillis = this[KEY_PIN_LOCKOUT_DURATION] ?: 0L,
+    )
+
+    private suspend fun persistAttemptState(state: PinAttemptState) {
+        dataStore.edit { editable ->
+            editable[KEY_PIN_FAILED_ATTEMPTS] = state.failedAttempts
+            editable[KEY_PIN_LOCKOUT_UNTIL] = state.lockoutUntilMillis
+            editable[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = state.lockoutUntilElapsedMillis
+            editable[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = state.lockoutStartedElapsedMillis
+            editable[KEY_PIN_LOCKOUT_DURATION] = state.lockoutDurationMillis
+        }
+    }
 
     suspend fun saveNewPin(pin: String): Boolean {
         if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return false
@@ -64,6 +78,9 @@ class SecurityPreferencesStore(
             // A freshly chosen PIN starts with a clean throttle slate.
             prefs[KEY_PIN_FAILED_ATTEMPTS] = 0
             prefs[KEY_PIN_LOCKOUT_UNTIL] = 0L
+            prefs[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = 0L
+            prefs[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = 0L
+            prefs[KEY_PIN_LOCKOUT_DURATION] = 0L
         }
         return true
     }
@@ -74,36 +91,52 @@ class SecurityPreferencesStore(
     suspend fun verifyPin(
         pin: String,
         nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinVerificationResult {
         val prefs = dataStore.data.first()
         val salt = prefs[KEY_PIN_SALT].orEmpty()
         val hash = prefs[KEY_PIN_HASH].orEmpty()
-        val attemptState = PinAttemptState(
-            failedAttempts = prefs[KEY_PIN_FAILED_ATTEMPTS] ?: 0,
-            lockoutUntilMillis = prefs[KEY_PIN_LOCKOUT_UNTIL] ?: 0L,
-        )
+        var attemptState = prefs.toAttemptState()
 
-        val remainingLockout = PinAttemptPolicy.remainingLockoutMillis(attemptState, nowMillis)
+        // The monotonic clock restarted with a reboot: the stored elapsed
+        // deadline belongs to the previous boot, so restart the cooldown from
+        // now instead of trusting wall time that may have been moved while off.
+        if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
+            attemptState = PinAttemptPolicy.reanchorAfterReboot(
+                state = attemptState,
+                nowMillis = nowMillis,
+                nowElapsedMillis = nowElapsedMillis,
+            )
+            persistAttemptState(attemptState)
+        }
+
+        val remainingLockout = PinAttemptPolicy.remainingLockoutMillis(
+            state = attemptState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        )
         if (remainingLockout > 0L) {
             return PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
         }
 
         if (PinCredentialHelper.verifyPin(pin, salt, hash)) {
-            if (attemptState.failedAttempts != 0 || attemptState.lockoutUntilMillis != 0L) {
-                dataStore.edit { editable ->
-                    editable[KEY_PIN_FAILED_ATTEMPTS] = 0
-                    editable[KEY_PIN_LOCKOUT_UNTIL] = 0L
-                }
+            if (attemptState != PinAttemptState()) {
+                persistAttemptState(PinAttemptState())
             }
             return PinVerificationResult.Success
         }
 
-        val nextState = PinAttemptPolicy.registerFailure(attemptState, nowMillis)
-        dataStore.edit { editable ->
-            editable[KEY_PIN_FAILED_ATTEMPTS] = nextState.failedAttempts
-            editable[KEY_PIN_LOCKOUT_UNTIL] = nextState.lockoutUntilMillis
-        }
-        val nextLockout = PinAttemptPolicy.remainingLockoutMillis(nextState, nowMillis)
+        val nextState = PinAttemptPolicy.registerFailure(
+            state = attemptState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        )
+        persistAttemptState(nextState)
+        val nextLockout = PinAttemptPolicy.remainingLockoutMillis(
+            state = nextState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        )
         return if (nextLockout > 0L) {
             PinVerificationResult.LockedOut(retryAfterMillis = nextLockout)
         } else {
@@ -131,6 +164,9 @@ class SecurityPreferencesStore(
             prefs.remove(KEY_PIN_HASH)
             prefs.remove(KEY_PIN_FAILED_ATTEMPTS)
             prefs.remove(KEY_PIN_LOCKOUT_UNTIL)
+            prefs.remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED)
+            prefs.remove(KEY_PIN_LOCKOUT_STARTED_ELAPSED)
+            prefs.remove(KEY_PIN_LOCKOUT_DURATION)
         }
     }
 
@@ -143,6 +179,9 @@ class SecurityPreferencesStore(
         val KEY_PIN_HASH = stringPreferencesKey("pin_hash")
         val KEY_PIN_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
         val KEY_PIN_LOCKOUT_UNTIL = longPreferencesKey("pin_lockout_until_millis")
+        val KEY_PIN_LOCKOUT_UNTIL_ELAPSED = longPreferencesKey("pin_lockout_until_elapsed_millis")
+        val KEY_PIN_LOCKOUT_STARTED_ELAPSED = longPreferencesKey("pin_lockout_started_elapsed_millis")
+        val KEY_PIN_LOCKOUT_DURATION = longPreferencesKey("pin_lockout_duration_millis")
         val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val KEY_APP_LOCK_TIMEOUT = stringPreferencesKey("app_lock_timeout")

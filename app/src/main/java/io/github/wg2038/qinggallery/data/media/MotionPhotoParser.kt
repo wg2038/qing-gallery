@@ -184,6 +184,9 @@ class MotionPhotoExtractor(
             val cacheDir = File(context.cacheDir, "motion_preview").apply { mkdirs() }
             val outFile = File(cacheDir, "motion_${item.id}_${item.dateModifiedSeconds}.mp4")
             if (outFile.exists() && outFile.length() == info.videoLengthBytes) {
+                // Refresh recency so the bounded cache keeps frequently viewed clips.
+                outFile.setLastModified(System.currentTimeMillis())
+                pruneMotionPreviewCache(cacheDir, keepFile = outFile)
                 return@withContext outFile
             }
             val copied = runCatching {
@@ -196,7 +199,12 @@ class MotionPhotoExtractor(
                     true
                 } ?: false
             }.getOrDefault(false)
-            if (copied && outFile.length() > 0L) outFile else null
+            if (copied && outFile.length() > 0L) {
+                pruneMotionPreviewCache(cacheDir, keepFile = outFile)
+                outFile
+            } else {
+                null
+            }
         }
 
     suspend fun exportVideoToGallery(item: MediaItem, info: MotionPhotoInfo): Uri? =
@@ -359,5 +367,47 @@ class MotionPhotoExtractor(
             output.write(buf, 0, read)
             remaining -= read
         }
+    }
+}
+
+/** Bounds on the extracted motion-preview cache; see [pruneMotionPreviewCache]. */
+internal const val MAX_MOTION_PREVIEW_FILES = 32
+internal const val MAX_MOTION_PREVIEW_BYTES = 256L * 1024L * 1024L
+
+/**
+ * Keeps the motion-preview cache bounded in both count and total bytes.
+ * Extracted previews are never invalidated by anything else, so without this
+ * they accumulate for every motion photo ever opened. [keepFile] (the preview
+ * just produced or reused) always survives; the rest are kept most-recent-first
+ * by modification time until either bound is reached.
+ */
+internal fun pruneMotionPreviewCache(
+    cacheDir: File,
+    keepFile: File? = null,
+    maxFiles: Int = MAX_MOTION_PREVIEW_FILES,
+    maxBytes: Long = MAX_MOTION_PREVIEW_BYTES,
+) {
+    val candidates = cacheDir.listFiles()
+        ?.filter { file ->
+            file.isFile &&
+                file.name.startsWith("motion_") &&
+                file.name.endsWith(".mp4", ignoreCase = true)
+        }
+        ?.sortedByDescending { it.lastModified() }
+        ?: return
+    val keepPath = keepFile?.let { file ->
+        runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+    }
+    var keptFiles = 0
+    var keptBytes = 0L
+    for (file in candidates) {
+        val isKeepFile = keepPath != null &&
+            runCatching { file.canonicalPath }.getOrDefault(file.absolutePath) == keepPath
+        if (!isKeepFile && (keptFiles >= maxFiles || keptBytes + file.length() > maxBytes)) {
+            file.delete()
+            continue
+        }
+        keptFiles++
+        keptBytes += file.length()
     }
 }
