@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -182,9 +184,26 @@ class MediaRepositoryImpl(
             rawQuery = clean,
             ftsReady = QingDatabase.isFtsTableReady,
         )
-        return mediaDao.searchFts(
+        val ftsFlow = mediaDao.searchFts(
             SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
         ).map { entities -> entities.map(MediaEntity::toDomain) }
+        if (!spec.usesFts) return ftsFlow
+
+        // Defense in depth: any MATCH syntax the builder failed to anticipate (or a
+        // dropped FTS table) must degrade to the LIKE scan instead of crashing the
+        // collecting ViewModel with an uncaught SQLiteException.
+        val likeSpec = buildLikeSearchSqlSpec(clean)
+        val likeFlow = mediaDao.searchFts(
+            SimpleSQLiteQuery(likeSpec.sql, likeSpec.bindArgs.toTypedArray()),
+        ).map { entities -> entities.map(MediaEntity::toDomain) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(emptyList())
+            }
+        return ftsFlow.catch { error ->
+            if (error is CancellationException) throw error
+            emitAll(likeFlow)
+        }
     }
 
     override suspend fun syncWithMediaStore(forceFullScan: Boolean) {
@@ -355,10 +374,18 @@ class MediaRepositoryImpl(
     internal data class MediaSearchSqlSpec(
         val sql: String,
         val bindArgs: List<String>,
+        val usesFts: Boolean = false,
     )
 
     companion object {
         private val asciiSearchToken = Regex("[A-Za-z0-9]+")
+
+        /**
+         * Bare uppercase `AND`/`OR`/`NOT` are FTS5 operators: unquoted `AND*` is a
+         * syntax error that throws out of the Room flow. Quoting the token turns it
+         * back into a prefix phrase search (accepted by both FTS5 and FTS4).
+         */
+        private val ftsOperatorTokens = setOf("AND", "OR", "NOT")
 
         /**
          * Escapes SQL `LIKE` metacharacters so a query such as `%` or `_` searches for that
@@ -394,6 +421,29 @@ class MediaRepositoryImpl(
                 code in 0x20000..0x2FA1F
         }
 
+        /**
+         * Literal substring scan used for CJK queries, punctuation-heavy names, when
+         * no FTS table is available, and as the runtime fallback if a MATCH query
+         * ever fails to prepare.
+         */
+        internal fun buildLikeSearchSqlSpec(rawQuery: String): MediaSearchSqlSpec {
+            val likePattern = "%${escapeLikePattern(rawQuery.trim())}%"
+            return MediaSearchSqlSpec(
+                sql = """
+                SELECT m.* FROM media_items m
+                WHERE m.isTrashed = 0 AND (
+                    m.displayName LIKE ? ESCAPE '\'
+                    OR m.bucketName LIKE ? ESCAPE '\'
+                    OR m.relativePath LIKE ? ESCAPE '\'
+                    OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
+                    OR m.mimeType LIKE ? ESCAPE '\'
+                )
+                ORDER BY m.effectiveDateMillis DESC, m.id DESC
+                """.trimIndent(),
+                bindArgs = listOf(likePattern, likePattern, likePattern, likePattern, likePattern),
+            )
+        }
+
         internal fun buildSearchSqlSpec(
             rawQuery: String,
             ftsReady: Boolean,
@@ -404,9 +454,10 @@ class MediaRepositoryImpl(
                 .mapNotNull { token ->
                     token.replace(Regex("[\"'*():^-]"), "").trim().takeIf { it.isNotEmpty() }
                 }
-            val ftsTokens = sanitizedTokens.joinToString(" AND ") { "$it*" }
+            val ftsTokens = sanitizedTokens.joinToString(" AND ") { token ->
+                if (token in ftsOperatorTokens) "\"$token\"*" else "$token*"
+            }
 
-            val likePattern = "%${escapeLikePattern(clean)}%"
             val useFts = ftsReady &&
                 ftsTokens.isNotEmpty() &&
                 isFtsIndexFriendlyQuery(sanitizedTokens) &&
@@ -422,24 +473,10 @@ class MediaRepositoryImpl(
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),
                     bindArgs = listOf(ftsTokens),
+                    usesFts = true,
                 )
             } else {
-                // CJK substrings, filenames with punctuation, or an unavailable FTS table need
-                // the literal LIKE scan because unicode61 cannot match arbitrary substrings.
-                MediaSearchSqlSpec(
-                    sql = """
-                    SELECT m.* FROM media_items m
-                    WHERE m.isTrashed = 0 AND (
-                        m.displayName LIKE ? ESCAPE '\'
-                        OR m.bucketName LIKE ? ESCAPE '\'
-                        OR m.relativePath LIKE ? ESCAPE '\'
-                        OR COALESCE(m.locationLabel, '') LIKE ? ESCAPE '\'
-                        OR m.mimeType LIKE ? ESCAPE '\'
-                    )
-                    ORDER BY m.effectiveDateMillis DESC, m.id DESC
-                    """.trimIndent(),
-                    bindArgs = listOf(likePattern, likePattern, likePattern, likePattern, likePattern),
-                )
+                buildLikeSearchSqlSpec(clean)
             }
         }
     }

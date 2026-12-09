@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlin.math.max
 
 /**
@@ -185,10 +186,19 @@ object ExifStripper {
         }
 
         if (strippedInPlace) {
-            return@withContext fileProviderUriOrDelete(context, destFile)
+            // An in-place EXIF rewrite keeps every byte after the JPEG EOI marker,
+            // which for a Motion Photo is the embedded MP4 together with its own
+            // location metadata — the shared "clean" copy would still leak GPS.
+            // Truncate JPEGs right after their EOI instead; if the end of the image
+            // data cannot be located, fall through to the clean re-encode below
+            // rather than sharing a copy that may carry the embedded video.
+            if (!hasJpegMagic(destFile) || truncateJpegAfterEoi(destFile)) {
+                return@withContext fileProviderUriOrDelete(context, destFile)
+            }
         }
 
-        // In-place EXIF rewrite failed: fall back to clean JPEG re-encoding and purge uncleaned copy.
+        // In-place EXIF rewrite failed (or the JPEG tail could not be cut safely):
+        // fall back to clean JPEG re-encoding and purge the uncleaned copy.
         reencodeCleanJpegShareUri(
             context = context,
             cleanDir = cleanDir,
@@ -287,6 +297,129 @@ object ExifStripper {
             sample *= 2
         }
         return sample
+    }
+
+    internal fun hasJpegMagic(file: File): Boolean = try {
+        file.inputStream().use { input -> input.read() == 0xFF && input.read() == 0xD8 }
+    } catch (_: IOException) {
+        false
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    /**
+     * Truncates [file] immediately after its JPEG EOI marker, dropping anything
+     * appended to the still image (Motion Photo video, trailing junk). Returns
+     * false when the image data end cannot be located, so the caller can fall
+     * back to a clean re-encode instead of sharing an unproven copy.
+     */
+    private fun truncateJpegAfterEoi(file: File): Boolean {
+        val eoiEnd = findJpegEoiEndOffset(file)
+        if (eoiEnd < 0L) return false
+        if (eoiEnd == file.length()) return true
+        return try {
+            RandomAccessFile(file, "rw").use { it.setLength(eoiEnd) }
+            file.length() == eoiEnd
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    /**
+     * Walks the JPEG marker structure (segments are skipped by length, entropy
+     * data is scanned honouring `FF00` stuffing and `FFD0`–`FFD7` restart
+     * markers, progressive multi-scan files included) and returns the offset
+     * just past the EOI marker, or -1 when [file] is not a well-formed JPEG.
+     * Streaming: never holds more than the buffered reader's window.
+     */
+    internal fun findJpegEoiEndOffset(file: File): Long = try {
+        file.inputStream().buffered().use { input ->
+            var position = 0L
+
+            fun readByte(): Int {
+                val value = input.read()
+                if (value >= 0) position++
+                return value
+            }
+
+            fun skipBytes(count: Long): Boolean {
+                var remaining = count
+                while (remaining > 0L) {
+                    val skipped = input.skip(remaining)
+                    if (skipped > 0L) {
+                        position += skipped
+                        remaining -= skipped
+                    } else {
+                        if (readByte() < 0) return false
+                        remaining--
+                    }
+                }
+                return true
+            }
+
+            // Reads the marker byte following the next 0xFF prefix (0xFF fill
+            // bytes are skipped; a stuffed 0xFF00 outside entropy data is not a
+            // marker and the scan continues).
+            fun readMarker(): Int {
+                while (true) {
+                    var byte = readByte()
+                    while (byte >= 0 && byte != 0xFF) byte = readByte()
+                    if (byte < 0) return -1
+                    var marker = readByte()
+                    while (marker == 0xFF) marker = readByte()
+                    if (marker < 0) return -1
+                    if (marker != 0x00) return marker
+                }
+            }
+
+            // Scans entropy-coded data until the next real marker and returns
+            // that marker byte. `FF00` is a stuffed data byte and `FFD0`–`FFD7`
+            // are restart markers; neither ends the scan.
+            fun scanEntropyToNextMarker(): Int {
+                while (true) {
+                    var byte = readByte()
+                    if (byte < 0) return -1
+                    if (byte != 0xFF) continue
+                    var marker = readByte()
+                    while (marker == 0xFF) marker = readByte()
+                    if (marker < 0) return -1
+                    if (marker == 0x00 || marker in 0xD0..0xD7) continue
+                    return marker
+                }
+            }
+
+            if (readByte() != 0xFF || readByte() != 0xD8) {
+                return@use -1L
+            }
+            var marker = readMarker()
+            while (marker >= 0) {
+                when (marker) {
+                    0xD9 -> return@use position
+                    0x01, 0xD8, in 0xD0..0xD7 -> marker = readMarker()
+                    else -> {
+                        val lengthHigh = readByte()
+                        val lengthLow = readByte()
+                        if (lengthHigh < 0 || lengthLow < 0) return@use -1L
+                        val segmentLength = (lengthHigh shl 8) or lengthLow
+                        if (segmentLength < 2 || !skipBytes((segmentLength - 2).toLong())) {
+                            return@use -1L
+                        }
+                        marker = if (marker == 0xDA) {
+                            scanEntropyToNextMarker()
+                        } else {
+                            readMarker()
+                        }
+                    }
+                }
+            }
+            -1L
+        }
+    } catch (_: IOException) {
+        -1L
+    } catch (_: RuntimeException) {
+        -1L
     }
 
     private fun fileProviderUriOrDelete(context: Context, file: File): Uri? =

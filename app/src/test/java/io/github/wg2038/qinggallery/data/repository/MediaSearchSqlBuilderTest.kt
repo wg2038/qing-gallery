@@ -89,4 +89,41 @@ class MediaSearchSqlBuilderTest {
         assertEquals(5, spec.bindArgs.size)
         assertEquals("%***():^-%", spec.bindArgs.first())
     }
+
+    @Test
+    fun `fts5 operator tokens are quoted so uppercase AND OR NOT cannot break MATCH`() {
+        val andSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "AND", ftsReady = true)
+        assertTrue(andSpec.usesFts)
+        assertEquals(listOf("\"AND\"*"), andSpec.bindArgs)
+
+        val phraseSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "hello OR world",
+            ftsReady = true,
+        )
+        assertEquals(listOf("hello* AND \"OR\"* AND world*"), phraseSpec.bindArgs)
+
+        val notSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "NOT", ftsReady = true)
+        assertEquals(listOf("\"NOT\"*"), notSpec.bindArgs)
+
+        // Punctuation is stripped before the operator check, so this becomes AND too.
+        val mergedSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "A-N-D", ftsReady = true)
+        assertEquals(listOf("\"AND\"*"), mergedSpec.bindArgs)
+
+        // Lowercase and/or/not are ordinary FTS5 terms and stay bare prefix tokens.
+        val lowerSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "and", ftsReady = true)
+        assertEquals(listOf("and*"), lowerSpec.bindArgs)
+    }
+
+    @Test
+    fun `like fallback spec matches the query the builder falls back to`() {
+        val fallback = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "hangzhou sunset",
+            ftsReady = false,
+        )
+        val like = MediaRepositoryImpl.buildLikeSearchSqlSpec("hangzhou sunset")
+
+        assertFalse(like.usesFts)
+        assertEquals(fallback.sql, like.sql)
+        assertEquals(fallback.bindArgs, like.bindArgs)
+    }
 }
