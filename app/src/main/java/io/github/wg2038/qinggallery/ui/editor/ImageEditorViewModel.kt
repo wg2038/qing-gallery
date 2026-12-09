@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
@@ -44,6 +43,7 @@ class ImageEditorViewModel(
         ),
     ),
 ) {
+    private var loadImageJob: Job? = null
     private var previewRenderJob: Job? = null
     private var pickerObserverJob: Job? = null
     private var nextStrokeId = 1L
@@ -218,9 +218,10 @@ class ImageEditorViewModel(
     }
 
     private fun loadImage(media: MediaItem) {
-        val previous = currentState
-        val previousPreviewJob = previewRenderJob
-        previousPreviewJob?.cancel()
+        // Cancel any in-flight load so a slow previous image cannot publish its
+        // bitmaps over the newly selected one.
+        loadImageJob?.cancel()
+        previewRenderJob?.cancel()
         setState {
             copy(
                 selectedMedia = media,
@@ -236,7 +237,7 @@ class ImageEditorViewModel(
                 ),
             )
         }
-        viewModelScope.launch {
+        loadImageJob = viewModelScope.launch {
             val previewBmp = MediaStoreExportHelper.loadOrientedBitmap(
                 context = appContext,
                 uri = media.contentUri.toUri(),
@@ -263,45 +264,6 @@ class ImageEditorViewModel(
                     filterThumbBitmap = thumb,
                 )
             }
-            releaseReplacedPreviewBitmaps(
-                previous = previous,
-                current = currentState,
-                pendingPreviewJob = previousPreviewJob,
-            )
-        }
-    }
-
-    /**
-     * Releases bitmaps replaced by a new image. The old full-resolution source is only recycled
-     * after a still-running preview render (which reads it on a worker) completes; derived thumb
-     * and stage bitmaps are no longer referenced by any render job and can go right away.
-     */
-    private fun releaseReplacedPreviewBitmaps(
-        previous: ImageEditorUiState,
-        current: ImageEditorUiState,
-        pendingPreviewJob: Job?,
-    ) {
-        val live = listOfNotNull(
-            current.originalBitmap,
-            current.stageBitmap,
-            current.filterThumbBitmap,
-        )
-        fun isLive(bitmap: Bitmap): Boolean = live.any { it === bitmap }
-
-        val oldOriginal = previous.originalBitmap
-        if (oldOriginal != null && !isLive(oldOriginal)) {
-            if (pendingPreviewJob != null && !pendingPreviewJob.isCompleted) {
-                pendingPreviewJob.invokeOnCompletion {
-                    if (!oldOriginal.isRecycled) oldOriginal.recycle()
-                }
-            } else if (!oldOriginal.isRecycled) {
-                oldOriginal.recycle()
-            }
-        }
-        listOf(previous.stageBitmap, previous.filterThumbBitmap).forEach { bitmap ->
-            if (bitmap != null && bitmap !== oldOriginal && !isLive(bitmap) && !bitmap.isRecycled) {
-                bitmap.recycle()
-            }
         }
     }
 
@@ -319,11 +281,7 @@ class ImageEditorViewModel(
                     snapshot.strokes.isNotEmpty()
                 ))
         if (!hasStageMutations) {
-            val previousStage = snapshot.stageBitmap
             setState { copy(stageBitmap = orig) }
-            if (previousStage != null && previousStage !== orig && !previousStage.isRecycled) {
-                previousStage.recycle()
-            }
             return
         }
         previewRenderJob = viewModelScope.launch(dispatchers.default) {
@@ -341,15 +299,9 @@ class ImageEditorViewModel(
             // Bitmap rendering is not cancellable mid-flight, so a superseded job must not publish
             // its stale stage over the newer preview.
             if (!isActive) {
-                if (stage !== orig) stage.recycle()
                 return@launch
             }
-            var supersededStage: Bitmap? = null
-            setState {
-                supersededStage = stageBitmap.takeIf { it !== orig && it !== stage }
-                copy(stageBitmap = stage)
-            }
-            supersededStage?.takeIf { !it.isRecycled }?.recycle()
+            setState { copy(stageBitmap = stage) }
         }
     }
 
@@ -368,33 +320,26 @@ class ImageEditorViewModel(
                         maxEdgePx = 3072,
                     ) ?: return@withContext null
 
-                    var rendered: Bitmap? = null
-                    try {
-                        rendered = ImageEditorRenderer.renderFullEditedBitmap(
-                            source = fullResSource,
-                            transform = stateSnapshot.transform,
-                            adjustments = stateSnapshot.adjustments,
-                            preset = stateSnapshot.filterPreset,
-                            strokes = stateSnapshot.strokes,
-                        )
-                        MediaStoreExportHelper.saveBitmapToPictures(
-                            context = appContext,
-                            bitmap = rendered,
-                            filePrefix = "QING_EDIT",
-                        )
-                    } finally {
-                        rendered?.let { if (!it.isRecycled) it.recycle() }
-                        if (fullResSource !== rendered && !fullResSource.isRecycled) {
-                            fullResSource.recycle()
-                        }
-                    }
+                    val rendered = ImageEditorRenderer.renderFullEditedBitmap(
+                        source = fullResSource,
+                        transform = stateSnapshot.transform,
+                        adjustments = stateSnapshot.adjustments,
+                        preset = stateSnapshot.filterPreset,
+                        strokes = stateSnapshot.strokes,
+                    )
+                    // Bitmaps are deliberately not recycled here: they are only
+                    // referenced by these locals and are left for GC on return.
+                    MediaStoreExportHelper.saveBitmapToPictures(
+                        context = appContext,
+                        bitmap = rendered,
+                        filePrefix = "QING_EDIT",
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
                 // Rendering or saving failures (including OutOfMemoryError on very
-                // large images, after the finally above released the bitmaps) are a
-                // failed save, not a crash.
+                // large images) are a failed save, not a crash.
                 null
             }
             setState { copy(isSaving = false) }
@@ -423,31 +368,18 @@ class ImageEditorViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        val state = currentState
-        val pendingPreviewJob = previewRenderJob
+        loadImageJob?.cancel()
         previewRenderJob?.cancel()
         pickerObserverJob?.cancel()
+        // Bitmaps are not recycled synchronously: a still-running render job or
+        // a Compose frame may read them after this clear; dropping the state
+        // references lets GC reclaim them once those readers finish.
         setState {
             copy(
                 originalBitmap = null,
                 stageBitmap = null,
                 filterThumbBitmap = null,
             )
-        }
-        // A cancelled but still running preview job may be reading the original on a worker; wait
-        // for it to finish before recycling. The derived stage/thumb are safe to release now.
-        val original = state.originalBitmap
-        if (original != null) {
-            if (pendingPreviewJob != null && !pendingPreviewJob.isCompleted) {
-                pendingPreviewJob.invokeOnCompletion {
-                    if (!original.isRecycled) original.recycle()
-                }
-            } else if (!original.isRecycled) {
-                original.recycle()
-            }
-        }
-        listOf(state.stageBitmap, state.filterThumbBitmap).forEach { bitmap ->
-            if (bitmap != null && bitmap !== original && !bitmap.isRecycled) bitmap.recycle()
         }
     }
 }

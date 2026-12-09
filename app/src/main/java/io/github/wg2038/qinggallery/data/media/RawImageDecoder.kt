@@ -15,6 +15,7 @@ import coil3.size.Dimension
 import kotlinx.coroutines.CancellationException
 import okio.BufferedSource
 import okio.FileSystem
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -97,34 +98,39 @@ class RawImageDecoder(
     private fun decodeFromStreamFallback(
         targetW: Int,
         targetH: Int,
-    ): Bitmap? = result.source.source().use { buffered ->
-        if (buffered.exhausted()) return@use null
+    ): Bitmap? {
+        // Read the stream once into a bounded buffer and decode from independent
+        // byte-array streams below. The previous peek/reopen dance reopened the
+        // source through inputStream(), whose close() closed the underlying
+        // Okio source, so the bounded fallback read then threw "closed".
+        val boundedBytes = result.source.source().use { buffered ->
+            readBoundedBytes(buffered, MAX_STREAM_FALLBACK_BYTES)
+        } ?: return null
 
-        val (exifThumb, exifRotation) = buffered.peek().inputStream().use { stream ->
-            extractExifThumbOrRotation { ExifInterface(stream) }
+        val (exifThumb, exifRotation) = extractExifThumbOrRotation {
+            ExifInterface(ByteArrayInputStream(boundedBytes))
         }
-        if (exifThumb != null) return@use exifThumb
+        if (exifThumb != null) return exifThumb
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        buffered.peek().inputStream().use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        }
+        BitmapFactory.decodeStream(ByteArrayInputStream(boundedBytes), null, bounds)
         if (bounds.outWidth > 0 && bounds.outHeight > 0) {
             val opts = BitmapFactory.Options().apply {
                 inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight, targetW, targetH)
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val decoded = buffered.inputStream().use { stream ->
-                BitmapFactory.decodeStream(stream, null, opts)
-            }
+            val decoded = BitmapFactory.decodeStream(
+                ByteArrayInputStream(boundedBytes),
+                null,
+                opts,
+            )
             if (decoded != null) {
-                return@use applyExifOrientation(decoded, exifRotation)
+                return applyExifOrientation(decoded, exifRotation)
             }
         }
 
         // Bounded ImageDecoder ByteBuffer fallback only for small non-file streams.
-        val boundedBytes = readBoundedBytes(buffered, MAX_STREAM_FALLBACK_BYTES) ?: return@use null
-        try {
+        return try {
             val src = ImageDecoder.createSource(ByteBuffer.wrap(boundedBytes))
             ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

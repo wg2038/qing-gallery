@@ -12,11 +12,15 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class MotionPhotoInfo(
     val videoOffsetBytes: Long,
@@ -43,6 +47,9 @@ object MotionPhotoDetector {
         """GCamera:(?:MotionPhotoPresentationTimestampUs|MicroVideoPresentationTimestampUs)="(-?\d+)"""",
     )
     private val SAMSUNG_MARKER = "MotionPhoto_Data".toByteArray(Charsets.US_ASCII)
+    private const val HEADER_SCAN_BYTES = 256 * 1024
+    private const val SCAN_CHUNK_BYTES = 64 * 1024
+    private const val SCAN_TAIL_BYTES = 32
 
     fun detect(fileBytes: ByteArray): MotionPhotoInfo? {
         if (fileBytes.size < 64) return null
@@ -125,8 +132,207 @@ object MotionPhotoDetector {
         return null
     }
 
-    internal fun isValidMp4BoxAt(bytes: ByteArray, offset: Int): Boolean {
-        if (offset < 0 || offset + 12 > bytes.size) return false
+    /**
+     * Streaming counterpart of [detect] with the same candidate priority (XMP
+     * length/offset, then the Samsung marker, then JPEG EOI, then the trailing
+     * `ftyp` scan) that never holds more than the 256 KB XMP header plus one
+     * scan chunk and its tail in memory. [openStream] must return a fresh
+     * stream on every invocation; [totalLen] is the source length in bytes.
+     */
+    fun detectStreaming(openStream: () -> InputStream?, totalLen: Long): MotionPhotoInfo? {
+        if (totalLen < 64) return null
+        val header = openStream()?.use { readUpTo(it, HEADER_SCAN_BYTES) } ?: return null
+        if (header.size < 2 ||
+            (header[0].toInt() and 0xFF) != 0xFF ||
+            (header[1].toInt() and 0xFF) != 0xD8
+        ) {
+            return null
+        }
+        // A short header read means EOF was reached: the actual length is known.
+        val effectiveTotalLen = if (header.size < HEADER_SCAN_BYTES) header.size.toLong() else totalLen
+        if (effectiveTotalLen < 64) return null
+        val headerText = String(header, Charsets.ISO_8859_1)
+        val timestampUs = TIMESTAMP_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+
+        if (MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)) {
+            val lengthMatch = MOTION_PHOTO_XMP_LENGTH_REGEX.find(headerText)
+            val xmpLength = lengthMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toLongOrNull()
+            if (xmpLength != null && xmpLength in 1024L until effectiveTotalLen) {
+                val offset = effectiveTotalLen - xmpLength
+                if (isValidMp4BoxAtOffset(openStream, offset)) {
+                    return MotionPhotoInfo(offset, xmpLength, timestampUs)
+                }
+            }
+
+            val microOffset = MICRO_VIDEO_OFFSET_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (microOffset != null && microOffset in 1024L until effectiveTotalLen) {
+                val offset = effectiveTotalLen - microOffset
+                if (isValidMp4BoxAtOffset(openStream, offset)) {
+                    return MotionPhotoInfo(offset, microOffset, timestampUs)
+                }
+            }
+        }
+
+        var samsungCandidate: Long? = null
+        var samsungDone = false
+        var eoiCandidate: Long? = null
+        var ftypCandidate: Long? = null
+        val input = openStream() ?: return null
+        input.use { stream ->
+            val chunk = ByteArray(SCAN_CHUNK_BYTES)
+            var pending = ByteArray(0)
+            var readTotal = 0L
+            var samsungFloorAbs = 0L
+            var eoiFloorAbs = 0L
+            var ftypFloorAbs = 0L
+            while (true) {
+                var filled = 0
+                while (filled < chunk.size) {
+                    val readNow = stream.read(chunk, filled, chunk.size - filled)
+                    if (readNow <= 0) break
+                    filled += readNow
+                }
+                if (filled == 0) break
+                val combined = ByteArray(pending.size + filled)
+                pending.copyInto(combined)
+                chunk.copyInto(combined, pending.size, 0, filled)
+                val combinedStart = readTotal - pending.size
+                val combinedEnd = combinedStart + combined.size
+                readTotal += filled
+
+                if (!samsungDone && samsungCandidate == null) {
+                    val fromIdx = (samsungFloorAbs - combinedStart).toInt().coerceIn(0, combined.size)
+                    val idx = indexOfBytes(combined, SAMSUNG_MARKER, fromIdx)
+                    if (idx >= 0) {
+                        val boxIdx = idx + SAMSUNG_MARKER.size
+                        if (boxIdx + 12 <= combined.size) {
+                            samsungDone = true
+                            val candidateAbs = combinedStart + boxIdx
+                            if (candidateAbs < effectiveTotalLen - 16 && isValidMp4BoxAt(combined, boxIdx)) {
+                                samsungCandidate = candidateAbs
+                            }
+                        }
+                    }
+                    if (!samsungDone) {
+                        samsungFloorAbs = maxOf(samsungFloorAbs, combinedEnd - SCAN_TAIL_BYTES)
+                    }
+                }
+
+                if (eoiCandidate == null) {
+                    var i = (eoiFloorAbs - combinedStart).toInt().coerceIn(0, combined.size)
+                    var deferred = false
+                    while (i < combined.size - 1) {
+                        if ((combined[i].toInt() and 0xFF) == 0xFF &&
+                            (combined[i + 1].toInt() and 0xFF) == 0xD9
+                        ) {
+                            val mp4Start = i + 2
+                            if (mp4Start + 12 > combined.size) {
+                                deferred = true
+                                break
+                            }
+                            val candidateAbs = combinedStart + mp4Start
+                            if (candidateAbs < effectiveTotalLen - 14 && isValidMp4BoxAt(combined, mp4Start)) {
+                                eoiCandidate = candidateAbs
+                                break
+                            }
+                        }
+                        i++
+                    }
+                    eoiFloorAbs = if (deferred || eoiCandidate != null) {
+                        maxOf(eoiFloorAbs, combinedStart + i)
+                    } else {
+                        maxOf(eoiFloorAbs, combinedEnd - 1)
+                    }
+                }
+
+                if (ftypCandidate == null) {
+                    var idx = (ftypFloorAbs - combinedStart).toInt().coerceIn(0, combined.size)
+                    var deferred = false
+                    while (idx + 3 < combined.size) {
+                        if (combined[idx] == 'f'.code.toByte() &&
+                            combined[idx + 1] == 't'.code.toByte() &&
+                            combined[idx + 2] == 'y'.code.toByte() &&
+                            combined[idx + 3] == 'p'.code.toByte()
+                        ) {
+                            if (idx + 8 > combined.size) {
+                                deferred = true
+                                break
+                            }
+                            val boxIdx = idx - 4
+                            val boxStartAbs = combinedStart + boxIdx
+                            if (boxIdx >= 0 && boxStartAbs > 32 && isValidMp4BoxAt(combined, boxIdx)) {
+                                ftypCandidate = boxStartAbs
+                                break
+                            }
+                        }
+                        idx++
+                    }
+                    ftypFloorAbs = if (deferred || ftypCandidate != null) {
+                        maxOf(ftypFloorAbs, combinedStart + idx)
+                    } else {
+                        maxOf(ftypFloorAbs, combinedEnd - 3)
+                    }
+                }
+
+                pending = combined.copyOfRange(maxOf(0, combined.size - SCAN_TAIL_BYTES), combined.size)
+            }
+        }
+
+        if (samsungCandidate != null) {
+            return MotionPhotoInfo(samsungCandidate, effectiveTotalLen - samsungCandidate, timestampUs)
+        }
+        if (eoiCandidate != null) {
+            return MotionPhotoInfo(eoiCandidate, effectiveTotalLen - eoiCandidate, timestampUs)
+        }
+        if (ftypCandidate != null) {
+            return MotionPhotoInfo(ftypCandidate, effectiveTotalLen - ftypCandidate, timestampUs)
+        }
+        return null
+    }
+
+    private fun readUpTo(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream(minOf(maxBytes, 8192))
+        val buf = ByteArray(8192)
+        var remaining = maxBytes
+        while (remaining > 0) {
+            val n = input.read(buf, 0, minOf(buf.size, remaining))
+            if (n <= 0) break
+            out.write(buf, 0, n)
+            remaining -= n
+        }
+        return out.toByteArray()
+    }
+
+    private fun isValidMp4BoxAtOffset(openStream: () -> InputStream?, offset: Long): Boolean {
+        if (offset < 0) return false
+        val input = openStream() ?: return false
+        return input.use { stream ->
+            var skipped = 0L
+            while (skipped < offset) {
+                val skippedNow = stream.skip(offset - skipped)
+                if (skippedNow <= 0L) {
+                    if (stream.read() == -1) return@use false
+                    skipped += 1L
+                } else {
+                    skipped += skippedNow
+                }
+            }
+            val head = ByteArray(12)
+            var read = 0
+            while (read < head.size) {
+                val n = stream.read(head, read, head.size - read)
+                if (n < 0) break
+                read += n
+            }
+            read == head.size && isValidMp4BoxAt(head, 0)
+        }
+    }
+
+    internal fun isValidMp4BoxAt(bytes: ByteArray, offset: Int): Boolean =
+        isValidMp4BoxAt(bytes, offset, bytes.size)
+
+    internal fun isValidMp4BoxAt(bytes: ByteArray, offset: Int, limit: Int): Boolean {
+        if (offset < 0 || offset + 12 > limit) return false
         val boxSize = ByteBuffer.wrap(bytes, offset, 4).order(ByteOrder.BIG_ENDIAN).int
         if (boxSize < 16 || boxSize > 1024) return false
         if (bytes[offset + 4] != 'f'.code.toByte() ||
@@ -169,14 +375,36 @@ class MotionPhotoExtractor(
         ) {
             return@withContext null
         }
-        if (item.sizeBytes > 64L * 1024L * 1024L) return@withContext null
+        val knownSize = item.sizeBytes
+        if (knownSize > MAX_MOTION_PROBE_BYTES) return@withContext null
 
-        runCatching {
-            context.contentResolver.openInputStream(item.contentUri.toUri())?.use { stream ->
-                val allBytes = stream.readBytes()
-                MotionPhotoDetector.detect(allBytes)
+        val openStream = {
+            runCatching { context.contentResolver.openInputStream(item.contentUri.toUri()) }.getOrNull()
+        }
+        if (knownSize > 0L) {
+            // Streaming probe: bounded header + chunked scan, never whole-file heap.
+            MotionPhotoDetector.detectStreaming(openStream, knownSize)
+        } else {
+            // Unknown size: bounded legacy path that still never buffers past the cap.
+            val bytes = openStream()?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                var overflow = false
+                while (true) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_MOTION_PROBE_BYTES) {
+                        overflow = true
+                        break
+                    }
+                    out.write(buf, 0, read)
+                }
+                if (overflow) null else out.toByteArray()
             }
-        }.getOrNull()
+            bytes?.let { MotionPhotoDetector.detect(it) }
+        }
     }
 
     suspend fun extractPreviewVideoFile(item: MediaItem, info: MotionPhotoInfo): File? =
@@ -189,22 +417,47 @@ class MotionPhotoExtractor(
                 pruneMotionPreviewCache(cacheDir, keepFile = outFile)
                 return@withContext outFile
             }
+            // Write to a sibling temp file and rename only when complete, so a
+            // failed or interrupted extraction never leaves a partial preview
+            // at the cache path.
+            val tempFile = File(cacheDir, "${outFile.name}.tmp")
             val copied = runCatching {
-                context.contentResolver.openInputStream(item.contentUri.toUri())?.use { input ->
-                    copySliceToStream(input, info.videoOffsetBytes, info.videoLengthBytes) { sliceInput ->
-                        FileOutputStream(outFile).use { output ->
-                            sliceInput.copyTo(output)
-                        }
+                val input = context.contentResolver.openInputStream(item.contentUri.toUri())
+                    ?: throw IllegalStateException("Source stream unavailable")
+                val written = input.use { stream ->
+                    FileOutputStream(tempFile).use { output ->
+                        writeMotionSlice(stream, output, info.videoOffsetBytes, info.videoLengthBytes)
                     }
-                    true
-                } ?: false
+                }
+                written == info.videoLengthBytes
             }.getOrDefault(false)
-            if (copied && outFile.length() > 0L) {
-                pruneMotionPreviewCache(cacheDir, keepFile = outFile)
-                outFile
-            } else {
-                null
+            if (!copied) {
+                tempFile.delete()
+                return@withContext null
             }
+            val renamed = try {
+                Files.move(
+                    tempFile.toPath(),
+                    outFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+                true
+            } catch (_: Throwable) {
+                runCatching {
+                    Files.move(
+                        tempFile.toPath(),
+                        outFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }.isSuccess
+            }
+            if (!renamed) {
+                tempFile.delete()
+                return@withContext null
+            }
+            pruneMotionPreviewCache(cacheDir, keepFile = outFile)
+            outFile
         }
 
     suspend fun exportVideoToGallery(item: MediaItem, info: MotionPhotoInfo): Uri? =
@@ -220,12 +473,19 @@ class MotionPhotoExtractor(
             val insertedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext null
             val ok = runCatching {
-                resolver.openInputStream(item.contentUri.toUri())?.use { input ->
-                    resolver.openOutputStream(insertedUri)?.use { output ->
-                        copySliceToStream(input, info.videoOffsetBytes, info.videoLengthBytes) { slice ->
-                            slice.copyTo(output)
-                        }
+                val input = resolver.openInputStream(item.contentUri.toUri())
+                    ?: throw IllegalStateException("Source stream unavailable")
+                val output = resolver.openOutputStream(insertedUri)
+                    ?: throw IllegalStateException("Destination stream unavailable")
+                val written = input.use { source ->
+                    output.use { destination ->
+                        writeMotionSlice(source, destination, info.videoOffsetBytes, info.videoLengthBytes)
                     }
+                }
+                if (written != info.videoLengthBytes) {
+                    throw IllegalStateException(
+                        "Incomplete motion video export: $written/${info.videoLengthBytes} bytes",
+                    )
                 }
                 values.clear()
                 values.put(MediaStore.Video.Media.IS_PENDING, 0)
@@ -257,10 +517,19 @@ class MotionPhotoExtractor(
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext null
             val ok = runCatching {
-                resolver.openInputStream(item.contentUri.toUri())?.use { input ->
-                    resolver.openOutputStream(uri)?.use { output ->
-                        copyPrefix(input, output, info.videoOffsetBytes)
+                val input = resolver.openInputStream(item.contentUri.toUri())
+                    ?: throw IllegalStateException("Source stream unavailable")
+                val output = resolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Destination stream unavailable")
+                val written = input.use { source ->
+                    output.use { destination ->
+                        writeMotionPrefix(source, destination, info.videoOffsetBytes)
                     }
+                }
+                if (written != info.videoOffsetBytes) {
+                    throw IllegalStateException(
+                        "Incomplete still export: $written/${info.videoOffsetBytes} bytes",
+                    )
                 }
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -294,8 +563,14 @@ class MotionPhotoExtractor(
             return@withContext null
         }
         val ok = runCatching {
-            resolver.openOutputStream(uri)?.use { out ->
+            val output = resolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Destination stream unavailable")
+            val counting = CountingOutputStream(output)
+            val compressed = counting.use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            if (!compressed || counting.bytesWritten <= 0L) {
+                throw IllegalStateException("Still frame encoding wrote no bytes")
             }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -309,66 +584,128 @@ class MotionPhotoExtractor(
         if (ok) uri else null
     }
 
-    private fun copySliceToStream(
-        input: InputStream,
-        offset: Long,
-        length: Long,
-        block: (InputStream) -> Unit,
-    ) {
-        var skipped = 0L
-        while (skipped < offset) {
-            val s = input.skip(offset - skipped)
-            if (s <= 0L) {
-                if (input.read() == -1) break
-                skipped += 1L
-            } else {
-                skipped += s
-            }
-        }
-        val bounded = object : InputStream() {
-            var remaining = length
-            override fun read(): Int {
-                if (remaining <= 0L) return -1
-                val b = input.read()
-                if (b != -1) remaining--
-                return b
-            }
+}
 
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                if (remaining <= 0L) return -1
-                val maxRead = minOf(len.toLong(), remaining).toInt()
-                val count = input.read(b, off, maxRead)
-                if (count > 0) remaining -= count
-                return count
-            }
-        }
-        block(bounded)
-    }
-
-    private fun copyPrefix(input: InputStream, output: FileOutputStream, length: Long) {
-        val buf = ByteArray(16 * 1024)
-        var remaining = length
-        while (remaining > 0L) {
-            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-            val read = input.read(buf, 0, toRead)
-            if (read <= 0) break
-            output.write(buf, 0, read)
-            remaining -= read
+/**
+ * Copies the bounded slice `source[offset, offset + length)` through [block].
+ */
+internal fun copySliceToStream(
+    input: InputStream,
+    offset: Long,
+    length: Long,
+    block: (InputStream) -> Unit,
+) {
+    var skipped = 0L
+    while (skipped < offset) {
+        val s = input.skip(offset - skipped)
+        if (s <= 0L) {
+            if (input.read() == -1) break
+            skipped += 1L
+        } else {
+            skipped += s
         }
     }
-
-    private fun copyPrefix(input: InputStream, output: java.io.OutputStream, length: Long) {
-        val buf = ByteArray(16 * 1024)
+    val bounded = object : InputStream() {
         var remaining = length
-        while (remaining > 0L) {
-            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-            val read = input.read(buf, 0, toRead)
-            if (read <= 0) break
-            output.write(buf, 0, read)
-            remaining -= read
+        override fun read(): Int {
+            if (remaining <= 0L) return -1
+            val b = input.read()
+            if (b != -1) remaining--
+            return b
         }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0L) return -1
+            val maxRead = minOf(len.toLong(), remaining).toInt()
+            val count = input.read(b, off, maxRead)
+            if (count > 0) remaining -= count
+            return count
+        }
+    }
+    block(bounded)
+}
+
+/**
+ * Writes the bounded motion-video slice from [input] to [output], returning the
+ * number of bytes written. A null stream or a slice that yields no bytes is a
+ * hard failure so callers never publish a zero-byte entry as a success.
+ */
+internal fun writeMotionSlice(
+    input: InputStream?,
+    output: OutputStream?,
+    offset: Long,
+    length: Long,
+): Long {
+    val source = input ?: throw IllegalStateException("Source stream unavailable")
+    val destination = output ?: throw IllegalStateException("Destination stream unavailable")
+    var written = 0L
+    copySliceToStream(source, offset, length) { slice ->
+        written = slice.copyTo(destination)
+    }
+    if (written <= 0L) throw IllegalStateException("No motion video bytes were written")
+    return written
+}
+
+/** Copies the first [length] bytes of [input] to [output]; returns the byte count. */
+internal fun copyPrefixToStream(input: InputStream, output: OutputStream, length: Long): Long {
+    val buf = ByteArray(16 * 1024)
+    var remaining = length
+    var written = 0L
+    while (remaining > 0L) {
+        val toRead = minOf(buf.size.toLong(), remaining).toInt()
+        val read = input.read(buf, 0, toRead)
+        if (read <= 0) break
+        output.write(buf, 0, read)
+        written += read
+        remaining -= read
+    }
+    return written
+}
+
+/**
+ * Still-image counterpart of [writeMotionSlice]: null streams and zero-byte
+ * outputs throw instead of being treated as a successful export.
+ */
+internal fun writeMotionPrefix(
+    input: InputStream?,
+    output: OutputStream?,
+    length: Long,
+): Long {
+    val source = input ?: throw IllegalStateException("Source stream unavailable")
+    val destination = output ?: throw IllegalStateException("Destination stream unavailable")
+    val written = copyPrefixToStream(source, destination, length)
+    if (written <= 0L) throw IllegalStateException("No still image bytes were written")
+    return written
+}
+
+/** Output stream wrapper counting the bytes that pass through it. */
+internal class CountingOutputStream(
+    private val delegate: OutputStream,
+) : OutputStream() {
+    var bytesWritten: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        delegate.write(b)
+        bytesWritten++
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        delegate.write(b, off, len)
+        bytesWritten += len
+    }
+
+    override fun flush() {
+        delegate.flush()
+    }
+
+    override fun close() {
+        delegate.close()
     }
 }
+
+/** Largest JPEG the motion-photo probe will inspect. */
+internal const val MAX_MOTION_PROBE_BYTES = 64L * 1024L * 1024L
 
 /** Bounds on the extracted motion-preview cache; see [pruneMotionPreviewCache]. */
 internal const val MAX_MOTION_PREVIEW_FILES = 32

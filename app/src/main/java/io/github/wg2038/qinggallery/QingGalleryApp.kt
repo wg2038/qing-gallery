@@ -198,6 +198,9 @@ class QingAppContainer(
     }
 }
 
+/** Cap for the stack trace carried in the crash-recovery Intent extra. */
+private const val MAX_CRASH_TRACE_EXTRA_CHARS = 64 * 1024
+
 class QingGalleryApp : Application(), SingletonImageLoader.Factory {
 
     lateinit var container: QingAppContainer
@@ -233,7 +236,11 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                     CrashRecoveryActivity.createLaunchIntent(
                         context = this,
                         summary = summary,
-                        stackTrace = fullTrace,
+                        // A deep recursive crash can produce a trace far beyond
+                        // the Binder transaction limit; the full text is already
+                        // in last_crash.txt, so only a bounded prefix goes in
+                        // the Intent extra.
+                        stackTrace = fullTrace.take(MAX_CRASH_TRACE_EXTRA_CHARS),
                     ),
                 )
                 true

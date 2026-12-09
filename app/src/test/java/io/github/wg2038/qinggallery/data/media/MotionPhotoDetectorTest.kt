@@ -1,11 +1,14 @@
 package io.github.wg2038.qinggallery.data.media
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -98,6 +101,119 @@ class MotionPhotoDetectorTest {
             assertTrue(oldestKept.exists())
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `streaming detection matches array detection for xmp length`() {
+        val xmp = """<x:xmpmeta><rdf:RDF><rdf:Description GCamera:MotionPhoto="1" GCamera:MotionPhotoPresentationTimestampUs="125000"><Container:Directory><rdf:Seq><rdf:li Container:Item:Semantic="MotionPhoto" Container:Item:Length="2048"/></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"""
+        val combined = buildFakeJpeg(xmp) + buildFakeMp4Box(totalLen = 2048, brand = "mp42")
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertNotNull(streamed)
+        assertEquals(MotionPhotoDetector.detect(combined), streamed)
+    }
+
+    @Test
+    fun `streaming detection matches array detection across many chunks`() {
+        val jpegPrefix = ByteArrayOutputStream().apply {
+            write(0xFF)
+            write(0xD8)
+            write(ByteArray(200_000) { 0x11 })
+            write(0xFF)
+            write(0xD9)
+        }.toByteArray()
+        val combined = jpegPrefix + buildFakeMp4Box(totalLen = 2048, brand = "isom")
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertNotNull(streamed)
+        assertEquals(MotionPhotoDetector.detect(combined), streamed)
+        assertEquals(jpegPrefix.size.toLong(), streamed!!.videoOffsetBytes)
+    }
+
+    @Test
+    fun `streaming detection finds samsung marker straddling a chunk boundary`() {
+        val out = ByteArrayOutputStream()
+        out.write(0xFF)
+        out.write(0xD8)
+        // Marker starts at 65530, four bytes before the first 64 KiB chunk ends.
+        out.write(ByteArray(65528) { 0x43 })
+        out.write("MotionPhoto_Data".toByteArray(Charsets.US_ASCII))
+        out.write(buildFakeMp4Box(totalLen = 1200, brand = "mp42"))
+        val combined = out.toByteArray()
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertNotNull(streamed)
+        assertEquals(MotionPhotoDetector.detect(combined), streamed)
+        assertEquals(65530L + "MotionPhoto_Data".length, streamed!!.videoOffsetBytes)
+    }
+
+    @Test
+    fun `streaming detection returns null without a motion payload`() {
+        val combined = buildFakeJpeg(extraText = "normal photo metadata") + ByteArray(256)
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertNull(streamed)
+    }
+
+    @Test
+    fun `writeMotionSlice writes only the bounded slice`() {
+        val output = ByteArrayOutputStream()
+        val written = writeMotionSlice(
+            ByteArrayInputStream(byteArrayOf(9, 9, 1, 2, 3, 4, 9)),
+            output,
+            offset = 2,
+            length = 4,
+        )
+        assertEquals(4L, written)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), output.toByteArray())
+    }
+
+    @Test
+    fun `writeMotionSlice rejects null streams and empty slices`() {
+        val output = ByteArrayOutputStream()
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionSlice(null, output, offset = 0, length = 8)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionSlice(ByteArrayInputStream(ByteArray(8)), null, offset = 0, length = 8)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionSlice(ByteArrayInputStream(ByteArray(0)), output, offset = 0, length = 8)
+        }
+        assertEquals(0, output.size())
+    }
+
+    @Test
+    fun `writeMotionPrefix writes the prefix and rejects null or empty input`() {
+        val output = ByteArrayOutputStream()
+        val written = writeMotionPrefix(
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5)),
+            output,
+            length = 3,
+        )
+        assertEquals(3L, written)
+        assertArrayEquals(byteArrayOf(1, 2, 3), output.toByteArray())
+
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionPrefix(null, output, length = 3)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionPrefix(ByteArrayInputStream(ByteArray(3)), null, length = 3)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            writeMotionPrefix(ByteArrayInputStream(ByteArray(0)), output, length = 3)
         }
     }
 

@@ -72,7 +72,9 @@ object ImageEditorRenderer {
             ownedTemp = straightened
         }
 
-        if (applyCrop && !transform.cropRect.isFullFrame) {
+        // Width/height below 2 would make the coerceIn ranges below inverted
+        // (max < min) and throw; a 1px stage has nothing meaningful to crop.
+        if (applyCrop && !transform.cropRect.isFullFrame && current.width >= 2 && current.height >= 2) {
             val rect = transform.cropRect
             val leftPx = (rect.left * current.width).roundToInt().coerceIn(0, current.width - 2)
             val topPx = (rect.top * current.height).roundToInt().coerceIn(0, current.height - 2)
@@ -252,20 +254,27 @@ object ImageEditorRenderer {
         val h = bitmap.height
         if (w < 3 || h < 3) return
 
-        val src = IntArray(w * h)
-        val dst = IntArray(w * h)
-        bitmap.getPixels(src, 0, w, 0, 0, w, h)
-        System.arraycopy(src, 0, dst, 0, src.size)
+        // Row-window processing: the kernel only needs rows y-1/y/y+1, so three
+        // rolling row buffers (plus one output row) replace the two full-image
+        // IntArray(w * h) copies and cap the extra heap at O(w) instead of O(w*h).
+        // Border pixels stay untouched exactly as before (rows are copied into
+        // the output row before interior pixels are overwritten).
+        var prevRow = IntArray(w)
+        var curRow = IntArray(w)
+        var nextRow = IntArray(w)
+        val outRow = IntArray(w)
+        bitmap.getPixels(prevRow, 0, w, 0, 0, w, 1)
+        bitmap.getPixels(curRow, 0, w, 0, 1, w, 1)
 
         for (y in 1 until h - 1) {
-            val row = y * w
+            bitmap.getPixels(nextRow, 0, w, 0, y + 1, w, 1)
+            System.arraycopy(curRow, 0, outRow, 0, w)
             for (x in 1 until w - 1) {
-                val idx = row + x
-                val c = src[idx]
-                val u = src[idx - w]
-                val d = src[idx + w]
-                val l = src[idx - 1]
-                val r = src[idx + 1]
+                val c = curRow[x]
+                val u = prevRow[x]
+                val d = nextRow[x]
+                val l = curRow[x - 1]
+                val r = curRow[x + 1]
 
                 val ca = c and 0xFF000000.toInt()
                 val cr = (c ushr 16) and 0xFF
@@ -279,9 +288,13 @@ object ImageEditorRenderer {
                 val nr = (cr + ((cr - avgR) * amount)).roundToInt().coerceIn(0, 255)
                 val ng = (cg + ((cg - avgG) * amount)).roundToInt().coerceIn(0, 255)
                 val nb = (cb + ((cb - avgB) * amount)).roundToInt().coerceIn(0, 255)
-                dst[idx] = ca or (nr shl 16) or (ng shl 8) or nb
+                outRow[x] = ca or (nr shl 16) or (ng shl 8) or nb
             }
+            bitmap.setPixels(outRow, 0, w, 0, y, w, 1)
+            val scratch = prevRow
+            prevRow = curRow
+            curRow = nextRow
+            nextRow = scratch
         }
-        bitmap.setPixels(dst, 0, w, 0, 0, w, h)
     }
 }

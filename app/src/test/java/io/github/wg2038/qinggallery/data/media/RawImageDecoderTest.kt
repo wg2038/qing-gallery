@@ -112,4 +112,54 @@ class RawImageDecoderTest {
         )
         assertNull(oversizedDecoder.decode())
     }
+
+    @Test
+    fun `stream fallback survives a dimensions-only truncated stream`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val streamOnlyFs = object : ForwardingFileSystem(FileSystem.SYSTEM) {}
+
+        val bmp = Bitmap.createBitmap(48, 32, Bitmap.Config.ARGB_8888)
+        val validBytes = ByteArrayOutputStream().apply {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 90, this)
+        }.toByteArray()
+        bmp.recycle()
+
+        // Walk JPEG segments to the end of SOF0: bounds decoding can read the
+        // dimensions from there, but no entropy data follows.
+        var sofEnd = -1
+        var cursor = 2
+        while (cursor + 3 < validBytes.size && sofEnd < 0) {
+            if (validBytes[cursor] != 0xFF.toByte()) {
+                cursor++
+                continue
+            }
+            val marker = validBytes[cursor + 1].toInt() and 0xFF
+            val segmentLength = ((validBytes[cursor + 2].toInt() and 0xFF) shl 8) or
+                (validBytes[cursor + 3].toInt() and 0xFF)
+            if (marker == 0xC0) {
+                sofEnd = cursor + 2 + segmentLength
+            } else if (marker == 0xD8 || marker == 0xD9 || marker == 0x01 || marker in 0xD0..0xD7) {
+                cursor += 2
+            } else {
+                cursor += 2 + segmentLength
+            }
+        }
+        assertTrue(sofEnd > 0)
+        val truncated = validBytes.copyOf(sofEnd)
+
+        val decoder = RawImageDecoder(
+            result = SourceFetchResult(
+                source = ImageSource(source = Buffer().write(truncated), fileSystem = streamOnlyFs),
+                mimeType = "image/x-adobe-dng",
+                dataSource = DataSource.DISK,
+            ),
+            options = Options(context = context, size = Size(256, 256)),
+        )
+        // Regression: the previous implementation consumed the source through
+        // inputStream() (closing it) and then read the bounded fallback from
+        // the closed source, throwing IllegalStateException. Decoding may
+        // return null or a partial bitmap, but it must complete cleanly.
+        val decoded = decoder.decode()
+        assertTrue(decoded == null || decoded.isSampled)
+    }
 }

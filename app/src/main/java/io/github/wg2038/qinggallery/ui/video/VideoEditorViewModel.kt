@@ -174,7 +174,6 @@ class VideoEditorViewModel(
     private fun selectVideo(media: MediaItem) {
         thumbnailJob?.cancel()
         thumbnailsLoadedForMediaId = -1L
-        val previousThumbnails = currentState.timelineThumbnails
         val dur = media.durationMillis.coerceAtLeast(0L)
         setState {
             copy(
@@ -190,7 +189,8 @@ class VideoEditorViewModel(
                 isLoadingThumbnails = dur > 0L,
             )
         }
-        previousThumbnails.forEach { if (!it.isRecycled) it.recycle() }
+        // Previous thumbnails are only removed from state above, not recycled:
+        // Compose may still be mid-frame with them when the switch happens.
         if (dur > 0L) {
             loadTimelineThumbnails(media, dur)
         }
@@ -500,9 +500,7 @@ class VideoEditorViewModel(
         } catch (_: RuntimeException) {
             // Transformer already stopped.
         }
-        val thumbnails = currentState.timelineThumbnails
         setState { copy(timelineThumbnails = emptyList()) }
-        thumbnails.forEach { if (!it.isRecycled) it.recycle() }
     }
 
     private companion object {
