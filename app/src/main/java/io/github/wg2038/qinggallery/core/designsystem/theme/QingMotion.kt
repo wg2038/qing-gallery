@@ -14,6 +14,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Rect
 
 /**
+ * Shared-element expansion easing: the official M3 emphasized-decelerate. Quick departure so the
+ * tap feels immediate, long gentle landing so the image settles instead of slamming into place.
+ */
+val HeroEnterEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+/**
+ * Fixed length of the thumbnail-to-viewer expansion. Short enough to feel instant, long enough for
+ * the eye to follow the shared element.
+ */
+private const val HERO_ENTER_DURATION_MS = 260
+
+/**
  * Project-specific transition tokens only. General spatial/effects motion now comes from
  * [androidx.compose.material3.MaterialTheme.motionScheme] provided by MaterialExpressiveTheme.
  */
@@ -21,6 +33,18 @@ object QingMotionTokens {
 
     const val NAV_FORWARD_FADE_MS = 200
     const val NAV_PREDICTIVE_DURATION_MS = 260
+
+    /**
+     * Forward push: the incoming surface grows from 94% with a fade so the page reads as arriving
+     * on top of the previous one instead of hard-cutting into place.
+     */
+    const val NAV_FORWARD_ENTER_SCALE = 0.94f
+
+    /**
+     * Revealed-surface scale when a pop hands the screen back to another secondary page, matching
+     * the official full-screen predictive back spec (`110% -> 100%`).
+     */
+    const val NAV_REVEAL_ENTER_SCALE = 1.10f
 
     /**
      * Predictive back fade handoff follows the official full-screen surface rule: the outgoing
@@ -68,23 +92,32 @@ object QingMotionTokens {
         easing = NavPredictiveEasing,
     )
 
-    /** Generic shared-element spring matching the `0.86f` / `StiffnessMediumLow` hero physics. */
-    fun <T> sharedBoundsSpring(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.86f,
-        stiffness = Spring.StiffnessMediumLow,
+    /**
+     * Shared-element expansion for the viewer.
+     *
+     * A tween, not a spring: a spring's exponential tail spends its last ~100ms crawling the final
+     * few percent of the travel, which reads as a stutter right at the end of the expansion. A fixed
+     * emphasized-decelerate tween covers the same motion ~30% faster and lands crisply.
+     */
+    fun <T> heroEnterSpec(): TweenSpec<T> = tween(
+        durationMillis = HERO_ENTER_DURATION_MS,
+        easing = HeroEnterEasing,
     )
 
-    /** Snappy, nearly critically damped hero return float spring with explicit convergence threshold. */
+    /**
+     * Hero return float spring: deliberately softer than the expansion so the flight back to the
+     * thumbnail reads as a graceful landing instead of a snap.
+     */
     fun heroReturnFloatSpring(visibilityThreshold: Float = 0.01f): FiniteAnimationSpec<Float> = spring(
         dampingRatio = 0.90f,
-        stiffness = Spring.StiffnessMedium,
+        stiffness = Spring.StiffnessMediumLow,
         visibilityThreshold = visibilityThreshold,
     )
 
-    /** Snappy hero return rect spring with 2px convergence threshold to eliminate invisible settling tail. */
+    /** Hero return rect spring aligned with [heroReturnFloatSpring] and a 4px convergence threshold. */
     val HeroReturnRectSpring: FiniteAnimationSpec<Rect> = spring(
         dampingRatio = 0.90f,
-        stiffness = Spring.StiffnessMedium,
-        visibilityThreshold = Rect(2f, 2f, 2f, 2f),
+        stiffness = Spring.StiffnessMediumLow,
+        visibilityThreshold = Rect(4f, 4f, 4f, 4f),
     )
 }

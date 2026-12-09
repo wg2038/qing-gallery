@@ -128,8 +128,11 @@ fun MediaViewerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val boundsRegistry = LocalViewerBoundsRegistry.current
 
-    val initialSourceRootRect = remember(state.initialMediaId) {
-        boundsRegistry?.boundsFor(state.initialMediaId)
+    // The slot the viewer expands from / flies back to. Held as state (not a one-shot read) because
+    // the tapped tile can be placed on the very frame that opens the viewer; the enter effect
+    // refreshes it once before the spring starts when the first read came back empty.
+    var sourceRootRect by remember(state.initialMediaId) {
+        mutableStateOf(boundsRegistry?.boundsFor(state.initialMediaId))
     }
     var viewerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
@@ -160,10 +163,10 @@ fun MediaViewerScreen(
         }
     }
 
-    val computedLocalSource = if (initialSourceRootRect != null && viewportSize.width > 0 && viewportSize.height > 0) {
-        initialSourceRootRect
-            .translate(-viewerOriginInRoot.x, -viewerOriginInRoot.y)
-            .takeIf { it.width >= 4f && it.height >= 4f }
+    val computedLocalSource = if (sourceRootRect != null && viewportSize.width > 0 && viewportSize.height > 0) {
+        sourceRootRect
+            ?.translate(-viewerOriginInRoot.x, -viewerOriginInRoot.y)
+            ?.takeIf { it.width >= 4f && it.height >= 4f }
     } else {
         null
     }
@@ -382,7 +385,7 @@ fun MediaViewerScreen(
                         launch {
                             heroState.closingBackdropAlpha.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
                             )
                         }
                     }
@@ -406,45 +409,45 @@ fun MediaViewerScreen(
                         launch {
                             heroState.closingTx.animateTo(
                                 targetValue = targetTx,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                                 initialVelocity = velX,
                             )
                         }
                         launch {
                             heroState.closingTy.animateTo(
                                 targetValue = targetTy,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                                 initialVelocity = velY,
                             )
                         }
                         launch {
                             heroState.closingScale.animateTo(
                                 targetValue = targetScale,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                             )
                         }
                         launch {
                             heroState.closingClipRect.animateTo(
                                 targetValue = targetClip,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                             )
                         }
                         launch {
                             heroState.closingCornerDp.animateTo(
                                 targetValue = maxOf(startCornerDp, 28f),
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                             )
                         }
                         launch {
                             heroState.closingAlpha.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing),
                             )
                         }
                         launch {
                             heroState.closingBackdropAlpha.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
                             )
                         }
                     }
@@ -458,29 +461,38 @@ fun MediaViewerScreen(
         }
     }
 
+    // Frozen at mount: the host recomposes while the library query resolves (and again when the
+    // route observation flips), and a stale recomposition must never be able to turn the entrance
+    // into a snap mid-flight.
+    val skipEnterOnMount = remember { skipEnterAnimation }
+
     // Deliberately keyed on `enterReady` alone: a recomposition that flips `skipEnterAnimation`
     // after the spring started used to restart this effect and cut the entrance short.
     LaunchedEffect(heroState.enterReady) {
         if (heroState.enterReady && !heroState.isClosing) {
-            if (skipEnterAnimation) {
+            if (skipEnterOnMount) {
                 // Coming back from an editor: the grid is covered, so a shared bounds replay from a
                 // tile the user cannot see would only flash. Present the surface settled instead.
                 heroState.enterProgress.snapTo(1f)
                 heroState.isEnterAnimating = false
             } else {
+                // The tapped tile can publish its slot on the very frame that opens the viewer. Give
+                // it one frame to land so the expansion always grows out of the thumbnail instead
+                // of degrading into a plain fade.
+                if (!heroState.hasSourceBounds) {
+                    val lateSource = boundsRegistry?.boundsFor(state.initialMediaId)
+                    if (lateSource != null) {
+                        sourceRootRect = lateSource
+                        // Waits for the recomposition that publishes the rect into the hero state.
+                        withFrameNanos { }
+                    }
+                }
                 heroState.isEnterAnimating = true
                 try {
-                    if (heroState.hasSourceBounds) {
-                        heroState.enterProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = QingMotionTokens.sharedBoundsSpring(),
-                        )
-                    } else {
-                        heroState.enterProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                        )
-                    }
+                    heroState.enterProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = QingMotionTokens.heroEnterSpec(),
+                    )
                 } finally {
                     heroState.isEnterAnimating = false
                 }
@@ -814,12 +826,13 @@ fun MediaViewerScreen(
         }
 
         if (!heroState.isClosing) {
-            // Same entrance as the floating gallery nav bar: a low-bounce vertical settle, so the
-            // chrome arrives instead of blinking in.
+            // The chrome rides the same fixed-length emphasized-decelerate as the image expansion, so
+            // the whole entrance ends on one crisp beat instead of a spring still crawling after the
+            // hero has landed.
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(MotionScheme.expressive().defaultEffectsSpec()) + slideInVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
+                enter = fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
+                    animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
                     initialOffsetY = { -it / 2 },
                 ),
                 exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
@@ -856,12 +869,12 @@ fun MediaViewerScreen(
 
             AnimatedVisibility(
                 visible = chromeVisible && state.currentMedia != null,
-                enter = fadeIn(MotionScheme.expressive().defaultEffectsSpec()) + slideInVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
+                enter = fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
+                    animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
                     initialOffsetY = { it / 2 },
                 ) + scaleIn(
                     initialScale = 0.92f,
-                    animationSpec = MotionScheme.expressive().fastSpatialSpec(),
+                    animationSpec = QingMotionTokens.heroEnterSpec(),
                 ),
                 exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
                     animationSpec = MotionScheme.expressive().defaultSpatialSpec(),

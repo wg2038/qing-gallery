@@ -55,8 +55,14 @@ private val REGION_DECODER_DISPATCHER = Dispatchers.IO.limitedParallelism(1)
 
 private const val TILE_ZOOM_THRESHOLD = 1.35f
 
-/** Delay before the decoder is opened for an active page, so fast paging does not waste IO. */
-private const val DECODER_PREWARM_DELAY_MS = 200L
+/**
+ * Delay before the decoder is opened for an active page, so fast paging does not waste IO.
+ *
+ * Deliberately well past the shared-element entrance (~250ms) and the chrome springs: opening a
+ * `BitmapRegionDecoder` parses the full JPEG header and allocates native memory, and landing that on
+ * the last frames of the thumbnail-to-viewer expansion is visible as a stutter.
+ */
+private const val DECODER_PREWARM_DELAY_MS = 700L
 
 /** Coalescing window for pinch-driven decode requests; keeps one decode in flight per gesture. */
 private const val TILE_DECODE_THROTTLE_MS = 64L
@@ -243,8 +249,9 @@ fun TiledRegionImageLayer(
         }
     }
 
-    // Pre-warm off the main thread once the page has settled: by the time the user starts a pinch
-    // the decoder is already open, so crossing the zoom threshold never opens it on the gesture path.
+    // Pre-warm off the main thread once the page has fully settled: by the time the user starts a
+    // pinch the decoder is already open, so crossing the zoom threshold never opens it on the
+    // gesture path. The delay is long enough to stay clear of the entrance animation.
     // A failed open is retried the next time the zoom threshold is crossed.
     LaunchedEffect(decoderSession, isActivePage, isTileZoomActive) {
         if (!isActivePage || isDecoderReady || decoderSession.isOpen) return@LaunchedEffect

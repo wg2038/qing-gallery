@@ -915,7 +915,9 @@ fun ZoomableMediaPage(
                             translationY = lerp(target.translationY, 0f, p)
                             alpha = 1f
                         } else {
-                            val s = lerp(0.94f, 1f, p)
+                            // No slot to expand from (bounds not registered yet): still a deliberate
+                            // grow-in instead of an almost invisible 6% nudge.
+                            val s = lerp(0.86f, 1f, p)
                             scaleX = s
                             scaleY = s
                             translationX = 0f

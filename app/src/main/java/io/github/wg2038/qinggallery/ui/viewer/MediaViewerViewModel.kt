@@ -27,7 +27,13 @@ import kotlinx.coroutines.withContext
  * Settle time before the current page's EXIF is warmed in the background; fast paging never pays
  * for metadata it swipes past.
  */
-private const val EXIF_PRELOAD_DEBOUNCE_MS = 220L
+private const val EXIF_PRELOAD_DEBOUNCE_MS = 600L
+
+/**
+ * Motion-photo probing reads the whole file to find the appended video, so it is staged after the
+ * shared-element entrance instead of competing with its final frames.
+ */
+private const val MOTION_PROBE_DEBOUNCE_MS = 380L
 
 /**
  * Maps a viewer source scope to the exact library stream it was opened from.
@@ -483,6 +489,10 @@ class MediaViewerViewModel(
         if (currentState.currentMotionMediaId == item.id && currentState.currentMotionInfo != null) return
         motionProbeJob?.cancel()
         motionProbeJob = viewModelScope.launch {
+            // Fast paging never pays for a page it swipes past, and the heavy scan lands after the
+            // page has finished expanding.
+            delay(MOTION_PROBE_DEBOUNCE_MS)
+            if (currentState.currentMedia?.id != item.id) return@launch
             val info = motionPhotoExtractor.probe(item)
             if (currentState.currentMedia?.id == item.id) {
                 setState { copy(currentMotionMediaId = item.id, currentMotionInfo = info, motionPreviewFile = null) }

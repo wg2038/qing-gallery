@@ -2,12 +2,19 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,8 +77,16 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 
-private const val TopOverlayScrimAlpha = 0.48f
+private const val TopOverlayScrimAlpha = 0.52f
+private const val TopOverlayScrimMidAlpha = 0.30f
 private val ActionTouchTargetSize = 48.dp
+
+/** Idle glass alpha of the motion-photo capsule; playing switches it to the accent container. */
+private const val MotionBadgeIdleAlpha = 0.78f
+private const val MotionBadgeIdleBorderAlpha = 0.16f
+
+/** Resting scale of the lit (playing) capsule: a whisper of emphasis, never a bounce. */
+private const val MotionBadgePlayingScale = 1.03f
 
 /**
  * Inner corner radius of an M3E connected button group. The public defaults expose only the
@@ -78,9 +95,12 @@ private val ActionTouchTargetSize = 48.dp
  */
 private val ConnectedButtonGroupMiddleShape = RoundedCornerShape(8.dp)
 
-/** Connected-segment touch target: comfortable width, full 48dp height per M3E minimum. */
-private val ConnectedButtonWidth = 52.dp
-private val ConnectedButtonHeight = 48.dp
+/** Connected-segment touch target: comfortable width, full-height segment per M3E minimum. */
+private val ConnectedButtonWidth = 56.dp
+private val ConnectedButtonHeight = 52.dp
+
+/** Icon size inside a segment, scaled with the group so the glyph does not look lost. */
+private val ConnectedButtonIconSize = 24.dp
 
 /**
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
@@ -118,6 +138,7 @@ fun ViewerTopOverlayBar(
             .background(
                 Brush.verticalGradient(
                     0.0f to Color.Black.copy(alpha = TopOverlayScrimAlpha),
+                    0.58f to Color.Black.copy(alpha = TopOverlayScrimMidAlpha),
                     1.0f to Color.Transparent,
                 ),
             )
@@ -130,78 +151,52 @@ fun ViewerTopOverlayBar(
             onClick = onBackClick,
             modifier = Modifier.align(Alignment.CenterStart),
         )
-        Text(
-            text = dateText,
-            style = titleStyle,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = 12.sp,
-                maxFontSize = titleStyle.fontSize,
-                stepSize = 0.5.sp,
-            ),
+        // Date above, motion capsule below: both are centered as one unit so the capsule never
+        // competes with the action buttons that flank the title. The horizontal inset matches the
+        // 48dp icon buttons on either side, which keeps long dates symmetric and untruncated.
+        Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = if (isMotionPhoto) 108.dp else 56.dp),
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = dateText,
+                style = titleStyle,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 12.sp,
+                    maxFontSize = titleStyle.fontSize,
+                    stepSize = 0.5.sp,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AnimatedVisibility(
+                visible = isMotionPhoto,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandVertically(
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    expandFrom = Alignment.Top,
+                ),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkVertically(
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    shrinkTowards = Alignment.Top,
+                ),
+            ) {
+                ViewerMotionCapsule(
+                    isMotionPlaying = isMotionPlaying,
+                    onClick = onToggleMotionPlay,
+                )
+            }
+        }
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isMotionPhoto) {
-                val motionContainerColor by animateColorAsState(
-                    targetValue = if (isMotionPlaying) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-                    },
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "viewer_motion_badge_bg",
-                )
-                val motionContentColor by animateColorAsState(
-                    targetValue = if (isMotionPlaying) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "viewer_motion_badge_fg",
-                )
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = motionContainerColor,
-                    contentColor = motionContentColor,
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .clip(QingShapeTokens.Pill)
-                        .qingSpringPress(
-                            pressedScale = 0.94f,
-                            role = Role.Button,
-                            onClick = onToggleMotionPlay,
-                        ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isMotionPlaying) QingIcons.Pause else QingIcons.MotionPhoto,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.viewer_motion_badge),
-                            style = MaterialTheme.typography.labelSmall.emphasized(),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
             if (showOverflowMenu) {
                 Box {
                     ViewerTopIconButton(
@@ -247,6 +242,91 @@ fun ViewerTopOverlayBar(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Motion-photo playback capsule.
+ *
+ * The icon and label never change while playing: the capsule itself lights up from a translucent
+ * glass surface into the accent container, which is the whole playback affordance. The visual pill
+ * stays compact while [minimumInteractiveComponentSize] keeps a full 48dp accessibility target
+ * around it.
+ */
+@Composable
+private fun ViewerMotionCapsule(
+    isMotionPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (isMotionPlaying) {
+            scheme.primary
+        } else {
+            scheme.surfaceContainerHigh.copy(alpha = MotionBadgeIdleAlpha)
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "viewer_motion_badge_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isMotionPlaying) scheme.onPrimary else scheme.onSurface,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "viewer_motion_badge_fg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isMotionPlaying) {
+            Color.Transparent
+        } else {
+            scheme.onSurface.copy(alpha = MotionBadgeIdleBorderAlpha)
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "viewer_motion_badge_border",
+    )
+    val playingScale by animateFloatAsState(
+        targetValue = if (isMotionPlaying) MotionBadgePlayingScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "viewer_motion_badge_scale",
+    )
+
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = playingScale
+                scaleY = playingScale
+            }
+            .clip(QingShapeTokens.Pill)
+            .qingSpringPress(
+                pressedScale = 0.94f,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = QingShapeTokens.Pill,
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(1.dp, borderColor),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = QingIcons.MotionPhoto,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.viewer_motion_badge),
+                    style = MaterialTheme.typography.labelSmall.emphasized(),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -316,7 +396,7 @@ fun ViewerBottomActionCapsule(
             Icon(
                 imageVector = QingIcons.Share,
                 contentDescription = stringResource(R.string.action_share),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(ConnectedButtonIconSize),
             )
         }
         FilledIconButton(
@@ -332,7 +412,7 @@ fun ViewerBottomActionCapsule(
                 contentDescription = stringResource(
                     if (isImage) R.string.action_edit else R.string.viewer_edit_video,
                 ),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(ConnectedButtonIconSize),
             )
         }
         FilledIconToggleButton(
@@ -347,7 +427,7 @@ fun ViewerBottomActionCapsule(
             Icon(
                 imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
                 contentDescription = favoriteLabel,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(ConnectedButtonIconSize),
             )
         }
         FilledIconButton(
@@ -364,7 +444,7 @@ fun ViewerBottomActionCapsule(
             Icon(
                 imageVector = QingIcons.Delete,
                 contentDescription = stringResource(R.string.action_move_to_trash),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(ConnectedButtonIconSize),
             )
         }
     }
