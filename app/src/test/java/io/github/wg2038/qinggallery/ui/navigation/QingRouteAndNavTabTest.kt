@@ -72,9 +72,6 @@ class QingRouteAndNavTabTest {
         assertEquals("Qing Gallery", zhCnContext.getString(R.string.brand_name_en))
         assertEquals("Qing Gallery", zhTwContext.getString(R.string.brand_name_en))
 
-        assertEquals("Developer", enContext.getString(R.string.about_developer_label))
-        assertEquals("开发者", zhCnContext.getString(R.string.about_developer_label))
-        assertEquals("開發者", zhTwContext.getString(R.string.about_developer_label))
         assertEquals("Releases & Open Source", enContext.getString(R.string.about_section_delivery))
         assertEquals("版本与开源", zhCnContext.getString(R.string.about_section_delivery))
         assertEquals("版本與開源", zhTwContext.getString(R.string.about_section_delivery))
@@ -84,17 +81,11 @@ class QingRouteAndNavTabTest {
         assertEquals("開源授權", zhTwContext.getString(R.string.about_licenses_title))
         assertEquals("GitHub · LICENSE", enContext.getString(R.string.licenses_view_full_subtitle))
 
-        assertEquals("Move to Trash", enContext.getString(R.string.move_to_trash_title))
-        assertEquals("移至回收站", zhCnContext.getString(R.string.move_to_trash_title))
-        assertEquals("移至垃圾桶", zhTwContext.getString(R.string.move_to_trash_title))
 
         assertEquals("Select", enContext.getString(R.string.action_select))
         assertEquals("选择", zhCnContext.getString(R.string.action_select))
         assertEquals("選取", zhTwContext.getString(R.string.action_select))
 
-        assertEquals("More & Privacy", enContext.getString(R.string.albums_more_privacy_title))
-        assertEquals("更多与隐私", zhCnContext.getString(R.string.albums_more_privacy_title))
-        assertEquals("更多與隱私", zhTwContext.getString(R.string.albums_more_privacy_title))
 
         assertEquals("Places", enContext.getString(R.string.map_places_title))
         assertEquals("地点", zhCnContext.getString(R.string.map_places_title))

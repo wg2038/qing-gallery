@@ -68,8 +68,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers

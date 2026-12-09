@@ -58,7 +58,6 @@
     <string name="viewer_pause">暫停</string>
     <string name="viewer_mute">靜音</string>
     <string name="viewer_unmute">取消靜音</string>
-    <string name="viewer_speed_label">%1$sx</string>
     <string name="exif_camera_section">拍攝裝置與參數</string>
     <string name="exif_location_section">拍攝地點</string>
     <string name="exif_path_section">本機儲存路徑</string>
@@ -81,7 +80,6 @@
     </plurals>
     <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中徹底移除。</string>
     <string name="delete_forever_confirm">永久刪除</string>
-    <string name="move_to_trash_title">移至垃圾桶</string>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">收藏夾</string>
@@ -90,7 +88,6 @@
     <string name="collection_screenshots">截圖</string>
     <string name="collection_gifs">動圖</string>
     <string name="collection_downloads">下載</string>
-    <string name="albums_more_privacy_title">更多與隱私</string>
     <string name="collections_albums_title">裝置上的相簿</string>
     <plurals name="album_grid_columns_label">
         <item quantity="other">%1$d 欄</item>
@@ -279,7 +276,6 @@
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub 主頁</string>
     <string name="about_x_profile">X (Twitter)</string>
-    <string name="about_developer_label">開發者</string>
     <string name="about_section_delivery">版本與開源</string>
     <string name="about_check_updates">檢查更新</string>
     <string name="about_update_status_checking">正在檢查 GitHub Releases…</string>

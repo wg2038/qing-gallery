@@ -120,7 +120,6 @@ data class MediaPreservedLocalFields(
     val longitude: Double?,
     val locationLabel: String?,
     val trashedAtMillis: Long?,
-    val dHash: Long?,
     val geocodeStatus: Int,
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(

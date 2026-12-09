@@ -3,7 +3,6 @@ package io.github.wg2038.qinggallery.data.mediastore
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
-import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
@@ -65,10 +64,9 @@ class MediaStoreScanner(
     }
 
     /**
-     * @return false when the query could not be opened. On Android 11+ a failed
-     * trashed-inclusive query returns false outright instead of degrading to
-     * the plain query: the partial non-trashed result would otherwise be
-     * diffed as a complete inventory and wipe local trash metadata.
+     * @return false when the trashed-inclusive query could not be opened; the
+     * caller must then abort the sync pass rather than diff a partial
+     * non-trashed inventory as if it were complete.
      */
     private inline fun forEachCursor(
         projection: Array<String>,
@@ -81,24 +79,15 @@ class MediaStoreScanner(
             contentResolver.query(
                 collectionUri,
                 projection,
-                buildQueryArgs(includeTrashed = true, ids = idFilter),
+                buildQueryArgs(ids = idFilter),
                 null,
             )
         }.getOrNull()
 
-        val cursorToRead = primaryCursor ?: runCatching {
-            // Only pre-Android 11 lacks the trashed query argument; there the
-            // plain query is still a complete inventory. On Android 11+ a
-            // failed trashed-inclusive query (transient provider error,
-            // revoked grant) aborts this pass rather than diffing partial data.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return false
-            contentResolver.query(
-                collectionUri,
-                projection,
-                buildQueryArgs(includeTrashed = false, ids = idFilter),
-                null,
-            )
-        }.getOrNull() ?: return false
+        // minSdk is 33, so the trashed-inclusive query is always available. A
+        // failed query (transient provider error, revoked grant) aborts this
+        // pass rather than diffing a partial non-trashed inventory.
+        val cursorToRead = primaryCursor ?: return false
 
         cursorToRead.use { cursor ->
             val colIdx = ColumnIndices(cursor)
@@ -112,12 +101,9 @@ class MediaStoreScanner(
     }
 
     private fun buildQueryArgs(
-        includeTrashed: Boolean,
         ids: Collection<Long>? = null,
     ): Bundle = Bundle().apply {
-        if (includeTrashed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
-        }
+        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         val selection = StringBuilder(
             "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
         )

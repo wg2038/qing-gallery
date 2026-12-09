@@ -214,7 +214,7 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, trashedAtMillis, dHash, geocodeStatus
+               latitude, longitude, locationLabel, trashedAtMillis, geocodeStatus
         FROM media_items
         """,
     )

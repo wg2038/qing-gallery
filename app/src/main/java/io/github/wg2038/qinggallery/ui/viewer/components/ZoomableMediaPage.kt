@@ -4,7 +4,6 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.activity.BackEventCompat
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -61,7 +60,6 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType

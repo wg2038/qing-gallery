@@ -37,18 +37,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.usecase.AlbumPinchGridStateMachine
 import io.github.wg2038.qinggallery.ui.collections.AlbumBucketCard
 import io.github.wg2038.qinggallery.ui.collections.CollectionsIntent
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
-import io.github.wg2038.qinggallery.ui.components.quickCountOf
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 
@@ -338,3 +337,8 @@ private fun captureAlbumScrollAnchor(
         scrollOffsetPx = (-firstAlbumInfo.offset.y).coerceAtLeast(0),
     )
 }
+
+private fun quickCountOf(
+    cards: List<QuickCollectionSummary>,
+    type: QuickCollectionType,
+): Int = cards.firstOrNull { it.type == type }?.count ?: 0

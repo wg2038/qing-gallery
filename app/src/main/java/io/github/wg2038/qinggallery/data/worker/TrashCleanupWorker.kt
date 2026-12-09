@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.data.worker
 
 import android.content.Context
-import android.os.Build
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -56,13 +55,9 @@ class TrashCleanupWorker(
             val deleted = runCatching {
                 val resolver = applicationContext.contentResolver
                 val itemUri = item.contentUri.toUri()
-                // Expired items are trashed by definition: on Android 11+ the
-                // plain delete would match 0 rows, so include trashed rows.
-                val affected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    resolver.delete(itemUri, SystemMediaRequests.matchTrashedArgs())
-                } else {
-                    resolver.delete(itemUri, null, null)
-                }
+                // Expired items are trashed by definition: the plain delete
+                // would match 0 rows, so include trashed rows.
+                val affected = resolver.delete(itemUri, SystemMediaRequests.matchTrashedArgs())
                 affected > 0
             }.getOrDefault(false)
             if (deleted) {

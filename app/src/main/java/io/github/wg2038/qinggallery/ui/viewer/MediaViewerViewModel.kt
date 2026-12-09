@@ -222,12 +222,8 @@ class MediaViewerViewModel(
                         dispatchers = dispatchers,
                     )
                     if (uri != null) {
-                        val shareItem = if (
-                            strip &&
-                            uri.lastPathSegment?.endsWith(".jpg", ignoreCase = true) == true &&
-                            !item.mimeType.equals("image/jpeg", ignoreCase = true)
-                        ) {
-                            item.copy(mimeType = "image/jpeg")
+                        val shareItem = if (strip) {
+                            ExifStripper.shareItemWithAdjustedMime(item, uri)
                         } else {
                             item
                         }

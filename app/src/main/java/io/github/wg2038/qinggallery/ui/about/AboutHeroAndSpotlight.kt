@@ -41,7 +41,6 @@ import coil3.request.crossfade
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles

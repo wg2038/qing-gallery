@@ -5,7 +5,6 @@ package io.github.wg2038.qinggallery.ui.navigation
 import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.platform.LocalContext
@@ -17,7 +16,6 @@ import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorScreen
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorViewModel

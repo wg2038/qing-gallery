@@ -3,7 +3,6 @@
 package io.github.wg2038.qinggallery.ui.components
 
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -14,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.TransformOrigin
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job

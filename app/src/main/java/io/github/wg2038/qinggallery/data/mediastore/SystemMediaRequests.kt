@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -30,13 +29,9 @@ object SystemMediaRequests {
      * rows. `MATCH_INCLUDE` makes trashed rows addressable again; live rows
      * are matched exactly as before.
      */
-    internal fun matchTrashedArgs(): Bundle? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Bundle().apply {
-                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
-            }
-        } else {
-            null
+    internal fun matchTrashedArgs(): Bundle =
+        Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
 
     fun tryDirectTrash(
@@ -106,11 +101,7 @@ object SystemMediaRequests {
         var allSucceeded = true
         for (uri in uris) {
             val succeeded = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    resolver.delete(uri, matchTrashedArgs()) > 0
-                } else {
-                    resolver.delete(uri, null, null) > 0
-                }
+                resolver.delete(uri, matchTrashedArgs()) > 0
             }.getOrDefault(false)
             if (!succeeded) allSucceeded = false
         }

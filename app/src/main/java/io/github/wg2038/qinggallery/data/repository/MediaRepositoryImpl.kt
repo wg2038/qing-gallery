@@ -247,7 +247,7 @@ class MediaRepositoryImpl(
                                     trashedAtMillis = resolvedTrashedAt,
                                     geocodeStatus = prev?.geocodeStatus ?: item.geocodeStatus,
                                 ),
-                            ).copy(dHash = prev?.dHash)
+                            )
                         }
                         mediaDao.applySyncDelta(
                             upserts = enrichedUpserts,

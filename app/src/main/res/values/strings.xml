@@ -62,7 +62,6 @@
     <string name="viewer_pause">Pause</string>
     <string name="viewer_mute">Mute</string>
     <string name="viewer_unmute">Unmute</string>
-    <string name="viewer_speed_label">%1$sx</string>
     <string name="exif_camera_section">Camera</string>
     <string name="exif_location_section">Location</string>
     <string name="exif_path_section">Device folder</string>
@@ -88,7 +87,6 @@
     </plurals>
     <string name="delete_forever_desc">This cannot be undone. These items will be permanently removed from your device.</string>
     <string name="delete_forever_confirm">Delete forever</string>
-    <string name="move_to_trash_title">Move to Trash</string>
 
     <!-- Collections & Albums (Phase 4) -->
     <string name="collection_favorites">Favorites</string>
@@ -97,7 +95,6 @@
     <string name="collection_screenshots">Screenshots</string>
     <string name="collection_gifs">GIFs</string>
     <string name="collection_downloads">Downloads</string>
-    <string name="albums_more_privacy_title">More &amp; Privacy</string>
     <string name="collections_albums_title">Albums on device</string>
     <plurals name="album_grid_columns_label">
         <item quantity="one">%1$d col</item>
@@ -301,7 +298,6 @@
     <string name="about_version_pill">v%1$s · Build %2$d</string>
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>
-    <string name="about_developer_label">Developer</string>
     <string name="about_built_with" translatable="false">Built with Gemini 4 Hydrogen &amp; Antigravity</string>
     <string name="about_section_delivery">Releases &amp; Open Source</string>
     <string name="about_check_updates">Check for updates</string>
