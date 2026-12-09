@@ -412,14 +412,18 @@ class MediaRepositoryImpl(
          * CJK scripts are not segmented by the `unicode61` tokenizer into searchable substrings,
          * so they must keep the `LIKE` path to preserve substring semantics.
          */
-        internal fun containsCjkText(text: String): Boolean = text.any { char ->
-            val code = char.code
-            code in 0x2E80..0x9FFF ||
-                code in 0xF900..0xFAFF ||
-                code in 0x3040..0x30FF ||
-                code in 0xAC00..0xD7AF ||
-                code in 0x20000..0x2FA1F
-        }
+        internal fun containsCjkText(text: String): Boolean =
+            // Code points, not Chars: characters outside the BMP (CJK extension
+            // blocks at U+20000+) are stored as UTF-16 surrogate pairs, so a
+            // per-Char `code` can never reach the 0x20000..0x2FA1F range and
+            // extension-block characters were misclassified as non-CJK.
+            text.codePoints().anyMatch { code ->
+                code in 0x2E80..0x9FFF ||
+                    code in 0xF900..0xFAFF ||
+                    code in 0x3040..0x30FF ||
+                    code in 0xAC00..0xD7AF ||
+                    code in 0x20000..0x2FA1F
+            }
 
         /**
          * Literal substring scan used for CJK queries, punctuation-heavy names, when

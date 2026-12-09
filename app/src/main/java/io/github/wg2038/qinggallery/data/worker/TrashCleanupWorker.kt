@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.data.worker
 
 import android.content.Context
+import android.os.Build
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -11,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.wg2038.qinggallery.QingGalleryApp
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -52,7 +54,16 @@ class TrashCleanupWorker(
         var pendingExternalCount = 0
         for (item in expired) {
             val deleted = runCatching {
-                applicationContext.contentResolver.delete(item.contentUri.toUri(), null, null) > 0
+                val resolver = applicationContext.contentResolver
+                val itemUri = item.contentUri.toUri()
+                // Expired items are trashed by definition: on Android 11+ the
+                // plain delete would match 0 rows, so include trashed rows.
+                val affected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    resolver.delete(itemUri, SystemMediaRequests.matchTrashedArgs())
+                } else {
+                    resolver.delete(itemUri, null, null)
+                }
+                affected > 0
             }.getOrDefault(false)
             if (deleted) {
                 deletedIds.add(item.id)

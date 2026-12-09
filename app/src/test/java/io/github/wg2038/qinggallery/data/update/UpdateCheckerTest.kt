@@ -1,15 +1,40 @@
 package io.github.wg2038.qinggallery.data.update
 
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.nio.file.Files
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.file.Files
 
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class UpdateCheckerTest {
+
+    private fun testDispatchers(): DispatcherProvider {
+        val d = UnconfinedTestDispatcher()
+        return object : DispatcherProvider {
+            override val io: CoroutineDispatcher = d
+            override val default: CoroutineDispatcher = d
+            override val main: CoroutineDispatcher = d
+        }
+    }
+
+    private fun releaseJson(tag: String): String =
+        """{"tag_name":"$tag","name":"Qing Gallery $tag","body":"notes","html_url":"https://github.com/wg2038/qing-gallery/releases/tag/$tag","published_at":"2026-12-06T10:00:00Z","prerelease":false,"assets":[{"name":"qing-gallery-$tag-arm64-v8a.apk","browser_download_url":"https://example.com/app.apk","size":15000000}]}"""
 
     @Test
     fun `readBoundedUtf8 decodes payloads within the limit`() {
@@ -26,6 +51,34 @@ class UpdateCheckerTest {
         val input = ByteArrayInputStream(ByteArray(2048))
         assertThrows(IllegalStateException::class.java) {
             readBoundedUtf8(input, maxBytes = 1024)
+        }
+    }
+
+    @Test
+    fun `offline latest release falls back to the releases cache when the latest cache is empty`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val metaDir = File(context.cacheDir, "github_meta").apply { mkdirs() }
+        val latestCache = File(metaDir, "latest_release.json")
+        val releasesCache = File(metaDir, "releases.json")
+        try {
+            latestCache.delete()
+            releasesCache.writeText("[" + releaseJson("v9.9.9") + "]", Charsets.UTF_8)
+            val checker = UpdateChecker(context, testDispatchers())
+
+            // No active network in this sandbox, so the offline chain runs:
+            // missing latest cache must fall through to the releases cache.
+            val fromReleases = checker.checkLatestRelease(currentVersion = "1.0.0")
+            assertTrue(fromReleases.fromCache)
+            assertEquals("v9.9.9", fromReleases.release?.tagName)
+
+            // A present latest-release cache still wins over the list cache.
+            latestCache.writeText(releaseJson("v1.2.3"), Charsets.UTF_8)
+            val fromLatest = checker.checkLatestRelease(currentVersion = "1.0.0")
+            assertTrue(fromLatest.fromCache)
+            assertEquals("v1.2.3", fromLatest.release?.tagName)
+        } finally {
+            latestCache.delete()
+            releasesCache.delete()
         }
     }
 

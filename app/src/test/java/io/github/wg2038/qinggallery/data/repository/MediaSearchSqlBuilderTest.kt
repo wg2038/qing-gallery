@@ -74,6 +74,21 @@ class MediaSearchSqlBuilderTest {
     }
 
     @Test
+    fun `containsCjkText detects supplementary-plane CJK extension characters`() {
+        // U+20000 and U+2A6DF live in CJK Extension B: stored as UTF-16
+        // surrogate pairs, so a per-Char code check can never reach them.
+        assertTrue(MediaRepositoryImpl.containsCjkText(String(Character.toChars(0x20000))))
+        assertTrue(MediaRepositoryImpl.containsCjkText(String(Character.toChars(0x2A6DF))))
+        assertTrue(MediaRepositoryImpl.containsCjkText("photo-" + String(Character.toChars(0x20000))))
+        // BMP ranges still detected.
+        assertTrue(MediaRepositoryImpl.containsCjkText("\u9FFF"))
+        assertTrue(MediaRepositoryImpl.containsCjkText("\uD7AF"))
+        // Non-CJK supplementary characters are not misclassified.
+        assertFalse(MediaRepositoryImpl.containsCjkText(String(Character.toChars(0x1F600))))
+        assertFalse(MediaRepositoryImpl.containsCjkText("plain ascii name 2024"))
+    }
+
+    @Test
     fun `cjk substring searches use the like path because unicode61 cannot segment them`() {
         val spec = MediaRepositoryImpl.buildSearchSqlSpec(
             rawQuery = "杭州",

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -21,6 +22,22 @@ object SystemMediaRequests {
 
     fun canManageMedia(context: Context): Boolean =
         runCatching { MediaStore.canManageMedia(context) }.getOrDefault(false)
+
+    /**
+     * On Android 11+ a plain update/delete only matches non-trashed rows, so
+     * operating on an already-trashed item (untrash, permanent delete, or
+     * favorito changes made from the Trash screen) would silently affect 0
+     * rows. `MATCH_INCLUDE` makes trashed rows addressable again; live rows
+     * are matched exactly as before.
+     */
+    internal fun matchTrashedArgs(): Bundle? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bundle().apply {
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+            }
+        } else {
+            null
+        }
 
     fun tryDirectTrash(
         context: Context,
@@ -74,7 +91,7 @@ object SystemMediaRequests {
         var allSucceeded = true
         for (uri in uris) {
             val succeeded = runCatching {
-                resolver.update(uri, values, null as Bundle?) > 0
+                resolver.update(uri, values, matchTrashedArgs()) > 0
             }.getOrDefault(false)
             if (!succeeded) allSucceeded = false
         }
@@ -89,7 +106,11 @@ object SystemMediaRequests {
         var allSucceeded = true
         for (uri in uris) {
             val succeeded = runCatching {
-                resolver.delete(uri, null, null) > 0
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    resolver.delete(uri, matchTrashedArgs()) > 0
+                } else {
+                    resolver.delete(uri, null, null) > 0
+                }
             }.getOrDefault(false)
             if (!succeeded) allSucceeded = false
         }

@@ -6,7 +6,10 @@ package io.github.wg2038.qinggallery.domain.util
  */
 object SimpleJsonParser {
 
-    fun parse(rawJson: String): Any? = JsonScanner(rawJson).parseValue()
+    /** Maximum container nesting accepted by [parse]; deeper input is rejected. */
+    const val MAX_DEPTH = 64
+
+    fun parse(rawJson: String): Any? = JsonScanner(rawJson, MAX_DEPTH).parseValue()
 
     @Suppress("UNCHECKED_CAST")
     fun parseObject(rawJson: String): Map<String, Any?> =
@@ -17,15 +20,26 @@ object SimpleJsonParser {
         parse(rawJson) as? List<Any?> ?: error("JSON root must be an array")
 }
 
-private class JsonScanner(private val input: String) {
+private class JsonScanner(
+    private val input: String,
+    private val maxDepth: Int,
+) {
     private var pos = 0
 
-    fun parseValue(): Any? {
+    fun parseValue(): Any? = parseValue(depth = 0)
+
+    private fun parseValue(depth: Int): Any? {
         skipWhitespace()
         require(pos < input.length) { "Unexpected end of JSON" }
         return when (val ch = input[pos]) {
-            '{' -> parseObject()
-            '[' -> parseArray()
+            '{' -> {
+                requireDepth(depth)
+                parseObject(depth)
+            }
+            '[' -> {
+                requireDepth(depth)
+                parseArray(depth)
+            }
             '"' -> parseString()
             't' -> expectLiteral("true", true)
             'f' -> expectLiteral("false", false)
@@ -35,7 +49,13 @@ private class JsonScanner(private val input: String) {
         }
     }
 
-    private fun parseObject(): Map<String, Any?> {
+    private fun requireDepth(depth: Int) {
+        if (depth >= maxDepth) {
+            error("JSON nesting exceeds maximum depth of $maxDepth")
+        }
+    }
+
+    private fun parseObject(depth: Int): Map<String, Any?> {
         pos++
         val map = LinkedHashMap<String, Any?>()
         skipWhitespace()
@@ -50,7 +70,7 @@ private class JsonScanner(private val input: String) {
             skipWhitespace()
             require(peek() == ':') { "Expected ':' at $pos" }
             pos++
-            map[key] = parseValue()
+            map[key] = parseValue(depth + 1)
             skipWhitespace()
             when (peek()) {
                 ',' -> pos++
@@ -63,7 +83,7 @@ private class JsonScanner(private val input: String) {
         }
     }
 
-    private fun parseArray(): List<Any?> {
+    private fun parseArray(depth: Int): List<Any?> {
         pos++
         val list = ArrayList<Any?>()
         skipWhitespace()
@@ -72,7 +92,7 @@ private class JsonScanner(private val input: String) {
             return list
         }
         while (true) {
-            list.add(parseValue())
+            list.add(parseValue(depth + 1))
             skipWhitespace()
             when (peek()) {
                 ',' -> pos++

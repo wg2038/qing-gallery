@@ -190,4 +190,59 @@ class SystemMediaRequestsTest {
         )
         assertEquals(listOf(okUri), recordedDeletes)
     }
+
+    @Test
+    fun `direct writes pass MATCH_INCLUDE so trashed rows are addressable on Android 11+`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val okUri = "content://test.qing.media_trashargs/items/1".toUri()
+        var updateMatchArg: Int? = null
+        var deleteMatchArg: Int? = null
+
+        val fakeProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, extras: Bundle?): Int {
+                updateMatchArg = extras?.getInt(MediaStore.QUERY_ARG_MATCH_TRASHED, -1)
+                return 1
+            }
+
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun delete(uri: Uri, extras: Bundle?): Int {
+                deleteMatchArg = extras?.getInt(MediaStore.QUERY_ARG_MATCH_TRASHED, -1)
+                return 1
+            }
+        }
+        fakeProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "test.qing.media_trashargs"
+                packageName = context.packageName
+                name = "FakeMediaTrashArgsProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("test.qing.media_trashargs", fakeProvider)
+
+        assertTrue(
+            SystemMediaRequests.tryDirectUpdateFlag(
+                resolver = context.contentResolver,
+                uris = listOf(okUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 0,
+            ),
+        )
+        assertEquals(MediaStore.MATCH_INCLUDE, updateMatchArg)
+
+        assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
+        assertEquals(MediaStore.MATCH_INCLUDE, deleteMatchArg)
+    }
 }

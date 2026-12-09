@@ -15,6 +15,7 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,15 @@ class PreferencesRepositoryImpl(
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            migrateLegacyPaletteDefault()
+            try {
+                migrateLegacyPaletteDefault()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Best-effort one-time migration: a DataStore IO failure here
+                // must never crash startup. The migrated flag stays unset, so
+                // the next launch simply retries.
+            }
         }
     }
 
@@ -106,6 +115,9 @@ class PreferencesRepositoryImpl(
             prefs[KEY_THEME_MODE] = config.themeMode.name
             prefs[KEY_AMOLED_PURE_BLACK] = config.amoledPureBlack
             prefs[KEY_USE_SYSTEM_FONT] = config.useSystemFont
+            // An explicit user choice settles the legacy-palette question: the
+            // init migration must never overwrite it when the two edits race.
+            prefs[KEY_PALETTE_DEFAULT_MIGRATED] = true
         }
     }
 

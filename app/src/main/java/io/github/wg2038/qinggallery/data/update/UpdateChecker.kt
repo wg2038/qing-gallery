@@ -79,7 +79,10 @@ open class UpdateChecker(
             }
         }
 
+        // Offline chain: latest-release cache first, then the releases list
+        // cache, so one missing/corrupt cache file does not lose the update.
         val cached = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
+            ?: readCachedText(releasesCache)?.let { GitHubJsonParser.parseReleasesList(it).firstOrNull() }
         evaluateRelease(cached, currentVersion, fromCache = true)
     }
 
