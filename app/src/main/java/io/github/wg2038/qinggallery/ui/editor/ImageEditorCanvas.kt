@@ -29,12 +29,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
+import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
 import kotlin.math.PI
@@ -51,6 +55,7 @@ fun ImageEditorCanvas(
     originalBitmap: Bitmap?,
     isComparingOriginal: Boolean,
     colorMatrix4x5: FloatArray,
+    opticalSpec: EditorFilterSpec?,
     activeTab: EditorTab,
     cropRect: NormalizedCropRect,
     markupTool: MarkupTool,
@@ -91,6 +96,22 @@ fun ImageEditorCanvas(
         }
         val fitWidthDp = with(density) { fitW.toDp() }
         val fitHeightDp = with(density) { fitH.toDp() }
+        // AGSL optical pass (vignette before the colour matrix, then tone
+        // rolloff and grain) when a master-optic spec is active; legacy
+        // presets and adjustments keep the plain ColorMatrix path below.
+        val opticalEffect = remember(
+            colorMatrix4x5.contentHashCode(),
+            opticalSpec,
+            fitW,
+            fitH,
+            isComparingOriginal,
+        ) {
+            if (isComparingOriginal || opticalSpec == null) {
+                null
+            } else {
+                OpticalShader.createPreviewRenderEffect(colorMatrix4x5, opticalSpec, fitW, fitH)
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -101,8 +122,20 @@ fun ImageEditorCanvas(
                 bitmap = activeImageBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
-                colorFilter = colorFilter,
-                modifier = Modifier.fillMaxSize(),
+                // The AGSL shader already applies the colour matrix, so the
+                // declarative ColorFilter is dropped while it is active.
+                colorFilter = if (opticalEffect != null) null else colorFilter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (opticalEffect != null) {
+                            Modifier.graphicsLayer {
+                                renderEffect = opticalEffect.asComposeRenderEffect()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
 
             if (!isComparingOriginal && activeTab == EditorTab.CROP) {

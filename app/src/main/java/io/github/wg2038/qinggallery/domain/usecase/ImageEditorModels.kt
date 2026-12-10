@@ -268,26 +268,205 @@ data class EditorAdjustments(
 }
 
 enum class EditorFilterCategory {
-    MASTER_OPTIC,
+    ALL,
+    OPTICAL,
     FILM,
     CLASSIC,
+}
+
+/**
+ * Exact optical parameters for a master-optic preset. The colour matrix is
+ * derived from [contrast]/[saturation]/channel gains (or the monochrome
+ * luma weights), while [hlRolloff], [shLift]/[shTint], the vignette and the
+ * grain are nonlinear shader terms (see OpticalShader) that a 4x5 matrix
+ * cannot express. Every term is linearly interpolated by filter intensity:
+ * colour terms through matrix interpolation, shader terms through [scaled].
+ */
+data class EditorFilterSpec(
+    val contrast: Float,
+    val saturation: Float,
+    val hlRolloff: Float,
+    val shLift: Float,
+    val gainR: Float = 1f,
+    val gainG: Float = 1f,
+    val gainB: Float = 1f,
+    val tintR: Float = 0f,
+    val tintG: Float = 0f,
+    val tintB: Float = 0f,
+    val vigStrength: Float,
+    val vigMidpoint: Float,
+    val grainIntensity: Float,
+    val grainSizePx: Float,
+    val grainChroma: Float,
+    val monoWeightR: Float? = null,
+    val monoWeightG: Float? = null,
+    val monoWeightB: Float? = null,
+) {
+    val isMonochrome: Boolean
+        get() = monoWeightR != null && monoWeightG != null && monoWeightB != null
+
+    /** Shader terms scaled by intensity; colour terms stay in the matrix. */
+    fun scaled(intensity: Float): EditorFilterSpec {
+        val t = intensity.coerceIn(0f, 1f)
+        return copy(
+            hlRolloff = hlRolloff * t,
+            shLift = shLift * t,
+            tintR = tintR * t,
+            tintG = tintG * t,
+            tintB = tintB * t,
+            vigStrength = vigStrength * t,
+            grainIntensity = grainIntensity * t,
+        )
+    }
+
+    val hasNonlinearEffects: Boolean
+        get() = abs(hlRolloff) > 0.0005f ||
+            abs(shLift) > 0.0005f ||
+            abs(tintR) > 0.0005f || abs(tintG) > 0.0005f || abs(tintB) > 0.0005f ||
+            vigStrength > 0.0005f ||
+            grainIntensity > 0.0005f
 }
 
 /**
  * Filter presets shared by the image and video editors. Display names live in
  * string resources and use neutral codenames (L/H/Z optics, film stocks) and
  * never a camera brand. [category] only drives the filter-tab category chips;
- * a null chip selection in the UI means "all presets".
+ * [EditorFilterCategory.ALL] in the UI means "all presets" and no preset
+ * carries it. [spec] is non-null exactly for the master-optic presets.
  */
-enum class EditorFilterPreset(val category: EditorFilterCategory) {
+enum class EditorFilterPreset(
+    val category: EditorFilterCategory,
+    val spec: EditorFilterSpec? = null,
+) {
     ORIGINAL(EditorFilterCategory.CLASSIC),
-    L_CLASSIC(EditorFilterCategory.MASTER_OPTIC),
-    L_VIVID(EditorFilterCategory.MASTER_OPTIC),
-    L_MONO(EditorFilterCategory.MASTER_OPTIC),
-    H_NATURAL(EditorFilterCategory.MASTER_OPTIC),
-    H_DUSK_BLUE(EditorFilterCategory.MASTER_OPTIC),
-    Z_NATURAL(EditorFilterCategory.MASTER_OPTIC),
-    Z_WARM(EditorFilterCategory.MASTER_OPTIC),
+    L_CLASSIC(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.18f,
+            saturation = 0.90f,
+            hlRolloff = -0.15f,
+            shLift = -0.04f,
+            gainR = 1.06f,
+            gainG = 1.01f,
+            gainB = 0.94f,
+            tintR = -0.01f,
+            tintG = 0.00f,
+            tintB = 0.02f,
+            vigStrength = 0.26f,
+            vigMidpoint = 0.42f,
+            grainIntensity = 0.07f,
+            grainSizePx = 0.85f,
+            grainChroma = 0.00f,
+        ),
+    ),
+    L_VIVID(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.14f,
+            saturation = 1.18f,
+            hlRolloff = -0.05f,
+            shLift = 0.00f,
+            gainR = 1.07f,
+            gainG = 1.02f,
+            gainB = 1.04f,
+            vigStrength = 0.14f,
+            vigMidpoint = 0.48f,
+            grainIntensity = 0.03f,
+            grainSizePx = 0.70f,
+            grainChroma = 0.00f,
+        ),
+    ),
+    L_MONOCHROM(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.32f,
+            saturation = 0.00f,
+            hlRolloff = -0.10f,
+            shLift = -0.05f,
+            vigStrength = 0.30f,
+            vigMidpoint = 0.38f,
+            grainIntensity = 0.11f,
+            grainSizePx = 0.90f,
+            grainChroma = 0.00f,
+            monoWeightR = 0.34f,
+            monoWeightG = 0.56f,
+            monoWeightB = 0.10f,
+        ),
+    ),
+    H_NATURAL(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.06f,
+            saturation = 1.04f,
+            hlRolloff = -0.10f,
+            shLift = 0.06f,
+            gainR = 1.02f,
+            gainG = 1.04f,
+            gainB = 1.02f,
+            vigStrength = 0.09f,
+            vigMidpoint = 0.55f,
+            grainIntensity = 0.015f,
+            grainSizePx = 0.50f,
+            grainChroma = 0.00f,
+        ),
+    ),
+    H_XPAN(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.14f,
+            saturation = 0.82f,
+            hlRolloff = -0.08f,
+            shLift = 0.03f,
+            gainR = 0.96f,
+            gainG = 1.01f,
+            gainB = 1.07f,
+            tintR = -0.01f,
+            tintG = 0.01f,
+            tintB = 0.03f,
+            vigStrength = 0.22f,
+            vigMidpoint = 0.45f,
+            grainIntensity = 0.09f,
+            grainSizePx = 1.05f,
+            grainChroma = 0.15f,
+        ),
+    ),
+    Z_NATURAL(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.10f,
+            saturation = 1.06f,
+            hlRolloff = 0.00f,
+            shLift = -0.02f,
+            gainR = 0.99f,
+            gainG = 1.02f,
+            gainB = 1.06f,
+            tintB = 0.01f,
+            vigStrength = 0.07f,
+            vigMidpoint = 0.60f,
+            grainIntensity = 0.00f,
+            grainSizePx = 0.50f,
+            grainChroma = 0.00f,
+        ),
+    ),
+    Z_TEXTURED(
+        EditorFilterCategory.OPTICAL,
+        EditorFilterSpec(
+            contrast = 1.16f,
+            saturation = 0.96f,
+            hlRolloff = -0.08f,
+            shLift = -0.03f,
+            gainR = 1.06f,
+            gainG = 1.04f,
+            gainB = 0.92f,
+            tintR = 0.01f,
+            tintB = -0.01f,
+            vigStrength = 0.25f,
+            vigMidpoint = 0.40f,
+            grainIntensity = 0.05f,
+            grainSizePx = 0.80f,
+            grainChroma = 0.08f,
+        ),
+    ),
     FILM_SLIDE_CLASSIC(EditorFilterCategory.FILM),
     FILM_PORTRAIT_NEGATIVE(EditorFilterCategory.FILM),
     FILM_STREET_CHROME(EditorFilterCategory.FILM),
@@ -300,8 +479,8 @@ enum class EditorFilterPreset(val category: EditorFilterCategory) {
     GOLDEN_HOUR(EditorFilterCategory.CLASSIC),
 }
 
-fun EditorFilterPreset.matchesCategory(category: EditorFilterCategory?): Boolean =
-    category == null || this.category == category
+fun EditorFilterPreset.matchesCategory(category: EditorFilterCategory): Boolean =
+    category == EditorFilterCategory.ALL || this.category == category
 
 enum class MarkupTool {
     BRUSH,
@@ -336,8 +515,53 @@ object ImageEditorMath {
         return max(scaleW, scaleH).toFloat().coerceAtLeast(1f)
     }
 
-    fun presetsForCategory(category: EditorFilterCategory?): List<EditorFilterPreset> =
+    fun presetsForCategory(category: EditorFilterCategory): List<EditorFilterPreset> =
         EditorFilterPreset.entries.filter { it.matchesCategory(category) }
+
+    /**
+     * The intensity-scaled nonlinear shader terms for [preset], or null when
+     * the preset has no spec, the intensity is effectively zero, or every
+     * nonlinear term scaled away. Null means the plain colour-matrix path.
+     */
+    fun effectiveOpticalSpec(preset: EditorFilterPreset, intensity: Float): EditorFilterSpec? {
+        val spec = preset.spec ?: return null
+        if (intensity <= 0.005f) return null
+        return spec.scaled(intensity).takeIf { it.hasNonlinearEffects }
+    }
+
+    /**
+     * Colour matrix for a master-optic spec: saturation (or monochrome luma
+     * weights) first, then per-channel gain, then contrast about mid-grey.
+     * Vignette, tone rolloff and grain are shader terms applied around this
+     * matrix, not inside it.
+     */
+    fun buildSpecColorMatrix4x5(spec: EditorFilterSpec): FloatArray {
+        var result = if (spec.isMonochrome) {
+            val weights = floatArrayOf(spec.monoWeightR!!, spec.monoWeightG!!, spec.monoWeightB!!)
+            floatArrayOf(
+                weights[0], weights[1], weights[2], 0f, 0f,
+                weights[0], weights[1], weights[2], 0f, 0f,
+                weights[0], weights[1], weights[2], 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            )
+        } else {
+            saturationMatrix(spec.saturation, rec709 = true)
+        }
+        val gainMatrix = floatArrayOf(
+            spec.gainR, 0f, 0f, 0f, 0f,
+            0f, spec.gainG, 0f, 0f, 0f,
+            0f, 0f, spec.gainB, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        result = concat(gainMatrix, result)
+        return concat(contrastAndBrightnessMatrix(spec.contrast, 0f), result)
+    }
+
+    /** GLSL/AGSL-style smoothstep on the CPU, for the still-image grain pass. */
+    fun smoothstep(edge0: Float, edge1: Float, value: Float): Float {
+        val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
 
     /** Full-strength preset matrix (no adjustments), used for filter thumbnails. */
     fun buildPresetColorMatrix4x5(preset: EditorFilterPreset): FloatArray = presetMatrix(preset)
@@ -456,60 +680,15 @@ object ImageEditorMath {
             0f, 0f, 0.82f, 0f, -10f,
             0f, 0f, 0f, 1f, 0f,
         )
-        // Master optics: high-contrast German-style tonality, thick warm
-        // red/yellow midtones, restrained cold shadows.
-        EditorFilterPreset.L_CLASSIC -> floatArrayOf(
-            1.16f, 0.06f, 0f, 0f, 6f,
-            0.03f, 1.06f, 0.02f, 0f, 0f,
-            0f, 0.02f, 0.84f, 0f, -6f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-        // Master optic: transparent, crisp colour with clean highlights.
-        EditorFilterPreset.L_VIVID -> concat(
-            contrastAndBrightnessMatrix(1.10f, 2f),
-            saturationMatrix(1.24f),
-        )
-        // Master optic mono: red-channel-weighted silver-halide monochrome.
-        // Every row is shared, with the red coefficient ahead of green.
-        EditorFilterPreset.L_MONO -> concat(
-            contrastAndBrightnessMatrix(1.28f, 14f),
-            floatArrayOf(
-                0.45f, 0.42f, 0.13f, 0f, 0f,
-                0.45f, 0.42f, 0.13f, 0f, 0f,
-                0.45f, 0.42f, 0.13f, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        )
-        // Master optic: gentle skin tones, fresh greens, smooth highlights.
-        EditorFilterPreset.H_NATURAL -> floatArrayOf(
-            1.05f, 0.02f, 0f, 0f, 4f,
-            0f, 1.10f, 0.03f, 0f, 6f,
-            0f, 0.03f, 0.98f, 0f, 2f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-        // Master optic: widescreen cinematic dusk — cold cyan shadows,
-        // desaturated earth tones, lifted blue channel.
-        EditorFilterPreset.H_DUSK_BLUE -> floatArrayOf(
-            0.90f, 0.02f, 0.05f, 0f, -2f,
-            0f, 0.99f, 0.07f, 0f, 4f,
-            0.02f, 0.05f, 1.14f, 0f, 12f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-        // Master optic: optically clear, neutral-cool white balance,
-        // limpid blue-cyan rendering.
-        EditorFilterPreset.Z_NATURAL -> floatArrayOf(
-            0.98f, 0f, 0.02f, 0f, -2f,
-            0f, 1.02f, 0.03f, 0f, 1f,
-            0f, 0.03f, 1.10f, 0f, 6f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-        // Master optic: vintage-lens warm glow with a deep rich green.
-        EditorFilterPreset.Z_WARM -> floatArrayOf(
-            1.12f, 0.04f, 0f, 0f, 10f,
-            0.02f, 1.08f, 0.02f, 0f, 6f,
-            0f, 0.05f, 0.88f, 0f, -4f,
-            0f, 0f, 0f, 1f, 0f,
-        )
+        // Master optics: colour matrix derived from the exact spec table;
+        // vignette, tone rolloff and grain are shader terms on top of it.
+        EditorFilterPreset.L_CLASSIC -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.L_VIVID -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.L_MONOCHROM -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.H_NATURAL -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.H_XPAN -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.Z_NATURAL -> buildSpecColorMatrix4x5(preset.spec!!)
+        EditorFilterPreset.Z_TEXTURED -> buildSpecColorMatrix4x5(preset.spec!!)
         // Film simulation: punchy classic slide transparency.
         EditorFilterPreset.FILM_SLIDE_CLASSIC -> concat(
             contrastAndBrightnessMatrix(1.16f, 2f),
@@ -539,11 +718,14 @@ object ImageEditorMath {
         0f, 0f, 0f, 1f, 0f,
     )
 
-    private fun saturationMatrix(sat: Float): FloatArray {
+    private fun saturationMatrix(sat: Float, rec709: Boolean = false): FloatArray {
         val inv = 1f - sat
-        val r = 0.213f * inv
-        val g = 0.715f * inv
-        val b = 0.072f * inv
+        val lr = if (rec709) 0.2126f else 0.213f
+        val lg = if (rec709) 0.7152f else 0.715f
+        val lb = if (rec709) 0.0722f else 0.072f
+        val r = lr * inv
+        val g = lg * inv
+        val b = lb * inv
         return floatArrayOf(
             r + sat, g, b, 0f, 0f,
             r, g + sat, b, 0f, 0f,

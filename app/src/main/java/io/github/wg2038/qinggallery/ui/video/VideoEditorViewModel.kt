@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.opengl.GLES20
 import androidx.annotation.OptIn
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -16,9 +17,16 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size as Media3Size
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.ScaleAndRotateTransformation
@@ -34,13 +42,17 @@ import androidx.media3.transformer.Transformer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
+import io.github.wg2038.qinggallery.data.media.ImageEditorRenderer
 import io.github.wg2038.qinggallery.data.media.MediaStoreExportHelper
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -201,7 +213,7 @@ class VideoEditorViewModel(
                         flipHorizontal = false,
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
-                        filterCategory = null,
+                        filterCategory = EditorFilterCategory.ALL,
                         adjustments = EditorAdjustments(),
                         exportResolution = VideoExportResolution.ORIGINAL,
                         isComparingOriginal = false,
@@ -249,7 +261,7 @@ class VideoEditorViewModel(
                 flipHorizontal = false,
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
-                filterCategory = null,
+                filterCategory = EditorFilterCategory.ALL,
                 adjustments = EditorAdjustments(),
                 exportResolution = VideoExportResolution.ORIGINAL,
                 isComparingOriginal = false,
@@ -345,6 +357,10 @@ class VideoEditorViewModel(
         // the extracted frame matches the preview even if the user keeps
         // dragging sliders while the retriever runs.
         val colorMatrix = currentState.colorMatrix4x5.copyOf()
+        val opticalSpec = ImageEditorMath.effectiveOpticalSpec(
+            currentState.filterPreset,
+            currentState.filterIntensity,
+        )
         setState { copy(isExtractingFrame = true) }
 
         viewModelScope.launch {
@@ -375,7 +391,18 @@ class VideoEditorViewModel(
                         if (oriented !== working) ownedFrames += oriented
                         working = oriented
                     }
-                    if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix)) {
+                    // Optical order, mirroring the preview shaders: vignette
+                    // multiplies into RGB before the colour matrix, then tone
+                    // rolloff and grain run on the filtered frame.
+                    if (opticalSpec != null) {
+                        if (!working.isMutable) {
+                            val mutableCopy = working.copy(Bitmap.Config.ARGB_8888, true)
+                            ownedFrames += mutableCopy
+                            working = mutableCopy
+                        }
+                        ImageEditorRenderer.applyVignetteInPlace(working, opticalSpec)
+                    }
+                    if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix) || opticalSpec != null) {
                         val filtered = createBitmap(
                             working.width,
                             working.height,
@@ -387,6 +414,9 @@ class VideoEditorViewModel(
                         Canvas(filtered).drawBitmap(working, 0f, 0f, paint)
                         ownedFrames += filtered
                         working = filtered
+                        if (opticalSpec != null) {
+                            ImageEditorRenderer.applyToneRolloffAndGrainInPlace(working, opticalSpec)
+                        }
                     }
                     MediaStoreExportHelper.saveBitmapToPictures(
                         context = appContext,
@@ -427,6 +457,10 @@ class VideoEditorViewModel(
         val rotationDeg = currentState.rotationDegrees
         val flip = currentState.flipHorizontal
         val colorMatrix = currentState.colorMatrix4x5.copyOf()
+        val opticalSpec = ImageEditorMath.effectiveOpticalSpec(
+            currentState.filterPreset,
+            currentState.filterIntensity,
+        )
         val hasVisualEdits = currentState.hasVisualEdits
         val trimOnly = currentState.isTrimOnlyExport
         val exportSize = resolveVideoExportSize(
@@ -458,6 +492,7 @@ class VideoEditorViewModel(
                     rotationDegreesCw = rotationDeg,
                     flipHorizontal = flip,
                     colorMatrix4x5 = colorMatrix,
+                    opticalSpec = opticalSpec,
                     exportSize = exportSize,
                     trimOnly = trimOnly,
                     hasVisualEdits = hasVisualEdits,
@@ -507,6 +542,7 @@ class VideoEditorViewModel(
         rotationDegreesCw: Int,
         flipHorizontal: Boolean,
         colorMatrix4x5: FloatArray,
+        opticalSpec: EditorFilterSpec?,
         exportSize: Pair<Int, Int>?,
         trimOnly: Boolean,
         hasVisualEdits: Boolean,
@@ -574,7 +610,11 @@ class VideoEditorViewModel(
             )
         }
 
-        if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix4x5)) {
+        if (opticalSpec != null) {
+            // The GLSL program applies vignette before its colour-matrix
+            // uniform, so the plain RgbMatrix stage must not also run.
+            videoEffects += OpticalFilterEffect(colorMatrix4x5, opticalSpec)
+        } else if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix4x5)) {
             videoEffects += FixedColorMatrixEffect(colorMatrix4x5)
         }
 
@@ -666,4 +706,85 @@ private class FixedColorMatrixEffect(colorMatrix4x5: FloatArray) : RgbMatrix {
 
     override fun isNoOp(width: Int, height: Int): Boolean =
         ImageEditorMath.isIdentityColorMatrix4x5(matrix4x5)
+}
+
+/**
+ * Master-optic export effect: one GLSL pass mirroring the AGSL preview
+ * (vignette, colour matrix, tone rolloff, animated grain) so export matches
+ * what the TextureView preview showed.
+ */
+@OptIn(UnstableApi::class)
+private class OpticalFilterEffect(
+    colorMatrix4x5: FloatArray,
+    private val spec: EditorFilterSpec,
+) : GlEffect {
+    private val glMatrix: FloatArray =
+        ImageEditorMath.colorMatrix4x5ToGlColumnMajor4x4(colorMatrix4x5)
+
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+        OpticalShaderProgram(context, useHdr, glMatrix, spec)
+}
+
+/**
+ * Minimal Media3 shader program following the AlphaScaleShaderProgram
+ * pattern: BaseGlShaderProgram owns the output texture pool/FBO, this class
+ * only compiles the program, uploads uniforms, and draws the quad. It runs
+ * after the matrix/presentation stage, so its input is an internal texture
+ * and the identity texture-transform uniforms are correct.
+ */
+@OptIn(UnstableApi::class)
+private class OpticalShaderProgram(
+    context: Context,
+    useHdr: Boolean,
+    glMatrix: FloatArray,
+    spec: EditorFilterSpec,
+) : BaseGlShaderProgram(useHdr, 1) {
+    private val glProgram: GlProgram = try {
+        GlProgram(OpticalShader.GLSL_VERTEX_SHADER, OpticalShader.GLSL_FRAGMENT_SHADER)
+    } catch (e: GlUtil.GlException) {
+        throw VideoFrameProcessingException(e)
+    }
+
+    init {
+        glProgram.setBufferAttribute(
+            "aFramePosition",
+            GlUtil.getNormalizedCoordinateBounds(),
+            4,
+        )
+        val identity = GlUtil.create4x4IdentityMatrix()
+        glProgram.setFloatsUniform("uTransformationMatrix", identity)
+        glProgram.setFloatsUniform("uTexTransformationMatrix", identity)
+        glProgram.setFloatsUniform("uColorMatrix", glMatrix)
+        glProgram.setFloatUniform("uVigStrength", spec.vigStrength)
+        glProgram.setFloatUniform("uVigMidpoint", spec.vigMidpoint)
+        glProgram.setFloatUniform("uHlRolloff", spec.hlRolloff)
+        glProgram.setFloatUniform("uShLift", spec.shLift)
+        glProgram.setFloatsUniform(
+            "uShTint",
+            floatArrayOf(spec.tintR, spec.tintG, spec.tintB),
+        )
+        glProgram.setFloatUniform("uGrainIntensity", spec.grainIntensity)
+        glProgram.setFloatUniform("uGrainSize", spec.grainSizePx.coerceAtLeast(0.001f))
+        glProgram.setFloatUniform("uGrainChroma", spec.grainChroma)
+    }
+
+    override fun configure(inputWidth: Int, inputHeight: Int): Media3Size {
+        glProgram.setFloatsUniform(
+            "uInputSize",
+            floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()),
+        )
+        return Media3Size(inputWidth, inputHeight)
+    }
+
+    override fun drawFrame(texId: Int, presentationTimeUs: Long) {
+        try {
+            glProgram.use()
+            glProgram.setFloatUniform("uTime", presentationTimeUs / 1_000_000f)
+            glProgram.setSamplerTexIdUniform("uTexSampler", texId, 0)
+            glProgram.bindAttributesAndUniforms()
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e, presentationTimeUs)
+        }
+    }
 }

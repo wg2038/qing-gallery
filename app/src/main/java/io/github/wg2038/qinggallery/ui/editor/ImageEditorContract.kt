@@ -46,7 +46,7 @@ data class ImageEditorUiState(
     val activeAdjustKind: AdjustSliderKind = AdjustSliderKind.BRIGHTNESS,
     val filterPreset: EditorFilterPreset = EditorFilterPreset.ORIGINAL,
     val filterIntensity: Float = 1f,
-    val filterCategory: EditorFilterCategory? = null,
+    val filterCategory: EditorFilterCategory = EditorFilterCategory.ALL,
     val markupTool: MarkupTool = MarkupTool.BRUSH,
     val markupColorArgb: Int = "#FF5252".toColorInt(),
     val markupWidthFraction: Float = 0.014f,
@@ -98,7 +98,7 @@ sealed interface ImageEditorIntent : UiIntent {
     data class UpdateAdjustmentValue(val kind: AdjustSliderKind, val value: Float) : ImageEditorIntent
     data class SelectFilterPreset(val preset: EditorFilterPreset) : ImageEditorIntent
     data class SetFilterIntensity(val intensity: Float) : ImageEditorIntent
-    data class SelectFilterCategory(val category: EditorFilterCategory?) : ImageEditorIntent
+    data class SelectFilterCategory(val category: EditorFilterCategory) : ImageEditorIntent
     data class SelectMarkupTool(val tool: MarkupTool) : ImageEditorIntent
     data class SelectMarkupColor(val argb: Int) : ImageEditorIntent
     data class SetMarkupWidth(val widthFraction: Float) : ImageEditorIntent

@@ -80,7 +80,7 @@ class VideoEditorContractTest {
             durationMs = 10_000L,
             trimEndMs = 10_000L,
             flipHorizontal = true,
-            filterPreset = EditorFilterPreset.Z_WARM,
+            filterPreset = EditorFilterPreset.Z_TEXTURED,
         )
         assertTrue(mirrored.hasVisualEdits)
         assertFalse(mirrored.isTrimOnlyExport)
@@ -88,6 +88,7 @@ class VideoEditorContractTest {
 
         val comparing = mirrored.copy(isComparingOriginal = true)
         assertNull(comparing.previewColorMatrix4x5)
+        assertNull(comparing.previewOpticalSpec)
         // Export still uses the edited matrix, not the compare view.
         assertFalse(ImageEditorMath.isIdentityColorMatrix4x5(comparing.colorMatrix4x5))
     }
@@ -156,6 +157,32 @@ class VideoEditorContractTest {
         assertFalse(
             base.copy(adjustments = EditorAdjustments(brightness = 0.1f)).isTrimOnlyExport,
         )
+    }
+
+    @Test
+    fun `optical spec follows preset and intensity and clears while comparing`() {
+        val clean = VideoEditorUiState()
+        assertNull(clean.opticalSpec)
+        assertNull(clean.previewOpticalSpec)
+
+        val legacy = clean.copy(filterPreset = EditorFilterPreset.VIVID)
+        assertNull(legacy.opticalSpec)
+
+        val optical = clean.copy(filterPreset = EditorFilterPreset.L_CLASSIC)
+        assertEquals(0.26f, optical.opticalSpec!!.vigStrength, 0.0001f)
+        assertEquals(0.07f, optical.opticalSpec!!.grainIntensity, 0.0001f)
+        assertEquals(-0.15f, optical.opticalSpec!!.hlRolloff, 0.0001f)
+
+        val half = optical.copy(filterIntensity = 0.5f)
+        assertEquals(0.13f, half.opticalSpec!!.vigStrength, 0.0001f)
+        assertEquals(0.035f, half.opticalSpec!!.grainIntensity, 0.0001f)
+
+        val faded = optical.copy(filterIntensity = 0f)
+        assertNull(faded.opticalSpec)
+
+        val comparing = optical.copy(isComparingOriginal = true)
+        assertNull(comparing.previewOpticalSpec)
+        assertEquals(0.26f, comparing.opticalSpec!!.vigStrength, 0.0001f)
     }
 
     @Test

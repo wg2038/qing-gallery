@@ -152,16 +152,16 @@ class ImageEditorMathTest {
 
     @Test
     fun `new master optic and film presets are categorized and non identity`() {
-        val master = ImageEditorMath.presetsForCategory(EditorFilterCategory.MASTER_OPTIC)
+        val master = ImageEditorMath.presetsForCategory(EditorFilterCategory.OPTICAL)
         assertEquals(
             listOf(
                 EditorFilterPreset.L_CLASSIC,
                 EditorFilterPreset.L_VIVID,
-                EditorFilterPreset.L_MONO,
+                EditorFilterPreset.L_MONOCHROM,
                 EditorFilterPreset.H_NATURAL,
-                EditorFilterPreset.H_DUSK_BLUE,
+                EditorFilterPreset.H_XPAN,
                 EditorFilterPreset.Z_NATURAL,
-                EditorFilterPreset.Z_WARM,
+                EditorFilterPreset.Z_TEXTURED,
             ),
             master,
         )
@@ -175,7 +175,12 @@ class ImageEditorMathTest {
         assertTrue(EditorFilterPreset.ORIGINAL in classic)
         assertTrue(EditorFilterPreset.VIVID in classic)
         assertTrue(EditorFilterPreset.NOIR_BW in classic)
-        assertEquals(EditorFilterPreset.entries.size, ImageEditorMath.presetsForCategory(null).size)
+        assertEquals(
+            EditorFilterPreset.entries.size,
+            ImageEditorMath.presetsForCategory(EditorFilterCategory.ALL).size,
+        )
+        assertTrue(EditorFilterPreset.ORIGINAL.matchesCategory(EditorFilterCategory.ALL))
+        assertFalse(EditorFilterPreset.ORIGINAL.matchesCategory(EditorFilterCategory.OPTICAL))
 
         EditorFilterPreset.entries.filter { it != EditorFilterPreset.ORIGINAL }.forEach { preset ->
             assertFalse(
@@ -187,27 +192,35 @@ class ImageEditorMathTest {
 
     @Test
     fun `master optic matrices carry their signature channel relationships`() {
-        val lMono = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.L_MONO)
-        // Shared grey rows, red coefficient ahead of green ahead of blue.
+        val lMono = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.L_MONOCHROM)
+        // Shared grey rows weighted (0.34, 0.56, 0.10) then contrast 1.32 about
+        // mid-grey: coefficients scale by 1.32, translation is (1 - 1.32) * 128.
         assertEquals(lMono[0], lMono[5], 0.001f)
         assertEquals(lMono[0], lMono[10], 0.001f)
         assertEquals(lMono[1], lMono[6], 0.001f)
         assertEquals(lMono[1], lMono[11], 0.001f)
         assertEquals(lMono[2], lMono[7], 0.001f)
         assertEquals(lMono[2], lMono[12], 0.001f)
-        assertTrue(lMono[0] > lMono[1])
-        assertTrue(lMono[1] > lMono[2])
+        assertEquals(0.34f * 1.32f, lMono[0], 0.001f)
+        assertEquals(0.56f * 1.32f, lMono[1], 0.001f)
+        assertEquals(0.10f * 1.32f, lMono[2], 0.001f)
+        assertEquals(-40.96f, lMono[4], 0.001f)
+        assertTrue(lMono[1] > lMono[0])
+        assertTrue(lMono[0] > lMono[2])
 
         val lClassic = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.L_CLASSIC)
-        assertTrue(lClassic[0] > lClassic[6])
-        assertTrue(lClassic[12] < 1f)
+        // Red gain (1.06) ahead of blue gain (0.94) survives into the matrix.
+        assertTrue(lClassic[0] > lClassic[12])
 
-        val hDuskBlue = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.H_DUSK_BLUE)
-        assertTrue(hDuskBlue[12] > 1f)
-        assertTrue(hDuskBlue[12] > hDuskBlue[0])
+        val hXpan = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.H_XPAN)
+        assertTrue(hXpan[12] > 1f)
+        assertTrue(hXpan[12] > hXpan[0])
 
         val zNatural = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.Z_NATURAL)
         assertTrue(zNatural[12] > zNatural[0])
+
+        val zTextured = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.Z_TEXTURED)
+        assertTrue(zTextured[0] > zTextured[12])
 
         val street = ImageEditorMath.buildPresetColorMatrix4x5(EditorFilterPreset.FILM_STREET_CHROME)
         assertTrue(street[0] > 1f)
@@ -317,5 +330,184 @@ class ImageEditorMathTest {
         assertFalse(
             ImageEditorUiState(filterIntensity = 0.5f).hasAnyEdits,
         )
+    }
+
+    @Test
+    fun `optical preset specs match the exact parameter table`() {
+        fun spec(preset: EditorFilterPreset): EditorFilterSpec = preset.spec!!
+
+        spec(EditorFilterPreset.L_CLASSIC).also {
+            assertEquals(1.18f, it.contrast, 0.0001f)
+            assertEquals(0.90f, it.saturation, 0.0001f)
+            assertEquals(-0.15f, it.hlRolloff, 0.0001f)
+            assertEquals(-0.04f, it.shLift, 0.0001f)
+            assertEquals(1.06f, it.gainR, 0.0001f)
+            assertEquals(1.01f, it.gainG, 0.0001f)
+            assertEquals(0.94f, it.gainB, 0.0001f)
+            assertEquals(-0.01f, it.tintR, 0.0001f)
+            assertEquals(0.00f, it.tintG, 0.0001f)
+            assertEquals(0.02f, it.tintB, 0.0001f)
+            assertEquals(0.26f, it.vigStrength, 0.0001f)
+            assertEquals(0.42f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.07f, it.grainIntensity, 0.0001f)
+            assertEquals(0.85f, it.grainSizePx, 0.0001f)
+            assertEquals(0.00f, it.grainChroma, 0.0001f)
+            assertFalse(it.isMonochrome)
+        }
+        spec(EditorFilterPreset.L_VIVID).also {
+            assertEquals(1.14f, it.contrast, 0.0001f)
+            assertEquals(1.18f, it.saturation, 0.0001f)
+            assertEquals(-0.05f, it.hlRolloff, 0.0001f)
+            assertEquals(0.00f, it.shLift, 0.0001f)
+            assertEquals(1.07f, it.gainR, 0.0001f)
+            assertEquals(1.02f, it.gainG, 0.0001f)
+            assertEquals(1.04f, it.gainB, 0.0001f)
+            assertEquals(0.14f, it.vigStrength, 0.0001f)
+            assertEquals(0.48f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.03f, it.grainIntensity, 0.0001f)
+            assertEquals(0.70f, it.grainSizePx, 0.0001f)
+        }
+        spec(EditorFilterPreset.L_MONOCHROM).also {
+            assertEquals(1.32f, it.contrast, 0.0001f)
+            assertEquals(0.00f, it.saturation, 0.0001f)
+            assertEquals(-0.10f, it.hlRolloff, 0.0001f)
+            assertEquals(-0.05f, it.shLift, 0.0001f)
+            assertEquals(0.34f, it.monoWeightR!!, 0.0001f)
+            assertEquals(0.56f, it.monoWeightG!!, 0.0001f)
+            assertEquals(0.10f, it.monoWeightB!!, 0.0001f)
+            assertTrue(it.isMonochrome)
+            assertEquals(0.30f, it.vigStrength, 0.0001f)
+            assertEquals(0.38f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.11f, it.grainIntensity, 0.0001f)
+            assertEquals(0.90f, it.grainSizePx, 0.0001f)
+        }
+        spec(EditorFilterPreset.H_NATURAL).also {
+            assertEquals(1.06f, it.contrast, 0.0001f)
+            assertEquals(1.04f, it.saturation, 0.0001f)
+            assertEquals(-0.10f, it.hlRolloff, 0.0001f)
+            assertEquals(0.06f, it.shLift, 0.0001f)
+            assertEquals(1.02f, it.gainR, 0.0001f)
+            assertEquals(1.04f, it.gainG, 0.0001f)
+            assertEquals(1.02f, it.gainB, 0.0001f)
+            assertEquals(0.09f, it.vigStrength, 0.0001f)
+            assertEquals(0.55f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.015f, it.grainIntensity, 0.0001f)
+            assertEquals(0.50f, it.grainSizePx, 0.0001f)
+        }
+        spec(EditorFilterPreset.H_XPAN).also {
+            assertEquals(1.14f, it.contrast, 0.0001f)
+            assertEquals(0.82f, it.saturation, 0.0001f)
+            assertEquals(-0.08f, it.hlRolloff, 0.0001f)
+            assertEquals(0.03f, it.shLift, 0.0001f)
+            assertEquals(0.96f, it.gainR, 0.0001f)
+            assertEquals(1.01f, it.gainG, 0.0001f)
+            assertEquals(1.07f, it.gainB, 0.0001f)
+            assertEquals(-0.01f, it.tintR, 0.0001f)
+            assertEquals(0.01f, it.tintG, 0.0001f)
+            assertEquals(0.03f, it.tintB, 0.0001f)
+            assertEquals(0.22f, it.vigStrength, 0.0001f)
+            assertEquals(0.45f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.09f, it.grainIntensity, 0.0001f)
+            assertEquals(1.05f, it.grainSizePx, 0.0001f)
+            assertEquals(0.15f, it.grainChroma, 0.0001f)
+        }
+        spec(EditorFilterPreset.Z_NATURAL).also {
+            assertEquals(1.10f, it.contrast, 0.0001f)
+            assertEquals(1.06f, it.saturation, 0.0001f)
+            assertEquals(0.00f, it.hlRolloff, 0.0001f)
+            assertEquals(-0.02f, it.shLift, 0.0001f)
+            assertEquals(0.99f, it.gainR, 0.0001f)
+            assertEquals(1.02f, it.gainG, 0.0001f)
+            assertEquals(1.06f, it.gainB, 0.0001f)
+            assertEquals(0.01f, it.tintB, 0.0001f)
+            assertEquals(0.07f, it.vigStrength, 0.0001f)
+            assertEquals(0.60f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.00f, it.grainIntensity, 0.0001f)
+            assertEquals(0.50f, it.grainSizePx, 0.0001f)
+        }
+        spec(EditorFilterPreset.Z_TEXTURED).also {
+            assertEquals(1.16f, it.contrast, 0.0001f)
+            assertEquals(0.96f, it.saturation, 0.0001f)
+            assertEquals(-0.08f, it.hlRolloff, 0.0001f)
+            assertEquals(-0.03f, it.shLift, 0.0001f)
+            assertEquals(1.06f, it.gainR, 0.0001f)
+            assertEquals(1.04f, it.gainG, 0.0001f)
+            assertEquals(0.92f, it.gainB, 0.0001f)
+            assertEquals(0.01f, it.tintR, 0.0001f)
+            assertEquals(0.00f, it.tintG, 0.0001f)
+            assertEquals(-0.01f, it.tintB, 0.0001f)
+            assertEquals(0.25f, it.vigStrength, 0.0001f)
+            assertEquals(0.40f, it.vigMidpoint, 0.0001f)
+            assertEquals(0.05f, it.grainIntensity, 0.0001f)
+            assertEquals(0.80f, it.grainSizePx, 0.0001f)
+            assertEquals(0.08f, it.grainChroma, 0.0001f)
+        }
+        // Legacy classic and film presets carry no optical spec.
+        assertNull(EditorFilterPreset.ORIGINAL.spec)
+        assertNull(EditorFilterPreset.VIVID.spec)
+        assertNull(EditorFilterPreset.FILM_SLIDE_CLASSIC.spec)
+    }
+
+    @Test
+    fun `optical spec scales shader terms by intensity and gates the shader path`() {
+        val scaled = EditorFilterPreset.L_CLASSIC.spec!!.scaled(0.5f)
+        assertEquals(-0.075f, scaled.hlRolloff, 0.0001f)
+        assertEquals(-0.02f, scaled.shLift, 0.0001f)
+        assertEquals(-0.005f, scaled.tintR, 0.0001f)
+        assertEquals(0.01f, scaled.tintB, 0.0001f)
+        assertEquals(0.13f, scaled.vigStrength, 0.0001f)
+        assertEquals(0.035f, scaled.grainIntensity, 0.0001f)
+        // Colour terms and the vignette midpoint are not scaled here; the
+        // matrix interpolation owns contrast/saturation/gain.
+        assertEquals(0.42f, scaled.vigMidpoint, 0.0001f)
+        assertEquals(1.18f, scaled.contrast, 0.0001f)
+
+        assertNull(ImageEditorMath.effectiveOpticalSpec(EditorFilterPreset.ORIGINAL, 1f))
+        assertNull(ImageEditorMath.effectiveOpticalSpec(EditorFilterPreset.VIVID, 1f))
+        assertNull(ImageEditorMath.effectiveOpticalSpec(EditorFilterPreset.L_CLASSIC, 0f))
+        assertEquals(
+            0.13f,
+            ImageEditorMath.effectiveOpticalSpec(EditorFilterPreset.L_CLASSIC, 0.5f)!!.vigStrength,
+            0.0001f,
+        )
+        // Z Natural has no grain but still has vignette/shadow terms.
+        assertTrue(
+            ImageEditorMath.effectiveOpticalSpec(EditorFilterPreset.Z_NATURAL, 1f) != null,
+        )
+    }
+
+    @Test
+    fun `AGSL and GLSL shaders carry the specified vignette, rolloff, and grain formulas`() {
+        val agsl = OpticalShader.AGSL_SHADER
+        val glsl = OpticalShader.GLSL_FRAGMENT_SHADER
+        listOf(agsl, glsl).forEach { shader ->
+            assertTrue(shader.contains("length(centered) / length(vec2(aspect, 1.0))"))
+            assertTrue(shader.contains("smoothstep(uVigMidpoint, 1.0, r)"))
+            assertTrue(shader.contains("1.0 - uVigStrength * pow(max(falloff, 0.0001), 2.2)"))
+            assertTrue(shader.contains("vec3(0.2126, 0.7152, 0.0722)"))
+            assertTrue(shader.contains("smoothstep(0.65, 1.0, luma)"))
+            assertTrue(shader.contains("1.0 - smoothstep(0.0, 0.30, luma)"))
+            assertTrue(shader.contains("smoothstep(0.0, 0.03, grainLuma)"))
+            // Squared form of exp(-pow((luma - 0.48) / 0.32, 2)); GLSL pow is
+            // undefined for negative bases, so shaders must square instead.
+            assertTrue(shader.contains("(grainLuma - 0.48) / 0.32"))
+            assertTrue(shader.contains("exp(-grainDelta * grainDelta)"))
+            assertTrue(shader.contains("uGrainIntensity * blackMask * midWeight"))
+            assertTrue(shader.contains("uColorMatrix * vec4(rgb, 1.0)"))
+        }
+        assertTrue(agsl.contains("uContent.eval(coord)"))
+        assertTrue(glsl.contains("texture2D(uTexSampler, uv)"))
+        assertTrue(glsl.contains("varying vec2 vTexSamplingCoord"))
+        assertTrue(OpticalShader.GLSL_VERTEX_SHADER.contains("attribute vec4 aFramePosition"))
+        assertTrue(OpticalShader.GLSL_VERTEX_SHADER.contains("uTexTransformationMatrix"))
+    }
+
+    @Test
+    fun `smoothstep helper clamps and eases like the shader version`() {
+        assertEquals(0f, ImageEditorMath.smoothstep(0f, 1f, -1f), 0.0001f)
+        assertEquals(0.5f, ImageEditorMath.smoothstep(0f, 1f, 0.5f), 0.0001f)
+        assertEquals(1f, ImageEditorMath.smoothstep(0f, 1f, 2f), 0.0001f)
+        assertEquals(0f, ImageEditorMath.smoothstep(0.42f, 1f, 0.42f), 0.0001f)
+        assertEquals(1f, ImageEditorMath.smoothstep(0.42f, 1f, 1f), 0.0001f)
     }
 }

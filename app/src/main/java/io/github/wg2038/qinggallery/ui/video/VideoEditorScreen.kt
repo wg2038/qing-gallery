@@ -98,7 +98,9 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
 import java.util.Locale
@@ -293,6 +295,7 @@ fun VideoEditorScreen(
                     rotationQuarterTurns = state.rotationQuarterTurns,
                     flipHorizontal = state.flipHorizontal,
                     previewColorMatrix4x5 = state.previewColorMatrix4x5,
+                    previewOpticalSpec = state.previewOpticalSpec,
                     onTogglePlayPause = { viewModel.onIntent(VideoEditorIntent.TogglePlayPause) },
                     modifier = Modifier
                         .fillMaxSize()
@@ -393,6 +396,7 @@ private fun RotatedVideoStagePreview(
     rotationQuarterTurns: Int,
     flipHorizontal: Boolean,
     previewColorMatrix4x5: FloatArray?,
+    previewOpticalSpec: EditorFilterSpec?,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -405,17 +409,6 @@ private fun RotatedVideoStagePreview(
     // playback-position recomposition does not re-apply the same effect.
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
         previewColorMatrix4x5
-    }
-    LaunchedEffect(textureView, stableMatrix) {
-        textureView.setRenderEffect(
-            stableMatrix
-                ?.takeUnless { ImageEditorMath.isIdentityColorMatrix4x5(it) }
-                ?.let { matrix ->
-                    RenderEffect.createColorFilterEffect(
-                        ColorMatrixColorFilter(AndroidColorMatrix(matrix)),
-                    )
-                },
-        )
     }
     val animatedRotation by animateFloatAsState(
         targetValue = rotationQuarterTurns * 90f,
@@ -445,6 +438,29 @@ private fun RotatedVideoStagePreview(
         }
         val texW = if (isRotated) fitH else fitW
         val texH = if (isRotated) fitW else fitH
+
+        // Applied here, where the TextureView pixel size is known: the AGSL
+        // shader needs the layer size for its aspect-normalized vignette.
+        // Master-optic specs run the full optical shader; everything else
+        // keeps the plain colour-matrix effect. Neither rebuilds ExoPlayer.
+        LaunchedEffect(textureView, stableMatrix, previewOpticalSpec, texW, texH) {
+            val matrix = stableMatrix
+            textureView.setRenderEffect(
+                when {
+                    matrix == null -> null
+                    previewOpticalSpec != null -> OpticalShader.createPreviewRenderEffect(
+                        matrix,
+                        previewOpticalSpec,
+                        texW,
+                        texH,
+                    )
+                    ImageEditorMath.isIdentityColorMatrix4x5(matrix) -> null
+                    else -> RenderEffect.createColorFilterEffect(
+                        ColorMatrixColorFilter(AndroidColorMatrix(matrix)),
+                    )
+                },
+            )
+        }
 
         Box(
             modifier = Modifier

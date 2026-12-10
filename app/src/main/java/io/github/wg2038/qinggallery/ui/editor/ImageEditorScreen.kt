@@ -55,6 +55,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndi
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 
 /** Swallows touches so the dimmed control panel cannot be operated while the decode runs. */
@@ -224,6 +225,10 @@ fun ImageEditorScreen(
                         originalBitmap = state.originalBitmap,
                         isComparingOriginal = state.isComparingOriginal,
                         colorMatrix4x5 = state.colorMatrix4x5,
+                        opticalSpec = ImageEditorMath.effectiveOpticalSpec(
+                            state.filterPreset,
+                            state.filterIntensity,
+                        ),
                         activeTab = state.activeTab,
                         cropRect = state.transform.cropRect,
                         markupTool = state.markupTool,

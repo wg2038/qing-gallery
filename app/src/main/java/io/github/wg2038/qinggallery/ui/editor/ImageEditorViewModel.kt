@@ -14,6 +14,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
@@ -227,7 +228,7 @@ class ImageEditorViewModel(
                         adjustments = EditorAdjustments(),
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
-                        filterCategory = null,
+                        filterCategory = EditorFilterCategory.ALL,
                         strokes = emptyList(),
                         redoStrokes = emptyList(),
                         colorMatrix4x5 = defaultMatrix,
@@ -252,7 +253,7 @@ class ImageEditorViewModel(
                 adjustments = EditorAdjustments(),
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
-                filterCategory = null,
+                filterCategory = EditorFilterCategory.ALL,
                 strokes = emptyList(),
                 redoStrokes = emptyList(),
                 colorMatrix4x5 = ImageEditorMath.buildCombinedColorMatrix4x5(

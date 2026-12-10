@@ -13,6 +13,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
@@ -23,8 +24,11 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Pure Android Canvas / pixel pipeline rendering non-destructive edits, sharpening,
@@ -108,6 +112,12 @@ object ImageEditorRenderer {
         filterIntensity: Float = 1f,
     ): Bitmap {
         val stage = buildTransformedStageBitmap(source, transform, applyCrop = true)
+        // Optical shader order: vignette multiplies RGB before the colour
+        // matrix, tone rolloff and grain apply after it.
+        val opticalSpec = ImageEditorMath.effectiveOpticalSpec(preset, filterIntensity)
+        if (opticalSpec != null) {
+            applyVignetteInPlace(stage, opticalSpec)
+        }
         val out = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset, filterIntensity)
@@ -116,6 +126,9 @@ object ImageEditorRenderer {
         }
         canvas.drawBitmap(stage, 0f, 0f, paint)
         if (stage !== out) stage.recycle()
+        if (opticalSpec != null) {
+            applyToneRolloffAndGrainInPlace(out, opticalSpec)
+        }
 
         if (adjustments.sharpness > 0.02f) {
             applyUnsharpMaskInPlace(out, adjustments.sharpness)
@@ -124,6 +137,112 @@ object ImageEditorRenderer {
             drawMarkupStrokes(canvas, out, strokes)
         }
         return out
+    }
+
+    /**
+     * cos^4-style vignette pass mirroring OpticalShader: coordinates are
+     * aspect-normalized so the corner radius is 1.0, falloff is a smoothstep
+     * from [EditorFilterSpec.vigMidpoint], and RGB is multiplied (never
+     * blended toward grey) before the colour matrix runs.
+     */
+    fun applyVignetteInPlace(bitmap: Bitmap, spec: EditorFilterSpec) {
+        if (spec.vigStrength <= 0.0005f) return
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 2 || h < 2) return
+        val aspect = w.toFloat() / h.toFloat()
+        val cornerLength = sqrt(aspect * aspect + 1f)
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            val centeredY = ((y + 0.5f) / h) * 2f - 1f
+            for (x in 0 until w) {
+                val centeredX = (((x + 0.5f) / w) * 2f - 1f) * aspect
+                val radius = sqrt(centeredX * centeredX + centeredY * centeredY) / cornerLength
+                val falloff = ImageEditorMath.smoothstep(spec.vigMidpoint, 1f, radius)
+                val factor = 1f - spec.vigStrength * falloff.pow(2.2f)
+                val pixel = row[x]
+                val alpha = pixel and 0xFF000000.toInt()
+                val r = (((pixel ushr 16) and 0xFF) * factor).roundToInt().coerceIn(0, 255)
+                val g = (((pixel ushr 8) and 0xFF) * factor).roundToInt().coerceIn(0, 255)
+                val b = ((pixel and 0xFF) * factor).roundToInt().coerceIn(0, 255)
+                row[x] = alpha or (r shl 16) or (g shl 8) or b
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+    }
+
+    /**
+     * CPU mirror of the shader tone/grain stage: highlight rolloff above
+     * luma 0.65, shadow lift+tint below 0.30, then midtone-weighted grain
+     * with pure-black protection. [grainSeed] varies the noise field between
+     * frames (0 = the still-image field).
+     */
+    fun applyToneRolloffAndGrainInPlace(bitmap: Bitmap, spec: EditorFilterSpec, grainSeed: Int = 0) {
+        val hasTone = abs(spec.hlRolloff) > 0.0005f ||
+            abs(spec.shLift) > 0.0005f ||
+            abs(spec.tintR) > 0.0005f || abs(spec.tintG) > 0.0005f || abs(spec.tintB) > 0.0005f
+        if (!hasTone && spec.grainIntensity <= 0.0005f) return
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 1 || h < 1) return
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            val blockY = (y / spec.grainSizePx.coerceAtLeast(0.001f)).toInt()
+            for (x in 0 until w) {
+                val pixel = row[x]
+                val alpha = pixel and 0xFF000000.toInt()
+                var r = ((pixel ushr 16) and 0xFF) / 255f
+                var g = ((pixel ushr 8) and 0xFF) / 255f
+                var b = (pixel and 0xFF) / 255f
+
+                val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                if (hasTone) {
+                    val hlMask = ImageEditorMath.smoothstep(0.65f, 1f, luma)
+                    val hlFactor = 1f + spec.hlRolloff * hlMask
+                    r *= hlFactor
+                    g *= hlFactor
+                    b *= hlFactor
+                    val shMask = 1f - ImageEditorMath.smoothstep(0f, 0.30f, luma)
+                    r += (spec.shLift + spec.tintR) * shMask
+                    g += (spec.shLift + spec.tintG) * shMask
+                    b += (spec.shLift + spec.tintB) * shMask
+                }
+
+                if (spec.grainIntensity > 0.0005f) {
+                    val grainLuma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                    val blackMask = ImageEditorMath.smoothstep(0f, 0.03f, grainLuma)
+                    val mid = (grainLuma - 0.48f) / 0.32f
+                    val midWeight = exp(-mid * mid)
+                    val effGrain = spec.grainIntensity * blackMask * midWeight
+                    if (effGrain > 0.0005f) {
+                        val blockX = (x / spec.grainSizePx.coerceAtLeast(0.001f)).toInt()
+                        val base = grainNoise(blockX, blockY, channel = 0, seed = grainSeed)
+                        val noiseR = base + (grainNoise(blockX, blockY, channel = 1, seed = grainSeed) - base) * spec.grainChroma
+                        val noiseB = base + (grainNoise(blockX, blockY, channel = 2, seed = grainSeed) - base) * spec.grainChroma
+                        r += (noiseR - 0.5f) * 2f * effGrain
+                        g += (base - 0.5f) * 2f * effGrain
+                        b += (noiseB - 0.5f) * 2f * effGrain
+                    }
+                }
+
+                val outR = (r.coerceIn(0f, 1f) * 255f).roundToInt()
+                val outG = (g.coerceIn(0f, 1f) * 255f).roundToInt()
+                val outB = (b.coerceIn(0f, 1f) * 255f).roundToInt()
+                row[x] = alpha or (outR shl 16) or (outG shl 8) or outB
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+    }
+
+    /** Deterministic integer hash noise in 0..1 for one grain block/channel. */
+    fun grainNoise(blockX: Int, blockY: Int, channel: Int, seed: Int = 0): Float {
+        var hash = (blockX * 374761393) xor (blockY * 668265263) xor
+            (channel * 0x2545F491) xor (seed * 1274126177)
+        hash = (hash xor (hash ushr 13)) * 1274126177
+        hash = hash xor (hash ushr 16)
+        return ((hash ushr 8) and 0xFFFFFF) / 16777216f
     }
 
     fun drawMarkupStrokes(

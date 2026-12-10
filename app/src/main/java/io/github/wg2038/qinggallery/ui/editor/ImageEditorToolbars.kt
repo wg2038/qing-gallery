@@ -265,8 +265,8 @@ fun EditorFilterControls(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
     filterIntensity: Float,
-    selectedCategory: EditorFilterCategory?,
-    onCategorySelected: (EditorFilterCategory?) -> Unit,
+    selectedCategory: EditorFilterCategory,
+    onCategorySelected: (EditorFilterCategory) -> Unit,
     onSelectPreset: (EditorFilterPreset) -> Unit,
     onIntensityChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -283,11 +283,6 @@ fun EditorFilterControls(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         ) {
-            FilterChip(
-                selected = selectedCategory == null,
-                onClick = { onCategorySelected(null) },
-                label = { Text(stringResource(R.string.editor_filter_category_all)) },
-            )
             EditorFilterCategory.entries.forEach { category ->
                 FilterChip(
                     selected = selectedCategory == category,
@@ -332,7 +327,7 @@ fun EditorFilterControls(
 private fun FilterPresetsRow(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
-    selectedCategory: EditorFilterCategory?,
+    selectedCategory: EditorFilterCategory,
     onSelect: (EditorFilterPreset) -> Unit,
 ) {
     val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap?.asImageBitmap() }
@@ -497,7 +492,8 @@ private fun adjustLabelRes(kind: AdjustSliderKind): Int = when (kind) {
 }
 
 private fun filterCategoryLabelRes(category: EditorFilterCategory): Int = when (category) {
-    EditorFilterCategory.MASTER_OPTIC -> R.string.editor_filter_category_master
+    EditorFilterCategory.ALL -> R.string.editor_filter_category_all
+    EditorFilterCategory.OPTICAL -> R.string.editor_filter_category_optical
     EditorFilterCategory.FILM -> R.string.editor_filter_category_film
     EditorFilterCategory.CLASSIC -> R.string.editor_filter_category_classic
 }
@@ -506,11 +502,11 @@ private fun filterLabelRes(preset: EditorFilterPreset): Int = when (preset) {
     EditorFilterPreset.ORIGINAL -> R.string.editor_filter_original
     EditorFilterPreset.L_CLASSIC -> R.string.editor_filter_l_classic
     EditorFilterPreset.L_VIVID -> R.string.editor_filter_l_vivid
-    EditorFilterPreset.L_MONO -> R.string.editor_filter_l_mono
+    EditorFilterPreset.L_MONOCHROM -> R.string.editor_filter_l_monochrom
     EditorFilterPreset.H_NATURAL -> R.string.editor_filter_h_natural
-    EditorFilterPreset.H_DUSK_BLUE -> R.string.editor_filter_h_dusk_blue
+    EditorFilterPreset.H_XPAN -> R.string.editor_filter_h_xpan
     EditorFilterPreset.Z_NATURAL -> R.string.editor_filter_z_natural
-    EditorFilterPreset.Z_WARM -> R.string.editor_filter_z_warm
+    EditorFilterPreset.Z_TEXTURED -> R.string.editor_filter_z_textured
     EditorFilterPreset.FILM_SLIDE_CLASSIC -> R.string.editor_filter_film_slide
     EditorFilterPreset.FILM_PORTRAIT_NEGATIVE -> R.string.editor_filter_film_portrait
     EditorFilterPreset.FILM_STREET_CHROME -> R.string.editor_filter_film_street
