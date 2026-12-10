@@ -50,6 +50,10 @@ enum class CropHandle {
     TOP_RIGHT,
     BOTTOM_LEFT,
     BOTTOM_RIGHT,
+    TOP_EDGE,
+    BOTTOM_EDGE,
+    LEFT_EDGE,
+    RIGHT_EDGE,
     MOVE,
 }
 
@@ -125,6 +129,18 @@ data class NormalizedCropRect(
                 r = (right + dxFraction).coerceIn(left + MIN_SPAN, 1f)
                 b = (bottom + dyFraction).coerceIn(top + MIN_SPAN, 1f)
             }
+            CropHandle.TOP_EDGE -> {
+                t = (top + dyFraction).coerceIn(0f, bottom - MIN_SPAN)
+            }
+            CropHandle.BOTTOM_EDGE -> {
+                b = (bottom + dyFraction).coerceIn(top + MIN_SPAN, 1f)
+            }
+            CropHandle.LEFT_EDGE -> {
+                l = (left + dxFraction).coerceIn(0f, right - MIN_SPAN)
+            }
+            CropHandle.RIGHT_EDGE -> {
+                r = (right + dxFraction).coerceIn(left + MIN_SPAN, 1f)
+            }
             CropHandle.MOVE -> Unit
         }
 
@@ -188,6 +204,53 @@ data class NormalizedCropRect(
                     }
                     r = (l + w).coerceIn(l + MIN_SPAN, 1f)
                     b = (t + h).coerceIn(t + MIN_SPAN, 1f)
+                }
+                // Locked-aspect edge drags keep the dragged edge under the finger and the opposite
+                // edge fixed, expanding the other dimension symmetrically around its centre so the
+                // ratio survives without the rect jumping sideways.
+                CropHandle.TOP_EDGE, CropHandle.BOTTOM_EDGE -> {
+                    // Base size comes from the original rect: the free-mode pass above already
+                    // moved the dragged edge, so deriving from the mutated vars would double-count.
+                    var targetH = ((bottom - top) + if (handle == CropHandle.TOP_EDGE) -dyFraction else dyFraction)
+                        .coerceIn(MIN_SPAN, 1f)
+                    val maxH = if (handle == CropHandle.TOP_EDGE) b else 1f - t
+                    val centreX = (l + r) / 2f
+                    val maxW = minOf(centreX * 2f, (1f - centreX) * 2f).coerceAtLeast(MIN_SPAN)
+                    if (targetH > maxH) targetH = maxH
+                    var targetW = targetH * normRatio
+                    if (targetW > maxW) {
+                        targetW = maxW
+                        targetH = targetW / normRatio
+                    }
+                    targetW = targetW.coerceAtLeast(MIN_SPAN)
+                    l = (centreX - targetW / 2f).coerceIn(0f, 1f - MIN_SPAN)
+                    r = l + targetW
+                    if (handle == CropHandle.TOP_EDGE) {
+                        t = (b - targetH).coerceIn(0f, b - MIN_SPAN)
+                    } else {
+                        b = (t + targetH).coerceIn(t + MIN_SPAN, 1f)
+                    }
+                }
+                CropHandle.LEFT_EDGE, CropHandle.RIGHT_EDGE -> {
+                    var targetW = ((right - left) + if (handle == CropHandle.LEFT_EDGE) -dxFraction else dxFraction)
+                        .coerceIn(MIN_SPAN, 1f)
+                    val maxW = if (handle == CropHandle.LEFT_EDGE) r else 1f - l
+                    val centreY = (t + b) / 2f
+                    val maxH = minOf(centreY * 2f, (1f - centreY) * 2f).coerceAtLeast(MIN_SPAN)
+                    if (targetW > maxW) targetW = maxW
+                    var targetH = targetW / normRatio
+                    if (targetH > maxH) {
+                        targetH = maxH
+                        targetW = targetH * normRatio
+                    }
+                    targetH = targetH.coerceAtLeast(MIN_SPAN)
+                    t = (centreY - targetH / 2f).coerceIn(0f, 1f - MIN_SPAN)
+                    b = t + targetH
+                    if (handle == CropHandle.LEFT_EDGE) {
+                        l = (r - targetW).coerceIn(0f, r - MIN_SPAN)
+                    } else {
+                        r = (l + targetW).coerceIn(l + MIN_SPAN, 1f)
+                    }
                 }
                 CropHandle.MOVE -> Unit
             }
@@ -516,8 +579,15 @@ object ImageEditorMath {
         return max(scaleW, scaleH).toFloat().coerceAtLeast(1f)
     }
 
+    /**
+     * Presets offered under [category]. [EditorFilterPreset.ORIGINAL] is always offered first so
+     * every sub-category keeps a visible way back to no filter, instead of the user having to
+     * hunt through the All tab to cancel a preset picked under Master Optics or Film.
+     */
     fun presetsForCategory(category: EditorFilterCategory): List<EditorFilterPreset> =
-        EditorFilterPreset.entries.filter { it.matchesCategory(category) }
+        EditorFilterPreset.entries.filter { preset ->
+            preset == EditorFilterPreset.ORIGINAL || preset.matchesCategory(category)
+        }
 
     // ---- Discrete slider steps (QingExpressiveSlider units) ----
 

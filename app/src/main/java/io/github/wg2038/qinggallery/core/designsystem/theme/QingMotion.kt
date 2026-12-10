@@ -93,6 +93,16 @@ object QingMotionTokens {
     )
 
     /**
+     * Fade-through handoff for same-level panel content swaps (editor tab panels): the outgoing
+     * panel is fully faded out at the 35% threshold and the incoming one only starts fading in
+     * there, so two differently-sized tool sets are never composited on screen at the same time.
+     */
+    fun panelFadeOut(): TweenSpec<Float> = navPredictiveFadeOut()
+
+    /** Incoming half of the panel fade-through handoff; see [panelFadeOut]. */
+    fun panelFadeIn(): TweenSpec<Float> = navPredictiveFadeIn()
+
+    /**
      * Shared-element expansion for the viewer.
      *
      * A tween, not a spring: a spring's exponential tail spends its last ~100ms crawling the final

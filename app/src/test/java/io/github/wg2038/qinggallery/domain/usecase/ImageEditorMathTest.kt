@@ -122,6 +122,34 @@ class ImageEditorMathTest {
     }
 
     @Test
+    fun `adjustedBy edge handles move only their own edge in free mode`() {
+        val initial = NormalizedCropRect(0.2f, 0.2f, 0.6f, 0.6f)
+        val topMoved = initial.adjustedBy(CropHandle.TOP_EDGE, 0.3f, -0.1f, null, 1f)
+        assertEquals(0.1f, topMoved.top, 0.001f)
+        assertEquals(0.6f, topMoved.bottom, 0.001f)
+        assertEquals(0.2f, topMoved.left, 0.001f)
+        assertEquals(0.6f, topMoved.right, 0.001f)
+
+        val leftMoved = initial.adjustedBy(CropHandle.LEFT_EDGE, -0.1f, 0.3f, null, 1f)
+        assertEquals(0.1f, leftMoved.left, 0.001f)
+        assertEquals(0.6f, leftMoved.right, 0.001f)
+        assertEquals(0.2f, leftMoved.top, 0.001f)
+        assertEquals(0.6f, leftMoved.bottom, 0.001f)
+    }
+
+    @Test
+    fun `adjustedBy edge handles keep locked aspect with opposite edge fixed`() {
+        val initial = NormalizedCropRect(0.25f, 0.25f, 0.75f, 0.75f)
+        // Dragging the top edge up by 0.1 grows height to 0.6; at a square locked
+        // aspect the width must follow symmetrically around the centre (0.5).
+        val expanded = initial.adjustedBy(CropHandle.TOP_EDGE, 0f, -0.1f, lockedAspect = 1f, imageAspect = 1f)
+        assertEquals(0.15f, expanded.top, 0.001f)
+        assertEquals(0.75f, expanded.bottom, 0.001f)
+        assertEquals(0.2f, expanded.left, 0.001f)
+        assertEquals(0.8f, expanded.right, 0.001f)
+    }
+
+    @Test
     fun `straighten cover scale keeps tilted image free of empty corners`() {
         val scale0 = ImageEditorMath.computeStraightenCoverScale(1600, 1200, 0f)
         assertEquals(1f, scale0, 0.0001f)
@@ -156,6 +184,7 @@ class ImageEditorMathTest {
         val master = ImageEditorMath.presetsForCategory(EditorFilterCategory.OPTICAL)
         assertEquals(
             listOf(
+                EditorFilterPreset.ORIGINAL,
                 EditorFilterPreset.L_CLASSIC,
                 EditorFilterPreset.L_VIVID,
                 EditorFilterPreset.L_MONOCHROM,
@@ -167,7 +196,9 @@ class ImageEditorMathTest {
             master,
         )
         val film = ImageEditorMath.presetsForCategory(EditorFilterCategory.FILM)
-        assertEquals(3, film.size)
+        // Original stays available in every sub-category as the no-filter escape hatch.
+        assertEquals(EditorFilterPreset.ORIGINAL, film.first())
+        assertEquals(4, film.size)
         assertTrue(EditorFilterPreset.FILM_SLIDE_CLASSIC in film)
         assertTrue(EditorFilterPreset.FILM_PORTRAIT_NEGATIVE in film)
         assertTrue(EditorFilterPreset.FILM_STREET_CHROME in film)

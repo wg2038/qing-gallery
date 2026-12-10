@@ -40,6 +40,10 @@ data class ImageEditorUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val activeTab: EditorTab = EditorTab.CROP,
+    // True after the explicit Apply-crop action: the crop tab then previews the cropped stage
+    // (instead of the uncropped stage with the draft overlay) until the user toggles back to
+    // adjusting. The draft rect itself lives in transform.cropRect either way.
+    val isCropApplied: Boolean = false,
     val isComparingOriginal: Boolean = false,
     val transform: EditorTransformState = EditorTransformState(),
     val adjustments: EditorAdjustments = EditorAdjustments(),
@@ -95,6 +99,7 @@ sealed interface ImageEditorIntent : UiIntent {
         val dxFraction: Float,
         val dyFraction: Float,
     ) : ImageEditorIntent
+    data object ToggleCropApplied : ImageEditorIntent
     data class SelectAdjustKind(val kind: AdjustSliderKind) : ImageEditorIntent
     data class UpdateAdjustmentValue(val kind: AdjustSliderKind, val value: Float) : ImageEditorIntent
     data class SelectFilterPreset(val preset: EditorFilterPreset) : ImageEditorIntent

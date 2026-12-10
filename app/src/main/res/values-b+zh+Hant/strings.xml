@@ -220,6 +220,11 @@
     <string name="editor_undo">復原</string>
     <string name="editor_redo">重做</string>
     <string name="editor_reset">重設</string>
+    <string name="editor_reset_confirm_title">重設全部編輯？</string>
+    <string name="editor_reset_confirm_message">所有調整、濾鏡、裁切和標註都將被清除。</string>
+    <string name="editor_reset_confirm">重設</string>
+    <string name="editor_apply_crop">套用裁切</string>
+    <string name="editor_adjust_crop">重新調整</string>
     <string name="editor_save_copy">存為副本</string>
     <string name="editor_save_failed">圖片儲存失敗</string>
     <string name="editor_load_failed">圖片解碼失敗</string>

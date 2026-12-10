@@ -90,6 +90,10 @@ fun EditorTopBarActionGroup(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Reset wipes every adjustment, filter, crop and stroke at once, so it always goes through an
+    // M3E confirmation instead of firing on a stray tap next to undo/redo.
+    var showResetConfirm by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(
@@ -104,7 +108,6 @@ fun EditorTopBarActionGroup(
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
             targetScale = 0.8f,
         ),
-        modifier = modifier,
     ) {
         // Every top-bar segment is exactly 44.dp tall: a lone reset is a
         // plain 44.dp circle matching the back button, while undo/redo/reset
@@ -137,19 +140,42 @@ fun EditorTopBarActionGroup(
                     ) {
                         Icon(QingIcons.Redo, contentDescription = stringResource(R.string.editor_redo))
                     }
-                    IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { showResetConfirm = true }, modifier = Modifier.size(40.dp)) {
                         Icon(QingIcons.Restart, contentDescription = stringResource(R.string.editor_reset))
                     }
                 }
             }
         } else {
             FilledTonalIconButton(
-                onClick = onReset,
+                onClick = { showResetConfirm = true },
                 modifier = Modifier.size(44.dp),
             ) {
                 Icon(QingIcons.Restart, contentDescription = stringResource(R.string.editor_reset))
             }
         }
+    }
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text(stringResource(R.string.editor_reset_confirm_title)) },
+            text = { Text(stringResource(R.string.editor_reset_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        onReset()
+                    },
+                ) {
+                    Text(stringResource(R.string.editor_reset_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
     }
 }
 
@@ -227,7 +253,10 @@ fun ImageEditorScreen(
                 },
                 actions = {
                     Button(
-                        enabled = !state.isLoading && !state.isSaving && state.selectedMedia != null,
+                        enabled = !state.isLoading &&
+                            !state.isSaving &&
+                            state.selectedMedia != null &&
+                            state.hasAnyEdits,
                         onClick = { viewModel.onIntent(ImageEditorIntent.SaveCopyClicked) },
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier
@@ -375,12 +404,8 @@ fun ImageEditorScreen(
                                 viewModel.onIntent(ImageEditorIntent.SetMarkupPaletteExpanded(false))
                             }
                         },
+                        isCropApplied = state.isCropApplied,
                         comparePillVisible = state.hasAnyEdits,
-                        compareLabelRes = if (state.isComparingOriginal) {
-                            R.string.editor_original_badge
-                        } else {
-                            R.string.editor_hold_compare
-                        },
                         onCompareChanged = { active ->
                             viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(active))
                         },

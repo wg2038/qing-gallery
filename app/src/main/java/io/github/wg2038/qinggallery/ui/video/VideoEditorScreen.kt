@@ -116,6 +116,7 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
+import io.github.wg2038.qinggallery.ui.editor.EditorCompareButton
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
 import io.github.wg2038.qinggallery.ui.editor.EditorTopBarActionGroup
 import java.util.Locale
@@ -323,11 +324,7 @@ fun VideoEditorScreen(
                     previewColorMatrix4x5 = state.previewColorMatrix4x5,
                     previewOpticalSpec = state.previewOpticalSpec,
                     comparePillVisible = state.hasVisualEdits,
-                    compareLabelRes = if (state.isComparingOriginal) {
-                        R.string.editor_original_badge
-                    } else {
-                        R.string.video_hold_compare
-                    },
+                    isComparingOriginal = state.isComparingOriginal,
                     onCompareChanged = { active ->
                         viewModel.onIntent(VideoEditorIntent.SetComparingOriginal(active))
                     },
@@ -394,7 +391,7 @@ private fun RotatedVideoStagePreview(
     previewColorMatrix4x5: FloatArray?,
     previewOpticalSpec: EditorFilterSpec?,
     comparePillVisible: Boolean,
-    compareLabelRes: Int,
+    isComparingOriginal: Boolean,
     onCompareChanged: (Boolean) -> Unit,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
@@ -404,7 +401,6 @@ private fun RotatedVideoStagePreview(
     // One TextureView for the whole preview: filter/adjust changes only swap
     // its RenderEffect, never rebuild the ExoPlayer GL pipeline.
     val textureView = remember { TextureView(context) }
-    val latestOnCompareChanged by rememberUpdatedState(onCompareChanged)
     // The state derives a fresh FloatArray per read; key on its content so a
     // playback-position recomposition does not re-apply the same effect.
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
@@ -491,41 +487,19 @@ private fun RotatedVideoStagePreview(
                     },
             )
 
-            // Anchored inside the fitted video bounds so the pill never
-            // straddles the frame edge on portrait clips.
-            if (comparePillVisible) {
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = Color.Black.copy(alpha = 0.56f),
-                    contentColor = Color.White,
-                    shadowElevation = 2.dp,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 12.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    latestOnCompareChanged(true)
-                                    tryAwaitRelease()
-                                    latestOnCompareChanged(false)
-                                },
-                            )
-                        },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = stringResource(compareLabelRes),
-                            style = MaterialTheme.typography.labelMedium.emphasized(),
-                        )
-                    }
-                }
-            }
+        }
+
+        // Shared icon-only compare button anchored to the fixed stage viewport (see
+        // EditorCompareButton): rotation/filter changes resize the fitted frame, and the button
+        // must not move with it while held.
+        if (comparePillVisible) {
+            EditorCompareButton(
+                onCompareChanged = onCompareChanged,
+                isComparingOriginal = isComparingOriginal,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 12.dp),
+            )
         }
     }
 }

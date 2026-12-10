@@ -4,18 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -41,12 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
-import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
@@ -76,8 +65,8 @@ fun ImageEditorCanvas(
     onCropDrag: (CropHandle, Float, Float) -> Unit,
     onStrokeCommitted: (List<NormalizedPoint>) -> Unit,
     onCanvasInteraction: () -> Unit = {},
+    isCropApplied: Boolean = false,
     comparePillVisible: Boolean = false,
-    compareLabelRes: Int? = null,
     onCompareChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -156,7 +145,7 @@ fun ImageEditorCanvas(
                     ),
             )
 
-            if (!isComparingOriginal && activeTab == EditorTab.CROP) {
+            if (!isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied) {
                 var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
                 val primaryColor = MaterialTheme.colorScheme.primary
                 Canvas(
@@ -171,6 +160,7 @@ fun ImageEditorCanvas(
                                         width = fitW,
                                         height = fitH,
                                         rect = latestCropRect,
+                                        thresholdPx = 28.dp.toPx(),
                                     )
                                 },
                                 onDragEnd = { activeHandle = null },
@@ -244,41 +234,19 @@ fun ImageEditorCanvas(
                 }
             }
 
-            // Anchored inside the fitted image bounds so the pill never
-            // straddles the image edge on tall or narrow previews.
-            if (comparePillVisible && compareLabelRes != null) {
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = Color.Black.copy(alpha = 0.56f),
-                    contentColor = Color.White,
-                    shadowElevation = 2.dp,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 12.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    latestOnCompareChanged(true)
-                                    tryAwaitRelease()
-                                    latestOnCompareChanged(false)
-                                },
-                            )
-                        },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = stringResource(compareLabelRes),
-                            style = MaterialTheme.typography.labelMedium.emphasized(),
-                        )
-                    }
-                }
-            }
+        }
+
+        // Anchored to the fixed outer viewport, not the aspect-fitted stage box: long-pressing to
+        // compare swaps in the uncropped original, whose fitted size differs from the cropped
+        // stage, and a button inside that box would jump away from the finger mid-gesture.
+        if (comparePillVisible) {
+            EditorCompareButton(
+                onCompareChanged = onCompareChanged,
+                isComparingOriginal = isComparingOriginal,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 12.dp),
+            )
         }
     }
 }
@@ -288,21 +256,27 @@ private fun detectNearestCropHandle(
     width: Float,
     height: Float,
     rect: NormalizedCropRect,
+    thresholdPx: Float,
 ): CropHandle? {
     val l = rect.left * width
     val t = rect.top * height
     val r = rect.right * width
     val b = rect.bottom * height
-    val threshold = 64f
-    val corners = listOf(
+    val midX = (l + r) / 2f
+    val midY = (t + b) / 2f
+    val handles = listOf(
         CropHandle.TOP_LEFT to Offset(l, t),
         CropHandle.TOP_RIGHT to Offset(r, t),
         CropHandle.BOTTOM_LEFT to Offset(l, b),
         CropHandle.BOTTOM_RIGHT to Offset(r, b),
+        CropHandle.TOP_EDGE to Offset(midX, t),
+        CropHandle.BOTTOM_EDGE to Offset(midX, b),
+        CropHandle.LEFT_EDGE to Offset(l, midY),
+        CropHandle.RIGHT_EDGE to Offset(r, midY),
     )
-    val nearestCorner = corners.minByOrNull { (_, c) -> hypot(point.x - c.x, point.y - c.y) }
-    if (nearestCorner != null && hypot(point.x - nearestCorner.second.x, point.y - nearestCorner.second.y) <= threshold) {
-        return nearestCorner.first
+    val nearest = handles.minByOrNull { (_, c) -> hypot(point.x - c.x, point.y - c.y) }
+    if (nearest != null && hypot(point.x - nearest.second.x, point.y - nearest.second.y) <= thresholdPx) {
+        return nearest.first
     }
     return if (point.x in l..r && point.y in t..b) CropHandle.MOVE else null
 }
@@ -345,6 +319,14 @@ private fun DrawScope.drawCropOverlay(rect: NormalizedCropRect, accentColor: Col
         drawLine(accentColor, pt, Offset(pt.x + handleLen * dir.first, pt.y), strokeWidth = strokeW, cap = StrokeCap.Round)
         drawLine(accentColor, pt, Offset(pt.x, pt.y + handleLen * dir.second), strokeWidth = strokeW, cap = StrokeCap.Round)
     }
+    // Edge-midpoint grab bars, matching the single-edge handles detectNearestCropHandle resolves.
+    val edgeHalf = handleLen / 2f
+    val midX = (l + r) / 2f
+    val midY = (t + b) / 2f
+    drawLine(accentColor, Offset(midX - edgeHalf, t), Offset(midX + edgeHalf, t), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(accentColor, Offset(midX - edgeHalf, b), Offset(midX + edgeHalf, b), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(accentColor, Offset(l, midY - edgeHalf), Offset(l, midY + edgeHalf), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(accentColor, Offset(r, midY - edgeHalf), Offset(r, midY + edgeHalf), strokeWidth = strokeW, cap = StrokeCap.Round)
 }
 
 private fun DrawScope.drawInProgressStroke(

@@ -235,6 +235,11 @@
     <string name="editor_undo">Undo</string>
     <string name="editor_redo">Redo</string>
     <string name="editor_reset">Reset</string>
+    <string name="editor_reset_confirm_title">Reset all edits?</string>
+    <string name="editor_reset_confirm_message">Adjustments, filters, crop and markup will all be cleared.</string>
+    <string name="editor_reset_confirm">Reset</string>
+    <string name="editor_apply_crop">Apply crop</string>
+    <string name="editor_adjust_crop">Adjust crop</string>
     <string name="editor_save_copy">Save copy</string>
     <string name="editor_save_failed">Failed to export image</string>
     <string name="editor_load_failed">Unable to decode image</string>

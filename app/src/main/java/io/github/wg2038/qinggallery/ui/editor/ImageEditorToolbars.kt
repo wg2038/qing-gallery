@@ -14,8 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.Image
@@ -43,6 +41,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +75,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingEditorHaptic
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveSlider
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveToggleChip
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -106,15 +107,15 @@ fun ImageEditorControlsPanel(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
+            // Fade-through handoff, not a simultaneous crossfade+slide: the tab panels have
+            // different heights, and fading both in together composites two half-readable tool
+            // sets (the ghosting seen marking up <-> adjusting). The outgoing panel is gone at
+            // the 35% threshold before the incoming one starts fading in on the panel surface.
             AnimatedContent(
                 targetState = state.activeTab,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                        slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 12 })
-                        .togetherWith(
-                            fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { -it / 12 },
-                        )
+                    fadeIn(QingMotionTokens.panelFadeIn())
+                        .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
                 },
                 label = "editor_tab_panel",
             ) { tab ->
@@ -290,6 +291,44 @@ private fun CropAndGeometryControls(
                 }
             }
         }
+
+        // Explicit crop confirmation: applying previews the cropped stage right here in the crop
+        // tab; tapping again drops back to the uncropped stage with the draft overlay so the
+        // rect can be re-adjusted. Leaving the tab keeps its implicit preview either way.
+        Row(
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val isCropApplied = state.isCropApplied
+            val canToggleCrop = isCropApplied || !state.transform.cropRect.isFullFrame
+            if (isCropApplied) {
+                FilledTonalButton(
+                    enabled = canToggleCrop,
+                    onClick = {
+                        QingEditorHaptics.tick(view)
+                        onIntent(ImageEditorIntent.ToggleCropApplied)
+                    },
+                    modifier = Modifier.height(44.dp),
+                ) {
+                    Icon(QingIcons.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.editor_adjust_crop))
+                }
+            } else {
+                Button(
+                    enabled = canToggleCrop,
+                    onClick = {
+                        QingEditorHaptics.confirm(view)
+                        onIntent(ImageEditorIntent.ToggleCropApplied)
+                    },
+                    modifier = Modifier.height(44.dp),
+                ) {
+                    Icon(QingIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.editor_apply_crop))
+                }
+            }
+        }
     }
 }
 
@@ -383,16 +422,18 @@ fun EditorFilterControls(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    // No horizontal padding on the column itself: the preset LazyRow owns its 16dp edge inset via
+    // contentPadding so items can scroll flush to the panel edges instead of being clipped 16dp
+    // in. The chip row and intensity slot below keep their own explicit 16dp insets.
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .horizontalScroll(rememberScrollState()),
         ) {
             EditorFilterCategory.entries.forEach { category ->
@@ -423,7 +464,8 @@ fun EditorFilterControls(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(44.dp)
+                .padding(horizontal = 16.dp),
         ) {
             val intensityAlpha by animateFloatAsState(
                 targetValue = if (selectedPreset != EditorFilterPreset.ORIGINAL) 1f else 0f,
@@ -477,7 +519,7 @@ private fun FilterPresetsRow(
         ImageEditorMath.presetsForCategory(selectedCategory)
     }
     LazyRow(
-        contentPadding = PaddingValues(vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(presets) { preset ->

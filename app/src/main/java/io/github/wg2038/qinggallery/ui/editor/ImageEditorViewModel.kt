@@ -101,8 +101,13 @@ class ImageEditorViewModel(
             }
             ImageEditorIntent.Rotate90Clockwise -> {
                 val curAspect = currentState.currentStageAspect
+                // Rotation reseeds the crop rect, so a previously applied crop no longer describes
+                // the stage: fall back to adjusting and let the rebuild show the new draft.
                 setState {
-                    copy(transform = transform.rotated90Clockwise(curAspect))
+                    copy(
+                        transform = transform.rotated90Clockwise(curAspect),
+                        isCropApplied = false,
+                    )
                 }
                 rebuildStagePreview()
             }
@@ -120,18 +125,31 @@ class ImageEditorViewModel(
             }
             is ImageEditorIntent.SelectCropPreset -> {
                 val imgAspect = currentState.currentStageAspect
+                val wasCropApplied = currentState.isCropApplied
                 setState {
-                    copy(transform = transform.withCropPreset(intent.preset, imgAspect))
+                    copy(
+                        transform = transform.withCropPreset(intent.preset, imgAspect),
+                        isCropApplied = false,
+                    )
                 }
+                // A preset change is a new draft: if the cropped stage was being previewed it must
+                // revert to the uncropped stage with the new overlay rect.
+                if (wasCropApplied) rebuildStagePreview()
             }
             ImageEditorIntent.SwapCropAspect -> {
                 val imgAspect = currentState.currentStageAspect
+                val wasCropApplied = currentState.isCropApplied
                 setState {
-                    copy(transform = transform.withSwappedAspect(imgAspect))
+                    copy(
+                        transform = transform.withSwappedAspect(imgAspect),
+                        isCropApplied = false,
+                    )
                 }
+                if (wasCropApplied) rebuildStagePreview()
             }
             is ImageEditorIntent.DragCropHandle -> {
                 val imgAspect = currentState.currentStageAspect
+                val wasCropApplied = currentState.isCropApplied
                 setState {
                     val nextRect = transform.cropRect.adjustedBy(
                         handle = intent.handle,
@@ -143,8 +161,15 @@ class ImageEditorViewModel(
                         ),
                         imageAspect = imgAspect,
                     )
-                    copy(transform = transform.copy(cropRect = nextRect))
+                    copy(transform = transform.copy(cropRect = nextRect), isCropApplied = false)
                 }
+                // Dragging is only reachable from the adjusting overlay, so this is defensive:
+                // if a drag ever lands while the applied preview is up, revert the stage once.
+                if (wasCropApplied) rebuildStagePreview()
+            }
+            ImageEditorIntent.ToggleCropApplied -> {
+                setState { copy(isCropApplied = !isCropApplied) }
+                rebuildStagePreview()
             }
             is ImageEditorIntent.SelectAdjustKind -> setState { copy(activeAdjustKind = intent.kind) }
             is ImageEditorIntent.UpdateAdjustmentValue -> {
@@ -243,6 +268,7 @@ class ImageEditorViewModel(
                         filterIntensity = 1f,
                         filterCategory = EditorFilterCategory.ALL,
                         markupPaletteExpanded = false,
+                        isCropApplied = false,
                         strokes = emptyList(),
                         redoStrokes = emptyList(),
                         colorMatrix4x5 = defaultMatrix,
@@ -269,6 +295,7 @@ class ImageEditorViewModel(
                 filterIntensity = 1f,
                 filterCategory = EditorFilterCategory.ALL,
                 markupPaletteExpanded = false,
+                isCropApplied = false,
                 strokes = emptyList(),
                 redoStrokes = emptyList(),
                 colorMatrix4x5 = ImageEditorMath.buildCombinedColorMatrix4x5(
@@ -311,7 +338,9 @@ class ImageEditorViewModel(
         val orig = currentState.originalBitmap ?: return
         val snapshot = currentState
         previewRenderJob?.cancel()
-        val applyCrop = snapshot.activeTab != EditorTab.CROP
+        // Leaving the crop tab still previews the crop implicitly; an explicit Apply inside the
+        // tab previews it too, until the user toggles back to adjusting.
+        val applyCrop = snapshot.activeTab != EditorTab.CROP || snapshot.isCropApplied
         val hasStageMutations = snapshot.transform.rotationQuarterTurns % 4 != 0 ||
             snapshot.transform.flipHorizontal ||
             kotlin.math.abs(snapshot.transform.straightenDegrees) > 0.1f ||
