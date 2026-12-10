@@ -37,6 +37,10 @@ object GitHubJsonParser {
 
     private val SHA256_BODY_REGEX = Regex("""sha256[:=\s]+([0-9a-fA-F]{64})""", RegexOption.IGNORE_CASE)
 
+    private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
+
+    private val SHA256_HEX_IN_LINE_REGEX = Regex("[0-9a-fA-F]{64}")
+
     fun parseRelease(rawJson: String): GitHubReleaseInfo? = runCatching {
         val obj = SimpleJsonParser.parseObject(rawJson)
         mapReleaseObject(obj)
@@ -98,6 +102,20 @@ object GitHubJsonParser {
             ?: preferredAssets.firstOrNull()
     }
 
+    private fun extractBodySha256(assetName: String, body: String, apkAssetCount: Int): String? {
+        if (apkAssetCount == 1) {
+            return SHA256_BODY_REGEX.find(body)?.groupValues?.getOrNull(1)?.lowercase()
+                ?.takeIf { it.matches(SHA256_HEX_REGEX) }
+        }
+        return body.lineSequence()
+            .filter { it.contains(assetName, ignoreCase = true) }
+            .firstNotNullOfOrNull { line ->
+                SHA256_BODY_REGEX.find(line)?.groupValues?.getOrNull(1)?.lowercase()
+                    ?.takeIf { it.matches(SHA256_HEX_REGEX) }
+                    ?: SHA256_HEX_IN_LINE_REGEX.find(line)?.value?.lowercase()
+            }
+    }
+
     private fun mapReleaseObject(obj: Map<*, *>): GitHubReleaseInfo? {
         val tagName = obj["tag_name"] as? String ?: return null
         val name = (obj["name"] as? String).orEmpty().ifBlank { tagName }
@@ -106,24 +124,33 @@ object GitHubJsonParser {
         val publishedAt = (obj["published_at"] as? String).orEmpty()
         val prerelease = obj["prerelease"] as? Boolean ?: false
 
-        val bodySha256 = SHA256_BODY_REGEX.find(body)?.groupValues?.getOrNull(1)?.lowercase()
         val rawAssets = obj["assets"] as? List<*> ?: emptyList<Any?>()
-        val assets = rawAssets.mapNotNull { item ->
+        val assetsWithDigests = rawAssets.mapNotNull { item ->
             val assetObj = item as? Map<*, *> ?: return@mapNotNull null
             val assetName = assetObj["name"] as? String ?: return@mapNotNull null
             val url = assetObj["browser_download_url"] as? String ?: return@mapNotNull null
             val size = (assetObj["size"] as? Number)?.toLong() ?: 0L
-            val rawDigest = (assetObj["digest"] as? String)
-                ?.removePrefix("sha256:")
+            val digest = (assetObj["digest"] as? String)
+                ?.trim()
                 ?.lowercase()
-                ?.takeIf { it.length == 64 }
-                ?: bodySha256
+                ?.removePrefix("sha256:")
+                ?.takeIf { it.matches(SHA256_HEX_REGEX) }
             GitHubReleaseAsset(
                 name = assetName,
                 downloadUrl = url,
                 sizeBytes = size,
-                sha256Digest = rawDigest,
+                sha256Digest = digest,
             )
+        }
+        // Body fallback is only unambiguous for a single-APK release, or when a
+        // body line names this exact asset; never stamp one hash onto every ABI.
+        val apkAssetCount = assetsWithDigests.count { it.name.endsWith(".apk", ignoreCase = true) }
+        val assets = assetsWithDigests.map { asset ->
+            if (asset.sha256Digest != null) {
+                asset
+            } else {
+                asset.copy(sha256Digest = extractBodySha256(asset.name, body, apkAssetCount))
+            }
         }
 
         return GitHubReleaseInfo(

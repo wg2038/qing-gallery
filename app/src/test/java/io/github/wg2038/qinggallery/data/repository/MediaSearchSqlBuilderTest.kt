@@ -163,6 +163,22 @@ class MediaSearchSqlBuilderTest {
     }
 
     @Test
+    fun `like search caps distinct tokens at sixteen`() {
+        val manyTokens = (1..40).joinToString(" ") { "token$it" } + " token1 token2"
+        val capped = MediaRepositoryImpl.buildLikeSearchSqlSpec(manyTokens)
+
+        // 16 tokens x 5 LIKE fields each; duplicates collapsed before the cap.
+        assertEquals(16 * 5, capped.bindArgs.size)
+        assertEquals("%token1%", capped.bindArgs.first())
+        assertEquals("%token16%", capped.bindArgs[15 * 5])
+
+        val repeated = MediaRepositoryImpl.buildLikeSearchSqlSpec("repeat repeat repeat other")
+        assertEquals(10, repeated.bindArgs.size)
+        assertEquals("%repeat%", repeated.bindArgs.first())
+        assertEquals("%other%", repeated.bindArgs[5])
+    }
+
+    @Test
     fun `like fallback spec matches the query the builder falls back to`() {
         val fallback = MediaRepositoryImpl.buildSearchSqlSpec(
             rawQuery = "hangzhou sunset",

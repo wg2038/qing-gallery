@@ -254,10 +254,12 @@ fun TiledRegionImageLayer(
     // gesture path. The delay is long enough to stay clear of the entrance animation.
     // A failed open is retried the next time the zoom threshold is crossed.
     LaunchedEffect(decoderSession, isActivePage, isTileZoomActive) {
-        if (!isActivePage || isDecoderReady || decoderSession.isOpen) return@LaunchedEffect
+        if (!isActivePage || isDecoderReady) return@LaunchedEffect
         // Only wait out the settle delay while the page is still at rest; a pinch opens immediately.
+        // No isOpen early-outs: SerialRegionDecoder.open() caches an already-open
+        // decoder, so re-entering this effect after a cancellation safely reuses
+        // it and still completes the isDecoderReady assignment below.
         if (!isTileZoomActive) delay(DECODER_PREWARM_DELAY_MS)
-        if (decoderSession.isOpen) return@LaunchedEffect
         val opened = withContext(REGION_DECODER_DISPATCHER) {
             decoderSession.open(media.contentUri.toUri())
         } ?: return@LaunchedEffect

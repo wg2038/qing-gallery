@@ -4,7 +4,13 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -86,6 +92,34 @@ class SecurityPreferencesStoreDispatcherTest {
             awaitUntil { hashDispatcher.dispatchCount.get() > dispatchesBeforeWrong }
             wrongThread.join(15_000L)
             assertTrue(wrongOutcome.get() is PinVerificationResult.WrongPin)
+        } finally {
+            hashDispatcher.shutdown()
+        }
+    }
+
+    @Test
+    fun `concurrent wrong pins are serialized into the failure throttle`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val hashDispatcher = CountingDispatcher()
+        try {
+            val store = SecurityPreferencesStore(context, hashDispatcher)
+            runBlocking { assertTrue(store.saveNewPin("1234")) }
+
+            val results = runBlocking {
+                coroutineScope {
+                    (1..10).map {
+                        async(Dispatchers.Default) { store.verifyPin("9999") }
+                    }.awaitAll()
+                }
+            }
+
+            // The mutex serializes the read-modify-write cycle: exactly the five
+            // free attempts are counted, after which the lockout rejects the rest
+            // without incrementing the failure counter further.
+            assertEquals(4, results.count { it is PinVerificationResult.WrongPin })
+            assertEquals(6, results.count { it is PinVerificationResult.LockedOut })
+            val state = runBlocking { store.pinAttemptState.first() }
+            assertEquals(5, state.failedAttempts)
         } finally {
             hashDispatcher.shutdown()
         }

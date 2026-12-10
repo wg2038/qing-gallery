@@ -117,6 +117,11 @@ object LocationNormalizer {
      */
     fun matchesLanguage(locationLabel: String?, locale: Locale): Boolean {
         if (locationLabel == null) return false
+        val isJapanese = locale.language.equals("ja", ignoreCase = true)
+        // Japanese place names legitimately contain kanji (Han) characters, so
+        // a Han label under a Japanese locale is a language match, not a
+        // Chinese label that must be re-resolved on every geocode pass.
+        if (isJapanese && hasHanCharacters(locationLabel)) return true
         val isChinese = LocationLabelScript.isChinese(locale)
         if (hasHanCharacters(locationLabel) != isChinese) return false
         return !isChinese || LocationLabelScript.isCompatible(locationLabel, locale)

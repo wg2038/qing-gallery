@@ -150,6 +150,41 @@ class ImageEditorMathTest {
     }
 
     @Test
+    fun `adjustedBy locked corner drag uses the larger axis and preserves ratio at minimum span`() {
+        val initial = NormalizedCropRect(0.2f, 0.2f, 0.6f, 0.6f)
+        // Vertical delta dominates (0.2 vs 0.02): height drives the scale, so
+        // both dimensions grow by the vertical amount at the square ratio.
+        val verticalDriven = initial.adjustedBy(
+            CropHandle.BOTTOM_RIGHT,
+            dxFraction = 0.02f,
+            dyFraction = 0.2f,
+            lockedAspect = 1f,
+            imageAspect = 1f,
+        )
+        assertEquals(0.8f, verticalDriven.right, 0.001f)
+        assertEquals(0.8f, verticalDriven.bottom, 0.001f)
+        assertEquals(0.2f, verticalDriven.left, 0.001f)
+        assertEquals(0.2f, verticalDriven.top, 0.001f)
+
+        // Wide locked ratio (4:1): shrinking by dx alone would leave height at
+        // 0.03 and break the ratio; the minimum span protection stops at
+        // width 0.48 / height 0.12 instead.
+        val wide = NormalizedCropRect(0.1f, 0.4f, 0.9f, 0.6f)
+        val shrunk = wide.adjustedBy(
+            CropHandle.BOTTOM_RIGHT,
+            dxFraction = -0.7f,
+            dyFraction = 0f,
+            lockedAspect = 4f,
+            imageAspect = 1f,
+        )
+        assertEquals(0.48f, shrunk.width, 0.001f)
+        assertEquals(0.12f, shrunk.height, 0.001f)
+        assertEquals(4f, shrunk.width / shrunk.height, 0.01f)
+        assertEquals(0.58f, shrunk.right, 0.001f)
+        assertEquals(0.52f, shrunk.bottom, 0.001f)
+    }
+
+    @Test
     fun `straighten cover scale keeps tilted image free of empty corners`() {
         val scale0 = ImageEditorMath.computeStraightenCoverScale(1600, 1200, 0f)
         assertEquals(1f, scale0, 0.0001f)

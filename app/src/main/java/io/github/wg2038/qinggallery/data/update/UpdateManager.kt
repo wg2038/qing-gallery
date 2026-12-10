@@ -17,9 +17,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -60,6 +63,10 @@ class UpdateManager(
 ) {
     private val appContext = context.applicationContext
     private val updatesDir: File = File(appContext.cacheDir, "updates").apply { mkdirs() }
+
+    // Serializes whole download-verify-install cycles so two concurrent checks
+    // cannot interleave writes to the same dest/temp APK paths.
+    private val downloadMutex = Mutex()
     fun canInstallUnknownPackages(): Boolean =
         appContext.packageManager.canRequestPackageInstalls()
 
@@ -88,55 +95,72 @@ class UpdateManager(
     ): Flow<UpdateInstallState> = flow {
         val safeTag = release.tagName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
         val destFile = File(updatesDir, "qing_${safeTag}.apk")
-        val tempFile = File(updatesDir, "qing_${safeTag}.apk.part")
-
-        emit(UpdateInstallState.Downloading(release, asset, 0L, asset.sizeBytes))
+        val tempFile = File.createTempFile("qing_${safeTag}_", ".apk.part", updatesDir)
 
         try {
-            downloadFileWithProgress(
-                url = asset.downloadUrl,
-                targetFile = tempFile,
-                expectedSize = asset.sizeBytes,
-                onProgress = { downloaded, total ->
-                    emit(UpdateInstallState.Downloading(release, asset, downloaded, total))
-                },
-            )
+            downloadMutex.withLock {
+                emit(UpdateInstallState.Downloading(release, asset, 0L, asset.sizeBytes))
 
-            if (!verifyApkMagicHeader(tempFile)) {
-                tempFile.delete()
-                emit(UpdateInstallState.Error("Invalid APK archive header"))
-                return@flow
-            }
-            if (!verifyApkSigner(tempFile)) {
-                tempFile.delete()
-                emit(UpdateInstallState.Error("APK signature does not match the installed app"))
-                return@flow
-            }
-            val expectedSha = asset.sha256Digest
-            if (!expectedSha.isNullOrBlank()) {
-                val actualSha = computeSha256Hex(tempFile)
-                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                try {
+                    downloadFileWithProgress(
+                        url = asset.downloadUrl,
+                        targetFile = tempFile,
+                        expectedSize = asset.sizeBytes,
+                        onProgress = { downloaded, total ->
+                            emit(UpdateInstallState.Downloading(release, asset, downloaded, total))
+                        },
+                    )
+
+                    if (!verifyApkMagicHeader(tempFile)) {
+                        tempFile.delete()
+                        emit(UpdateInstallState.Error("Invalid APK archive header"))
+                        return@withLock
+                    }
+                    if (!verifyApkSigner(tempFile)) {
+                        tempFile.delete()
+                        emit(UpdateInstallState.Error("APK signature does not match the installed app"))
+                        return@withLock
+                    }
+                    val expectedSha = asset.sha256Digest
+                    if (!expectedSha.isNullOrBlank()) {
+                        val actualSha = computeSha256Hex(tempFile)
+                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                            tempFile.delete()
+                            emit(UpdateInstallState.Error("APK SHA-256 verification failed"))
+                            return@withLock
+                        }
+                    }
+
+                    try {
+                        if (destFile.exists()) destFile.delete()
+                        if (!tempFile.renameTo(destFile)) {
+                            tempFile.copyTo(destFile, overwrite = true)
+                            tempFile.delete()
+                        }
+                    } catch (t: Throwable) {
+                        // The copy fallback may have left a half-written dest
+                        // file behind; remove both temp and dest on any failure.
+                        runCatching { tempFile.delete() }
+                        runCatching { destFile.delete() }
+                        throw t
+                    }
+                    purgeStaleUpdateFiles(updatesDir, keep = destFile)
+                    emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
+                } catch (ce: CancellationException) {
+                    // The caller walked away (screen closed, new check started): stay silent instead of
+                    // reporting a bogus failure, but do keep cancellation propagating.
+                    runCatching { tempFile.delete() }
+                    throw ce
+                } catch (t: Throwable) {
                     tempFile.delete()
-                    emit(UpdateInstallState.Error("APK SHA-256 verification failed"))
-                    return@flow
+                    emit(UpdateInstallState.Error(t.message ?: "Download failed"))
                 }
             }
-
-            if (destFile.exists()) destFile.delete()
-            if (!tempFile.renameTo(destFile)) {
-                tempFile.copyTo(destFile, overwrite = true)
-                tempFile.delete()
-            }
-            purgeStaleUpdateFiles(updatesDir, keep = destFile)
-            emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
         } catch (ce: CancellationException) {
-            // The caller walked away (screen closed, new check started): stay silent instead of
-            // reporting a bogus failure, but do keep cancellation propagating.
+            // Cancelled while waiting for the download mutex: no download ever
+            // started, just drop the empty temp file and propagate.
             runCatching { tempFile.delete() }
             throw ce
-        } catch (t: Throwable) {
-            tempFile.delete()
-            emit(UpdateInstallState.Error(t.message ?: "Download failed"))
         }
     }.flowOn(dispatchers.io)
 
@@ -152,9 +176,7 @@ class UpdateManager(
             repeat(5) {
                 currentCoroutineContext().ensureActive()
                 val parsedUrl = URL(currentUrl)
-                if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
-                    error("Refusing non-HTTPS APK download")
-                }
+                validateAllowedHttpsUrl(parsedUrl)
                 val activeConn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 30_000
@@ -163,7 +185,7 @@ class UpdateManager(
                 }
                 conn = activeConn
                 val code = activeConn.responseCode
-                if (code in 300..399) {
+                if (isRedirectStatusCode(code)) {
                     val location = activeConn.getHeaderField("Location")
                         ?: error("Redirect missing Location")
                     currentUrl = resolveHttpsRedirect(currentUrl, location)
@@ -272,15 +294,38 @@ class UpdateManager(
     }
 }
 
+/** HTTP status codes that are genuine redirects; other 3xx codes are errors here. */
+internal val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
+
+internal fun isRedirectStatusCode(code: Int): Boolean = code in REDIRECT_STATUS_CODES
+
+/**
+ * Allows only HTTPS URLs on GitHub-owned hosts. Applied to the initial
+ * download/API URL and to every redirect hop so a compromised or spoofed
+ * endpoint cannot bounce the client to an attacker-controlled origin.
+ *
+ * @throws IOException for any non-HTTPS URL or non-allowlisted host.
+ */
+internal fun validateAllowedHttpsUrl(url: URL) {
+    if (!url.protocol.equals("https", ignoreCase = true)) {
+        throw IOException("Refusing non-HTTPS URL: $url")
+    }
+    val host = url.host.lowercase()
+    val allowed = host == "github.com" ||
+        host == "api.github.com" ||
+        host.endsWith(".githubusercontent.com")
+    if (!allowed) {
+        throw IOException("Refusing update URL for non-allowlisted host: $host")
+    }
+}
+
 /**
  * Resolves a redirect target against the current URL (supporting relative paths) and refuses
- * anything that would downgrade the download off HTTPS.
+ * anything that is not an allowlisted HTTPS GitHub URL.
  */
 internal fun resolveHttpsRedirect(currentUrl: String, location: String): String {
     val resolved = URL(URL(currentUrl), location)
-    if (!resolved.protocol.equals("https", ignoreCase = true)) {
-        error("Blocked APK redirect to non-HTTPS URL")
-    }
+    validateAllowedHttpsUrl(resolved)
     return resolved.toString()
 }
 

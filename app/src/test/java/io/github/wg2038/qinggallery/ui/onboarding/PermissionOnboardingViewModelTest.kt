@@ -136,6 +136,60 @@ class PermissionOnboardingViewModelTest {
     }
 
     @Test
+    fun `denied lifecycle refresh preserves settings fallback and re-grant navigates again`() = runTest(testDispatcher) {
+        val vm = PermissionOnboardingViewModel(
+            initialSnapshot = MediaPermissionSnapshot(
+                hasImages = false,
+                hasVideo = false,
+                hasPartialSelected = false,
+            ),
+        )
+        val emitted = mutableListOf<PermissionOnboardingEffect>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testDispatcher.scheduler)) {
+            vm.effects.collect { emitted.add(it) }
+        }
+        val denied = MediaPermissionSnapshot(
+            hasImages = false,
+            hasVideo = false,
+            hasPartialSelected = false,
+        )
+        val full = MediaPermissionSnapshot(
+            hasImages = true,
+            hasVideo = true,
+            hasPartialSelected = false,
+        )
+
+        // User denied without rationale: settings fallback engages.
+        vm.onIntent(
+            PermissionOnboardingIntent.PermissionResultReceived(
+                snapshot = denied,
+                canRequestAgain = false,
+            ),
+        )
+        assertTrue(vm.uiState.value.showSettingsFallback)
+
+        // A later lifecycle refresh that still finds DENIED must not erase it.
+        vm.onIntent(PermissionOnboardingIntent.LifecyclePermissionRefreshed(snapshot = denied))
+        assertTrue(vm.uiState.value.showSettingsFallback)
+
+        // Grant, revoke, grant again: the one-shot latch resets on DENIED, so
+        // the second grant navigates instead of dead-ending on onboarding.
+        vm.onIntent(PermissionOnboardingIntent.LifecyclePermissionRefreshed(snapshot = full))
+        vm.onIntent(PermissionOnboardingIntent.LifecyclePermissionRefreshed(snapshot = denied))
+        vm.onIntent(PermissionOnboardingIntent.LifecyclePermissionRefreshed(snapshot = full))
+        advanceUntilIdle()
+        collector.cancel()
+
+        assertEquals(
+            listOf(
+                PermissionOnboardingEffect.NavigateToMainGallery,
+                PermissionOnboardingEffect.NavigateToMainGallery,
+            ),
+            emitted,
+        )
+    }
+
+    @Test
     fun `granted access emits navigation effect at most once across permission result and resume`() = runTest(testDispatcher) {
         val vm = PermissionOnboardingViewModel(
             initialSnapshot = MediaPermissionSnapshot(

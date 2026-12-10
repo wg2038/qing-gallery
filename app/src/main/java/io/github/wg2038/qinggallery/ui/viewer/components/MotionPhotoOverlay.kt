@@ -22,7 +22,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -48,7 +52,7 @@ fun MotionPhotoVideoOverlay(
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(videoFile.absolutePath, loopWhilePlaying) {
-        ExoPlayer.Builder(context).build().apply {
+        newGalleryExoPlayer(context).apply {
             repeatMode = if (loopWhilePlaying) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (isMuted) 0f else 1f
             setMediaItem(Media3Item.fromUri(videoFile.toUri()))
@@ -74,6 +78,12 @@ fun MotionPhotoVideoOverlay(
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                // A corrupt embedded MP4 must not leave a black overlay stuck
+                // on screen: unwind to the still image like a normal end.
+                latestOnPlaybackEnded()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && !loopWhilePlaying) {
                     latestOnPlaybackEnded()
@@ -96,6 +106,18 @@ fun MotionPhotoVideoOverlay(
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                exoPlayer.pause()
+                latestOnPlaybackEnded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)

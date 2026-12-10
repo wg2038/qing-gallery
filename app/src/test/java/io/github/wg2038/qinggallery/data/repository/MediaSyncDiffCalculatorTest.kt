@@ -1,11 +1,25 @@
 package io.github.wg2038.qinggallery.data.repository
 
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.data.local.QingDatabase
+import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class MediaSyncDiffCalculatorTest {
 
     @Test
@@ -80,6 +94,119 @@ class MediaSyncDiffCalculatorTest {
 
         assertTrue(delta.upsertIds.isEmpty())
         assertEquals(listOf(5L, 6L), delta.removedIds)
+    }
+
+    private fun newInMemoryDatabase(): QingDatabase =
+        Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Application>(),
+            QingDatabase::class.java,
+        )
+            .addCallback(QingDatabase.ftsCallback())
+            .allowMainThreadQueries()
+            .build()
+
+    private fun mediaItem(
+        id: Long,
+        modified: Long,
+        trashed: Boolean = false,
+    ): MediaItem = MediaItem(
+        id = id,
+        contentUri = "content://media/external/images/media/$id",
+        displayName = "IMG_$id.jpg",
+        mimeType = "image/jpeg",
+        mediaType = MediaType.IMAGE,
+        dateTakenMillis = 1_000_000L,
+        dateAddedSeconds = 900L,
+        dateModifiedSeconds = modified,
+        sizeBytes = 2_048L,
+        width = 1_080,
+        height = 1_920,
+        durationMillis = 0L,
+        bucketId = 1L,
+        bucketName = "Camera",
+        relativePath = "DCIM/Camera/",
+        isFavorite = false,
+        isTrashed = trashed,
+    )
+
+    @Test
+    fun `merge sync preserves location for unchanged files and resets it after external edits`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val geotagged = mediaItem(id = 1L, modified = 100L).copy(
+                latitude = 31.2304,
+                longitude = 121.4737,
+                locationLabel = "Hangzhou",
+                geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+            )
+            dao.upsertAll(listOf(MediaEntity.fromDomain(geotagged)))
+
+            // Unchanged mtime: scanned item carries no location, cached one wins.
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(mediaItem(id = 1L, modified = 100L)),
+                removedIds = emptyList(),
+                nowMillis = 5_000L,
+            )
+            var entity = dao.getMediaByIds(listOf(1L)).single()
+            assertEquals(31.2304, entity.latitude)
+            assertEquals(121.4737, entity.longitude)
+            assertEquals("Hangzhou", entity.locationLabel)
+            assertEquals(MediaItem.GEOCODE_RESOLVED, entity.geocodeStatus)
+
+            // Changed mtime: stale location is dropped and geocoding restarts.
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(mediaItem(id = 1L, modified = 200L)),
+                removedIds = emptyList(),
+                nowMillis = 6_000L,
+            )
+            entity = dao.getMediaByIds(listOf(1L)).single()
+            assertNull(entity.latitude)
+            assertNull(entity.longitude)
+            assertNull(entity.locationLabel)
+            assertEquals(MediaItem.GEOCODE_UNCHECKED, entity.geocodeStatus)
+            assertEquals(200L, entity.dateModifiedSeconds)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `merge sync preserves trash timestamp and applies removals`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val trashedEntity = MediaEntity.fromDomain(
+                mediaItem(id = 2L, modified = 100L, trashed = true)
+                    .copy(trashedAtMillis = 123_000L),
+            )
+            dao.upsertAll(
+                listOf(
+                    trashedEntity,
+                    MediaEntity.fromDomain(mediaItem(id = 3L, modified = 100L)),
+                ),
+            )
+
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(mediaItem(id = 2L, modified = 100L, trashed = true)),
+                removedIds = listOf(3L),
+                nowMillis = 9_999L,
+            )
+
+            val entity = dao.getMediaByIds(listOf(2L)).single()
+            assertEquals(123_000L, entity.trashedAtMillis)
+            assertTrue(dao.getMediaByIds(listOf(3L)).isEmpty())
+
+            // Restoring the item clears the trash timestamp.
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(mediaItem(id = 2L, modified = 100L, trashed = false)),
+                removedIds = emptyList(),
+                nowMillis = 10_999L,
+            )
+            assertNull(dao.getMediaByIds(listOf(2L)).single().trashedAtMillis)
+        } finally {
+            db.close()
+        }
     }
 
     private fun stamp(

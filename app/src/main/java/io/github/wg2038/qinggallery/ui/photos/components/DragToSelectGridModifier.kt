@@ -143,7 +143,7 @@ fun Modifier.dragToSelectTimeline(
     val latestSelected by rememberUpdatedState(currentSelectedIds)
     val latestApply by rememberUpdatedState(onApplyRangeSelection)
 
-    pointerInput(Unit) {
+    pointerInput(gridState, coroutineScope) {
         var anchorEntryIndex: Int? = null
         var baselineSelection: Set<Long> = emptySet()
         var autoScrollSpeed = 0f
@@ -165,7 +165,8 @@ fun Modifier.dragToSelectTimeline(
             latestApply(rangeIds, baselineSelection)
         }
 
-        detectDragGesturesAfterLongPress(
+        try {
+            detectDragGesturesAfterLongPress(
             onDragStart = { startOffset ->
                 val hitIdx = hitTestMediaEntryIndex(
                     gridState = gridState,
@@ -231,7 +232,13 @@ fun Modifier.dragToSelectTimeline(
                 autoScrollJob?.cancel()
                 autoScrollJob = null
             },
-        )
+            )
+        } finally {
+            // The grid left composition mid-gesture: stop the 16ms auto-scroll
+            // loop instead of leaking it against a stale grid state.
+            autoScrollJob?.cancel()
+            autoScrollJob = null
+        }
     }
 }
 

@@ -260,7 +260,7 @@ object ImageEditorRenderer {
 
         for (stroke in strokes) {
             if (stroke.points.isEmpty()) continue
-            val strokePx = (stroke.widthFraction * refSize).coerceIn(4f, refSize * 0.14f)
+            val strokePx = (stroke.widthFraction * refSize).coerceIn(4f, max(4f, refSize * 0.14f))
 
             when (stroke.tool) {
                 MarkupTool.BRUSH, MarkupTool.HIGHLIGHTER -> {
@@ -339,10 +339,21 @@ object ImageEditorRenderer {
                         val tinyW = (backdropBitmap.width / blockDivisor).coerceAtLeast(8)
                         val tinyH = (backdropBitmap.height / blockDivisor).coerceAtLeast(8)
                         val tiny = backdropBitmap.scale(tinyW, tinyH)
-                        val pixelated = tiny.scale(backdropBitmap.width, backdropBitmap.height, filter = false)
-                        if (tiny !== pixelated) tiny.recycle()
-                        pixelatedBitmap = pixelated
-                        mosaicShader = BitmapShader(pixelated, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                        pixelatedBitmap = tiny
+                        // Sample the tiny bitmap directly and let the shader matrix
+                        // stretch each texel to a mosaic block: materializing a
+                        // full-resolution pixelated copy costs a second full-size
+                        // allocation on large images for no visual gain.
+                        mosaicShader = BitmapShader(tiny, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                            setLocalMatrix(
+                                Matrix().apply {
+                                    setScale(
+                                        backdropBitmap.width.toFloat() / tinyW,
+                                        backdropBitmap.height.toFloat() / tinyH,
+                                    )
+                                },
+                            )
+                        }
                     }
                     val path = Path()
                     val first = stroke.points.first()
@@ -351,11 +362,17 @@ object ImageEditorRenderer {
                         val p = stroke.points[i]
                         path.lineTo(p.x * w, p.y * h)
                     }
+                    // A lone tap has no segment to stroke; nudge the endpoint so
+                    // the round cap paints a visible mosaic dot.
+                    if (stroke.points.size == 1) {
+                        path.lineTo(first.x * w + 0.01f, first.y * h)
+                    }
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.STROKE
                         strokeCap = Paint.Cap.ROUND
                         strokeJoin = Paint.Join.ROUND
                         strokeWidth = strokePx * 2.1f
+                        isFilterBitmap = false
                         shader = mosaicShader
                     }
                     canvas.drawPath(path, paint)
@@ -363,7 +380,11 @@ object ImageEditorRenderer {
             }
         }
         } finally {
-            pixelatedBitmap?.recycle()
+            // scale() returns the backdrop itself when the tiny size equals the
+            // full size (e.g. 8x8); never recycle the caller's output bitmap.
+            if (pixelatedBitmap !== backdropBitmap) {
+                pixelatedBitmap?.recycle()
+            }
         }
     }
 

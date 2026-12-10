@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +48,19 @@ class SystemMediaRequestsTest {
         assertFalse(SystemMediaRequests.tryDirectTrash(context, listOf(sampleUri), isTrashed = true))
         assertFalse(SystemMediaRequests.tryDirectFavorite(context, listOf(sampleUri), isFavorite = true))
         assertFalse(SystemMediaRequests.tryDirectDelete(context, listOf(sampleUri)))
+        // Without MANAGE_MEDIA every URI is in the failed subset for the fallback prompt.
+        assertEquals(
+            listOf(sampleUri),
+            SystemMediaRequests.tryDirectTrashFailedUris(context, listOf(sampleUri), isTrashed = true),
+        )
+        assertEquals(
+            listOf(sampleUri),
+            SystemMediaRequests.tryDirectFavoriteFailedUris(context, listOf(sampleUri), isFavorite = true),
+        )
+        assertEquals(
+            listOf(sampleUri),
+            SystemMediaRequests.tryDirectDeleteFailedUris(context, listOf(sampleUri)),
+        )
     }
 
     @Test
@@ -203,6 +217,86 @@ class SystemMediaRequestsTest {
             ),
         )
         assertEquals(listOf(okUri), recordedDeletes)
+    }
+
+    @Test
+    fun `direct helpers return only the failed uri subset for the system fallback`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val okUri = "content://test.qing.media_failed/items/1".toUri()
+        val throwingUri = "content://test.qing.media_failed/items/fail".toUri()
+        val zeroUri = "content://test.qing.media_failed/items/zero".toUri()
+
+        val fakeProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+            ): Int = when (uri) {
+                throwingUri -> throw SecurityException("denied")
+                zeroUri -> 0
+                else -> 1
+            }
+
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+                when (uri) {
+                    throwingUri -> throw SecurityException("denied")
+                    zeroUri -> 0
+                    else -> 1
+                }
+        }
+        fakeProvider.attachInfo(
+            context,
+            ProviderInfo().apply {
+                authority = "test.qing.media_failed"
+                packageName = context.packageName
+                name = "FakeMediaFailedProvider"
+            },
+        )
+        ShadowContentResolver.registerProviderInternal("test.qing.media_failed", fakeProvider)
+
+        val resolver = context.contentResolver
+        assertEquals(
+            listOf(throwingUri, zeroUri),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
+                resolver = resolver,
+                uris = listOf(okUri, throwingUri, zeroUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 1,
+            ),
+        )
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
+                resolver = resolver,
+                uris = listOf(okUri),
+                column = MediaStore.MediaColumns.IS_TRASHED,
+                value = 1,
+            ),
+        )
+        assertEquals(
+            listOf(throwingUri, zeroUri),
+            SystemMediaRequests.tryDirectDeleteRowsFailedUris(
+                resolver,
+                listOf(okUri, throwingUri, zeroUri),
+            ),
+        )
+        assertEquals(emptyList<Uri>(), SystemMediaRequests.tryDirectDeleteRowsFailedUris(resolver, listOf(okUri)))
+        // Boolean wrappers keep their original all-succeeded semantics.
+        assertTrue(SystemMediaRequests.tryDirectDeleteRows(resolver, listOf(okUri)))
+        assertFalse(SystemMediaRequests.tryDirectDeleteRows(resolver, listOf(okUri, throwingUri)))
+        assertNull(SystemMediaRequests.createDeleteIntentSender(context, emptyList()))
     }
 
     @Test

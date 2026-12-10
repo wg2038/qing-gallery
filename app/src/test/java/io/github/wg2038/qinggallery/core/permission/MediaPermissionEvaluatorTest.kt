@@ -61,6 +61,34 @@ class MediaPermissionEvaluatorTest {
     }
 
     @Test
+    fun `evaluate returns FULL for a single full media grant even with the partial flag set`() {
+        assertEquals(
+            MediaAccessLevel.FULL,
+            MediaPermissionEvaluator.evaluate(
+                hasImages = true,
+                hasVideo = false,
+                hasPartialSelected = true,
+            ),
+        )
+        assertEquals(
+            MediaAccessLevel.FULL,
+            MediaPermissionEvaluator.evaluate(
+                hasImages = false,
+                hasVideo = true,
+                hasPartialSelected = true,
+            ),
+        )
+        assertEquals(
+            MediaAccessLevel.FULL,
+            MediaPermissionEvaluator.evaluate(
+                hasImages = true,
+                hasVideo = false,
+                hasPartialSelected = false,
+            ),
+        )
+    }
+
+    @Test
     fun `evaluate returns DENIED when all permissions are false`() {
         val snapshot = MediaPermissionSnapshot(
             hasImages = false,

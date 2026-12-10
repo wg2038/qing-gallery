@@ -27,11 +27,14 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +73,24 @@ import java.util.Locale
 private data class PendingSystemAction(
     val action: MediaActionType,
     val targetIds: List<Long>,
+)
+
+private val PendingSystemActionSaver = Saver<MutableState<PendingSystemAction?>, String>(
+    save = { state ->
+        state.value?.let { pending -> "${pending.action.name}|${pending.targetIds.joinToString(",")}" }
+    },
+    restore = { saved ->
+        val parts = saved.split('|')
+        val action = MediaActionType.entries.firstOrNull { it.name == parts.firstOrNull() }
+        mutableStateOf(
+            action?.let { resolvedAction ->
+                PendingSystemAction(
+                    action = resolvedAction,
+                    targetIds = parts.getOrNull(1).orEmpty().split(',').mapNotNull { it.toLongOrNull() },
+                )
+            },
+        )
+    },
 )
 
 private data class TimelineScrollAnchor(
@@ -122,7 +143,9 @@ fun PhotosScreen(
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
-    var pendingAction by remember { mutableStateOf<PendingSystemAction?>(null) }
+    var pendingAction by rememberSaveable(saver = PendingSystemActionSaver) {
+        mutableStateOf<PendingSystemAction?>(null)
+    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -244,7 +267,9 @@ fun PhotosScreen(
                 }
                 is PhotosEffect.LaunchSystemIntentSender -> {
                     pendingAction = PendingSystemAction(effect.action, effect.targetIds)
-                    intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                    runCatching {
+                        intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                    }.onFailure { pendingAction = null }
                 }
                 is PhotosEffect.ShowTrashUndoSnackbar -> {
                     onShowUndoSnackbar(

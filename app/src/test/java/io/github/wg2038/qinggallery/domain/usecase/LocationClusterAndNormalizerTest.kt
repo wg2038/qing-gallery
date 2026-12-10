@@ -104,6 +104,12 @@ class LocationClusterAndNormalizerTest {
         assertTrue(LocationNormalizer.matchesLanguage("Dongguan · Guangdong", Locale.US))
         assertTrue(!LocationNormalizer.matchesLanguage("Dongguan · Guangdong", Locale.SIMPLIFIED_CHINESE))
         assertTrue(!LocationNormalizer.matchesLanguage(null, Locale.SIMPLIFIED_CHINESE))
+        // Kanji place names are legitimate Japanese labels, not Chinese ones:
+        // they must match a Japanese locale instead of being re-geocoded forever.
+        assertTrue(LocationNormalizer.matchesLanguage("東京都 · 日本", Locale.JAPANESE))
+        assertTrue(LocationNormalizer.matchesLanguage("東京都 · 日本", Locale.forLanguageTag("ja-JP")))
+        assertTrue(LocationNormalizer.matchesLanguage("Tokyo · Japan", Locale.JAPANESE))
+        assertTrue(!LocationNormalizer.matchesLanguage("東京都 · 日本", Locale.US))
     }
 
     @Test

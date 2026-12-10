@@ -66,12 +66,18 @@ class PermissionOnboardingViewModel(
                 sendEffect(PermissionOnboardingEffect.NavigateToMainGallery)
             }
         } else {
+            // Back to denied (e.g. revoked in Settings after a grant): clear the
+            // one-shot navigation latch so a later re-grant navigates again
+            // instead of dead-ending on this screen.
+            navigationEmitted = false
             setState {
                 val nextAttempts = if (isUserAttempt) requestAttemptCount + 1 else requestAttemptCount
                 copy(
                     accessLevel = MediaAccessLevel.DENIED,
                     requestAttemptCount = nextAttempts,
-                    showSettingsFallback = isUserAttempt && !canRequestAgain,
+                    // A lifecycle refresh must not erase the settings fallback a
+                    // denied user attempt already established.
+                    showSettingsFallback = if (isUserAttempt) !canRequestAgain else showSettingsFallback,
                 )
             }
         }

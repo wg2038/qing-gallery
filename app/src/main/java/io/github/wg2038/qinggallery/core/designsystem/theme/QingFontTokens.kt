@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import io.github.wg2038.qinggallery.R
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -131,6 +132,8 @@ internal object QingVariableTypefaceLoader : AndroidFont.TypefaceLoader {
         typefaceCache[qingFont]?.let { return it }
         val built = try {
             buildPlatformFallbackTypeface(context, qingFont)
+        } catch (_: IOException) {
+            return null
         } catch (_: RuntimeException) {
             return null
         }
@@ -234,6 +237,8 @@ internal suspend fun prewarmPrimaryFonts(context: Context) {
                     QingVariableTypefaceLoader.awaitLoad(appContext, androidFont)
                 } catch (ce: CancellationException) {
                     throw ce
+                } catch (_: IOException) {
+                    // Best-effort font warmup; Compose retries lazily via FontFamily.Resolver if needed.
                 } catch (_: RuntimeException) {
                     // Best-effort font warmup; Compose retries lazily via FontFamily.Resolver if needed.
                 }

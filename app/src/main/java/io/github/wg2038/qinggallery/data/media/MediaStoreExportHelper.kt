@@ -7,7 +7,9 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
@@ -43,11 +45,17 @@ object MediaStoreExportHelper {
         val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return@withContext null
 
-        val success = runCatching {
+        val success = try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 check(bitmap.compress(compressFormat, quality, out)) { "Bitmap compression failed" }
             } ?: error("Cannot open output stream for $insertedUri")
-        }.isSuccess
+            true
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
 
         if (!success) {
             runCatching { resolver.delete(insertedUri, null, null) }
@@ -57,7 +65,18 @@ object MediaStoreExportHelper {
         val publishValues = ContentValues().apply {
             put(MediaStore.Images.Media.IS_PENDING, 0)
         }
-        runCatching { resolver.update(insertedUri, publishValues, null, null) }
+        val updated = try {
+            resolver.update(insertedUri, publishValues, null, null)
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
+            throw ce
+        } catch (_: Exception) {
+            0
+        }
+        if (updated <= 0) {
+            runCatching { resolver.delete(insertedUri, null, null) }
+            return@withContext null
+        }
         insertedUri
     }
 
@@ -80,13 +99,19 @@ object MediaStoreExportHelper {
         val insertedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
             ?: return@withContext null
 
-        val success = runCatching {
+        val success = try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 sourceFile.inputStream().use { input ->
                     input.copyTo(out)
                 }
             } ?: error("Cannot open output stream for $insertedUri")
-        }.isSuccess
+            true
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
 
         if (!success) {
             runCatching { resolver.delete(insertedUri, null, null) }
@@ -96,7 +121,18 @@ object MediaStoreExportHelper {
         val publishValues = ContentValues().apply {
             put(MediaStore.Video.Media.IS_PENDING, 0)
         }
-        runCatching { resolver.update(insertedUri, publishValues, null, null) }
+        val updated = try {
+            resolver.update(insertedUri, publishValues, null, null)
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
+            throw ce
+        } catch (_: Exception) {
+            0
+        }
+        if (updated <= 0) {
+            runCatching { resolver.delete(insertedUri, null, null) }
+            return@withContext null
+        }
         insertedUri
     }
 

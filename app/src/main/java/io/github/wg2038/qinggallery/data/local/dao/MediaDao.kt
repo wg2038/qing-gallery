@@ -11,6 +11,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.local.entity.MediaGeotagProjection
 import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
 import io.github.wg2038.qinggallery.data.local.entity.QuickCollectionSummaryRow
+import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import kotlinx.coroutines.flow.Flow
 
@@ -222,6 +223,16 @@ interface MediaDao {
 
     @Query(
         """
+        SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
+               latitude, longitude, locationLabel, trashedAtMillis, geocodeStatus
+        FROM media_items
+        WHERE id IN (:ids)
+        """,
+    )
+    suspend fun getPreservedLocalFieldsByIds(ids: List<Long>): List<MediaPreservedLocalFields>
+
+    @Query(
+        """
         SELECT * FROM media_items
         WHERE isTrashed = 0 AND geocodeStatus IN (0, 3)
         ORDER BY geocodeStatus ASC, effectiveDateMillis DESC
@@ -310,6 +321,57 @@ interface MediaDao {
     ) {
         if (upserts.isNotEmpty()) {
             upserts.chunked(400).forEach { chunk -> upsertAll(chunk) }
+        }
+        if (removedIds.isNotEmpty()) {
+            removedIds.chunked(400).forEach { chunk -> deleteByIds(chunk) }
+        }
+    }
+
+    /**
+     * Atomically re-reads the preserved local fields for [upserts] inside the
+     * same transaction that applies them, so location/trash writes that landed
+     * while MediaStore was being scanned (e.g. ReverseGeocodeWorker) are never
+     * overwritten by values captured before the scan.
+     *
+     * A changed `dateModifiedSeconds` means the underlying file was edited:
+     * the stale location is dropped and geocoding restarts from unchecked.
+     * Otherwise the previous location and geocode status are preserved.
+     */
+    @Transaction
+    suspend fun mergeAndApplySyncDelta(
+        upserts: List<MediaItem>,
+        removedIds: List<Long>,
+        nowMillis: Long,
+    ) {
+        if (upserts.isNotEmpty()) {
+            val preservedById = upserts.map { it.id }.chunked(400)
+                .flatMap { chunk -> getPreservedLocalFieldsByIds(chunk) }
+                .associateBy { it.id }
+            val entities = upserts.map { item ->
+                val prev = preservedById[item.id]
+                val fileModified = prev != null &&
+                    item.dateModifiedSeconds != prev.dateModifiedSeconds
+                val resolvedTrashedAt = when {
+                    !item.isTrashed -> null
+                    prev?.trashedAtMillis != null -> prev.trashedAtMillis
+                    item.dateModifiedSeconds > 0L -> item.dateModifiedSeconds * 1000L
+                    else -> nowMillis
+                }
+                MediaEntity.fromDomain(
+                    item.copy(
+                        latitude = if (fileModified) null else item.latitude ?: prev?.latitude,
+                        longitude = if (fileModified) null else item.longitude ?: prev?.longitude,
+                        locationLabel = if (fileModified) null else item.locationLabel ?: prev?.locationLabel,
+                        trashedAtMillis = resolvedTrashedAt,
+                        geocodeStatus = if (fileModified) {
+                            MediaItem.GEOCODE_UNCHECKED
+                        } else {
+                            prev?.geocodeStatus ?: item.geocodeStatus
+                        },
+                    ),
+                )
+            }
+            entities.chunked(400).forEach { chunk -> upsertAll(chunk) }
         }
         if (removedIds.isNotEmpty()) {
             removedIds.chunked(400).forEach { chunk -> deleteByIds(chunk) }

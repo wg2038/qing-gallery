@@ -48,9 +48,24 @@ object SystemMediaRequests {
         context: Context,
         uris: List<Uri>,
         isTrashed: Boolean,
-    ): Boolean {
-        if (uris.isEmpty() || !canManageMedia(context)) return false
-        return tryDirectUpdateFlag(
+    ): Boolean =
+        uris.isNotEmpty() && tryDirectTrashFailedUris(context, uris, isTrashed).isEmpty()
+
+    /**
+     * Directly trashes/restores [uris], returning only the URIs that could not
+     * be written directly (all of them when MANAGE_MEDIA is ungranted). Callers
+     * must hand exactly this failed subset to [createTrashIntentSender]:
+     * re-submitting an already-trashed URI to the system confirmation can
+     * throw IllegalArgumentException.
+     */
+    fun tryDirectTrashFailedUris(
+        context: Context,
+        uris: List<Uri>,
+        isTrashed: Boolean,
+    ): List<Uri> {
+        if (uris.isEmpty()) return emptyList()
+        if (!canManageMedia(context)) return uris
+        return tryDirectUpdateFlagFailedUris(
             resolver = context.contentResolver,
             uris = uris,
             column = MediaStore.MediaColumns.IS_TRASHED,
@@ -62,9 +77,18 @@ object SystemMediaRequests {
         context: Context,
         uris: List<Uri>,
         isFavorite: Boolean,
-    ): Boolean {
-        if (uris.isEmpty() || !canManageMedia(context)) return false
-        return tryDirectUpdateFlag(
+    ): Boolean =
+        uris.isNotEmpty() && tryDirectFavoriteFailedUris(context, uris, isFavorite).isEmpty()
+
+    /** Failed-subset variant of [tryDirectFavorite]; see [tryDirectTrashFailedUris]. */
+    fun tryDirectFavoriteFailedUris(
+        context: Context,
+        uris: List<Uri>,
+        isFavorite: Boolean,
+    ): List<Uri> {
+        if (uris.isEmpty()) return emptyList()
+        if (!canManageMedia(context)) return uris
+        return tryDirectUpdateFlagFailedUris(
             resolver = context.contentResolver,
             uris = uris,
             column = MediaStore.MediaColumns.IS_FAVORITE,
@@ -75,9 +99,17 @@ object SystemMediaRequests {
     fun tryDirectDelete(
         context: Context,
         uris: List<Uri>,
-    ): Boolean {
-        if (uris.isEmpty() || !canManageMedia(context)) return false
-        return tryDirectDeleteRows(context.contentResolver, uris)
+    ): Boolean =
+        uris.isNotEmpty() && tryDirectDeleteFailedUris(context, uris).isEmpty()
+
+    /** Failed-subset variant of [tryDirectDelete]; see [tryDirectTrashFailedUris]. */
+    fun tryDirectDeleteFailedUris(
+        context: Context,
+        uris: List<Uri>,
+    ): List<Uri> {
+        if (uris.isEmpty()) return emptyList()
+        if (!canManageMedia(context)) return uris
+        return tryDirectDeleteRowsFailedUris(context.contentResolver, uris)
     }
 
     internal fun tryDirectUpdateFlag(
@@ -85,37 +117,52 @@ object SystemMediaRequests {
         uris: List<Uri>,
         column: String,
         value: Int,
-    ): Boolean {
-        if (uris.isEmpty()) return false
+    ): Boolean =
+        uris.isNotEmpty() &&
+            tryDirectUpdateFlagFailedUris(resolver, uris, column, value).isEmpty()
+
+    internal fun tryDirectUpdateFlagFailedUris(
+        resolver: android.content.ContentResolver,
+        uris: List<Uri>,
+        column: String,
+        value: Int,
+    ): List<Uri> {
+        if (uris.isEmpty()) return emptyList()
         val values = ContentValues().apply { put(column, value) }
         // Attempt every item: `all {}` short-circuited at the first failure and
         // left the remaining items untouched even when they would have succeeded
         // directly. Writes that did land are reconciled into the local index by
         // the MediaStore content observer even if the caller falls back to the
         // system confirmation for the rest.
-        var allSucceeded = true
+        val failedUris = mutableListOf<Uri>()
         for (uri in uris) {
             val succeeded = runCatching {
                 resolver.update(uri, values, matchTrashedArgs()) > 0
             }.getOrDefault(false)
-            if (!succeeded) allSucceeded = false
+            if (!succeeded) failedUris += uri
         }
-        return allSucceeded
+        return failedUris
     }
 
     internal fun tryDirectDeleteRows(
         resolver: android.content.ContentResolver,
         uris: List<Uri>,
-    ): Boolean {
-        if (uris.isEmpty()) return false
-        var allSucceeded = true
+    ): Boolean =
+        uris.isNotEmpty() && tryDirectDeleteRowsFailedUris(resolver, uris).isEmpty()
+
+    internal fun tryDirectDeleteRowsFailedUris(
+        resolver: android.content.ContentResolver,
+        uris: List<Uri>,
+    ): List<Uri> {
+        if (uris.isEmpty()) return emptyList()
+        val failedUris = mutableListOf<Uri>()
         for (uri in uris) {
             val succeeded = runCatching {
                 resolver.delete(uri, matchTrashedArgs()) > 0
             }.getOrDefault(false)
-            if (!succeeded) allSucceeded = false
+            if (!succeeded) failedUris += uri
         }
-        return allSucceeded
+        return failedUris
     }
 
     fun createTrashIntentSender(
@@ -124,7 +171,9 @@ object SystemMediaRequests {
         isTrashed: Boolean,
     ): IntentSender? {
         if (uris.isEmpty()) return null
-        return MediaStore.createTrashRequest(context.contentResolver, uris, isTrashed).intentSender
+        return runCatching {
+            MediaStore.createTrashRequest(context.contentResolver, uris, isTrashed).intentSender
+        }.getOrNull()
     }
 
     fun createDeleteIntentSender(
@@ -132,7 +181,9 @@ object SystemMediaRequests {
         uris: List<Uri>,
     ): IntentSender? {
         if (uris.isEmpty()) return null
-        return MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+        return runCatching {
+            MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+        }.getOrNull()
     }
 
     fun createFavoriteIntentSender(
@@ -141,7 +192,9 @@ object SystemMediaRequests {
         isFavorite: Boolean,
     ): IntentSender? {
         if (uris.isEmpty()) return null
-        return MediaStore.createFavoriteRequest(context.contentResolver, uris, isFavorite).intentSender
+        return runCatching {
+            MediaStore.createFavoriteRequest(context.contentResolver, uris, isFavorite).intentSender
+        }.getOrNull()
     }
 
     fun createShareChooserIntent(

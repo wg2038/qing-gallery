@@ -284,26 +284,33 @@ class PhotosViewModel(
                 val uris = selectedItems.map { it.contentUri.toUri() }
                 val ids = selectedItems.map { it.id }
                 viewModelScope.launch {
-                    if (SystemMediaRequests.canManageMedia(appContext)) {
-                        val ok = withContext(dispatchers.io) {
-                            SystemMediaRequests.tryDirectFavorite(appContext, uris, isFavorite = targetFavorite)
+                    val failedUris = if (SystemMediaRequests.canManageMedia(appContext)) {
+                        withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectFavoriteFailedUris(appContext, uris, isFavorite = targetFavorite)
                         }
-                        if (ok) {
-                            mediaRepository.applyFavoriteState(ids, isFavorite = targetFavorite)
-                            mediaRepository.syncWithMediaStore(forceFullScan = false)
-                            return@launch
-                        }
+                    } else {
+                        uris
+                    }
+                    if (failedUris.isEmpty()) {
+                        mediaRepository.applyFavoriteState(ids, isFavorite = targetFavorite)
+                        mediaRepository.syncWithMediaStore(forceFullScan = false)
+                        return@launch
+                    }
+                    val failedIds = ids.filterIndexed { index, _ -> uris[index] in failedUris }
+                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+                    if (succeededIds.isNotEmpty()) {
+                        mediaRepository.applyFavoriteState(succeededIds, isFavorite = targetFavorite)
                     }
                     val sender = SystemMediaRequests.createFavoriteIntentSender(
                         context = appContext,
-                        uris = uris,
+                        uris = failedUris,
                         isFavorite = targetFavorite,
                     ) ?: return@launch
                     sendEffect(
                         PhotosEffect.LaunchSystemIntentSender(
                             intentSender = sender,
                             action = if (targetFavorite) MediaActionType.FAVORITE else MediaActionType.UNFAVORITE,
-                            targetIds = ids,
+                            targetIds = failedIds,
                         ),
                     )
                 }
@@ -322,26 +329,33 @@ class PhotosViewModel(
                 val uris = items.map { it.contentUri.toUri() }
                 val ids = items.map { it.id }
                 viewModelScope.launch {
-                    if (SystemMediaRequests.canManageMedia(appContext)) {
-                        val ok = withContext(dispatchers.io) {
-                            SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = false)
+                    val failedUris = if (SystemMediaRequests.canManageMedia(appContext)) {
+                        withContext(dispatchers.io) {
+                            SystemMediaRequests.tryDirectTrashFailedUris(appContext, uris, isTrashed = false)
                         }
-                        if (ok) {
-                            mediaRepository.applyTrashedState(ids, isTrashed = false)
-                            mediaRepository.syncWithMediaStore(forceFullScan = false)
-                            return@launch
-                        }
+                    } else {
+                        uris
+                    }
+                    if (failedUris.isEmpty()) {
+                        mediaRepository.applyTrashedState(ids, isTrashed = false)
+                        mediaRepository.syncWithMediaStore(forceFullScan = false)
+                        return@launch
+                    }
+                    val failedIds = ids.filterIndexed { index, _ -> uris[index] in failedUris }
+                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+                    if (succeededIds.isNotEmpty()) {
+                        mediaRepository.applyTrashedState(succeededIds, isTrashed = false)
                     }
                     val sender = SystemMediaRequests.createTrashIntentSender(
                         context = appContext,
-                        uris = uris,
+                        uris = failedUris,
                         isTrashed = false,
                     ) ?: return@launch
                     sendEffect(
                         PhotosEffect.LaunchSystemIntentSender(
                             intentSender = sender,
                             action = MediaActionType.RESTORE,
-                            targetIds = ids,
+                            targetIds = failedIds,
                         ),
                     )
                 }
@@ -357,19 +371,25 @@ class PhotosViewModel(
         val uris = items.map { it.contentUri.toUri() }
         val ids = items.map { it.id }
         viewModelScope.launch {
-            if (SystemMediaRequests.canManageMedia(appContext)) {
-                val ok = withContext(dispatchers.io) {
-                    SystemMediaRequests.tryDirectTrash(appContext, uris, isTrashed = true)
+            val failedUris = if (SystemMediaRequests.canManageMedia(appContext)) {
+                withContext(dispatchers.io) {
+                    SystemMediaRequests.tryDirectTrashFailedUris(appContext, uris, isTrashed = true)
                 }
-                if (ok) {
-                    mediaRepository.applyTrashedState(ids, isTrashed = true)
-                    setState { copy(selectedIds = emptySet()) }
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    sendEffect(PhotosEffect.ShowTrashUndoSnackbar(items))
-                    return@launch
-                }
+            } else {
+                uris
             }
-            launchSystemTrashRequest(items)
+            if (failedUris.isEmpty()) {
+                mediaRepository.applyTrashedState(ids, isTrashed = true)
+                setState { copy(selectedIds = emptySet()) }
+                mediaRepository.syncWithMediaStore(forceFullScan = false)
+                sendEffect(PhotosEffect.ShowTrashUndoSnackbar(items))
+                return@launch
+            }
+            val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+            if (succeededIds.isNotEmpty()) {
+                mediaRepository.applyTrashedState(succeededIds, isTrashed = true)
+            }
+            launchSystemTrashRequest(items.filter { it.contentUri.toUri() in failedUris })
         }
     }
 

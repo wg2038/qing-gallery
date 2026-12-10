@@ -1,9 +1,12 @@
 package io.github.wg2038.qinggallery
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
+import android.util.Log
 import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -17,6 +20,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.prewarmPrimaryFonts
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
 import io.github.wg2038.qinggallery.data.media.MediaStoreThumbnailFetcher
@@ -52,6 +56,8 @@ import java.io.IOException
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.exitProcess
 
 /**
@@ -91,6 +97,7 @@ class QingAppContainer(
             contentObserver = MediaContentObserver(appContext.contentResolver),
             preferencesRepository = preferencesRepository,
             dispatchers = dispatchers,
+            canBrowseLibrary = { MediaPermissionChecker.readSnapshot(appContext).canBrowseLibrary },
         )
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {
@@ -206,9 +213,17 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: QingAppContainer
         private set
 
+    private val crashHandled = AtomicBoolean(false)
+
+    // Tracks whether any activity is started, mirroring the process-level
+    // STARTED state: the crash handler uses it to only launch the recovery
+    // screen from the foreground.
+    private val startedActivityCount = AtomicInteger(0)
+
     override fun onCreate() {
         super.onCreate()
         if (isCrashProcess()) return
+        registerForegroundTracking()
         installCrashRecoveryHandler()
         container = QingAppContainer(this)
         container.prewarmImageLoaderAsync()
@@ -218,40 +233,78 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
 
     private fun isCrashProcess(): Boolean = getProcessName().endsWith(":crash")
 
+    private fun registerForegroundTracking() {
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+                override fun onActivityStarted(activity: Activity) {
+                    startedActivityCount.incrementAndGet()
+                }
+
+                override fun onActivityResumed(activity: Activity) = Unit
+
+                override fun onActivityPaused(activity: Activity) = Unit
+
+                override fun onActivityStopped(activity: Activity) {
+                    startedActivityCount.updateAndGet { value -> (value - 1).coerceAtLeast(0) }
+                }
+
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
+        )
+    }
+
+    private fun isAppInForeground(): Boolean = startedActivityCount.get() > 0
+
     private fun installCrashRecoveryHandler() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
-            val fullTrace = buildCrashReportText(thread.name, throwable)
-            try {
-                val baseDir = getExternalFilesDir(null) ?: filesDir
-                File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
-            } catch (_: IOException) {
-                // Crash reporting is best effort; the recovery screen still receives the trace.
-            } catch (_: SecurityException) {
-                // Storage is unavailable in this crash context.
-            }
-            val launchedRecovery = try {
-                startActivity(
-                    CrashRecoveryActivity.createLaunchIntent(
-                        context = this,
-                        summary = summary,
-                        // A deep recursive crash can produce a trace far beyond
-                        // the Binder transaction limit; the full text is already
-                        // in last_crash.txt, so only a bounded prefix goes in
-                        // the Intent extra.
-                        stackTrace = fullTrace.take(MAX_CRASH_TRACE_EXTRA_CHARS),
-                    ),
-                )
-                true
-            } catch (_: RuntimeException) {
-                false
-            }
-            if (!launchedRecovery && previousHandler != null) {
-                previousHandler.uncaughtException(thread, throwable)
-            } else {
-                Process.killProcess(Process.myPid())
-                exitProcess(10)
+            // Only the first crash wins: concurrent faults on several threads
+            // must not race into recovery launches and process exits together.
+            if (crashHandled.compareAndSet(false, true)) {
+                val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
+                Log.e("QingGalleryApp", summary, throwable)
+                val fullTrace = buildCrashReportText(thread.name, throwable)
+                try {
+                    val baseDir = getExternalFilesDir(null) ?: filesDir
+                    File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
+                } catch (_: IOException) {
+                    // Crash reporting is best effort; the recovery screen still receives the trace.
+                } catch (_: SecurityException) {
+                    // Storage is unavailable in this crash context.
+                }
+                // Background crashes must not yank the user into a recovery
+                // screen: hand those straight to the previous handler.
+                val isForeground = isAppInForeground()
+                val launchedRecovery = if (isForeground) {
+                    try {
+                        startActivity(
+                            CrashRecoveryActivity.createLaunchIntent(
+                                context = this,
+                                summary = summary.take(512),
+                                // A deep recursive crash can produce a trace far beyond
+                                // the Binder transaction limit; the full text is already
+                                // in last_crash.txt, so only a bounded prefix goes in
+                                // the Intent extra.
+                                stackTrace = fullTrace.take(MAX_CRASH_TRACE_EXTRA_CHARS),
+                            ),
+                        )
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    }
+                } else {
+                    false
+                }
+                if (!launchedRecovery && previousHandler != null) {
+                    previousHandler.uncaughtException(thread, throwable)
+                } else {
+                    Process.killProcess(Process.myPid())
+                    exitProcess(10)
+                }
             }
         }
     }
@@ -271,8 +324,11 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: Context): ImageLoader =
-        ImageLoader.Builder(context)
+    override fun newImageLoader(context: Context): ImageLoader {
+        // The :crash process returns from onCreate before the container exists;
+        // never touch its lateinit members there.
+        if (isCrashProcess()) return ImageLoader.Builder(context).build()
+        return ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.25)
@@ -286,11 +342,14 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
             }
             .components {
                 add(MediaThumbnailKeyer())
-                add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
+                if (::container.isInitialized) {
+                    add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
+                }
                 add(VideoFrameDecoder.Factory())
                 add(AnimatedImageDecoder.Factory())
                 add(RawImageDecoder.Factory())
             }
             .crossfade(false)
             .build()
+    }
 }

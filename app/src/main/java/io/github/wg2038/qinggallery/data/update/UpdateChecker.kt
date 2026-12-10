@@ -100,7 +100,7 @@ open class UpdateChecker(
             if (listRaw != null) {
                 writeCachedText(releasesCache, listRaw)
                 val releases = GitHubJsonParser.parseReleasesList(listRaw)
-                val first = releases.firstOrNull()
+                val first = releases.firstOrNull { !it.prerelease }
                 if (first != null) {
                     return@withContext evaluateRelease(first, currentVersion, fromCache = false)
                 }
@@ -116,7 +116,9 @@ open class UpdateChecker(
         // cache, so one missing/corrupt cache file does not lose the update. With nothing cached
         // and no usable network answer the check has genuinely failed.
         val cached = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
-            ?: readCachedText(releasesCache)?.let { GitHubJsonParser.parseReleasesList(it).firstOrNull() }
+            ?: readCachedText(releasesCache)?.let {
+                GitHubJsonParser.parseReleasesList(it).firstOrNull { release -> !release.prerelease }
+            }
         if (cached != null) {
             evaluateRelease(cached, currentVersion, fromCache = true)
         } else {
@@ -225,9 +227,7 @@ open class UpdateChecker(
         var currentUrl = urlString
         repeat(4) {
             val parsedUrl = URL(currentUrl)
-            if (!parsedUrl.protocol.equals("https", ignoreCase = true)) {
-                error("Refusing non-HTTPS GitHub API URL")
-            }
+            validateAllowedHttpsUrl(parsedUrl)
             val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
@@ -237,7 +237,7 @@ open class UpdateChecker(
             }
             try {
                 val code = conn.responseCode
-                if (code in 300..399) {
+                if (isRedirectStatusCode(code)) {
                     val location = conn.getHeaderField("Location")
                         ?: error("Redirect missing Location")
                     currentUrl = resolveHttpsRedirect(currentUrl, location)

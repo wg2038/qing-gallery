@@ -42,10 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +81,24 @@ import kotlinx.coroutines.launch
 private data class PendingDetailWrite(
     val action: DetailWriteAction,
     val targetIds: List<Long>,
+)
+
+private val PendingDetailWriteSaver = Saver<MutableState<PendingDetailWrite?>, String>(
+    save = { state ->
+        state.value?.let { pending -> "${pending.action.name}|${pending.targetIds.joinToString(",")}" }
+    },
+    restore = { saved ->
+        val parts = saved.split('|')
+        val action = DetailWriteAction.entries.firstOrNull { it.name == parts.firstOrNull() }
+        mutableStateOf(
+            action?.let { resolvedAction ->
+                PendingDetailWrite(
+                    action = resolvedAction,
+                    targetIds = parts.getOrNull(1).orEmpty().split(',').mapNotNull { it.toLongOrNull() },
+                )
+            },
+        )
+    },
 )
 
 /**
@@ -119,7 +140,9 @@ fun AlbumDetailScreen(
         throttleController?.holdThumbnailBurst()
     }
 
-    var pendingWrite by remember { mutableStateOf<PendingDetailWrite?>(null) }
+    var pendingWrite by rememberSaveable(saver = PendingDetailWriteSaver) {
+        mutableStateOf<PendingDetailWrite?>(null)
+    }
 
     val intentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -157,9 +180,11 @@ fun AlbumDetailScreen(
 
                 is AlbumDetailEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingDetailWrite(effect.action, effect.targetIds)
-                    intentSenderLauncher.launch(
-                        IntentSenderRequest.Builder(effect.intentSender).build(),
-                    )
+                    runCatching {
+                        intentSenderLauncher.launch(
+                            IntentSenderRequest.Builder(effect.intentSender).build(),
+                        )
+                    }.onFailure { pendingWrite = null }
                 }
 
 

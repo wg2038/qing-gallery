@@ -18,6 +18,9 @@ object AppLockPolicy {
         if (!appLockEnabled || !hasCredential) return false
         if (currentlyLocked) return true
         val bgAt = backgroundedAtElapsedMs ?: return false
+        // A monotonic clock that moved backwards (e.g. reboot while
+        // backgrounded) can never prove the timeout has not elapsed: fail closed.
+        if (resumedAtElapsedMs < bgAt) return true
         val elapsed = (resumedAtElapsedMs - bgAt).coerceAtLeast(0L)
         return elapsed >= timeout.millis
     }

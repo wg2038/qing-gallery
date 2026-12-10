@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -747,21 +748,31 @@ fun MediaViewerScreen(
             var preparedVideoPlayer by remember(pagerState) { mutableStateOf<ExoPlayer?>(null) }
             var resumeVideoPage by remember(pagerState) { mutableIntStateOf(-1) }
 
+            // Always the latest list: when the current item is deleted, the next
+            // item slides into the same index and only the id changes, so pager
+            // flows must emit (index, id) pairs to rebind instead of going stale
+            // on the state captured when this effect first ran.
+            val latestItems by rememberUpdatedState(state.items)
+
             LaunchedEffect(pagerState) {
                 launch {
-                    snapshotFlow { pagerState.currentPage }.collect { page ->
-                        currentDisplayedMediaId = state.items.getOrNull(page)?.id
+                    snapshotFlow {
+                        pagerState.currentPage to latestItems.getOrNull(pagerState.currentPage)?.id
+                    }.collect { (page, mediaId) ->
+                        currentDisplayedMediaId = mediaId
                         if (!heroState.isClosing) {
                             dragDismissProgress = 0f
                         }
                     }
                 }
                 launch {
-                    snapshotFlow { pagerState.settledPage }.collect { settled ->
+                    snapshotFlow {
+                        pagerState.settledPage to latestItems.getOrNull(pagerState.settledPage)?.id
+                    }.collect { (settled, _) ->
                         viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
                         // Player preparation stays off the direct composition path: the page keeps
                         // rendering its cached thumbnail until the shared player is ready.
-                        val settledItem = state.items.getOrNull(settled)
+                        val settledItem = latestItems.getOrNull(settled)
                         if (settledItem?.mediaType == MediaType.VIDEO) {
                             withFrameNanos {}
                             val player = sharedPlayerHolder.obtain()

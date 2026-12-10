@@ -87,10 +87,15 @@ class PinAttemptPolicyTest {
         )
         assertTrue(PinAttemptPolicy.isFromPreviousBoot(state, 2_000L))
         assertFalse(PinAttemptPolicy.isFromPreviousBoot(state, 55_000L))
-        // Policy-level fallback after a reboot: wall time clamped to the duration.
+        // Policy-level fallback after a reboot: the full original duration is
+        // returned, however far the wall clock jumped while powered off.
         assertEquals(
-            7_000L,
+            10_000L,
             PinAttemptPolicy.remainingLockoutMillis(state, 103_000L, 2_000L),
+        )
+        assertEquals(
+            10_000L,
+            PinAttemptPolicy.remainingLockoutMillis(state, 100_000L + 86_400_000L, 2_000L),
         )
 
         // Even if the wall clock was moved while the device was off, reanchoring
@@ -112,6 +117,24 @@ class PinAttemptPolicyTest {
                 12_001L,
             ),
         )
+    }
+
+    @Test
+    fun `missing monotonic reading never mixes wall time into elapsed fields`() {
+        val state = PinAttemptPolicy.registerFailure(
+            PinAttemptState(failedAttempts = PinAttemptPolicy.FREE_ATTEMPTS - 1),
+            nowMillis = 1_000_000L,
+            nowElapsedMillis = null,
+        )
+        assertEquals(1_010_000L, state.lockoutUntilMillis)
+        assertEquals(0L, state.lockoutUntilElapsedMillis)
+        assertEquals(0L, state.lockoutStartedElapsedMillis)
+        assertEquals(10_000L, state.lockoutDurationMillis)
+
+        // Without a monotonic reading only the wall deadline governs.
+        assertEquals(10_000L, PinAttemptPolicy.remainingLockoutMillis(state, 1_000_000L))
+        assertEquals(5_000L, PinAttemptPolicy.remainingLockoutMillis(state, 1_005_000L, null))
+        assertEquals(0L, PinAttemptPolicy.remainingLockoutMillis(state, 1_010_000L, null))
     }
 
     @Test

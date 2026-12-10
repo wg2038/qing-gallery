@@ -2,11 +2,14 @@ package io.github.wg2038.qinggallery.data.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import java.net.URL
 
 class UpdateManagerTest {
 
@@ -29,6 +32,47 @@ class UpdateManagerTest {
                 location = "//objects.githubusercontent.com/asset.apk",
             ),
         )
+    }
+
+    @Test
+    fun `only explicit redirect status codes are treated as redirects`() {
+        listOf(301, 302, 303, 307, 308).forEach { code ->
+            assertTrue("expected $code to be a redirect", isRedirectStatusCode(code))
+        }
+        listOf(200, 204, 300, 304, 399, 404).forEach { code ->
+            assertFalse("expected $code not to be a redirect", isRedirectStatusCode(code))
+        }
+    }
+
+    @Test
+    fun `https allowlist accepts github hosts and rejects lookalikes and downgrades`() {
+        validateAllowedHttpsUrl(URL("https://github.com/wg2038/qing-gallery/releases/download/v1/app.apk"))
+        validateAllowedHttpsUrl(URL("https://api.github.com/repos/wg2038/qing-gallery/releases/latest"))
+        validateAllowedHttpsUrl(URL("https://objects.githubusercontent.com/asset.apk"))
+        validateAllowedHttpsUrl(URL("https://release-assets.githubusercontent.com/asset.apk"))
+
+        assertThrows(IOException::class.java) {
+            validateAllowedHttpsUrl(URL("https://evil.example.com/app.apk"))
+        }
+        assertThrows(IOException::class.java) {
+            validateAllowedHttpsUrl(URL("http://github.com/app.apk"))
+        }
+        assertThrows(IOException::class.java) {
+            validateAllowedHttpsUrl(URL("https://github.com.evil.example.com/app.apk"))
+        }
+        assertThrows(IOException::class.java) {
+            validateAllowedHttpsUrl(URL("https://evilgithubusercontent.com/app.apk"))
+        }
+        assertThrows(IOException::class.java) {
+            validateAllowedHttpsUrl(URL("https://notgithub.com/app.apk"))
+        }
+        // A redirect hop to a non-allowlisted HTTPS host is rejected too.
+        assertThrows(IOException::class.java) {
+            resolveHttpsRedirect(
+                currentUrl = "https://github.com/wg2038/qing-gallery/releases/latest",
+                location = "https://evil.example.com/app.apk",
+            )
+        }
     }
 
     @Test

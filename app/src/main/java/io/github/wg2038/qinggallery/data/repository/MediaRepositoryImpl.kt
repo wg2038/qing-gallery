@@ -43,6 +43,7 @@ class MediaRepositoryImpl(
     private val contentObserver: MediaContentObserver,
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
+    private val canBrowseLibrary: () -> Boolean = { true },
 ) : MediaRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
@@ -187,7 +188,12 @@ class MediaRepositoryImpl(
         val ftsFlow = mediaDao.searchFts(
             SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
         ).map { entities -> entities.map(MediaEntity::toDomain) }
-        if (!spec.usesFts) return ftsFlow
+        if (!spec.usesFts) {
+            return ftsFlow.catch { error ->
+                if (error is CancellationException) throw error
+                emit(emptyList())
+            }
+        }
 
         // Defense in depth: any MATCH syntax the builder failed to anticipate (or a
         // dropped FTS table) must degrade to the LIKE scan instead of crashing the
@@ -209,10 +215,15 @@ class MediaRepositoryImpl(
     override suspend fun syncWithMediaStore(forceFullScan: Boolean) {
         withContext(dispatchers.io) {
             syncMutex.withLock {
+                // Without the media grant a query can return zero rows; diffing
+                // that as a full snapshot would wipe the local Room cache.
+                if (!canBrowseLibrary()) {
+                    _scanState.update { it.copy(isScanning = false) }
+                    return@withLock
+                }
                 _scanState.update { it.copy(isScanning = true) }
                 try {
                     val preservedFields = mediaDao.getAllPreservedLocalFields()
-                    val preservedById = preservedFields.associateBy { it.id }
                     val existingStamps = preservedFields.map { it.toSyncStamp() }
                     // Narrow projection pass first; full rows are hydrated only for changed ids.
                     // A failed query must never be diffed as "everything was deleted".
@@ -231,27 +242,19 @@ class MediaRepositoryImpl(
                     if (delta.hasChanges) {
                         val now = System.currentTimeMillis()
                         val upsertItems = scanner.scanItems(delta.upsertIds)
-                        val enrichedUpserts = upsertItems.map { item ->
-                            val prev = preservedById[item.id]
-                            val resolvedTrashedAt = when {
-                                !item.isTrashed -> null
-                                prev?.trashedAtMillis != null -> prev.trashedAtMillis
-                                item.dateModifiedSeconds > 0L -> item.dateModifiedSeconds * 1000L
-                                else -> now
+                        if (upsertItems == null) {
+                            _scanState.update {
+                                it.copy(isScanning = false, lastError = "MediaStoreUnavailable")
                             }
-                            MediaEntity.fromDomain(
-                                item.copy(
-                                    latitude = item.latitude ?: prev?.latitude,
-                                    longitude = item.longitude ?: prev?.longitude,
-                                    locationLabel = item.locationLabel ?: prev?.locationLabel,
-                                    trashedAtMillis = resolvedTrashedAt,
-                                    geocodeStatus = prev?.geocodeStatus ?: item.geocodeStatus,
-                                ),
-                            )
+                            return@withLock
                         }
-                        mediaDao.applySyncDelta(
-                            upserts = enrichedUpserts,
+                        // Local fields are re-read inside the DAO transaction so a
+                        // geocode/trash write that landed while MediaStore was
+                        // being scanned is never overwritten by stale values.
+                        mediaDao.mergeAndApplySyncDelta(
+                            upserts = upsertItems,
                             removedIds = delta.removedIds,
+                            nowMillis = now,
                         )
                     }
                     val activeCount = mediaDao.countActiveMedia()
@@ -436,7 +439,9 @@ class MediaRepositoryImpl(
             // appears in some field, instead of demanding the whole phrase verbatim
             // inside a single field.
             val tokens = rawQuery.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val effectiveTokens = tokens.ifEmpty { listOf(rawQuery.trim()) }
+            // Cap bound variables: each token binds 5 LIKE patterns, and an
+            // unbounded token list can exceed SQLite variable/expression limits.
+            val effectiveTokens = tokens.ifEmpty { listOf(rawQuery.trim()) }.distinct().take(16)
             val fields = listOf(
                 "m.displayName",
                 "m.bucketName",

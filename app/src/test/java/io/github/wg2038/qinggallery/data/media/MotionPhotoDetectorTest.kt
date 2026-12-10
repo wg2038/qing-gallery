@@ -158,6 +158,29 @@ class MotionPhotoDetectorTest {
     }
 
     @Test
+    fun `streaming detection prefers actual read length over stale reported total`() {
+        val jpegPrefix = ByteArrayOutputStream().apply {
+            write(0xFF)
+            write(0xD8)
+            // Past the 256 KB header window so the reported total length is used
+            // for candidate bounds, while the scan still reads the whole stream.
+            write(ByteArray(300_000) { 0x11 })
+            write(0xFF)
+            write(0xD9)
+        }.toByteArray()
+        val combined = jpegPrefix + buildFakeMp4Box(totalLen = 2048, brand = "isom")
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong() + 50_000L,
+        )
+
+        assertNotNull(streamed)
+        assertEquals(jpegPrefix.size.toLong(), streamed!!.videoOffsetBytes)
+        assertEquals(2048L, streamed.videoLengthBytes)
+    }
+
+    @Test
     fun `streaming detection returns null without a motion payload`() {
         val combined = buildFakeJpeg(extraText = "normal photo metadata") + ByteArray(256)
         val streamed = MotionPhotoDetector.detectStreaming(

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private val Context.securityDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -38,6 +40,11 @@ class SecurityPreferencesStore(
     private val hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val dataStore = context.applicationContext.securityDataStore
+
+    // Serializes every read-modify-write of the PIN credential and its failure
+    // throttle: concurrent verifies/saves must not interleave and lose failure
+    // counts (which would let parallel guesses bypass the lockout).
+    private val pinMutex = Mutex()
 
     val privacySettings: Flow<PrivacySettings> = dataStore.data.map { prefs ->
         val salt = prefs[KEY_PIN_SALT].orEmpty()
@@ -73,8 +80,8 @@ class SecurityPreferencesStore(
         }
     }
 
-    suspend fun saveNewPin(pin: String): Boolean {
-        if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return false
+    suspend fun saveNewPin(pin: String): Boolean = pinMutex.withLock {
+        if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return@withLock false
         // PBKDF2 at 100k iterations is CPU work callers (usually the main
         // thread) should never pay for inline.
         val hashed = withContext(hashDispatcher) { PinCredentialHelper.hashPin(pin) }
@@ -88,7 +95,7 @@ class SecurityPreferencesStore(
             prefs[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = 0L
             prefs[KEY_PIN_LOCKOUT_DURATION] = 0L
         }
-        return true
+        true
     }
 
     /**
@@ -98,7 +105,7 @@ class SecurityPreferencesStore(
         pin: String,
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
-    ): PinVerificationResult {
+    ): PinVerificationResult = pinMutex.withLock {
         val prefs = dataStore.data.first()
         val salt = prefs[KEY_PIN_SALT].orEmpty()
         val hash = prefs[KEY_PIN_HASH].orEmpty()
@@ -122,7 +129,7 @@ class SecurityPreferencesStore(
             nowElapsedMillis = nowElapsedMillis,
         )
         if (remainingLockout > 0L) {
-            return PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
+            return@withLock PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
         }
 
         val pinMatches = withContext(hashDispatcher) {
@@ -132,7 +139,7 @@ class SecurityPreferencesStore(
             if (attemptState != PinAttemptState()) {
                 persistAttemptState(PinAttemptState())
             }
-            return PinVerificationResult.Success
+            return@withLock PinVerificationResult.Success
         }
 
         val nextState = PinAttemptPolicy.registerFailure(
@@ -146,7 +153,7 @@ class SecurityPreferencesStore(
             nowMillis = nowMillis,
             nowElapsedMillis = nowElapsedMillis,
         )
-        return if (nextLockout > 0L) {
+        if (nextLockout > 0L) {
             PinVerificationResult.LockedOut(retryAfterMillis = nextLockout)
         } else {
             PinVerificationResult.WrongPin(
@@ -168,14 +175,16 @@ class SecurityPreferencesStore(
      * a fresh PIN setup instead of silently reviving an old code nobody remembers.
      */
     suspend fun clearPin() {
-        dataStore.edit { prefs ->
-            prefs.remove(KEY_PIN_SALT)
-            prefs.remove(KEY_PIN_HASH)
-            prefs.remove(KEY_PIN_FAILED_ATTEMPTS)
-            prefs.remove(KEY_PIN_LOCKOUT_UNTIL)
-            prefs.remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED)
-            prefs.remove(KEY_PIN_LOCKOUT_STARTED_ELAPSED)
-            prefs.remove(KEY_PIN_LOCKOUT_DURATION)
+        pinMutex.withLock {
+            dataStore.edit { prefs ->
+                prefs.remove(KEY_PIN_SALT)
+                prefs.remove(KEY_PIN_HASH)
+                prefs.remove(KEY_PIN_FAILED_ATTEMPTS)
+                prefs.remove(KEY_PIN_LOCKOUT_UNTIL)
+                prefs.remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED)
+                prefs.remove(KEY_PIN_LOCKOUT_STARTED_ELAPSED)
+                prefs.remove(KEY_PIN_LOCKOUT_DURATION)
+            }
         }
     }
 

@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -517,7 +519,20 @@ private fun KeepAliveTabLayer(
             }
             .background(surfaceColor)
             .then(
-                if (!isActive) Modifier.clearAndSetSemantics {} else Modifier,
+                if (!isActive) {
+                    // Hidden layers stay composed for keep-alive; swallow their
+                    // touches in the Initial pass so taps on the visible tab's
+                    // blank areas cannot leak through to the invisible grid.
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                    }.clearAndSetSemantics {}
+                } else {
+                    Modifier
+                },
             ),
     ) {
         content()

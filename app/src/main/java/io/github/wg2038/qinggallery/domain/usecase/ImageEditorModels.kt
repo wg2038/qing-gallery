@@ -146,64 +146,57 @@ data class NormalizedCropRect(
 
         if (lockedAspect != null && lockedAspect > 0f && imageAspect > 0f) {
             val normRatio = lockedAspect / imageAspect
-            var w = (r - l).coerceAtLeast(MIN_SPAN)
-            var h = w / normRatio
             when (handle) {
-                CropHandle.TOP_LEFT -> {
-                    val maxH = b
-                    val maxW = r
+                // Corner drags let whichever axis moved further (the vertical
+                // delta converted to width-equivalent units) drive the scale.
+                CropHandle.TOP_LEFT, CropHandle.TOP_RIGHT,
+                CropHandle.BOTTOM_LEFT, CropHandle.BOTTOM_RIGHT -> {
+                    val maxW = if (handle == CropHandle.TOP_LEFT || handle == CropHandle.BOTTOM_LEFT) r else 1f - l
+                    val maxH = if (handle == CropHandle.TOP_LEFT || handle == CropHandle.TOP_RIGHT) b else 1f - t
+                    // Minimum size that keeps BOTH dimensions at or above MIN_SPAN
+                    // at the locked ratio, capped by the available space so the
+                    // coerce ranges below are never inverted near the edges.
+                    val minW = minOf(maxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
+                    val minH = minOf(maxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
+                    val dragW = (right - left) +
+                        if (handle == CropHandle.TOP_LEFT || handle == CropHandle.BOTTOM_LEFT) -dxFraction else dxFraction
+                    val dragH = (bottom - top) +
+                        if (handle == CropHandle.TOP_LEFT || handle == CropHandle.TOP_RIGHT) -dyFraction else dyFraction
+                    var w = if (abs(dyFraction) * normRatio > abs(dxFraction)) {
+                        dragH * normRatio
+                    } else {
+                        dragW
+                    }
+                    w = w.coerceIn(minW, maxW)
+                    var h = w / normRatio
                     if (h > maxH) {
                         h = maxH
                         w = h * normRatio
                     }
-                    if (w > maxW) {
-                        w = maxW
-                        h = w / normRatio
-                    }
-                    l = (r - w).coerceIn(0f, r - MIN_SPAN)
-                    t = (b - h).coerceIn(0f, b - MIN_SPAN)
-                }
-                CropHandle.TOP_RIGHT -> {
-                    val maxH = b
-                    val maxW = 1f - l
-                    if (h > maxH) {
-                        h = maxH
+                    if (h < minH) {
+                        h = minH
                         w = h * normRatio
                     }
-                    if (w > maxW) {
-                        w = maxW
-                        h = w / normRatio
+                    w = w.coerceIn(minW, maxW)
+                    h = w / normRatio
+                    when (handle) {
+                        CropHandle.TOP_LEFT -> {
+                            l = (r - w).coerceIn(0f, r - minW)
+                            t = (b - h).coerceIn(0f, b - minH)
+                        }
+                        CropHandle.TOP_RIGHT -> {
+                            r = (l + w).coerceIn(l + minW, 1f)
+                            t = (b - h).coerceIn(0f, b - minH)
+                        }
+                        CropHandle.BOTTOM_LEFT -> {
+                            l = (r - w).coerceIn(0f, r - minW)
+                            b = (t + h).coerceIn(t + minH, 1f)
+                        }
+                        else -> {
+                            r = (l + w).coerceIn(l + minW, 1f)
+                            b = (t + h).coerceIn(t + minH, 1f)
+                        }
                     }
-                    r = (l + w).coerceIn(l + MIN_SPAN, 1f)
-                    t = (b - h).coerceIn(0f, b - MIN_SPAN)
-                }
-                CropHandle.BOTTOM_LEFT -> {
-                    val maxH = 1f - t
-                    val maxW = r
-                    if (h > maxH) {
-                        h = maxH
-                        w = h * normRatio
-                    }
-                    if (w > maxW) {
-                        w = maxW
-                        h = w / normRatio
-                    }
-                    l = (r - w).coerceIn(0f, r - MIN_SPAN)
-                    b = (t + h).coerceIn(t + MIN_SPAN, 1f)
-                }
-                CropHandle.BOTTOM_RIGHT -> {
-                    val maxH = 1f - t
-                    val maxW = 1f - l
-                    if (h > maxH) {
-                        h = maxH
-                        w = h * normRatio
-                    }
-                    if (w > maxW) {
-                        w = maxW
-                        h = w / normRatio
-                    }
-                    r = (l + w).coerceIn(l + MIN_SPAN, 1f)
-                    b = (t + h).coerceIn(t + MIN_SPAN, 1f)
                 }
                 // Locked-aspect edge drags keep the dragged edge under the finger and the opposite
                 // edge fixed, expanding the other dimension symmetrically around its centre so the
@@ -211,45 +204,65 @@ data class NormalizedCropRect(
                 CropHandle.TOP_EDGE, CropHandle.BOTTOM_EDGE -> {
                     // Base size comes from the original rect: the free-mode pass above already
                     // moved the dragged edge, so deriving from the mutated vars would double-count.
-                    var targetH = ((bottom - top) + if (handle == CropHandle.TOP_EDGE) -dyFraction else dyFraction)
-                        .coerceIn(MIN_SPAN, 1f)
                     val maxH = if (handle == CropHandle.TOP_EDGE) b else 1f - t
                     val centreX = (l + r) / 2f
                     val maxW = minOf(centreX * 2f, (1f - centreX) * 2f).coerceAtLeast(MIN_SPAN)
-                    if (targetH > maxH) targetH = maxH
+                    val minW = minOf(maxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
+                    val minH = minOf(maxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
+                    var targetH = ((bottom - top) + if (handle == CropHandle.TOP_EDGE) -dyFraction else dyFraction)
+                        .coerceIn(minH, maxH)
                     var targetW = targetH * normRatio
                     if (targetW > maxW) {
                         targetW = maxW
                         targetH = targetW / normRatio
                     }
-                    targetW = targetW.coerceAtLeast(MIN_SPAN)
-                    l = (centreX - targetW / 2f).coerceIn(0f, 1f - MIN_SPAN)
+                    targetW = targetW.coerceIn(minW, maxW)
+                    targetH = targetW / normRatio
+                    if (targetH > maxH) {
+                        targetH = maxH
+                        targetW = targetH * normRatio
+                    }
+                    if (targetH < minH) {
+                        targetH = minH
+                        targetW = targetH * normRatio
+                    }
+                    l = (centreX - targetW / 2f).coerceIn(0f, 1f - minW)
                     r = l + targetW
                     if (handle == CropHandle.TOP_EDGE) {
-                        t = (b - targetH).coerceIn(0f, b - MIN_SPAN)
+                        t = (b - targetH).coerceIn(0f, b - minH)
                     } else {
-                        b = (t + targetH).coerceIn(t + MIN_SPAN, 1f)
+                        b = (t + targetH).coerceIn(t + minH, 1f)
                     }
                 }
                 CropHandle.LEFT_EDGE, CropHandle.RIGHT_EDGE -> {
-                    var targetW = ((right - left) + if (handle == CropHandle.LEFT_EDGE) -dxFraction else dxFraction)
-                        .coerceIn(MIN_SPAN, 1f)
                     val maxW = if (handle == CropHandle.LEFT_EDGE) r else 1f - l
                     val centreY = (t + b) / 2f
                     val maxH = minOf(centreY * 2f, (1f - centreY) * 2f).coerceAtLeast(MIN_SPAN)
-                    if (targetW > maxW) targetW = maxW
+                    val minW = minOf(maxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
+                    val minH = minOf(maxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
+                    var targetW = ((right - left) + if (handle == CropHandle.LEFT_EDGE) -dxFraction else dxFraction)
+                        .coerceIn(minW, maxW)
                     var targetH = targetW / normRatio
                     if (targetH > maxH) {
                         targetH = maxH
                         targetW = targetH * normRatio
                     }
-                    targetH = targetH.coerceAtLeast(MIN_SPAN)
-                    t = (centreY - targetH / 2f).coerceIn(0f, 1f - MIN_SPAN)
+                    targetH = targetH.coerceIn(minH, maxH)
+                    targetW = targetH * normRatio
+                    if (targetW > maxW) {
+                        targetW = maxW
+                        targetH = targetW / normRatio
+                    }
+                    if (targetW < minW) {
+                        targetW = minW
+                        targetH = targetW / normRatio
+                    }
+                    t = (centreY - targetH / 2f).coerceIn(0f, 1f - minH)
                     b = t + targetH
                     if (handle == CropHandle.LEFT_EDGE) {
-                        l = (r - targetW).coerceIn(0f, r - MIN_SPAN)
+                        l = (r - targetW).coerceIn(0f, r - minW)
                     } else {
-                        r = (l + targetW).coerceIn(l + MIN_SPAN, 1f)
+                        r = (l + targetW).coerceIn(l + minW, 1f)
                     }
                 }
                 CropHandle.MOVE -> Unit

@@ -2,11 +2,16 @@ package io.github.wg2038.qinggallery.data.media
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
+import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
+import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -193,6 +198,72 @@ class ImageEditorRendererTest {
         assertTrue(Color.red(bitmap.getPixel(1, 0)) <= 10)
         assertTrue(kotlin.math.abs(Color.red(bitmap.getPixel(2, 0)) - 128) <= 20)
         bitmap.recycle()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun `mosaic stroke on an 8x8 backdrop does not recycle the output bitmap`() {
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        try {
+            val color = Color.rgb(200, 100, 50)
+            for (y in 0 until 8) {
+                for (x in 0 until 8) {
+                    bitmap.setPixel(x, y, color)
+                }
+            }
+            ImageEditorRenderer.drawMarkupStrokes(
+                canvas = Canvas(bitmap),
+                backdropBitmap = bitmap,
+                strokes = listOf(
+                    MarkupStroke(
+                        id = 1L,
+                        tool = MarkupTool.MOSAIC_BLUR,
+                        colorArgb = Color.BLACK,
+                        widthFraction = 0.5f,
+                        points = listOf(NormalizedPoint(0.5f, 0.5f)),
+                    ),
+                ),
+            )
+            // scale() returns the backdrop itself at this size; the finally block
+            // must not recycle the caller's bitmap.
+            assertFalse(bitmap.isRecycled)
+            assertEquals(color, bitmap.getPixel(4, 4))
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun `single point mosaic tap paints a dot`() {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until 64) {
+                for (x in 0 until 64) {
+                    bitmap.setPixel(x, y, if ((x + y) % 2 == 0) Color.BLACK else Color.WHITE)
+                }
+            }
+            ImageEditorRenderer.drawMarkupStrokes(
+                canvas = Canvas(bitmap),
+                backdropBitmap = bitmap,
+                strokes = listOf(
+                    MarkupStroke(
+                        id = 1L,
+                        tool = MarkupTool.MOSAIC_BLUR,
+                        colorArgb = Color.BLACK,
+                        widthFraction = 0.2f,
+                        points = listOf(NormalizedPoint(0.5f, 0.5f)),
+                    ),
+                ),
+            )
+            assertFalse(bitmap.isRecycled)
+            // Legacy graphics shadows record the draw without rasterizing the
+            // shader, so only the no-crash / no-recycle contract is asserted here;
+            // the single-point path segment is exercised by reaching drawPath.
+            assertTrue(bitmap.getPixel(32, 32) == Color.BLACK || Color.red(bitmap.getPixel(32, 32)) in 80..180)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,8 +34,8 @@ class UpdateCheckerTest {
         }
     }
 
-    private fun releaseJson(tag: String): String =
-        """{"tag_name":"$tag","name":"Qing Gallery $tag","body":"notes","html_url":"https://github.com/wg2038/qing-gallery/releases/tag/$tag","published_at":"2026-12-06T10:00:00Z","prerelease":false,"assets":[{"name":"qing-gallery-$tag-arm64-v8a.apk","browser_download_url":"https://example.com/app.apk","size":15000000}]}"""
+    private fun releaseJson(tag: String, prerelease: Boolean = false): String =
+        """{"tag_name":"$tag","name":"Qing Gallery $tag","body":"notes","html_url":"https://github.com/wg2038/qing-gallery/releases/tag/$tag","published_at":"2026-12-06T10:00:00Z","prerelease":$prerelease,"assets":[{"name":"qing-gallery-$tag-arm64-v8a.apk","browser_download_url":"https://example.com/app.apk","size":15000000}]}"""
 
     @Test
     fun `readBoundedUtf8 decodes payloads within the limit`() {
@@ -76,6 +77,38 @@ class UpdateCheckerTest {
             val fromLatest = checker.checkLatestRelease(currentVersion = "1.0.0")
             assertTrue(fromLatest.fromCache)
             assertEquals("v1.2.3", fromLatest.release?.tagName)
+        } finally {
+            latestCache.delete()
+            releasesCache.delete()
+        }
+    }
+
+    @Test
+    fun `offline releases cache skips prerelease entries`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val metaDir = File(context.cacheDir, "github_meta").apply { mkdirs() }
+        val latestCache = File(metaDir, "latest_release.json")
+        val releasesCache = File(metaDir, "releases.json")
+        try {
+            latestCache.delete()
+            releasesCache.writeText(
+                "[" + releaseJson("v2.0.0", prerelease = true) + "," + releaseJson("v1.2.3") + "]",
+                Charsets.UTF_8,
+            )
+            val checker = UpdateChecker(context, testDispatchers())
+
+            val stable = checker.checkLatestRelease(currentVersion = "1.0.0")
+            assertTrue(stable.fromCache)
+            assertEquals("v1.2.3", stable.release?.tagName)
+
+            // A cache holding only prereleases has no stable release to offer.
+            releasesCache.writeText(
+                "[" + releaseJson("v2.0.0", prerelease = true) + "]",
+                Charsets.UTF_8,
+            )
+            val prereleaseOnly = checker.checkLatestRelease(currentVersion = "1.0.0")
+            assertNull(prereleaseOnly.release)
+            assertEquals(UpdateCheckOutcome.CHECK_FAILED, prereleaseOnly.outcome)
         } finally {
             latestCache.delete()
             releasesCache.delete()

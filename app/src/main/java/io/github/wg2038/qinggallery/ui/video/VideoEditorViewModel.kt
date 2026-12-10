@@ -809,4 +809,13 @@ private class OpticalShaderProgram(
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
+
+    override fun release() {
+        super.release()
+        try {
+            glProgram.delete()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+    }
 }

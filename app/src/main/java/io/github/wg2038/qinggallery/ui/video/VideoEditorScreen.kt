@@ -3,6 +3,8 @@
 package io.github.wg2038.qinggallery.ui.video
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.RectF
 import android.graphics.ColorMatrix as AndroidColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
@@ -101,6 +103,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
@@ -124,12 +129,14 @@ import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 import io.github.wg2038.qinggallery.ui.editor.EditorCompareButton
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
 import io.github.wg2038.qinggallery.ui.editor.EditorTopBarActionGroup
+import io.github.wg2038.qinggallery.ui.viewer.components.newGalleryExoPlayer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @AndroidxOptIn(UnstableApi::class)
@@ -163,9 +170,10 @@ fun VideoEditorScreen(
     var videoHeight by remember(selectedMedia?.id) {
         mutableFloatStateOf((selectedMedia?.height ?: 9).coerceAtLeast(1).toFloat())
     }
+    var unappliedRotationDegrees by remember(selectedMedia?.id) { mutableIntStateOf(0) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
+        newGalleryExoPlayer(context).apply {
             repeatMode = Player.REPEAT_MODE_ONE
         }
     }
@@ -174,8 +182,12 @@ fun VideoEditorScreen(
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    videoWidth = videoSize.width * videoSize.pixelWidthHeightRatio
-                    videoHeight = videoSize.height.toFloat()
+                    val correctedW = videoSize.width * videoSize.pixelWidthHeightRatio
+                    val rawH = videoSize.height.toFloat()
+                    val swapped = (videoSize.unappliedRotationDegrees % 180) != 0
+                    videoWidth = if (swapped) rawH else correctedW
+                    videoHeight = if (swapped) correctedW else rawH
+                    unappliedRotationDegrees = videoSize.unappliedRotationDegrees
                 }
             }
         }
@@ -186,9 +198,31 @@ fun VideoEditorScreen(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                exoPlayer.pause()
+                viewModel.onIntent(
+                    VideoEditorIntent.UpdatePlaybackPosition(
+                        exoPlayer.currentPosition.coerceAtLeast(0L),
+                        playing = false,
+                    ),
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(state.selectedMedia?.contentUri) {
-        val uriStr = state.selectedMedia?.contentUri ?: return@LaunchedEffect
-        exoPlayer.setMediaItem(Media3Item.fromUri(uriStr.toUri()))
+        val media = state.selectedMedia ?: return@LaunchedEffect
+        exoPlayer.setMediaItem(
+            Media3Item.Builder()
+                .setMediaId(media.id.toString())
+                .setUri(media.contentUri.toUri())
+                .build(),
+        )
         exoPlayer.prepare()
     }
 
@@ -205,12 +239,21 @@ fun VideoEditorScreen(
     // state change.
     val latestTrimStartMs by rememberUpdatedState(state.trimStartMs)
     val latestTrimEndMs by rememberUpdatedState(state.trimEndMs)
+    val latestSelectedMediaId by rememberUpdatedState(state.selectedMedia?.id)
     LaunchedEffect(exoPlayer) {
         var lastPushedPositionMs = -1L
         var lastPushedIsPlaying = false
         while (isActive) {
+            // Only the currently selected item, once actually ready, may lock
+            // in duration/position: a stale player item left over from the
+            // previous media must not overwrite the new media's state.
+            val isCurrentItemReady =
+                exoPlayer.currentMediaItem?.mediaId == latestSelectedMediaId?.toString() &&
+                    exoPlayer.playbackState == Player.STATE_READY
             val dur = exoPlayer.duration
-            if (dur > 0L) viewModel.onIntent(VideoEditorIntent.UpdateDurationIfUnknown(dur))
+            if (isCurrentItemReady && dur > 0L) {
+                viewModel.onIntent(VideoEditorIntent.UpdateDurationIfUnknown(dur))
+            }
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
             val playing = exoPlayer.isPlaying
             val trimStartMs = latestTrimStartMs
@@ -221,7 +264,9 @@ fun VideoEditorScreen(
             // While paused the position cannot move on its own: skip the
             // redundant 80ms state pushes and poll slower until playback or
             // a seek changes something.
-            if (playing || pos != lastPushedPositionMs || playing != lastPushedIsPlaying) {
+            if (isCurrentItemReady &&
+                (playing || pos != lastPushedPositionMs || playing != lastPushedIsPlaying)
+            ) {
                 viewModel.onIntent(VideoEditorIntent.UpdatePlaybackPosition(pos, playing))
                 lastPushedPositionMs = pos
                 lastPushedIsPlaying = playing
@@ -230,7 +275,8 @@ fun VideoEditorScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    val latestOnExportedExit by rememberUpdatedState(onExportedExit)
+    LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is VideoEditorEffect.SeekPlayerTo -> exoPlayer.seekTo(effect.positionMs)
@@ -238,9 +284,11 @@ fun VideoEditorScreen(
                     if (effect.play) exoPlayer.play() else exoPlayer.pause()
                 }
                 is VideoEditorEffect.ShowMessage -> {
-                    snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
+                    // showSnackbar suspends until dismissed; run it in a child
+                    // coroutine so later seek/play effects are not blocked behind it.
+                    launch { snackbarHostState.showSnackbar(resources.getString(effect.messageRes)) }
                 }
-                VideoEditorEffect.VideoExportedExit -> onExportedExit()
+                VideoEditorEffect.VideoExportedExit -> latestOnExportedExit()
             }
         }
     }
@@ -342,6 +390,7 @@ fun VideoEditorScreen(
                     exoPlayer = exoPlayer,
                     videoWidth = videoWidth,
                     videoHeight = videoHeight,
+                    unappliedRotationDegrees = unappliedRotationDegrees,
                     rotationQuarterTurns = state.rotationQuarterTurns,
                     flipHorizontal = state.flipHorizontal,
                     previewColorMatrix4x5 = state.previewColorMatrix4x5,
@@ -488,6 +537,7 @@ private fun RotatedVideoStagePreview(
     exoPlayer: ExoPlayer,
     videoWidth: Float,
     videoHeight: Float,
+    unappliedRotationDegrees: Int,
     rotationQuarterTurns: Int,
     flipHorizontal: Boolean,
     previewColorMatrix4x5: FloatArray?,
@@ -502,7 +552,7 @@ private fun RotatedVideoStagePreview(
     val context = LocalContext.current
     // One TextureView for the whole preview: filter/adjust changes only swap
     // its RenderEffect, never rebuild the ExoPlayer GL pipeline.
-    val textureView = remember { TextureView(context) }
+    val textureView = remember { EditorRotatedTextureView(context) }
     // The state derives a fresh FloatArray per read; key on its content so a
     // playback-position recomposition does not re-apply the same effect.
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
@@ -576,7 +626,13 @@ private fun RotatedVideoStagePreview(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    textureView.also { tv -> exoPlayer.setVideoTextureView(tv) }
+                    textureView.also { tv ->
+                        tv.unappliedRotation = unappliedRotationDegrees
+                        exoPlayer.setVideoTextureView(tv)
+                    }
+                },
+                update = { tv ->
+                    tv.unappliedRotation = unappliedRotationDegrees
                 },
                 onRelease = { tv ->
                     tv.setRenderEffect(null)
@@ -607,6 +663,49 @@ private fun RotatedVideoStagePreview(
                     .padding(top = 12.dp, end = 12.dp),
             )
         }
+    }
+}
+
+/**
+ * [TextureView] that applies the stream's unapplied rotation itself (mirrors
+ * TouchPassthroughTextureView in ViewerVideoPlayer), so portrait phone clips
+ * are not shown sideways in the editor.
+ */
+private class EditorRotatedTextureView(context: android.content.Context) : TextureView(context) {
+    var unappliedRotation: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                applyRotationTransform()
+            }
+        }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyRotationTransform()
+    }
+
+    private fun applyRotationTransform() {
+        val viewWidth = width.toFloat()
+        val viewHeight = height.toFloat()
+        val matrix = Matrix()
+        if (viewWidth > 0f && viewHeight > 0f && unappliedRotation != 0) {
+            val pivotX = viewWidth / 2f
+            val pivotY = viewHeight / 2f
+            matrix.postRotate(unappliedRotation.toFloat(), pivotX, pivotY)
+            val originalRect = RectF(0f, 0f, viewWidth, viewHeight)
+            val rotatedRect = RectF()
+            matrix.mapRect(rotatedRect, originalRect)
+            if (rotatedRect.width() > 0f && rotatedRect.height() > 0f) {
+                matrix.postScale(
+                    viewWidth / rotatedRect.width(),
+                    viewHeight / rotatedRect.height(),
+                    pivotX,
+                    pivotY,
+                )
+            }
+        }
+        setTransform(matrix)
     }
 }
 

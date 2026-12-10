@@ -50,17 +50,17 @@ object MediaPermissionEvaluator {
      *
      * Note: On Android 14+, if the user grants partial access, [READ_MEDIA_VISUAL_USER_SELECTED]
      * is granted while [READ_MEDIA_IMAGES] and [READ_MEDIA_VIDEO] remain denied.
-     * If at least images or videos are fully granted, we consider the gallery browsable at [FULL]
-     * level when both are granted (or if user explicitly granted images/video).
+     * Any fully granted media type (images or video) counts as [FULL] access and
+     * supersedes a lingering user-selected flag, which must be checked only when
+     * neither full permission is granted.
      */
     fun evaluate(
         hasImages: Boolean,
         hasVideo: Boolean,
         hasPartialSelected: Boolean,
     ): MediaAccessLevel = when {
-        hasImages && hasVideo -> MediaAccessLevel.FULL
-        hasPartialSelected -> MediaAccessLevel.PARTIAL
         hasImages || hasVideo -> MediaAccessLevel.FULL
+        hasPartialSelected -> MediaAccessLevel.PARTIAL
         else -> MediaAccessLevel.DENIED
     }
 

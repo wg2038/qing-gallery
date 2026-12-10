@@ -47,18 +47,22 @@ class MediaStoreScanner(
 
     /**
      * Hydrates full rows for [ids] only, chunked to keep the SQL selection list bounded.
+     *
+     * Returns `null` when any chunk's query fails: applying a partial hydration
+     * would silently drop the unqueried ids from the local index.
      */
-    fun scanItems(ids: Collection<Long>): List<MediaItem> {
+    fun scanItems(ids: Collection<Long>): List<MediaItem>? {
         if (ids.isEmpty()) return emptyList()
         val items = ArrayList<MediaItem>(ids.size)
         val distinctIds = ids.asSequence().filter { it > 0L }.distinct().toList()
         for (chunk in distinctIds.chunked(ID_CHUNK_SIZE)) {
-            forEachCursor(PROJECTION, idFilter = chunk) { cursor, colIdx ->
+            val read = forEachCursor(PROJECTION, idFilter = chunk) { cursor, colIdx ->
                 val item = cursor.toMediaItem(colIdx)
                 if (item != null) {
                     items.add(item)
                 }
             }
+            if (!read) return null
         }
         return items
     }

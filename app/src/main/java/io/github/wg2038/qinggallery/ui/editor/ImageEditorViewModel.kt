@@ -289,6 +289,9 @@ class ImageEditorViewModel(
             copy(
                 selectedMedia = media,
                 isLoading = true,
+                originalBitmap = null,
+                stageBitmap = null,
+                filterThumbBitmap = null,
                 transform = EditorTransformState(),
                 adjustments = EditorAdjustments(),
                 filterPreset = EditorFilterPreset.ORIGINAL,
@@ -311,7 +314,7 @@ class ImageEditorViewModel(
                 maxEdgePx = 1440,
             )
             if (previewBmp == null) {
-                setState { copy(isLoading = false) }
+                setState { copy(isLoading = false, selectedMedia = null) }
                 sendEffect(ImageEditorEffect.ShowMessage(R.string.editor_load_failed))
                 return@launch
             }

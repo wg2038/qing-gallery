@@ -98,6 +98,52 @@ class MediaStoreScannerTest {
         assertEquals(MediaStore.MATCH_INCLUDE, matchArgs.single())
     }
 
+    private fun itemCursor(): MatrixCursor {
+        val cursor = MatrixCursor(MediaStoreScanner.PROJECTION)
+        cursor.addRow(
+            arrayOf<Any>(
+                7L, "IMG_7.jpg", "image/jpeg", MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                1_000L, 900L, 950L, 2_048L, 1_080, 1_920, 0L, 11L,
+                "Camera", "DCIM/Camera/", 0, 0,
+            ),
+        )
+        return cursor
+    }
+
+    @Test
+    fun `scanItems hydrates rows for the requested ids`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val queryCount = mutableListOf<Int>()
+        registerProvider(context, "media", queryCount) { itemCursor() }
+
+        val items = MediaStoreScanner(context.contentResolver).scanItems(listOf(7L))
+
+        assertNotNull(items)
+        assertEquals(listOf(7L), items!!.map { it.id })
+        assertEquals(1, queryCount.size)
+    }
+
+    @Test
+    fun `scanItems returns null when a hydration chunk query fails`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val queryCount = mutableListOf<Int>()
+        registerProvider(context, "media", queryCount) {
+            // First chunk succeeds (empty), a later chunk failing must abort the
+            // whole hydration instead of returning a partial list.
+            if (queryCount.size == 1) {
+                MatrixCursor(MediaStoreScanner.PROJECTION)
+            } else {
+                throw SecurityException("transient provider failure")
+            }
+        }
+        val ids = (1L..(MediaStoreScanner.ID_CHUNK_SIZE + 1L)).toList()
+
+        val items = MediaStoreScanner(context.contentResolver).scanItems(ids)
+
+        assertNull(items)
+        assertEquals(2, queryCount.size)
+    }
+
     @Test
     fun `transient trashed-query failure aborts the scan instead of diffing a partial list`() {
         val context = ApplicationProvider.getApplicationContext<Application>()

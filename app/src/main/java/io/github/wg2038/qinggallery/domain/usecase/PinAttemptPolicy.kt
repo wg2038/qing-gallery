@@ -31,9 +31,11 @@ object PinAttemptPolicy {
      * deadline is authoritative, so moving the wall clock (forwards to skip the
      * wait, or backwards to stretch it) has no effect. States written before the
      * monotonic deadline existed (elapsed fields zero) fall back to wall time.
-     * After a reboot the elapsed clock restarts near zero; that case is detected
-     * by [isFromPreviousBoot] and normally re-anchored by the caller, with wall
-     * time clamped to the original duration as the policy-level fallback.
+     *
+     * Clock domains are never mixed: without a monotonic reading the wall
+     * deadline alone governs, and after a reboot (detected by
+     * [isFromPreviousBoot]) the full original duration is returned instead of
+     * letting wall time spent powered off shorten the cooldown.
      */
     fun remainingLockoutMillis(
         state: PinAttemptState,
@@ -41,12 +43,12 @@ object PinAttemptPolicy {
         nowElapsedMillis: Long? = null,
     ): Long {
         val wallRemaining = (state.lockoutUntilMillis - nowMillis).coerceAtLeast(0L)
+        if (nowElapsedMillis == null) return wallRemaining
         if (state.lockoutUntilElapsedMillis <= 0L) return wallRemaining
-        val elapsedNow = nowElapsedMillis ?: nowMillis
-        if (isFromPreviousBoot(state, elapsedNow)) {
-            return wallRemaining.coerceAtMost(state.lockoutDurationMillis)
+        if (isFromPreviousBoot(state, nowElapsedMillis)) {
+            return state.lockoutDurationMillis.coerceAtLeast(0L)
         }
-        return (state.lockoutUntilElapsedMillis - elapsedNow).coerceAtLeast(0L)
+        return (state.lockoutUntilElapsedMillis - nowElapsedMillis).coerceAtLeast(0L)
     }
 
     /**
@@ -81,13 +83,15 @@ object PinAttemptPolicy {
     ): PinAttemptState {
         val attempts = state.failedAttempts + 1
         val lockout = lockoutMillisFor(attempts)
-        val elapsedNow = nowElapsedMillis ?: nowMillis
         return if (lockout > 0L) {
             PinAttemptState(
                 failedAttempts = attempts,
                 lockoutUntilMillis = nowMillis + lockout,
-                lockoutUntilElapsedMillis = elapsedNow + lockout,
-                lockoutStartedElapsedMillis = elapsedNow,
+                // Without a monotonic reading the elapsed fields stay zero
+                // (legacy wall-only state) instead of storing wall-clock epoch
+                // millis in the monotonic domain.
+                lockoutUntilElapsedMillis = nowElapsedMillis?.plus(lockout) ?: 0L,
+                lockoutStartedElapsedMillis = nowElapsedMillis ?: 0L,
                 lockoutDurationMillis = lockout,
             )
         } else {

@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.location.Address
 import android.location.Geocoder
 import android.os.Build
+import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -47,7 +48,19 @@ class LocalExifResolver(
 
         if (item.mediaType == MediaType.IMAGE) {
             runCatching {
-                context.contentResolver.openInputStream(item.contentUri.toUri())?.use { stream ->
+                val sourceUri = item.contentUri.toUri()
+                // Without requireOriginal, MediaStore redacts GPS EXIF from the
+                // stream unless ACCESS_MEDIA_LOCATION was granted for this read.
+                val targetUri = try {
+                    MediaStore.setRequireOriginal(sourceUri)
+                } catch (_: SecurityException) {
+                    sourceUri
+                } catch (_: UnsupportedOperationException) {
+                    sourceUri
+                } catch (_: IllegalArgumentException) {
+                    sourceUri
+                }
+                context.contentResolver.openInputStream(targetUri)?.use { stream ->
                     val exif = ExifInterface(stream)
                     make = exif.getAttribute(ExifInterface.TAG_MAKE)
                     model = exif.getAttribute(ExifInterface.TAG_MODEL)

@@ -11,6 +11,8 @@ import androidx.core.net.toUri
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -178,10 +180,10 @@ object MotionPhotoDetector {
         var eoiCandidate: Long? = null
         var ftypCandidate: Long? = null
         val input = openStream() ?: return null
+        var readTotal = 0L
         input.use { stream ->
             val chunk = ByteArray(SCAN_CHUNK_BYTES)
             var pending = ByteArray(0)
-            var readTotal = 0L
             var samsungFloorAbs = 0L
             var eoiFloorAbs = 0L
             var ftypFloorAbs = 0L
@@ -278,14 +280,17 @@ object MotionPhotoDetector {
             }
         }
 
+        // Prefer the bytes actually read over the caller-reported length, which
+        // can be stale if the underlying file changed after it was queried.
+        val actualTotalLen = if (readTotal > 0L) readTotal else effectiveTotalLen
         if (samsungCandidate != null) {
-            return MotionPhotoInfo(samsungCandidate, effectiveTotalLen - samsungCandidate, timestampUs)
+            return MotionPhotoInfo(samsungCandidate, actualTotalLen - samsungCandidate, timestampUs)
         }
         if (eoiCandidate != null) {
-            return MotionPhotoInfo(eoiCandidate, effectiveTotalLen - eoiCandidate, timestampUs)
+            return MotionPhotoInfo(eoiCandidate, actualTotalLen - eoiCandidate, timestampUs)
         }
         if (ftypCandidate != null) {
-            return MotionPhotoInfo(ftypCandidate, effectiveTotalLen - ftypCandidate, timestampUs)
+            return MotionPhotoInfo(ftypCandidate, actualTotalLen - ftypCandidate, timestampUs)
         }
         return null
     }
@@ -420,7 +425,7 @@ class MotionPhotoExtractor(
             // Write to a sibling temp file and rename only when complete, so a
             // failed or interrupted extraction never leaves a partial preview
             // at the cache path.
-            val tempFile = File(cacheDir, "${outFile.name}.tmp")
+            val tempFile = File.createTempFile("${outFile.name}.", ".tmp", cacheDir)
             val copied = runCatching {
                 val input = context.contentResolver.openInputStream(item.contentUri.toUri())
                     ?: throw IllegalStateException("Source stream unavailable")
@@ -472,12 +477,14 @@ class MotionPhotoExtractor(
             val resolver = context.contentResolver
             val insertedUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext null
-            val ok = runCatching {
+            val ok = try {
                 val input = resolver.openInputStream(item.contentUri.toUri())
                     ?: throw IllegalStateException("Source stream unavailable")
-                val output = resolver.openOutputStream(insertedUri)
-                    ?: throw IllegalStateException("Destination stream unavailable")
+                // Open the destination inside input.use so a failed/null output
+                // stream still closes the source.
                 val written = input.use { source ->
+                    val output = resolver.openOutputStream(insertedUri)
+                        ?: throw IllegalStateException("Destination stream unavailable")
                     output.use { destination ->
                         writeMotionSlice(source, destination, info.videoOffsetBytes, info.videoLengthBytes)
                     }
@@ -489,9 +496,15 @@ class MotionPhotoExtractor(
                 }
                 values.clear()
                 values.put(MediaStore.Video.Media.IS_PENDING, 0)
-                resolver.update(insertedUri, values, null, null)
+                val updated = resolver.update(insertedUri, values, null, null)
+                if (updated <= 0) {
+                    throw IllegalStateException("Failed to publish motion video export")
+                }
                 true
-            }.getOrElse {
+            } catch (ce: CancellationException) {
+                withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
+                throw ce
+            } catch (_: Exception) {
                 runCatching { resolver.delete(insertedUri, null, null) }
                 false
             }
@@ -516,12 +529,14 @@ class MotionPhotoExtractor(
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext null
-            val ok = runCatching {
+            val ok = try {
                 val input = resolver.openInputStream(item.contentUri.toUri())
                     ?: throw IllegalStateException("Source stream unavailable")
-                val output = resolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("Destination stream unavailable")
+                // Open the destination inside input.use so a failed/null output
+                // stream still closes the source.
                 val written = input.use { source ->
+                    val output = resolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Destination stream unavailable")
                     output.use { destination ->
                         writeMotionPrefix(source, destination, info.videoOffsetBytes)
                     }
@@ -533,9 +548,15 @@ class MotionPhotoExtractor(
                 }
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
+                val updated = resolver.update(uri, values, null, null)
+                if (updated <= 0) {
+                    throw IllegalStateException("Failed to publish still export")
+                }
                 true
-            }.getOrElse {
+            } catch (ce: CancellationException) {
+                withContext(NonCancellable) { runCatching { resolver.delete(uri, null, null) } }
+                throw ce
+            } catch (_: Exception) {
                 runCatching { resolver.delete(uri, null, null) }
                 false
             }
@@ -545,10 +566,15 @@ class MotionPhotoExtractor(
         // Otherwise extract frame from embedded MP4 via MediaMetadataRetriever
         val previewFile = extractPreviewVideoFile(item, info) ?: return@withContext null
         val retriever = MediaMetadataRetriever()
-        val bitmap: Bitmap? = runCatching {
+        val bitmap: Bitmap? = try {
             retriever.setDataSource(previewFile.absolutePath)
             retriever.getFrameAtTime(frameTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            runCatching { retriever.release() }
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
         runCatching { retriever.release() }
         bitmap ?: return@withContext null
 
@@ -562,7 +588,7 @@ class MotionPhotoExtractor(
             bitmap.recycle()
             return@withContext null
         }
-        val ok = runCatching {
+        val ok = try {
             val output = resolver.openOutputStream(uri)
                 ?: throw IllegalStateException("Destination stream unavailable")
             val counting = CountingOutputStream(output)
@@ -574,9 +600,16 @@ class MotionPhotoExtractor(
             }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            val updated = resolver.update(uri, values, null, null)
+            if (updated <= 0) {
+                throw IllegalStateException("Failed to publish still frame export")
+            }
             true
-        }.getOrElse {
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) { runCatching { resolver.delete(uri, null, null) } }
+            bitmap.recycle()
+            throw ce
+        } catch (_: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             false
         }
