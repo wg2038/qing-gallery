@@ -174,7 +174,10 @@ object LocationClusterUseCase {
         if (isTrashed) return null
         val city = LocationNormalizer.extractCityTitle(locationLabel)
         if (!city.isNullOrBlank()) {
-            return "city:${city.lowercase(Locale.ROOT)}"
+            // Canonical Simplified-Chinese key: the same city stored once as 東莞市 and once as
+            // 东莞市 (e.g. from different caches/scripts) must still land in one place group.
+            val canonicalCity = LocationLabelScript.normalize(city, Locale.SIMPLIFIED_CHINESE)
+            return "city:${canonicalCity.lowercase(Locale.ROOT)}"
         }
         if (LocationNormalizer.isValidCoordinate(latitude, longitude)) {
             val bucket = LocationNormalizer.coordinateBucketKey(latitude!!, longitude!!)

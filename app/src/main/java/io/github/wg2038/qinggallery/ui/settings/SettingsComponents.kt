@@ -127,19 +127,25 @@ fun SettingsSwitchRow(
     subtitle: String? = null,
     horizontalPadding: Dp = 0.dp,
     verticalPadding: Dp = 8.dp,
+    enabled: Boolean = true,
 ) {
+    val disabledAlpha = 0.38f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = resolveSettingsListItemMinHeight(subtitle))
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
+            },
             modifier = Modifier.size(SettingsItemIconSize),
         )
         Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
@@ -147,11 +153,13 @@ fun SettingsSwitchRow(
             title = title,
             subtitle = subtitle,
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             thumbContent = {
                 Icon(
                     imageVector = if (checked) QingIcons.Check else QingIcons.Close,
@@ -207,7 +215,18 @@ private fun SettingsRowTextBlock(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+    val subtitleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    }
     if (!subtitle.isNullOrBlank()) {
         Column(
             modifier = modifier,
@@ -216,19 +235,19 @@ private fun SettingsRowTextBlock(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.emphasized(),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subtitleColor,
             )
         }
     } else {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall.emphasized(),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = titleColor,
             modifier = modifier,
         )
     }

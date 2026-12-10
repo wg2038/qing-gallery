@@ -172,6 +172,8 @@ internal fun UpdateAvailableDialog(
                     UpdateInstallState.Idle,
                     UpdateInstallState.Checking,
                     is UpdateInstallState.UpToDate,
+                    UpdateInstallState.NoReleases,
+                    UpdateInstallState.CheckFailed,
                     is UpdateInstallState.Error -> Unit
                 }
             }

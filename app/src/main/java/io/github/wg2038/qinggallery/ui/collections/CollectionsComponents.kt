@@ -114,9 +114,9 @@ private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCar
                 pinOuterPadding = 7.dp,
                 pinInnerPadding = 5.dp,
                 pinIconSize = 12.dp,
-                menuOuterPadding = 5.dp,
-                menuButtonSize = 26.dp,
-                menuIconSize = 15.dp,
+                menuOuterPadding = 4.dp,
+                menuButtonSize = 22.dp,
+                menuIconSize = 13.dp,
                 titleStyle = typography.labelLarge.emphasized(),
                 countStyle = typography.labelSmall.tabularNumbers(),
             )

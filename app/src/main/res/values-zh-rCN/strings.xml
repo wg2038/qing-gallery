@@ -282,6 +282,9 @@
     <string name="video_extract_frame">提取帧</string>
     <string name="video_export_clip">导出视频</string>
     <string name="video_exporting_progress">正在转码导出… %1$d%%</string>
+    <string name="video_cancel_export_title">取消导出？</string>
+    <string name="video_cancel_export_message">正在导出的视频将被丢弃。</string>
+    <string name="video_cancel_export_confirm">取消导出</string>
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
     <string name="video_mute_short">静音</string>
     <string name="video_rotate_chip">旋转</string>
@@ -309,29 +312,29 @@
     <string name="about_update_status_downloading">正在下载更新包… %1$d%%</string>
     <string name="about_update_status_ready">已下载 %1$s · 点击安装</string>
     <string name="about_update_status_error">检查或下载失败：%1$s</string>
+    <string name="about_update_none_available">暂无正式版本</string>
+    <string name="about_update_check_failed">检查更新失败，请稍后再试</string>
     <string name="about_update_log_title">更新与提交记录</string>
     <string name="about_licenses_title">开源许可</string>
     <string name="licenses_section_app">应用协议</string>
     <string name="licenses_section_fonts">内置字体</string>
     <string name="licenses_section_libraries">开源组件</string>
     <string name="licenses_view_full_license">查看完整 LICENSE</string>
-    <string name="licenses_view_full_subtitle">GitHub · 开源许可</string>
-    <string name="licenses_desc_qing_gallery">本地离线优先的 Material 3 Expressive 图库应用</string>
-    <string name="licenses_desc_font_google_sans_flex">可变字体（wght · wdth · opsz · ROND · slnt）</string>
-    <string name="licenses_desc_font_outfit">可变强调字体（wght）</string>
-    <string name="licenses_desc_lib_compose">声明式 UI 工具包与 Material 3 组件库</string>
-    <string name="licenses_desc_lib_navigation">应用内页面路由与预测性返回转场</string>
-    <string name="licenses_desc_lib_room">本地 SQLite 数据库与 FTS5 媒体索引</string>
-    <string name="licenses_desc_lib_datastore">异步键值型应用配置持久化</string>
-    <string name="licenses_desc_lib_work">后台媒体索引、地理编码与回收站清理任务</string>
-    <string name="licenses_desc_lib_biometric">系统级生物识别身份验证弹窗</string>
-    <string name="licenses_desc_lib_exif">照片 EXIF 元数据与方向信息解析</string>
-    <string name="licenses_desc_lib_shapes">M3E 有机多边形与形状插值动效</string>
-    <string name="licenses_desc_lib_profileinstaller">基准配置文件安装以加速冷启动</string>
-    <string name="licenses_desc_lib_coroutines">结构化并发与异步数据流框架</string>
-    <string name="licenses_desc_lib_media3">ExoPlayer 视频播放与 Transformer 视频转码</string>
-    <string name="licenses_desc_lib_coil">异步图片、动图、SVG 与视频帧加载</string>
-    <string name="licenses_desc_lib_materialkolor">Material 3 动态配色方案生成引擎</string>
+    <string name="licenses_desc_font_google_sans_flex">可变字体（五轴）</string>
+    <string name="licenses_desc_font_outfit">可变强调字体</string>
+    <string name="licenses_desc_lib_compose">声明式M3界面工具包</string>
+    <string name="licenses_desc_lib_navigation">页面路由与返回转场</string>
+    <string name="licenses_desc_lib_room">本地数据库与索引</string>
+    <string name="licenses_desc_lib_datastore">异步键值存储</string>
+    <string name="licenses_desc_lib_work">后台任务与清理</string>
+    <string name="licenses_desc_lib_biometric">生物识别验证</string>
+    <string name="licenses_desc_lib_exif">EXIF信息解析</string>
+    <string name="licenses_desc_lib_shapes">有机多边形动效</string>
+    <string name="licenses_desc_lib_profileinstaller">基准配置加速启动</string>
+    <string name="licenses_desc_lib_coroutines">结构化并发框架</string>
+    <string name="licenses_desc_lib_media3">视频播放与编辑</string>
+    <string name="licenses_desc_lib_coil">图片与动图加载</string>
+    <string name="licenses_desc_lib_materialkolor">M3动态配色生成</string>
 
     <string name="update_dialog_title">发现新版本</string>
     <string name="update_dialog_version_fmt">%1$s → %2$s</string>
@@ -350,7 +353,7 @@
     <string name="updatelog_tab_commits">GitHub 提交</string>
     <string name="updatelog_commits_empty">暂无提交记录。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
-    <string name="updatelog_builtin_header">工程里程碑历史</string>
+    <string name="updatelog_coming_soon">敬请期待</string>
 
     <string-array name="search_quick_suggestions">
         <item>截图</item>
@@ -360,10 +363,4 @@
         <item>gif</item>
     </string-array>
 
-    <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz 丝滑滚动与 M3E 视觉重构</string>
-    <string name="changelog_v1_m3e_desc">自定义 MediaStoreThumbnailFetcher + Fling 85ms 节流、扁平零重组网格格子、三大核心导航重构（照片/相册/工具与收藏）、SIL OFL 可变字体排版以及应用内 GitHub 检查更新。</string>
-    <string name="changelog_m3_tools_title">地点足迹地图与 M3E 创作工具箱</string>
-    <string name="changelog_m3_tools_desc">异步反向地理编码、osmdroid 足迹地图与城市网格、带局部马赛克的照片编辑器、Media3 视频剪辑抽帧、网格拼图、长图拼接与相似重复照片清理。</string>
-    <string name="changelog_m1_core_title">媒体内核补全</string>
-    <string name="changelog_m1_core_desc">M3E 异形封面自定义相册、Motion Photo 动态照片、分片放大、分享 EXIF 脱敏、连拍堆叠、生物识别/PIN 应用锁以及 Keystore 分块加密锁定文件夹。</string>
 </resources>

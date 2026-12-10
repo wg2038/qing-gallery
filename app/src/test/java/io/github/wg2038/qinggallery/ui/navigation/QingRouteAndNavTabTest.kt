@@ -79,9 +79,6 @@ class QingRouteAndNavTabTest {
         assertEquals("Licenses", enContext.getString(R.string.about_licenses_title))
         assertEquals("开源许可", zhCnContext.getString(R.string.about_licenses_title))
         assertEquals("開源授權", zhTwContext.getString(R.string.about_licenses_title))
-        assertEquals("GitHub · LICENSE", enContext.getString(R.string.licenses_view_full_subtitle))
-
-
         assertEquals("Select", enContext.getString(R.string.action_select))
         assertEquals("选择", zhCnContext.getString(R.string.action_select))
         assertEquals("選取", zhTwContext.getString(R.string.action_select))

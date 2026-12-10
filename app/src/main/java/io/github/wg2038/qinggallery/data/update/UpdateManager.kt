@@ -28,6 +28,8 @@ sealed interface UpdateInstallState {
     data object Idle : UpdateInstallState
     data object Checking : UpdateInstallState
     data class UpToDate(val currentVersion: String) : UpdateInstallState
+    data object NoReleases : UpdateInstallState
+    data object CheckFailed : UpdateInstallState
     data class UpdateAvailable(
         val release: GitHubReleaseInfo,
         val apkAsset: GitHubReleaseAsset?,

@@ -171,6 +171,9 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
             title = stringResource(R.string.theme_amoled_black),
             checked = theme.amoledPureBlack,
             onCheckedChange = onAmoledChanged,
+            // Pure-black surfaces only exist in the dark hierarchy: grey the switch out entirely
+            // in explicit light mode (no explanatory copy, matching the other inert rows).
+            enabled = theme.themeMode != QingThemeMode.LIGHT,
         )
     }
 

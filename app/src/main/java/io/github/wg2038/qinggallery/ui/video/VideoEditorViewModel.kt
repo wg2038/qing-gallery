@@ -287,66 +287,84 @@ class VideoEditorViewModel(
         setState { copy(isLoadingThumbnails = true) }
 
         thumbnailJob = viewModelScope.launch {
-            val frames = withContext(dispatchers.io) {
-                val retriever = MediaMetadataRetriever()
-                val collected = mutableListOf<Bitmap>()
-                try {
-                    retriever.setDataSource(appContext, media.contentUri.toUri())
-                    val effectiveDuration = durationMs.takeIf { it > 0L }
-                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                            ?.toLongOrNull()
-                            ?.coerceAtLeast(1L)
-                        ?: return@withContext emptyList<Bitmap>()
-
-                    val frameCount = FILMSTRIP_FRAME_COUNT
-                    for (idx in 0 until frameCount) {
-                        if (!isActive) break
-                        val timeUs = ((effectiveDuration * (idx + 0.5)) / frameCount).toLong() * 1000L
-                        val scaled = retriever.getScaledFrameAtTime(
-                            timeUs,
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                            160,
-                            160,
-                        ) ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            ?.let { raw ->
-                                val thumb = raw.scale(120, 120)
-                                if (thumb !== raw) raw.recycle()
-                                thumb
-                            }
-                        if (scaled != null) {
-                            collected += scaled
-                        }
+            // Frames publish one by one as the retriever produces them: the strip's first slot
+            // fills almost immediately instead of the whole timeline sitting blank until the
+            // slowest CLOSEST_SYNC extraction lands. `publishedCount` tracks how many collected
+            // bitmaps state already owns, so cancellation only recycles frames never handed over
+            // (published ones follow the drop-from-state-to-GC path, never a mid-draw recycle).
+            val collected = mutableListOf<Bitmap>()
+            var publishedCount = 0
+            suspend fun publishCollected() {
+                if (currentState.selectedMedia?.id == media.id) {
+                    setState {
+                        copy(
+                            timelineThumbnails = collected.toList(),
+                            isLoadingThumbnails = false,
+                        )
                     }
-                    collected
-                } catch (ce: CancellationException) {
-                    collected.forEach { if (!it.isRecycled) it.recycle() }
-                    throw ce
-                } catch (_: IOException) {
-                    collected
-                } catch (_: RuntimeException) {
-                    collected
-                } finally {
-                    try {
-                        retriever.release()
-                    } catch (_: RuntimeException) {
-                        // Retriever already released or in an invalid native state.
-                    }
+                    publishedCount = collected.size
                 }
             }
+            try {
+                withContext(dispatchers.io) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(appContext, media.contentUri.toUri())
+                        val effectiveDuration = durationMs.takeIf { it > 0L }
+                            ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                ?.toLongOrNull()
+                                ?.coerceAtLeast(1L)
+                            ?: return@withContext
+
+                        val frameCount = FILMSTRIP_FRAME_COUNT
+                        for (idx in 0 until frameCount) {
+                            if (!isActive) break
+                            val timeUs = ((effectiveDuration * (idx + 0.5)) / frameCount).toLong() * 1000L
+                            val scaled = retriever.getScaledFrameAtTime(
+                                timeUs,
+                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                160,
+                                160,
+                            ) ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                ?.let { raw ->
+                                    val thumb = raw.scale(120, 120)
+                                    if (thumb !== raw) raw.recycle()
+                                    thumb
+                                }
+                            if (scaled != null) {
+                                collected += scaled
+                                withContext(dispatchers.main) { publishCollected() }
+                            }
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: IOException) {
+                        // Keep whatever frames landed; the final publish below surfaces them.
+                    } catch (_: RuntimeException) {
+                        // A retriever failure mid-strip must not blank the frames already shown.
+                    } finally {
+                        try {
+                            retriever.release()
+                        } catch (_: RuntimeException) {
+                            // Retriever already released or in an invalid native state.
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                collected.drop(publishedCount).forEach { if (!it.isRecycled) it.recycle() }
+                throw ce
+            }
             if (!isActive) {
-                frames.forEach { if (!it.isRecycled) it.recycle() }
+                collected.drop(publishedCount).forEach { if (!it.isRecycled) it.recycle() }
                 return@launch
             }
             if (currentState.selectedMedia?.id == media.id) {
-                setState {
-                    copy(
-                        timelineThumbnails = frames,
-                        isLoadingThumbnails = false,
-                    )
-                }
+                // The final publish also covers the zero-frame and mid-strip-failure cases, so
+                // the loading flag always settles.
+                publishCollected()
             } else {
-                // A picker switch made this run stale: recycle every frame instead of leaking it.
-                frames.forEach { if (!it.isRecycled) it.recycle() }
+                // A picker switch made this run stale: recycle every frame never handed to state.
+                collected.drop(publishedCount).forEach { if (!it.isRecycled) it.recycle() }
             }
         }
     }

@@ -4,6 +4,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.data.update.UpdateCheckOutcome
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
@@ -81,19 +83,38 @@ class AboutViewModel(
         }
         viewModelScope.launch {
             val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
-            // Fetching is opportunistic: anything short of an actual release leaves the card quiet.
-            val nextState = when {
-                result.release == null -> UpdateInstallState.Idle
-                result.isUpdateAvailable -> {
-                    UpdateInstallState.UpdateAvailable(result.release, result.matchingAsset)
-                }
-                else -> UpdateInstallState.UpToDate(BuildConfig.VERSION_NAME)
+            // Every manual check ends in one of four visible outcomes: the update dialog for a new
+            // release, a persistent inline status for the rest, plus a snackbar so the result of
+            // this tap is never silently swallowed when the spinner stops.
+            val nextState = when (result.outcome) {
+                UpdateCheckOutcome.UPDATE_AVAILABLE -> UpdateInstallState.UpdateAvailable(
+                    release = checkNotNull(result.release),
+                    apkAsset = result.matchingAsset,
+                )
+                UpdateCheckOutcome.UP_TO_DATE -> UpdateInstallState.UpToDate(BuildConfig.VERSION_NAME)
+                UpdateCheckOutcome.NO_RELEASES -> UpdateInstallState.NoReleases
+                UpdateCheckOutcome.CHECK_FAILED -> UpdateInstallState.CheckFailed
             }
             setState {
                 copy(
                     installState = nextState,
                     showUpdateDialog = nextState is UpdateInstallState.UpdateAvailable,
                 )
+            }
+            when (result.outcome) {
+                UpdateCheckOutcome.UP_TO_DATE -> sendEffect(
+                    AboutEffect.ShowMessage(
+                        messageRes = R.string.about_update_status_latest,
+                        formatArg = BuildConfig.VERSION_NAME,
+                    ),
+                )
+                UpdateCheckOutcome.NO_RELEASES -> sendEffect(
+                    AboutEffect.ShowMessage(messageRes = R.string.about_update_none_available),
+                )
+                UpdateCheckOutcome.CHECK_FAILED -> sendEffect(
+                    AboutEffect.ShowMessage(messageRes = R.string.about_update_check_failed),
+                )
+                UpdateCheckOutcome.UPDATE_AVAILABLE -> Unit
             }
         }
     }

@@ -22,11 +22,24 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
+/** Terminal classification of one manual update check, so callers can always give feedback. */
+enum class UpdateCheckOutcome {
+    UPDATE_AVAILABLE,
+    UP_TO_DATE,
+    NO_RELEASES,
+    CHECK_FAILED,
+}
+
 data class UpdateCheckResult(
     val release: GitHubReleaseInfo?,
     val matchingAsset: GitHubReleaseAsset?,
     val isUpdateAvailable: Boolean,
     val fromCache: Boolean = false,
+    val outcome: UpdateCheckOutcome = when {
+        release == null -> UpdateCheckOutcome.CHECK_FAILED
+        isUpdateAvailable -> UpdateCheckOutcome.UPDATE_AVAILABLE
+        else -> UpdateCheckOutcome.UP_TO_DATE
+    },
 )
 
 data class CommitsFetchResult(
@@ -43,9 +56,9 @@ data class ReleasesFetchResult(
  * GitHub REST API client querying Releases and Commits with local file caching
  * and semantic version comparison.
  *
- * Fetching is opportunistic: when the device reports no usable network the request is skipped
- * entirely, and any transport or HTTP failure simply leaves the cached payload in place. Nothing
- * here reports errors — surfaces that use it render whatever data exists and nothing else.
+ * Fetching is opportunistic about payloads (failures fall back to the on-disk cache), but a
+ * manual update check always classifies its end state as an [UpdateCheckOutcome] so the UI can
+ * tell the user apart: new version, already latest, no published release yet, or check failed.
  */
 open class UpdateChecker(
     context: Context,
@@ -63,27 +76,52 @@ open class UpdateChecker(
         currentVersion: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(dispatchers.io) {
         if (canReachNetwork()) {
-            val rawJson = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }.getOrNull()
+            var latestEndpointMissing = false
+            val rawJson = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }
+                .onFailure { error ->
+                    // GitHub answers 404 for /releases/latest while nothing is published yet; that
+                    // is a definitive "no releases" signal, not a transport failure.
+                    if ((error as? HttpStatusException)?.code == HTTP_NOT_FOUND) {
+                        latestEndpointMissing = true
+                    }
+                }
+                .getOrNull()
             if (rawJson != null) {
                 writeCachedText(latestReleaseCache, rawJson)
                 val release = GitHubJsonParser.parseRelease(rawJson)
-                return@withContext evaluateRelease(release, currentVersion, fromCache = false)
+                if (release != null) {
+                    return@withContext evaluateRelease(release, currentVersion, fromCache = false)
+                }
+                // A 200 that does not parse is a broken payload: try the list endpoint below.
             }
 
             // Fallback to the releases list endpoint while `/releases/latest` is not published yet.
             val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (listRaw != null) {
                 writeCachedText(releasesCache, listRaw)
-                val first = GitHubJsonParser.parseReleasesList(listRaw).firstOrNull()
-                return@withContext evaluateRelease(first, currentVersion, fromCache = false)
+                val releases = GitHubJsonParser.parseReleasesList(listRaw)
+                val first = releases.firstOrNull()
+                if (first != null) {
+                    return@withContext evaluateRelease(first, currentVersion, fromCache = false)
+                }
+                // The server answered and published nothing: authoritative, ignore stale caches.
+                return@withContext noReleasesResult(fromCache = false)
+            }
+            if (latestEndpointMissing) {
+                return@withContext noReleasesResult(fromCache = false)
             }
         }
 
-        // Offline chain: latest-release cache first, then the releases list
-        // cache, so one missing/corrupt cache file does not lose the update.
+        // Offline / transport-failure chain: latest-release cache first, then the releases list
+        // cache, so one missing/corrupt cache file does not lose the update. With nothing cached
+        // and no usable network answer the check has genuinely failed.
         val cached = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
             ?: readCachedText(releasesCache)?.let { GitHubJsonParser.parseReleasesList(it).firstOrNull() }
-        evaluateRelease(cached, currentVersion, fromCache = true)
+        if (cached != null) {
+            evaluateRelease(cached, currentVersion, fromCache = true)
+        } else {
+            checkFailedResult(fromCache = false)
+        }
     }
 
     open suspend fun fetchCommits(forceNetwork: Boolean = true): CommitsFetchResult = withContext(dispatchers.io) {
@@ -146,18 +184,29 @@ open class UpdateChecker(
         true
     }
 
+    private fun noReleasesResult(fromCache: Boolean): UpdateCheckResult = UpdateCheckResult(
+        release = null,
+        matchingAsset = null,
+        isUpdateAvailable = false,
+        fromCache = fromCache,
+        outcome = UpdateCheckOutcome.NO_RELEASES,
+    )
+
+    private fun checkFailedResult(fromCache: Boolean): UpdateCheckResult = UpdateCheckResult(
+        release = null,
+        matchingAsset = null,
+        isUpdateAvailable = false,
+        fromCache = fromCache,
+        outcome = UpdateCheckOutcome.CHECK_FAILED,
+    )
+
     private fun evaluateRelease(
         release: GitHubReleaseInfo?,
         currentVersion: String,
         fromCache: Boolean,
     ): UpdateCheckResult {
         if (release == null) {
-            return UpdateCheckResult(
-                release = null,
-                matchingAsset = null,
-                isUpdateAvailable = false,
-                fromCache = fromCache,
-            )
+            return checkFailedResult(fromCache = fromCache)
         }
         val newer = SemanticVersion.isNewer(release.tagName, currentVersion)
         val asset = GitHubJsonParser.selectMatchingApkAsset(
@@ -197,7 +246,7 @@ open class UpdateChecker(
                         readBoundedUtf8(input, MAX_JSON_BYTES)
                     }
                 } else {
-                    error("HTTP $code")
+                    throw HttpStatusException(code)
                 }
             } finally {
                 conn.disconnect()
@@ -206,6 +255,10 @@ open class UpdateChecker(
         error("Too many redirects")
     }
 }
+
+private class HttpStatusException(val code: Int) : IllegalStateException("HTTP $code")
+
+private const val HTTP_NOT_FOUND = 404
 
 /** Upper bound for GitHub API payloads and their on-disk caches. */
 internal const val MAX_JSON_BYTES = 4 * 1024 * 1024

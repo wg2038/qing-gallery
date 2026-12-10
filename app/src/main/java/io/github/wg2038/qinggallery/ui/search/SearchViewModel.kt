@@ -11,6 +11,7 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
+import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.SearchMediaMatcher
 import io.github.wg2038.qinggallery.domain.usecase.SearchQueryParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,7 +62,21 @@ class SearchViewModel(
                 preferencesRepository.hiddenBucketIds,
             ) { activeItems, hiddenBucketIds ->
                 val visibleActive = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
-                val locations = SearchMediaMatcher.extractLocationClusters(visibleActive)
+                // Group by canonical city key (see LocationClusterUseCase): labels that differ only
+                // in province suffix or Chinese script ("东莞市 · 广东省" vs "东莞市") merge into one
+                // card. Coordinate-only groups keep the old exclusion — search cards are label-driven.
+                val locations = LocationClusterUseCase.buildCityPlaces(
+                    items = visibleActive,
+                    coordinateFallbackTitle = "",
+                )
+                    .filter { it.id.startsWith("city:") }
+                    .map { group ->
+                        LocationCluster(
+                            label = group.cityName,
+                            count = group.items.size,
+                            coverUri = group.coverItem.contentUri,
+                        )
+                    }
                 val categories = listOf(
                     QuickCollectionType.SCREENSHOTS,
                     QuickCollectionType.VIDEOS,

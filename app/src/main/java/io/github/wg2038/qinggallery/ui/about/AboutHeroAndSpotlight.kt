@@ -227,6 +227,9 @@ internal fun AboutSegmentedActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    // Reserves the subtitle line even while it is blank, so status text appearing/disappearing
+    // (update checking) never changes the row height and shoves the cards below it.
+    reserveSubtitleSpace: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -268,9 +271,11 @@ internal fun AboutSegmentedActionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!subtitle.isNullOrBlank()) {
+                if (!subtitle.isNullOrBlank() || reserveSubtitleSpace) {
+                    // An empty string still measures one bodySmall line (font metrics scale with
+                    // the system font size), holding the row height steady while no status shows.
                     Text(
-                        text = subtitle,
+                        text = subtitle.orEmpty(),
                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

@@ -4,6 +4,8 @@ package io.github.wg2038.qinggallery.ui.about
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -95,6 +98,7 @@ internal fun resolveUpdateLogTabTargetCorners(
 @Composable
 internal fun UpdateLogGradientHeaderCard(
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
 ) {
     val brush = Brush.linearGradient(
         colors = listOf(
@@ -137,8 +141,28 @@ internal fun UpdateLogGradientHeaderCard(
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
+            // The refresh indicator lives in a permanently reserved slot at the title's far
+            // right and only ever fades in place — no drop-in from the top, no layout shift when
+            // it appears or leaves.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(24.dp),
+            ) {
+                // Fully qualified: inside this Row the RowScope.AnimatedVisibility overload would
+                // otherwise shadow the top-level one intended here.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isLoading,
+                    enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
+                    QingMorphingIndicator(
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }

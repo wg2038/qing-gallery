@@ -48,7 +48,8 @@ internal enum class LicenseCategory {
 
 internal data class LicenseAttributionItem(
     val name: String,
-    @param:StringRes val descriptionRes: Int,
+    // Null for the application itself: its card is name + SPDX badge only, no subtitle.
+    @param:StringRes val descriptionRes: Int?,
     val licenseSpdx: String,
     val category: LicenseCategory,
 )
@@ -57,7 +58,7 @@ internal object LicenseAttributions {
     val application: List<LicenseAttributionItem> = listOf(
         LicenseAttributionItem(
             name = "Qing Gallery",
-            descriptionRes = R.string.licenses_desc_qing_gallery,
+            descriptionRes = null,
             licenseSpdx = "MIT",
             category = LicenseCategory.APPLICATION,
         ),
@@ -232,7 +233,6 @@ fun LicensesScreen(
                             shape = shape,
                             icon = QingIcons.OpenInNew,
                             title = stringResource(R.string.licenses_view_full_license),
-                            subtitle = stringResource(R.string.licenses_view_full_subtitle),
                             onClick = { openUrlExternal(context, QingRepoConfig.LICENSE_URL) },
                         )
                     }
@@ -283,35 +283,43 @@ private fun LicenseAttributionRow(
     onClick: (() -> Unit)? = null,
 ) {
     SettingsSegmentedCard(shape = shape) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            // SPDX badge rides the title line's right edge; the one-line note below owns the
+            // full row width, so neither wraps at large font scales.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.titleSmall.emphasized(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                LicenseBadgePill(licenseSpdx = item.licenseSpdx)
+            }
+            val descriptionRes = item.descriptionRes
+            if (descriptionRes != null) {
                 Text(
-                    text = stringResource(item.descriptionRes),
+                    text = stringResource(descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-
-            LicenseBadgePill(licenseSpdx = item.licenseSpdx)
         }
     }
 }

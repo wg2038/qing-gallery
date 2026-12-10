@@ -288,6 +288,7 @@ internal fun SettingsSwitchCard(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     SettingsSegmentedCard(shape = shape, modifier = modifier) {
         SettingsSwitchRow(
@@ -298,6 +299,7 @@ internal fun SettingsSwitchCard(
             subtitle = subtitle,
             horizontalPadding = SettingsItemHorizontalPadding,
             verticalPadding = 8.dp,
+            enabled = enabled,
         )
     }
 }

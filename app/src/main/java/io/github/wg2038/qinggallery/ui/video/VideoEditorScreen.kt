@@ -8,10 +8,10 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.view.TextureView
 import androidx.annotation.OptIn as AndroidxOptIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -40,13 +40,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -86,6 +89,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -108,6 +112,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingEditorHaptic
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveSlider
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveToggleChip
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -138,6 +143,18 @@ fun VideoEditorScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var showCancelExportConfirm by remember { mutableStateOf(false) }
+    // One exit gate for the toolbar arrow and system back: an in-flight export asks before it is
+    // cancelled, unsaved edits ask before they are dropped, a clean session leaves immediately.
+    val requestExit: () -> Unit = {
+        when {
+            state.isExportingVideo -> showCancelExportConfirm = true
+            state.hasAnyEdits -> showDiscardConfirm = true
+            else -> onNavigateBack()
+        }
+    }
+    BackHandler(enabled = !state.showMediaPicker) { requestExit() }
 
     val selectedMedia = state.selectedMedia
     var videoWidth by remember(selectedMedia?.id) {
@@ -241,7 +258,9 @@ fun VideoEditorScreen(
                 ),
                 title = {
                     EditorTopBarActionGroup(
-                        visible = state.hasAnyEdits,
+                        // Hidden while exporting: reset must not mutate state underneath the
+                        // running Transformer (its confirm dialog still guards every other tap).
+                        visible = state.hasAnyEdits && !state.isExportingVideo,
                         showUndoRedo = false,
                         undoEnabled = false,
                         redoEnabled = false,
@@ -252,7 +271,8 @@ fun VideoEditorScreen(
                 },
                 navigationIcon = {
                     FilledTonalIconButton(
-                        onClick = onNavigateBack,
+                        onClick = requestExit,
+                        enabled = !state.isExportingVideo,
                         modifier = Modifier.size(44.dp),
                     ) {
                         Icon(QingIcons.Back, contentDescription = stringResource(R.string.viewer_back))
@@ -260,7 +280,10 @@ fun VideoEditorScreen(
                 },
                 actions = {
                     Button(
-                        enabled = state.selectedMedia != null && state.durationMs > 0L && !state.isExportingVideo,
+                        enabled = state.selectedMedia != null &&
+                            state.durationMs > 0L &&
+                            !state.isExportingVideo &&
+                            state.hasAnyEdits,
                         onClick = { viewModel.onIntent(VideoEditorIntent.ExportTrimmedVideo) },
                         shape = QingShapeTokens.Pill,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
@@ -323,7 +346,7 @@ fun VideoEditorScreen(
                     flipHorizontal = state.flipHorizontal,
                     previewColorMatrix4x5 = state.previewColorMatrix4x5,
                     previewOpticalSpec = state.previewOpticalSpec,
-                    comparePillVisible = state.hasVisualEdits,
+                    comparePillVisible = state.hasVisualEdits && !state.isExportingVideo,
                     isComparingOriginal = state.isComparingOriginal,
                     onCompareChanged = { active ->
                         viewModel.onIntent(VideoEditorIntent.SetComparingOriginal(active))
@@ -334,38 +357,117 @@ fun VideoEditorScreen(
                         .padding(14.dp),
                 )
 
+            }
+        }
+    }
 
-                if (state.isExportingVideo) {
-                    Surface(
-                        shape = QingShapeTokens.AlbumCard,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                        shadowElevation = 0.dp,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
+    // Full-screen export lock, stacked above the whole Scaffold (top bar and bottom panel
+    // included): the scrim swallows every touch except the compact progress card's cancel action,
+    // so nothing underneath can be tapped or dragged while the Transformer is running.
+    AnimatedVisibility(
+        visible = state.isExportingVideo,
+        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
+        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                    .exportInputBlocker(),
+            )
+            Surface(
+                shape = QingShapeTokens.AlbumCard,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shadowElevation = 2.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(20.dp),
+                        Text(
+                            text = stringResource(
+                                R.string.video_exporting_progress,
+                                state.exportProgressPercent,
+                            ),
+                            style = MaterialTheme.typography.titleSmall.emphasized().tabularNumbers(),
+                            maxLines = 1,
+                        )
+                        TextButton(
+                            onClick = { viewModel.onIntent(VideoEditorIntent.CancelExport) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.video_exporting_progress, state.exportProgressPercent),
-                                style = MaterialTheme.typography.titleSmall.emphasized().tabularNumbers(),
-                            )
-                            LinearWavyProgressIndicator(
-                                progress = { state.exportProgressPercent / 100f },
-                                modifier = Modifier.width(220.dp),
-                            )
-                            TextButton(onClick = { viewModel.onIntent(VideoEditorIntent.CancelExport) }) {
-                                Text(stringResource(R.string.action_cancel))
-                            }
+                            Text(stringResource(R.string.action_cancel))
                         }
                     }
+                    LinearWavyProgressIndicator(
+                        progress = { state.exportProgressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(stringResource(R.string.editor_exit_title)) },
+            text = { Text(stringResource(R.string.editor_exit_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onNavigateBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.editor_exit_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showCancelExportConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelExportConfirm = false },
+            title = { Text(stringResource(R.string.video_cancel_export_title)) },
+            text = { Text(stringResource(R.string.video_cancel_export_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelExportConfirm = false
+                        viewModel.onIntent(VideoEditorIntent.CancelExport)
+                    },
+                ) {
+                    Text(stringResource(R.string.video_cancel_export_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelExportConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (state.showMediaPicker) {
@@ -406,8 +508,12 @@ private fun RotatedVideoStagePreview(
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
         previewColorMatrix4x5
     }
+    // Holding compare must show the untouched original: not just the cleared colour matrix, but
+    // also the original orientation and mirroring, so the frame geometry matches too.
+    val effectiveRotationQuarterTurns = if (isComparingOriginal) 0 else rotationQuarterTurns
+    val effectiveFlipHorizontal = !isComparingOriginal && flipHorizontal
     val animatedRotation by animateFloatAsState(
-        targetValue = rotationQuarterTurns * 90f,
+        targetValue = effectiveRotationQuarterTurns * 90f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "video_editor_rotation",
     )
@@ -422,7 +528,7 @@ private fun RotatedVideoStagePreview(
     ) {
         val maxW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val maxH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val isRotated = (rotationQuarterTurns % 2) != 0
+        val isRotated = (effectiveRotationQuarterTurns % 2) != 0
         val rawAspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.2f, 5f)
         val displayAspect = if (isRotated) 1f / rawAspect else rawAspect
         val boxAspect = maxW / maxH
@@ -483,7 +589,7 @@ private fun RotatedVideoStagePreview(
                     )
                     .graphicsLayer {
                         rotationZ = animatedRotation
-                        scaleX = if (flipHorizontal) -1f else 1f
+                        scaleX = if (effectiveFlipHorizontal) -1f else 1f
                     },
             )
 
@@ -500,6 +606,15 @@ private fun RotatedVideoStagePreview(
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 12.dp),
             )
+        }
+    }
+}
+
+/** Swallows every touch that lands on the export scrim so the locked editor underneath stays inert. */
+private fun Modifier.exportInputBlocker(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }
@@ -526,30 +641,35 @@ private fun VideoEditorControlsPanel(
         ) {
             AnimatedContent(
                 targetState = state.activeTab,
+                // Fade-through handoff like the image editor panel: tab contents differ in
+                // height, and simultaneous crossfade+slide composites two tool sets at once.
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                        slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 12 })
-                        .togetherWith(
-                            fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { -it / 12 },
-                        )
+                    fadeIn(QingMotionTokens.panelFadeIn())
+                        .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
                 },
                 label = "video_tab_panel",
             ) { tab ->
             when (tab) {
                 VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
-                VideoEditorTab.FILTER -> EditorFilterControls(
-                    thumbBitmap = state.timelineThumbnails.getOrNull(
-                        state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
-                    ),
-                    selectedPreset = state.filterPreset,
-                    filterIntensity = state.filterIntensity,
-                    selectedCategory = state.filterCategory,
-                    onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
-                    onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
-                    onIntensityChange = { onIntent(VideoEditorIntent.SetFilterIntensity(it)) },
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                VideoEditorTab.FILTER -> Column(modifier = Modifier.fillMaxWidth()) {
+                    VideoPlaybackScrubRow(
+                        state = state,
+                        onIntent = onIntent,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    EditorFilterControls(
+                        thumbBitmap = state.timelineThumbnails.getOrNull(
+                            state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
+                        ),
+                        selectedPreset = state.filterPreset,
+                        filterIntensity = state.filterIntensity,
+                        selectedCategory = state.filterCategory,
+                        onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
+                        onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
+                        onIntensityChange = { onIntent(VideoEditorIntent.SetFilterIntensity(it)) },
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
             }
             }
@@ -577,6 +697,63 @@ private fun VideoEditorControlsPanel(
                 }
             }
         }
+    }
+}
+
+/**
+ * Compact play/pause + position scrub for the filter/adjust tabs, where the filmstrip timeline
+ * is not mounted: lets the user park on different frames to judge colour changes while paused.
+ * The scrub position is held locally while dragging so the 80-250ms position poller cannot make
+ * the thumb snap back between seek acknowledgements.
+ */
+@Composable
+private fun VideoPlaybackScrubRow(
+    state: VideoEditorUiState,
+    onIntent: (VideoEditorIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var scrubPositionMs by remember { mutableStateOf<Long?>(null) }
+    val displayedPositionMs = scrubPositionMs ?: state.currentPositionMs
+    LaunchedEffect(state.currentPositionMs, state.isPlaying) {
+        val scrub = scrubPositionMs ?: return@LaunchedEffect
+        if (state.isPlaying || abs(state.currentPositionMs - scrub) <= 500L) {
+            scrubPositionMs = null
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        FilledIconButton(
+            onClick = { onIntent(VideoEditorIntent.TogglePlayPause) },
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = if (state.isPlaying) QingIcons.Pause else QingIcons.Play,
+                contentDescription = stringResource(
+                    if (state.isPlaying) R.string.viewer_pause else R.string.viewer_play,
+                ),
+            )
+        }
+        QingExpressiveSlider(
+            value = displayedPositionMs.toFloat(),
+            onValueChange = { rawMs ->
+                val targetMs = rawMs.roundToLong().coerceIn(0L, state.durationMs.coerceAtLeast(0L))
+                scrubPositionMs = targetMs
+                onIntent(VideoEditorIntent.SeekTo(targetMs))
+            },
+            valueRange = 0f..state.durationMs.coerceAtLeast(1L).toFloat(),
+            enabled = state.durationMs > 0L,
+            hapticsEnabled = false,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "${formatTimestampMs(displayedPositionMs)} / ${formatTimestampMs(state.durationMs)}",
+            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -776,6 +953,7 @@ private fun VideoAdjustTabContent(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
+        VideoPlaybackScrubRow(state = state, onIntent = onIntent)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -844,6 +1022,10 @@ private fun videoAdjustLabelRes(kind: VideoAdjustKind): Int = when (kind) {
     VideoAdjustKind.WARMTH -> R.string.editor_adj_warmth
 }
 
+// Mirrors FILMSTRIP_FRAME_COUNT in VideoEditorViewModel: the strip always lays out this many
+// equal slots, and extracted frames fill them left-to-right as they arrive.
+private const val VIDEO_FILMSTRIP_FRAME_COUNT = 8
+
 private enum class FilmstripDragTarget {
     NONE,
     START_HANDLE,
@@ -854,6 +1036,7 @@ private enum class FilmstripDragTarget {
 @Composable
 private fun VideoFilmstripTimeline(
     thumbnails: List<Bitmap>,
+    expectedFrameCount: Int = VIDEO_FILMSTRIP_FRAME_COUNT,
     durationMs: Long,
     trimStartMs: Long,
     trimEndMs: Long,
@@ -959,19 +1142,27 @@ private fun VideoFilmstripTimeline(
                 )
             },
     ) {
-        if (thumbnails.isNotEmpty()) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                thumbnails.forEach { bmp ->
-                    val frameImage = remember(bmp) { bmp.asImageBitmap() }
-                    Image(
-                        bitmap = frameImage,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
+        // Fixed-slot row: frames publish incrementally, so each arrived frame takes its own
+        // 1/N slot from the left instead of stretching across the whole strip and re-splitting
+        // on every append. Remaining slots stay as the container background until filled.
+        Row(modifier = Modifier.fillMaxSize()) {
+            thumbnails.forEach { bmp ->
+                val frameImage = remember(bmp) { bmp.asImageBitmap() }
+                Image(
+                    bitmap = frameImage,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+            repeat((expectedFrameCount - thumbnails.size).coerceAtLeast(0)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
             }
         }
 

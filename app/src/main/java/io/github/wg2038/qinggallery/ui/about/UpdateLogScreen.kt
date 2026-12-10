@@ -21,7 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +38,6 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.domain.update.UpdateLogEntries
 import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
 
 /**
@@ -99,15 +98,9 @@ fun UpdateLogScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
-            // Official M3E pull-to-refresh loading indicator: its morphing silhouette grows with the
-            // pull distance and keeps the container visible while the refresh is in flight.
-            indicator = {
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = pullState,
-                    isRefreshing = isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
+            // No dropping indicator: pull-to-refresh keeps its gesture, and the morphing
+            // indicator fades in place at the header card title instead (see UpdateLogComponents).
+            indicator = {},
         ) {
             LazyColumn(
                 contentPadding = edgeToEdgeListPadding(innerPadding),
@@ -117,6 +110,7 @@ fun UpdateLogScreen(
                 item(key = "header_gradient_card") {
                     UpdateLogGradientHeaderCard(
                         modifier = Modifier.padding(bottom = 4.dp),
+                        isLoading = isRefreshing,
                     )
                 }
 
@@ -161,28 +155,24 @@ fun UpdateLogScreen(
                             }
                         }
 
-                        item(key = "builtin_milestones_header") {
-                            Text(
-                                text = stringResource(R.string.updatelog_builtin_header),
-                                style = MaterialTheme.typography.labelLarge.emphasized(),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-
-                        itemsIndexed(
-                            items = UpdateLogEntries.builtinEntries,
-                            key = { _, e -> "builtin_${e.version}_${e.titleRes}" },
-                        ) { idx, entry ->
-                            TimelineNodeCard(
-                                index = idx,
-                                badgeText = entry.version,
-                                dateText = entry.dateLabel,
-                                title = stringResource(entry.titleRes),
-                                body = stringResource(entry.summaryRes),
-                                isHighlightedNode = idx == 0,
-                                showBottomConnector = idx < UpdateLogEntries.builtinEntries.lastIndex,
-                            )
+                        if (state.releases.isEmpty() && !state.isLoadingReleases) {
+                            item(key = "releases_coming_soon") {
+                                Surface(
+                                    shape = QingShapeTokens.AlbumCard,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.updatelog_coming_soon),
+                                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 28.dp, horizontal = 18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 

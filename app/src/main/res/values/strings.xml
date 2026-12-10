@@ -304,6 +304,9 @@
     <string name="video_extract_frame">Frame</string>
     <string name="video_export_clip">Export</string>
     <string name="video_exporting_progress">Exporting clip… %1$d%%</string>
+    <string name="video_cancel_export_title">Cancel export?</string>
+    <string name="video_cancel_export_message">The clip currently being exported will be discarded.</string>
+    <string name="video_cancel_export_confirm">Cancel export</string>
     <string name="video_trim_range_label">Clip %1$s – %2$s</string>
     <string name="video_mute_short">Mute</string>
     <string name="video_rotate_chip">Rotate</string>
@@ -332,29 +335,29 @@
     <string name="about_update_status_downloading">Downloading update… %1$d%%</string>
     <string name="about_update_status_ready">Downloaded %1$s — tap to install</string>
     <string name="about_update_status_error">Update check failed: %1$s</string>
+    <string name="about_update_none_available">No releases yet</string>
+    <string name="about_update_check_failed">Update check failed. Try again later.</string>
     <string name="about_update_log_title">Changelog</string>
     <string name="about_licenses_title">Licenses</string>
     <string name="licenses_section_app">Application License</string>
     <string name="licenses_section_fonts">Bundled Fonts</string>
     <string name="licenses_section_libraries">Open-Source Libraries</string>
     <string name="licenses_view_full_license">View full LICENSE</string>
-    <string name="licenses_view_full_subtitle">GitHub · LICENSE</string>
-    <string name="licenses_desc_qing_gallery">Local-first Material 3 Expressive photo gallery</string>
-    <string name="licenses_desc_font_google_sans_flex">Variable font (wght, wdth, opsz, ROND, slnt)</string>
-    <string name="licenses_desc_font_outfit">Variable accent font (wght)</string>
-    <string name="licenses_desc_lib_compose">Declarative UI toolkit &amp; Material 3 components</string>
-    <string name="licenses_desc_lib_navigation">In-app screen routing &amp; back stack transitions</string>
-    <string name="licenses_desc_lib_room">Local SQLite database &amp; FTS5 media search index</string>
-    <string name="licenses_desc_lib_datastore">Asynchronous key-value preferences storage</string>
-    <string name="licenses_desc_lib_work">Background indexing, geocoding &amp; trash cleanup</string>
-    <string name="licenses_desc_lib_biometric">System biometric authentication prompt</string>
-    <string name="licenses_desc_lib_exif">Photo EXIF metadata &amp; orientation parsing</string>
-    <string name="licenses_desc_lib_shapes">M3E organic rounded polygons &amp; morphs</string>
-    <string name="licenses_desc_lib_profileinstaller">Baseline profile compilation for faster startup</string>
-    <string name="licenses_desc_lib_coroutines">Structured concurrency &amp; asynchronous streams</string>
-    <string name="licenses_desc_lib_media3">ExoPlayer video playback &amp; Transformer editing</string>
-    <string name="licenses_desc_lib_coil">Asynchronous image, GIF, SVG &amp; video frame loading</string>
-    <string name="licenses_desc_lib_materialkolor">Dynamic Material 3 color palette generation</string>
+    <string name="licenses_desc_font_google_sans_flex">Variable font (5 axes)</string>
+    <string name="licenses_desc_font_outfit">Variable accent font</string>
+    <string name="licenses_desc_lib_compose">Declarative M3 UI toolkit</string>
+    <string name="licenses_desc_lib_navigation">In-app routing &amp; back stack</string>
+    <string name="licenses_desc_lib_room">SQLite db &amp; FTS5 search</string>
+    <string name="licenses_desc_lib_datastore">Async key-value storage</string>
+    <string name="licenses_desc_lib_work">Background jobs &amp; cleanup</string>
+    <string name="licenses_desc_lib_biometric">Biometric auth prompt</string>
+    <string name="licenses_desc_lib_exif">EXIF metadata parsing</string>
+    <string name="licenses_desc_lib_shapes">Organic polygons &amp; morphs</string>
+    <string name="licenses_desc_lib_profileinstaller">Baseline profiles</string>
+    <string name="licenses_desc_lib_coroutines">Structured concurrency</string>
+    <string name="licenses_desc_lib_media3">Playback &amp; video editing</string>
+    <string name="licenses_desc_lib_coil">Image &amp; GIF loading</string>
+    <string name="licenses_desc_lib_materialkolor">Dynamic M3 palettes</string>
 
     <string name="update_dialog_title">Update Available</string>
     <string name="update_dialog_version_fmt">%1$s → %2$s</string>
@@ -373,7 +376,7 @@
     <string name="updatelog_tab_commits">GitHub Commits</string>
     <string name="updatelog_commits_empty">No commits available yet.</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
-    <string name="updatelog_builtin_header">Engineering Milestones</string>
+    <string name="updatelog_coming_soon">Coming soon</string>
 
     <string-array name="search_quick_suggestions">
         <item>screenshots</item>
@@ -383,10 +386,4 @@
         <item>gif</item>
     </string-array>
 
-    <string name="changelog_v1_m3e_title">v1.0.0 — 120Hz Smooth Scroll &amp; M3E Redesign</string>
-    <string name="changelog_v1_m3e_desc">Custom MediaStoreThumbnailFetcher with fling throttling, flat zero-recomposition grid tiles, 3-tab M3E navigation (Photos / Albums / Toolbox), SIL OFL variable typography, and in-app GitHub updater.</string>
-    <string name="changelog_m3_tools_title">Places Footprint Map &amp; Creative Toolbox</string>
-    <string name="changelog_m3_tools_desc">Async Geocoder reverse geocoding, osmdroid footprint map with offline city grid, photo editor with privacy mosaic, Media3 video studio, collage, long stitch &amp; duplicate cleaner.</string>
-    <string name="changelog_m1_core_title">Media Kernel</string>
-    <string name="changelog_m1_core_desc">Custom polygon-shaped virtual albums, Motion Photo sniffer, deep-zoom tiling, EXIF stripping, burst Photo Stacks, Biometric/PBKDF2 PIN App Lock, and AES-256-GCM chunked Locked Folder.</string>
 </resources>
