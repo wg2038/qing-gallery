@@ -32,6 +32,8 @@ sealed interface SettingsIntent : UiIntent {
     data class PaletteSelected(val palette: QingSeedPalette) : SettingsIntent
     data class AmoledChanged(val enabled: Boolean) : SettingsIntent
     data class UseSystemFontChanged(val enabled: Boolean) : SettingsIntent
+    data class LanguageChanged(val language: QingAppLanguage) : SettingsIntent
+    data object RefreshAppLanguage : SettingsIntent
     data class StripExifOnShareChanged(val enabled: Boolean) : SettingsIntent
     data class TrashRetentionSelected(val days: Int) : SettingsIntent
     data class VideoMutedChanged(val muted: Boolean) : SettingsIntent

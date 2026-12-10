@@ -53,12 +53,28 @@ class SettingsViewModel(
      * the screen composes from a cheap configuration-based guess.
      */
     private fun resolveDeviceCapabilities() {
+        refreshAppLanguage()
         viewModelScope.launch {
-            val language = withContext(dispatchers.io) { QingAppLanguage.current(appContext) }
             val canUseBiometric = withContext(dispatchers.io) {
                 BiometricAuthHelper.canUseBiometric(appContext)
             }
-            setState { copy(appLanguage = language, canUseBiometric = canUseBiometric) }
+            setState { copy(canUseBiometric = canUseBiometric) }
+        }
+    }
+
+    /**
+     * Re-reads the persisted per-app locale off the main thread. Language changes happen in place
+     * (the activity handles `locale` config changes, so neither it nor this view model is
+     * recreated), which means nothing else ever refreshes [SettingsUiState.appLanguage]: without
+     * this, the selected segment and the click guard keep comparing against the stale value from
+     * construction and the previously selected language can never be chosen again in-session.
+     */
+    private fun refreshAppLanguage() {
+        viewModelScope.launch {
+            val language = withContext(dispatchers.io) { QingAppLanguage.current(appContext) }
+            if (language != currentState.appLanguage) {
+                setState { copy(appLanguage = language) }
+            }
         }
     }
 
@@ -138,6 +154,12 @@ class SettingsViewModel(
             is SettingsIntent.UseSystemFontChanged -> updateTheme {
                 copy(useSystemFont = intent.enabled)
             }
+
+            is SettingsIntent.LanguageChanged -> {
+                setState { copy(appLanguage = intent.language) }
+            }
+
+            SettingsIntent.RefreshAppLanguage -> refreshAppLanguage()
 
             is SettingsIntent.StripExifOnShareChanged -> {
                 viewModelScope.launch { preferencesRepository.setStripExifOnShare(intent.enabled) }

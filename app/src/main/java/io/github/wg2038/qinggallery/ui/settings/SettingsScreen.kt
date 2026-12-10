@@ -10,12 +10,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -47,7 +51,26 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // The activity handles locale configuration changes in place, so this view model (and its
+    // cached appLanguage) survives a language switch — including one made from system settings
+    // while the app was backgrounded. Re-resolve on resume (skipping the registration replay,
+    // which the view model init already covered) so the selected segment can never go stale.
+    DisposableEffect(lifecycleOwner) {
+        var hasSkippedInitialResume = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            if (!hasSkippedInitialResume) {
+                hasSkippedInitialResume = true
+                return@LifecycleEventObserver
+            }
+            viewModel.onIntent(SettingsIntent.RefreshAppLanguage)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val currentLanguage = state.appLanguage
     val canBiometric = state.canUseBiometric
@@ -89,6 +112,10 @@ fun SettingsScreen(
                 onUseSystemFontChanged = { viewModel.onIntent(SettingsIntent.UseSystemFontChanged(it)) },
                 onLanguageSelected = { targetLang ->
                     if (targetLang != currentLanguage) {
+                        // Update the UI state first: the system locale change recomposes in place
+                        // (no activity recreation), so without this the selected segment and the
+                        // guard above would keep using the pre-switch language forever.
+                        viewModel.onIntent(SettingsIntent.LanguageChanged(targetLang))
                         QingAppLanguage.apply(context, targetLang)
                     }
                 },
