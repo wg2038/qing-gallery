@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.QingGalleryApp
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.usecase.TrashCleanupUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +39,7 @@ class TrashCleanupWorker(
             return Result.success()
         }
 
+        container.mediaRepository.syncWithMediaStore(forceFullScan = false)
         val trashed = container.mediaRepository.getTrashedMedia()
         val expired = TrashCleanupUseCase.findExpiredTrashedItems(
             items = trashed,
@@ -52,14 +54,23 @@ class TrashCleanupWorker(
         val deletedIds = mutableListOf<Long>()
         var pendingExternalCount = 0
         for (item in expired) {
-            val deleted = runCatching {
+            val deleted = try {
                 val resolver = applicationContext.contentResolver
                 val itemUri = item.contentUri.toUri()
                 // Expired items are trashed by definition: the plain delete
-                // would match 0 rows, so include trashed rows.
-                val affected = resolver.delete(itemUri, SystemMediaRequests.matchTrashedArgs())
+                // would match 0 rows. MATCH_ONLY restricts the delete to
+                // still-trashed rows, so an item restored externally since
+                // the last sync is never permanently deleted. A
+                // SecurityException or 0 affected rows counts as pending.
+                val affected = resolver.delete(itemUri, SystemMediaRequests.matchTrashedOnlyArgs())
                 affected > 0
-            }.getOrDefault(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                false
+            } catch (e: Exception) {
+                false
+            }
             if (deleted) {
                 deletedIds.add(item.id)
             } else {

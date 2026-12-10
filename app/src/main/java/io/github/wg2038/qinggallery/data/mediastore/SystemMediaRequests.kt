@@ -34,6 +34,16 @@ object SystemMediaRequests {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
 
+    /**
+     * Like [matchTrashedArgs], but restricts deletes to rows that are still
+     * trashed (`MATCH_ONLY`). Used by trash retention cleanup so an item that
+     * was restored outside the app is never permanently deleted by mistake.
+     */
+    internal fun matchTrashedOnlyArgs(): Bundle =
+        Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+        }
+
     fun tryDirectTrash(
         context: Context,
         uris: List<Uri>,

@@ -14,6 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -120,6 +123,13 @@ class MainActivity : FragmentActivity() {
                 setRecentsScreenshotEnabled(!privacySettings.appLockEnabled)
             }
 
+            val focusManager = LocalFocusManager.current
+            LaunchedEffect(isAppLocked) {
+                if (isAppLocked) {
+                    focusManager.clearFocus(force = true)
+                }
+            }
+
             if (!shouldAllowFirstDraw(isThemeLoaded, isLockReady, timedOut)) {
                 return@setContent
             }
@@ -139,10 +149,20 @@ class MainActivity : FragmentActivity() {
                     // While the lock store is still being read the box above stays a pure surface
                     // mask; the navigation graph is only mounted after readiness is confirmed.
                     if (shouldMountGalleryContent(isThemeLoaded, isLockReady, timedOut)) {
-                        QingNavGraph(
-                            appContainer = appContainer,
-                            onAtRootDestinationChanged = onAtRootDestinationChanged,
-                        )
+                        // While locked, hide the underlying graph from TalkBack and
+                        // keyboard/hardware focus traversal; the lock Dialog owns
+                        // interaction in its own window.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (isAppLocked) Modifier.clearAndSetSemantics {} else Modifier)
+                                .then(if (isAppLocked) Modifier.focusProperties { canFocus = false } else Modifier),
+                        ) {
+                            QingNavGraph(
+                                appContainer = appContainer,
+                                onAtRootDestinationChanged = onAtRootDestinationChanged,
+                            )
+                        }
                         if (isAppLocked) {
                             AppLockOverlay(
                                 biometricEnabled = privacySettings.biometricEnabled,

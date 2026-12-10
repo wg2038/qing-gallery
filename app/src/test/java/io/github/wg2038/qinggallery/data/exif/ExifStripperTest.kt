@@ -32,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.CRC32
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -150,6 +151,11 @@ class ExifStripperTest {
         assertTrue(ExifInterface.TAG_GPS_IMG_DIRECTION in tags)
         assertTrue(ExifInterface.TAG_XMP in tags)
         assertTrue(ExifInterface.TAG_MAKER_NOTE in tags)
+        assertTrue(ExifInterface.TAG_DATETIME in tags)
+        assertTrue(ExifInterface.TAG_DATETIME_ORIGINAL in tags)
+        assertTrue(ExifInterface.TAG_DATETIME_DIGITIZED in tags)
+        assertTrue(ExifInterface.TAG_IMAGE_DESCRIPTION in tags)
+        assertTrue(ExifInterface.TAG_GPS_DIFFERENTIAL in tags)
         assertTrue(ExifInterface.TAG_SUBSEC_TIME in tags)
         assertTrue(ExifInterface.TAG_MAKE in tags)
         assertTrue(ExifInterface.TAG_MODEL in tags)
@@ -249,7 +255,8 @@ class ExifStripperTest {
                 dispatchers = testDispatchers(),
             )
             assertNotNull(jpegShareUri)
-            val cleanedJpeg = File(cleanDir, "clean_101_IMG_101.jpg")
+            // Share copies now use a per-call temp file name; locate the copy via the returned Uri.
+            val cleanedJpeg = File(cleanDir, jpegShareUri!!.lastPathSegment!!)
             assertTrue(cleanedJpeg.exists())
             val outExif = ExifInterface(cleanedJpeg.absolutePath)
             assertNull(outExif.latLong)
@@ -345,7 +352,7 @@ class ExifStripperTest {
                 dispatchers = testDispatchers(),
             )
             assertNotNull(motionUri)
-            val cleanedMotion = File(cleanDir, "clean_104_IMG_104.jpg")
+            val cleanedMotion = File(cleanDir, motionUri!!.lastPathSegment!!)
             assertTrue(cleanedMotion.exists())
             val cleanedMotionBytes = cleanedMotion.readBytes()
             assertFalse(
@@ -422,6 +429,55 @@ class ExifStripperTest {
 
     private fun ints(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }
 
+    private fun ascii(text: String): ByteArray = text.toByteArray(Charsets.US_ASCII)
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray): Int {
+        if (needle.isEmpty() || needle.size > haystack.size) return -1
+        for (start in 0..haystack.size - needle.size) {
+            if (needle.indices.all { haystack[start + it] == needle[it] }) return start
+        }
+        return -1
+    }
+
+    private fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean =
+        indexOfBytes(haystack, needle) >= 0
+
+    private fun jpegSegment(marker: Int, payload: ByteArray): ByteArray {
+        val length = payload.size + 2
+        return byteArrayOf(
+            0xFF.toByte(), marker.toByte(),
+            (length shr 8).toByte(), length.toByte(),
+        ) + payload
+    }
+
+    private fun be32(value: Int): ByteArray = ints(
+        (value ushr 24) and 0xFF,
+        (value ushr 16) and 0xFF,
+        (value ushr 8) and 0xFF,
+        value and 0xFF,
+    )
+
+    private fun le32(value: Int): ByteArray = ints(
+        value and 0xFF,
+        (value ushr 8) and 0xFF,
+        (value ushr 16) and 0xFF,
+        (value ushr 24) and 0xFF,
+    )
+
+    private fun pngChunk(type: String, data: ByteArray): ByteArray {
+        val typeBytes = ascii(type)
+        val crc = CRC32().apply {
+            update(typeBytes)
+            update(data)
+        }
+        return be32(data.size) + typeBytes + data + be32(crc.value.toInt())
+    }
+
+    private fun webpChunk(type: String, data: ByteArray): ByteArray {
+        val padded = if (data.size % 2 == 0) data else data + byteArrayOf(0)
+        return ascii(type) + le32(data.size) + padded
+    }
+
     @Test
     fun `findJpegEoiEndOffset walks segments and entropy scans to the real EOI`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -469,6 +525,134 @@ class ExifStripperTest {
         } finally {
             truncated.delete()
             pngLike.delete()
+        }
+    }
+
+    @Test
+    fun `stripJpegNonImageSegments drops XMP IPTC COM and post-EOI tail but keeps image segments`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val entropy = ints(0x11, 0xFF, 0x00, 0x22, 0xFF, 0xD5, 0x33, 0x44)
+        val jpegBytes = ints(0xFF, 0xD8) +
+            jpegSegment(0xE0, ascii("JFIF\u0000") + ints(1, 1, 0, 0, 1, 0, 1, 0, 0)) +
+            jpegSegment(0xE1, ascii("http://ns.adobe.com/xap/1.0/\u0000SECRET_XMP")) +
+            jpegSegment(0xE1, ascii("Exif\u0000\u0000SECRET_EXIF_GPS")) +
+            jpegSegment(0xED, ascii("Photoshop 3.0\u0000SECRET_IPTC")) +
+            jpegSegment(0xFE, ascii("SECRET_COMMENT")) +
+            jpegSegment(0xE2, ascii("ICC_PROFILE\u0000ICC_KEEP_CHUNK")) +
+            jpegSegment(0xE2, ascii("SECRET_APP2")) +
+            jpegSegment(0xDB, ints(0, 1, 2, 3)) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            jpegSegment(0xC4, ints(0, 1, 0)) +
+            jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            entropy +
+            ints(0xFF, 0xD9) +
+            ascii("SECRET_TAIL")
+        val file = File.createTempFile("strip_jpeg_", ".jpg", context.cacheDir)
+        try {
+            file.writeBytes(jpegBytes)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(file))
+
+            val cleaned = file.readBytes()
+            for (secret in listOf(
+                "SECRET_XMP", "SECRET_EXIF_GPS", "SECRET_IPTC", "SECRET_COMMENT",
+                "SECRET_APP2", "SECRET_TAIL",
+            )) {
+                assertFalse("$secret leaked", containsBytes(cleaned, ascii(secret)))
+            }
+            assertFalse(containsBytes(cleaned, ints(0xFF, 0xE1)))
+            assertFalse(containsBytes(cleaned, ints(0xFF, 0xED)))
+            assertFalse(containsBytes(cleaned, ints(0xFF, 0xFE)))
+            // Image-bearing segments and entropy bytes survive intact.
+            assertTrue(containsBytes(cleaned, ascii("ICC_KEEP_CHUNK")))
+            assertTrue(containsBytes(cleaned, ints(0xFF, 0xE0)))
+            assertTrue(containsBytes(cleaned, ints(0xFF, 0xDB)))
+            assertTrue(containsBytes(cleaned, ints(0xFF, 0xC0)))
+            assertTrue(containsBytes(cleaned, ints(0xFF, 0xC4)))
+            assertTrue(containsBytes(cleaned, ints(0xFF, 0xDA)))
+            assertTrue(containsBytes(cleaned, entropy))
+            assertEquals(0xFF, cleaned[cleaned.size - 2].toInt() and 0xFF)
+            assertEquals(0xD9, cleaned[cleaned.size - 1].toInt() and 0xFF)
+            assertEquals(cleaned.size.toLong(), ExifStripper.findJpegEoiEndOffset(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripPngMetadataChunks drops text and EXIF chunks and post-IEND tail but keeps image chunks`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val ihdr = pngChunk("IHDR", ints(0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0))
+        val gama = pngChunk("gAMA", ints(0, 0, 0xB1, 0x8F))
+        val idat = pngChunk("IDAT", ints(0x78, 0x9C, 1, 2, 3))
+        val iend = pngChunk("IEND", ByteArray(0))
+        val pngBytes = signature + ihdr + gama +
+            pngChunk("tEXt", ascii("Comment\u0000SECRET_TEXT")) +
+            pngChunk("iTXt", ascii("XML:com.adobe.xmp\u0000\u0000\u0000\u0000\u0000SECRET_ITXT")) +
+            pngChunk("zTXt", ascii("Compressed\u0000\u0000SECRET_ZTXT")) +
+            pngChunk("eXIf", ascii("II*\u0000SECRET_EXIF")) +
+            idat + iend +
+            ascii("SECRET_TAIL")
+        val file = File.createTempFile("strip_png_", ".png", context.cacheDir)
+        try {
+            file.writeBytes(pngBytes)
+            assertTrue(ExifStripper.stripPngMetadataChunks(file))
+
+            val cleaned = file.readBytes()
+            for (secret in listOf(
+                "SECRET_TEXT", "SECRET_ITXT", "SECRET_ZTXT", "SECRET_EXIF", "SECRET_TAIL",
+            )) {
+                assertFalse("$secret leaked", containsBytes(cleaned, ascii(secret)))
+            }
+            for (droppedType in listOf("tEXt", "iTXt", "zTXt", "eXIf")) {
+                assertFalse("$droppedType leaked", containsBytes(cleaned, ascii(droppedType)))
+            }
+            assertTrue(cleaned.copyOfRange(0, 8).contentEquals(signature))
+            for (keptType in listOf("IHDR", "gAMA", "IDAT", "IEND")) {
+                assertTrue(containsBytes(cleaned, ascii(keptType)))
+            }
+            assertEquals(
+                signature.size + ihdr.size + gama.size + idat.size + iend.size,
+                cleaned.size,
+            )
+            assertTrue(
+                cleaned.copyOfRange(cleaned.size - iend.size, cleaned.size).contentEquals(iend),
+            )
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripWebpMetadataChunks drops EXIF and XMP chunks and clears VP8X flags`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        // VP8X flags: alpha bit kept, EXIF (0x08) and XMP (0x04) bits to be cleared.
+        val vp8xPayload = byteArrayOf(0x1C, 0, 0, 0, 15, 0, 0, 15, 0, 0)
+        val body = ascii("WEBP") +
+            webpChunk("VP8X", vp8xPayload) +
+            webpChunk("VP8 ", ints(1, 2, 3)) +
+            webpChunk("EXIF", ascii("SECRET_EXIF")) +
+            webpChunk("XMP ", ascii("SECRET_XMP_WEBP"))
+        val webpBytes = ascii("RIFF") + le32(body.size) + body
+        val file = File.createTempFile("strip_webp_", ".webp", context.cacheDir)
+        try {
+            file.writeBytes(webpBytes)
+            assertTrue(ExifStripper.stripWebpMetadataChunks(file))
+
+            val cleaned = file.readBytes()
+            assertFalse(containsBytes(cleaned, ascii("SECRET_EXIF")))
+            assertFalse(containsBytes(cleaned, ascii("SECRET_XMP_WEBP")))
+            assertTrue(containsBytes(cleaned, ascii("VP8 ")))
+            val riffSize = (cleaned[4].toInt() and 0xFF) or
+                ((cleaned[5].toInt() and 0xFF) shl 8) or
+                ((cleaned[6].toInt() and 0xFF) shl 16) or
+                ((cleaned[7].toInt() and 0xFF) shl 24)
+            assertEquals(cleaned.size - 8, riffSize)
+            val vp8xIndex = indexOfBytes(cleaned, ascii("VP8X"))
+            assertTrue(vp8xIndex >= 0)
+            assertEquals(0x10, cleaned[vp8xIndex + 8].toInt() and 0xFF)
+        } finally {
+            file.delete()
         }
     }
 }

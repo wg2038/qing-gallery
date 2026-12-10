@@ -26,6 +26,20 @@ import org.robolectric.shadows.ShadowContentResolver
 class SystemMediaRequestsTest {
 
     @Test
+    fun `matchTrashedOnlyArgs uses MATCH_ONLY while matchTrashedArgs keeps MATCH_INCLUDE`() {
+        assertEquals(
+            MediaStore.MATCH_ONLY,
+            SystemMediaRequests.matchTrashedOnlyArgs()
+                .getInt(MediaStore.QUERY_ARG_MATCH_TRASHED, -1),
+        )
+        assertEquals(
+            MediaStore.MATCH_INCLUDE,
+            SystemMediaRequests.matchTrashedArgs()
+                .getInt(MediaStore.QUERY_ARG_MATCH_TRASHED, -1),
+        )
+    }
+
+    @Test
     fun `direct write helpers return false when MANAGE_MEDIA is ungranted`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sampleUri = "content://media/external/images/media/101".toUri()

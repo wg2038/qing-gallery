@@ -32,7 +32,10 @@ uniform float uGrainSize;
 uniform float uGrainChroma;
 
 float opticalHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec2 q = mod(p, 512.0);
+  vec3 p3 = fract(vec3(q.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 
 half4 main(float2 coord) {
@@ -45,7 +48,10 @@ half4 main(float2 coord) {
   float vignetteFactor = 1.0 - uVigStrength * pow(max(falloff, 0.0001), 2.2);
 
   half4 src = uContent.eval(coord);
-  vec3 rgb = src.rgb * vignetteFactor;
+  // uContent returns premultiplied alpha; undo that before the matrix and
+  // shadow lift so transparent PNG/WebP pixels get no colour halo.
+  vec3 rgb = src.a > 0.0001 ? vec3(src.rgb) / float(src.a) : vec3(0.0);
+  rgb *= vignetteFactor;
   rgb = (uColorMatrix * vec4(rgb, 1.0)).rgb;
 
   float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -54,19 +60,20 @@ half4 main(float2 coord) {
   float shMask = 1.0 - smoothstep(0.0, 0.30, luma);
   rgb += (vec3(uShLift) + uShTint) * shMask;
 
-  float grainLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  float blackMask = smoothstep(0.0, 0.03, grainLuma);
-  float grainDelta = (grainLuma - 0.48) / 0.32;
-  float midWeight = exp(-grainDelta * grainDelta);
-  float effGrain = uGrainIntensity * blackMask * midWeight;
-  vec2 block = floor(coord / max(uGrainSize, 0.001));
-  float g = opticalHash(block);
-  float nr = mix(g, opticalHash(block + vec2(3.7, 9.1)), uGrainChroma);
-  float nb = mix(g, opticalHash(block + vec2(19.19, 7.13)), uGrainChroma);
-  rgb += (vec3(nr, g, nb) - 0.5) * 2.0 * effGrain;
+  if (uGrainIntensity > 0.0005) {
+    float grainLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float blackMask = smoothstep(0.0, 0.03, grainLuma);
+    float grainDelta = (grainLuma - 0.48) / 0.32;
+    float midWeight = exp(-grainDelta * grainDelta);
+    float effGrain = uGrainIntensity * blackMask * midWeight;
+    vec2 block = mod(floor(coord / max(uGrainSize, 0.001)), 1024.0);
+    float g = opticalHash(block);
+    float nr = mix(g, opticalHash(block + vec2(3.7, 9.1)), uGrainChroma);
+    float nb = mix(g, opticalHash(block + vec2(19.19, 7.13)), uGrainChroma);
+    rgb += (vec3(nr, g, nb) - 0.5) * 2.0 * effGrain;
+  }
 
-  rgb = clamp(rgb, 0.0, 1.0);
-  return half4(rgb.r, rgb.g, rgb.b, src.a);
+  return half4(clamp(rgb, 0.0, 1.0) * float(src.a), src.a);
 }
 """
 
@@ -85,7 +92,11 @@ void main() {
 """
 
     const val GLSL_FRAGMENT_SHADER: String = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D uTexSampler;
 uniform mat4 uColorMatrix;
 uniform vec2 uInputSize;
@@ -101,7 +112,10 @@ uniform float uTime;
 varying vec2 vTexSamplingCoord;
 
 float opticalHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec2 q = mod(p, 512.0);
+  vec3 p3 = fract(vec3(q.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 
 void main() {
@@ -123,17 +137,23 @@ void main() {
   float shMask = 1.0 - smoothstep(0.0, 0.30, luma);
   rgb += (vec3(uShLift) + uShTint) * shMask;
 
-  float grainLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  float blackMask = smoothstep(0.0, 0.03, grainLuma);
-  float grainDelta = (grainLuma - 0.48) / 0.32;
-  float midWeight = exp(-grainDelta * grainDelta);
-  float effGrain = uGrainIntensity * blackMask * midWeight;
-  vec2 frameSeed = vec2(floor(uTime * 24.0) * 17.0, floor(uTime * 24.0) * 29.0);
-  vec2 block = floor(uv * uInputSize / max(uGrainSize, 0.001)) + frameSeed;
-  float g = opticalHash(block);
-  float nr = mix(g, opticalHash(block + vec2(3.7, 9.1)), uGrainChroma);
-  float nb = mix(g, opticalHash(block + vec2(19.19, 7.13)), uGrainChroma);
-  rgb += (vec3(nr, g, nb) - 0.5) * 2.0 * effGrain;
+  if (uGrainIntensity > 0.0005) {
+    float grainLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float blackMask = smoothstep(0.0, 0.03, grainLuma);
+    float grainDelta = (grainLuma - 0.48) / 0.32;
+    float midWeight = exp(-grainDelta * grainDelta);
+    float effGrain = uGrainIntensity * blackMask * midWeight;
+    // Reduce the time/frame/block coordinates before any large multipliers
+    // so even an fp16 mediump fallback stays far below overflow; the old
+    // unbounded sin hash turned those coordinates into Inf/NaN on such GPUs.
+    float frameIndex = mod(floor(mod(uTime, 1024.0) * 24.0), 1024.0);
+    vec2 frameSeed = mod(vec2(frameIndex * 17.0, frameIndex * 29.0), 1024.0);
+    vec2 block = mod(floor(uv * uInputSize / max(uGrainSize, 0.001)) + frameSeed, 1024.0);
+    float g = opticalHash(block);
+    float nr = mix(g, opticalHash(block + vec2(3.7, 9.1)), uGrainChroma);
+    float nb = mix(g, opticalHash(block + vec2(19.19, 7.13)), uGrainChroma);
+    rgb += (vec3(nr, g, nb) - 0.5) * 2.0 * effGrain;
+  }
 
   gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), src.a);
 }

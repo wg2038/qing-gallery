@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.ui.security
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -25,6 +27,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.res.stringResource
 import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
@@ -117,13 +123,6 @@ fun AppLockOverlay(
         errorMessage
     }
 
-    // Allow Android 14+ predictive Back-to-Home when at a root destination;
-    // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
-    RootDestinationBackHandler(
-        isAtRootDestination = isAtRootDestination,
-        onBack = { activity?.moveTaskToBack(true) },
-    )
-
     val launchBiometric = {
         if (canBiometric && activity != null) {
             BiometricAuthHelper.authenticate(
@@ -192,44 +191,85 @@ fun AppLockOverlay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        // Consume every change so no touch ever leaks to the unlocked UI beneath.
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
+    // The lock shield must live in its own Window: Dialog, AlertDialog,
+    // ModalBottomSheet and DropdownMenu content sits in separate Windows above
+    // the Activity window, so a sibling Box here could be covered (and left
+    // interactive) by any popup opened before the app locked.
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            dialogWindow?.let { window ->
+                // FLAG_SECURE for the Dialog window itself; SecureWindowEffect()
+                // above keeps the main Activity window protected as well.
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                window.setDimAmount(0f)
+                window.attributes = window.attributes.apply {
+                    width = WindowManager.LayoutParams.MATCH_PARENT
+                    height = WindowManager.LayoutParams.MATCH_PARENT
+                    dimAmount = 0f
                 }
             }
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
-        PinKeypadPanel(
-            title = stringResource(R.string.app_lock_title),
-            subtitle = stringResource(
-                if (canBiometric) R.string.app_lock_subtitle else R.string.app_lock_subtitle_pin_only,
-            ),
-            pin = pin,
-            errorMessage = displayedError,
-            showBiometricButton = canBiometric,
-            // The 4th digit auto-verifies, so the redundant unlock button stays hidden.
-            showActionButton = false,
-            shakeTrigger = shakeTrigger,
-            onPinChange = { next ->
-                if (lockoutSecondsLeft == 0) {
-                    pin = next
-                    errorMessage = null
-                }
-            },
-            onSubmitPin = submitPin,
-            onBiometricClick = launchBiometric,
+            onDispose {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+
+        // Allow Android 14+ predictive Back-to-Home when at a root destination;
+        // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
+        // Inside the Dialog this BackHandler intercepts Back without dismissing
+        // the Dialog or mutating the underlying route stack.
+        RootDestinationBackHandler(
+            isAtRootDestination = isAtRootDestination,
+            onBack = { activity?.moveTaskToBack(true) },
         )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            // Consume every change so no touch ever leaks to the unlocked UI beneath.
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            PinKeypadPanel(
+                title = stringResource(R.string.app_lock_title),
+                subtitle = stringResource(
+                    if (canBiometric) R.string.app_lock_subtitle else R.string.app_lock_subtitle_pin_only,
+                ),
+                pin = pin,
+                errorMessage = displayedError,
+                showBiometricButton = canBiometric,
+                // The 4th digit auto-verifies, so the redundant unlock button stays hidden.
+                showActionButton = false,
+                shakeTrigger = shakeTrigger,
+                onPinChange = { next ->
+                    if (lockoutSecondsLeft == 0) {
+                        pin = next
+                        errorMessage = null
+                    }
+                },
+                onSubmitPin = submitPin,
+                onBiometricClick = launchBiometric,
+            )
+        }
     }
 }
 

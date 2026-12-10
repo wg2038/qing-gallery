@@ -528,6 +528,20 @@ class ImageEditorMathTest {
             assertTrue(shader.contains("uColorMatrix * vec4(rgb, 1.0)"))
         }
         assertTrue(agsl.contains("uContent.eval(coord)"))
+        // fp16 mediump safety: no overflowing sin hash, highp when available,
+        // grain skipped entirely when intensity is (near) zero.
+        listOf(agsl, glsl).forEach { shader ->
+            assertFalse(shader.contains("43758.5453123"))
+            assertFalse(shader.contains("sin(dot(p"))
+            assertTrue(shader.contains("vec2 q = mod(p, 512.0)"))
+            assertTrue(shader.contains("if (uGrainIntensity > 0.0005)"))
+        }
+        assertTrue(glsl.contains("GL_FRAGMENT_PRECISION_HIGH"))
+        assertTrue(glsl.contains("precision highp float;"))
+        assertTrue(glsl.contains("mod(floor(mod(uTime, 1024.0) * 24.0), 1024.0)"))
+        // AGSL unpremultiplies the sampled content and re-premultiplies on return.
+        assertTrue(agsl.contains("src.a > 0.0001 ? vec3(src.rgb) / float(src.a) : vec3(0.0)"))
+        assertTrue(agsl.contains("return half4(clamp(rgb, 0.0, 1.0) * float(src.a), src.a);"))
         assertTrue(glsl.contains("texture2D(uTexSampler, uv)"))
         assertTrue(glsl.contains("varying vec2 vTexSamplingCoord"))
         assertTrue(OpticalShader.GLSL_VERTEX_SHADER.contains("attribute vec4 aFramePosition"))
