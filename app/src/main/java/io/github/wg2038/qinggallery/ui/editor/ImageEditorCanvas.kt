@@ -4,11 +4,18 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -34,7 +41,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
@@ -64,6 +76,9 @@ fun ImageEditorCanvas(
     onCropDrag: (CropHandle, Float, Float) -> Unit,
     onStrokeCommitted: (List<NormalizedPoint>) -> Unit,
     onCanvasInteraction: () -> Unit = {},
+    comparePillVisible: Boolean = false,
+    compareLabelRes: Int? = null,
+    onCompareChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val activeBitmap = if (isComparingOriginal) originalBitmap else stageBitmap
@@ -78,6 +93,7 @@ fun ImageEditorCanvas(
     val latestOnCropDrag by rememberUpdatedState(onCropDrag)
     val latestOnCommit by rememberUpdatedState(onStrokeCommitted)
     val latestOnCanvasInteraction by rememberUpdatedState(onCanvasInteraction)
+    val latestOnCompareChanged by rememberUpdatedState(onCompareChanged)
     // pointerInput only restarts on its keys, so the drag handler must read
     // the tool through an updated-state delegate instead of capturing it.
     val latestMarkupTool by rememberUpdatedState(markupTool)
@@ -223,6 +239,42 @@ fun ImageEditorCanvas(
                             tool = markupTool,
                             colorArgb = markupColorArgb,
                             widthFraction = markupWidthFraction,
+                        )
+                    }
+                }
+            }
+
+            // Anchored inside the fitted image bounds so the pill never
+            // straddles the image edge on tall or narrow previews.
+            if (comparePillVisible && compareLabelRes != null) {
+                Surface(
+                    shape = QingShapeTokens.Pill,
+                    color = Color.Black.copy(alpha = 0.56f),
+                    contentColor = Color.White,
+                    shadowElevation = 2.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 12.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    latestOnCompareChanged(true)
+                                    tryAwaitRelease()
+                                    latestOnCompareChanged(false)
+                                },
+                            )
+                        },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = stringResource(compareLabelRes),
+                            style = MaterialTheme.typography.labelMedium.emphasized(),
                         )
                     }
                 }

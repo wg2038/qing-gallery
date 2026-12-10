@@ -2,17 +2,12 @@
 
 package io.github.wg2038.qinggallery.core.designsystem.component
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -23,12 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
@@ -99,14 +95,6 @@ fun QingExpressiveSlider(
 
 @Composable
 private fun QingExpressiveThumb(isDragging: Boolean, enabled: Boolean) {
-    val width by animateDpAsState(
-        targetValue = if (isDragging) 10.dp else 5.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "qing_expressive_slider_thumb_width",
-    )
     val color = if (enabled) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -114,7 +102,7 @@ private fun QingExpressiveThumb(isDragging: Boolean, enabled: Boolean) {
     }
     Box(
         modifier = Modifier
-            .size(width = width, height = 28.dp)
+            .size(width = 4.dp, height = 38.dp)
             .clip(RoundedCornerShape(50))
             .background(color),
     )
@@ -134,8 +122,6 @@ private fun QingExpressiveTrack(
 
     val thumbFraction = fractionOf(state.value)
     val centerFraction = centerValue?.let { fractionOf(it) } ?: 0f
-    val activeStart = min(centerFraction, thumbFraction)
-    val activeEnd = max(centerFraction, thumbFraction)
 
     val inactiveColor = if (enabled) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -147,57 +133,97 @@ private fun QingExpressiveTrack(
     } else {
         MaterialTheme.colorScheme.outline
     }
+    val activeDotColor = if (enabled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val inactiveDotColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
 
-    BoxWithConstraints(
+    Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(20.dp),
+            .height(38.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(50))
-                .background(inactiveColor),
-        )
-        if (activeEnd > activeStart) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset {
-                        IntOffset(
-                            x = (activeStart * maxWidth.toPx()).roundToInt(),
-                            y = 0,
-                        )
-                    }
-                    .width(maxWidth * (activeEnd - activeStart))
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(activeColor),
+        val trackHeightPx = 16.dp.toPx()
+        val halfTrack = trackHeightPx / 2f
+        val centerY = size.height / 2f
+        // Horizontal safety margin: thumbWidth / 2 + 2.dp, so the rounded
+        // track end caps stay intact when the thumb sits at either extreme.
+        val insetPx = 4.dp.toPx()
+        val leftEdge = insetPx
+        val rightEdge = size.width - insetPx
+        val usable = (rightEdge - leftEdge).coerceAtLeast(0f)
+        fun xFor(fraction: Float): Float = leftEdge + fraction.coerceIn(0f, 1f) * usable
+
+        val gapPx = 6.dp.toPx()
+        val outerRadius = 8.dp.toPx()
+        val innerRadius = 2.dp.toPx()
+        val thumbX = xFor(thumbFraction)
+
+        fun segment(startX: Float, endX: Float, startRadius: Float, endRadius: Float, color: Color) {
+            val widthPx = endX - startX
+            if (widthPx < 0.5f) return
+            val startR = minOf(startRadius, halfTrack, widthPx / 2f)
+            val endR = minOf(endRadius, halfTrack, widthPx / 2f)
+            val top = centerY - halfTrack
+            val bottom = centerY + halfTrack
+            val path = Path().apply {
+                moveTo(startX + startR, top)
+                lineTo(endX - endR, top)
+                arcTo(Rect(endX - 2f * endR, top, endX, bottom), -90f, 90f, false)
+                lineTo(endX, bottom - endR)
+                arcTo(Rect(endX - 2f * endR, top, endX, bottom), 0f, 90f, false)
+                lineTo(startX + startR, bottom)
+                arcTo(Rect(startX, top, startX + 2f * startR, bottom), 90f, 90f, false)
+                lineTo(startX, top + startR)
+                arcTo(Rect(startX, top, startX + 2f * startR, bottom), 180f, 90f, false)
+                close()
+            }
+            drawPath(path, color)
+        }
+
+        // Inactive track runs on both sides of the thumb gap.
+        segment(leftEdge, thumbX - gapPx, outerRadius, innerRadius, inactiveColor)
+        segment(thumbX + gapPx, rightEdge, innerRadius, outerRadius, inactiveColor)
+
+        // Active track runs from the centre stop (or the start edge for
+        // unidirectional sliders) toward the thumb, never entering the gap.
+        val centerX = xFor(centerFraction)
+        if (thumbFraction > centerFraction) {
+            segment(
+                startX = centerX,
+                endX = thumbX - gapPx,
+                startRadius = if (centerFraction == 0f) outerRadius else innerRadius,
+                endRadius = innerRadius,
+                color = activeColor,
+            )
+        } else if (thumbFraction < centerFraction) {
+            segment(
+                startX = thumbX + gapPx,
+                endX = centerX,
+                startRadius = innerRadius,
+                endRadius = innerRadius,
+                color = activeColor,
             )
         }
+
         if (stopCount > 1) {
-            val onActiveDot = MaterialTheme.colorScheme.onPrimary
-            val onInactiveDot = MaterialTheme.colorScheme.primary
+            val activeMin = minOf(centerFraction, thumbFraction)
+            val activeMax = maxOf(centerFraction, thumbFraction)
             for (index in 0 until stopCount) {
                 val dotFraction = index.toFloat() / (stopCount - 1).toFloat()
-                val isActive = dotFraction >= activeStart - 0.001f &&
-                    dotFraction <= activeEnd + 0.001f &&
-                    activeEnd > activeStart
-                val dotColor: Color = if (isActive && enabled) onActiveDot else onInactiveDot
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset {
-                            IntOffset(
-                                x = (dotFraction * maxWidth.toPx()).roundToInt() - 2.dp.roundToPx() / 2,
-                                y = 0,
-                            )
-                        }
-                        .size(4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(dotColor),
+                val isActive = activeMax > activeMin &&
+                    dotFraction >= activeMin - 0.001f &&
+                    dotFraction <= activeMax + 0.001f
+                drawCircle(
+                    color = if (isActive) activeDotColor else inactiveDotColor,
+                    radius = 2.dp.toPx(),
+                    center = Offset(xFor(dotFraction), centerY),
                 )
             }
         }

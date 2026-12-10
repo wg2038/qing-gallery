@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -98,29 +99,48 @@ fun EditorTopBarActionGroup(
         ),
         modifier = modifier,
     ) {
-        Surface(
-            shape = QingShapeTokens.Pill,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shadowElevation = 1.dp,
-            tonalElevation = 0.dp,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        // Every top-bar segment is exactly 44.dp tall: a lone reset is a
+        // plain 44.dp circle matching the back button, while undo/redo/reset
+        // together share one 44.dp capsule.
+        if (showUndoRedo) {
+            Surface(
+                shape = QingShapeTokens.Pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shadowElevation = 1.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier.height(44.dp),
             ) {
-                if (showUndoRedo) {
-                    IconButton(enabled = undoEnabled, onClick = onUndo) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) {
+                    IconButton(
+                        enabled = undoEnabled,
+                        onClick = onUndo,
+                        modifier = Modifier.size(40.dp),
+                    ) {
                         Icon(QingIcons.Undo, contentDescription = stringResource(R.string.editor_undo))
                     }
-                    IconButton(enabled = redoEnabled, onClick = onRedo) {
+                    IconButton(
+                        enabled = redoEnabled,
+                        onClick = onRedo,
+                        modifier = Modifier.size(40.dp),
+                    ) {
                         Icon(QingIcons.Redo, contentDescription = stringResource(R.string.editor_redo))
                     }
+                    IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) {
+                        Icon(QingIcons.Restart, contentDescription = stringResource(R.string.editor_reset))
+                    }
                 }
-                IconButton(onClick = onReset) {
-                    Icon(QingIcons.Restart, contentDescription = stringResource(R.string.editor_reset))
-                }
+            }
+        } else {
+            FilledTonalIconButton(
+                onClick = onReset,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(QingIcons.Restart, contentDescription = stringResource(R.string.editor_reset))
             }
         }
     }
@@ -190,7 +210,10 @@ fun ImageEditorScreen(
                     )
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = requestExit) {
+                    FilledTonalIconButton(
+                        onClick = requestExit,
+                        modifier = Modifier.size(44.dp),
+                    ) {
                         Icon(QingIcons.Back, contentDescription = stringResource(R.string.viewer_back))
                     }
                 },
@@ -199,7 +222,9 @@ fun ImageEditorScreen(
                         enabled = !state.isLoading && !state.isSaving && state.selectedMedia != null,
                         onClick = { viewModel.onIntent(ImageEditorIntent.SaveCopyClicked) },
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-                        modifier = Modifier.padding(end = 8.dp),
+                        modifier = Modifier
+                            .height(44.dp)
+                            .padding(end = 8.dp),
                     ) {
                         if (state.isSaving) {
                             QingMorphingIndicator(
@@ -301,47 +326,18 @@ fun ImageEditorScreen(
                                 viewModel.onIntent(ImageEditorIntent.SetMarkupPaletteExpanded(false))
                             }
                         },
+                        comparePillVisible = state.hasAnyEdits,
+                        compareLabelRes = if (state.isComparingOriginal) {
+                            R.string.editor_original_badge
+                        } else {
+                            R.string.editor_hold_compare
+                        },
+                        onCompareChanged = { active ->
+                            viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(active))
+                        },
                         modifier = Modifier.padding(14.dp),
                     )
 
-                    if (state.hasAnyEdits) {
-                        Surface(
-                            shape = QingShapeTokens.Pill,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
-                            color = if (state.isComparingOriginal) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(18.dp)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(true))
-                                            tryAwaitRelease()
-                                            viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(false))
-                                        },
-                                    )
-                                },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(QingIcons.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = stringResource(
-                                        if (state.isComparingOriginal) R.string.editor_original_badge else R.string.editor_hold_compare,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium.emphasized(),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
