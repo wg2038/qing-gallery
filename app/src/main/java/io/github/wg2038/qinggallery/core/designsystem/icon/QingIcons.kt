@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -160,6 +162,8 @@ object QingIcons {
     val Undo: ImageVector get() = Icons.AutoMirrored.Rounded.Undo
     val Redo: ImageVector get() = Icons.AutoMirrored.Rounded.Redo
     val Compare: ImageVector get() = Icons.Rounded.Compare
+    val ExpandLess: ImageVector get() = Icons.Rounded.ExpandLess
+    val ExpandMore: ImageVector get() = Icons.Rounded.ExpandMore
     val Save: ImageVector get() = Icons.Rounded.Save
     val Trim: ImageVector get() = Icons.Rounded.ContentCut
     val CaptureFrame: ImageVector get() = Icons.Rounded.PhotoCamera

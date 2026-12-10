@@ -214,7 +214,6 @@
     <string name="toolbox_choose_video">選擇一段影片</string>
     <string name="toolbox_no_media_available">目前圖庫沒有可選媒體。</string>
 
-    <string name="editor_title">圖片編輯器</string>
     <string name="editor_exit_title">放棄修改？</string>
     <string name="editor_exit_message">現在離開編輯器，所做的修改將不會保留。</string>
     <string name="editor_exit_confirm">離開</string>
@@ -227,10 +226,10 @@
     <string name="editor_pick_prompt">請選擇要編輯的照片</string>
     <string name="editor_hold_compare">長按對比原圖</string>
     <string name="editor_original_badge">原圖</string>
-    <string name="editor_tab_crop">裁切校正</string>
+    <string name="editor_tab_crop">裁切</string>
     <string name="editor_tab_adjust">調色</string>
     <string name="editor_tab_filters">濾鏡</string>
-    <string name="editor_tab_markup">標註遮罩</string>
+    <string name="editor_tab_markup">標註</string>
     <string name="editor_rotate">順時針旋轉 90°</string>
     <string name="editor_flip">水平翻轉</string>
     <string name="editor_aspect_free">自由</string>
@@ -249,7 +248,7 @@
     <string name="editor_filter_category_film">膠片</string>
     <string name="editor_filter_category_classic">經典</string>
     <string name="editor_filter_intensity">強度</string>
-    <string name="editor_filter_intensity_value">%1$d%%</string>
+    <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·經典</string>
     <string name="editor_filter_l_vivid">L·生動</string>
     <string name="editor_filter_l_monochrom">L·黑白</string>
@@ -272,9 +271,8 @@
     <string name="editor_tool_rect">矩形</string>
     <string name="editor_tool_arrow">箭頭</string>
     <string name="editor_tool_mosaic">馬賽克遮罩</string>
-    <string name="editor_mosaic_hint">塗抹需要遮擋或模糊的局部區域</string>
+    <string name="editor_markup_color">顏色</string>
 
-    <string name="video_editor_title">影片剪輯與擷取畫格</string>
     <string name="video_pick_prompt">請選擇一段影片進行裁切或擷取畫格</string>
     <string name="video_extract_frame">擷取畫格</string>
     <string name="video_export_clip">匯出影片</string>

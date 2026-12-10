@@ -186,6 +186,41 @@ class VideoEditorContractTest {
     }
 
     @Test
+    fun `video bipolar adjustments roundtrip through discrete steps`() {
+        VideoAdjustKind.entries.forEach { kind ->
+            val range = videoAdjustmentRange(kind)
+            val default = videoAdjustmentValue(EditorAdjustments(), kind)
+            for (step in -5..5) {
+                val value = ImageEditorMath.bipolarValueForStep(
+                    step,
+                    range.start,
+                    range.endInclusive,
+                    default,
+                )
+                assertEquals(
+                    step,
+                    ImageEditorMath.bipolarStepForValue(value, range.start, range.endInclusive, default),
+                )
+            }
+            assertEquals(
+                range.start,
+                ImageEditorMath.bipolarValueForStep(-5, range.start, range.endInclusive, default),
+                0.0001f,
+            )
+            assertEquals(
+                range.endInclusive,
+                ImageEditorMath.bipolarValueForStep(5, range.start, range.endInclusive, default),
+                0.0001f,
+            )
+            assertEquals(
+                default,
+                ImageEditorMath.bipolarValueForStep(0, range.start, range.endInclusive, default),
+                0.0001f,
+            )
+        }
+    }
+
+    @Test
     fun `export resolution caps the long edge, respects rotation, and never upscales`() {
         assertNull(resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.ORIGINAL))
         assertEquals(

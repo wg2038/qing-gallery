@@ -19,6 +19,7 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
+import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -178,8 +179,20 @@ class ImageEditorViewModel(
             is ImageEditorIntent.SelectFilterCategory -> {
                 setState { copy(filterCategory = intent.category) }
             }
-            is ImageEditorIntent.SelectMarkupTool -> setState { copy(markupTool = intent.tool) }
-            is ImageEditorIntent.SelectMarkupColor -> setState { copy(markupColorArgb = intent.argb) }
+            is ImageEditorIntent.SelectMarkupTool -> setState {
+                copy(
+                    markupTool = intent.tool,
+                    // The mosaic tool has no colour, so its palette never floats.
+                    markupPaletteExpanded = markupPaletteExpanded &&
+                        intent.tool != MarkupTool.MOSAIC_BLUR,
+                )
+            }
+            is ImageEditorIntent.SelectMarkupColor -> setState {
+                copy(markupColorArgb = intent.argb, markupPaletteExpanded = false)
+            }
+            is ImageEditorIntent.SetMarkupPaletteExpanded -> {
+                setState { copy(markupPaletteExpanded = intent.expanded) }
+            }
             is ImageEditorIntent.SetMarkupWidth -> {
                 setState { copy(markupWidthFraction = intent.widthFraction.coerceIn(0.006f, 0.045f)) }
             }
@@ -229,6 +242,7 @@ class ImageEditorViewModel(
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
                         filterCategory = EditorFilterCategory.ALL,
+                        markupPaletteExpanded = false,
                         strokes = emptyList(),
                         redoStrokes = emptyList(),
                         colorMatrix4x5 = defaultMatrix,
@@ -254,6 +268,7 @@ class ImageEditorViewModel(
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
                 filterCategory = EditorFilterCategory.ALL,
+                markupPaletteExpanded = false,
                 strokes = emptyList(),
                 redoStrokes = emptyList(),
                 colorMatrix4x5 = ImageEditorMath.buildCombinedColorMatrix4x5(

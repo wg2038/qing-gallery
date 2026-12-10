@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class CropAspectPreset(val ratio: Float?) {
@@ -517,6 +518,106 @@ object ImageEditorMath {
 
     fun presetsForCategory(category: EditorFilterCategory): List<EditorFilterPreset> =
         EditorFilterPreset.entries.filter { it.matchesCategory(category) }
+
+    // ---- Discrete slider steps (QingExpressiveSlider units) ----
+
+    /** Filter intensity lives on 0..10 steps; step 10 is the full preset. */
+    fun filterIntensityToStep(intensity: Float): Int =
+        (intensity.coerceIn(0f, 1f) * 10f).roundToInt()
+
+    fun filterIntensityForStep(step: Int): Float = step.coerceIn(0, 10) / 10f
+
+    /** Brush/mosaic widths for steps 1..5, thinnest first. */
+    val markupWidthStepValues: List<Float> = listOf(0.006f, 0.012f, 0.020f, 0.030f, 0.040f)
+
+    fun markupWidthStepForValue(widthFraction: Float): Int {
+        var bestStep = 1
+        var bestDistance = Float.MAX_VALUE
+        markupWidthStepValues.forEachIndexed { index, stepValue ->
+            val distance = abs(widthFraction - stepValue)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                bestStep = index + 1
+            }
+        }
+        return bestStep
+    }
+
+    fun markupWidthForStep(step: Int): Float =
+        markupWidthStepValues[step.coerceIn(1, markupWidthStepValues.size) - 1]
+
+    /**
+     * Bipolar adjustment on -5..+5 steps around [defaultValue]. The two sides
+     * scale by their own spans so asymmetric ranges (contrast) still land
+     * exactly on the range ends at the outermost steps.
+     */
+    fun bipolarValueForStep(
+        step: Int,
+        rangeStart: Float,
+        rangeEnd: Float,
+        defaultValue: Float,
+    ): Float {
+        val clamped = step.coerceIn(-5, 5)
+        return when {
+            clamped < 0 -> defaultValue + (clamped / 5f) * (defaultValue - rangeStart)
+            clamped > 0 -> defaultValue + (clamped / 5f) * (rangeEnd - defaultValue)
+            else -> defaultValue
+        }
+    }
+
+    fun bipolarStepForValue(
+        value: Float,
+        rangeStart: Float,
+        rangeEnd: Float,
+        defaultValue: Float,
+    ): Int {
+        val fractional = when {
+            value < defaultValue ->
+                (value - defaultValue) / (defaultValue - rangeStart).coerceAtLeast(0.0001f) * 5f
+            value > defaultValue ->
+                (value - defaultValue) / (rangeEnd - defaultValue).coerceAtLeast(0.0001f) * 5f
+            else -> 0f
+        }
+        return fractional.roundToInt().coerceIn(-5, 5)
+    }
+
+    /** Unidirectional adjustment (sharpness) on 0..[maxStep] steps. */
+    fun unidirectionalValueForStep(
+        step: Int,
+        rangeStart: Float,
+        rangeEnd: Float,
+        maxStep: Int = 5,
+    ): Float = rangeStart + (step.coerceIn(0, maxStep) / maxStep.toFloat()) * (rangeEnd - rangeStart)
+
+    fun unidirectionalStepForValue(
+        value: Float,
+        rangeStart: Float,
+        rangeEnd: Float,
+        maxStep: Int = 5,
+    ): Int {
+        val span = (rangeEnd - rangeStart).coerceAtLeast(0.0001f)
+        return (((value - rangeStart) / span) * maxStep).roundToInt().coerceIn(0, maxStep)
+    }
+
+    /**
+     * Straighten magnet: an unsnapped drag locks to 0 inside
+     * [enterThreshold]; a locked drag stays at 0 until the raw drag passes
+     * [exitThreshold], then releases to the raw value. Returns the value to
+     * emit and the new lock state.
+     */
+    fun straightenWithMagnet(
+        rawDegrees: Float,
+        locked: Boolean,
+        enterThreshold: Float = 1.5f,
+        exitThreshold: Float = 2.5f,
+    ): Pair<Float, Boolean> {
+        val raw = rawDegrees.coerceIn(-45f, 45f)
+        return if (locked) {
+            if (abs(raw) <= exitThreshold) 0f to true else raw to false
+        } else {
+            if (abs(raw) <= enterThreshold) 0f to true else raw to false
+        }
+    }
 
     /**
      * The intensity-scaled nonlinear shader terms for [preset], or null when

@@ -18,8 +18,8 @@ import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
 
 enum class EditorTab {
     CROP,
-    ADJUST,
     FILTER,
+    ADJUST,
     MARKUP,
 }
 
@@ -50,6 +50,7 @@ data class ImageEditorUiState(
     val markupTool: MarkupTool = MarkupTool.BRUSH,
     val markupColorArgb: Int = "#FF5252".toColorInt(),
     val markupWidthFraction: Float = 0.014f,
+    val markupPaletteExpanded: Boolean = false,
     val strokes: List<MarkupStroke> = emptyList(),
     val redoStrokes: List<MarkupStroke> = emptyList(),
     val originalBitmap: Bitmap? = null,
@@ -102,6 +103,7 @@ sealed interface ImageEditorIntent : UiIntent {
     data class SelectMarkupTool(val tool: MarkupTool) : ImageEditorIntent
     data class SelectMarkupColor(val argb: Int) : ImageEditorIntent
     data class SetMarkupWidth(val widthFraction: Float) : ImageEditorIntent
+    data class SetMarkupPaletteExpanded(val expanded: Boolean) : ImageEditorIntent
     data class CommitStroke(val points: List<NormalizedPoint>) : ImageEditorIntent
     data object UndoStroke : ImageEditorIntent
     data object RedoStroke : ImageEditorIntent

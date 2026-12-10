@@ -229,7 +229,6 @@
     <string name="toolbox_choose_video">Choose a video</string>
     <string name="toolbox_no_media_available">No matching media found on device.</string>
 
-    <string name="editor_title">Photo Editor</string>
 <string name="editor_exit_title">Discard changes?</string>
 <string name="editor_exit_message">Your edits will be lost if you leave the editor now.</string>
 <string name="editor_exit_confirm">Leave</string>
@@ -271,7 +270,7 @@
     <string name="editor_filter_category_film">Film</string>
     <string name="editor_filter_category_classic">Classic</string>
     <string name="editor_filter_intensity">Intensity</string>
-    <string name="editor_filter_intensity_value">%1$d%%</string>
+    <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·Classic</string>
     <string name="editor_filter_l_vivid">L·Vivid</string>
     <string name="editor_filter_l_monochrom">L·Mono</string>
@@ -294,9 +293,8 @@
     <string name="editor_tool_rect">Box</string>
     <string name="editor_tool_arrow">Arrow</string>
     <string name="editor_tool_mosaic">Mosaic Blur</string>
-    <string name="editor_mosaic_hint">Drag over sensitive areas to pixelate</string>
+    <string name="editor_markup_color">Color</string>
 
-    <string name="video_editor_title">Video Studio</string>
     <string name="video_pick_prompt">Select a video to trim or capture frames</string>
     <string name="video_extract_frame">Frame</string>
     <string name="video_export_clip">Export</string>

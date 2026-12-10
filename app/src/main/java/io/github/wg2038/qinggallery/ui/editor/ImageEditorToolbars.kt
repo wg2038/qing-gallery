@@ -1,7 +1,18 @@
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,9 +23,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,29 +33,37 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingEditorHaptics
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveSlider
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -57,12 +76,58 @@ import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import kotlin.math.roundToInt
 
+/** Morphing option chip: squircle when idle, full pill on secondaryContainer when selected. */
+@Composable
+private fun MorphingOptionChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    val cornerPercent by animateFloatAsState(
+        targetValue = if (selected) 50f else 28f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "morphing_chip_corner",
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(cornerPercent),
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 fun ImageEditorControlsPanel(
     state: ImageEditorUiState,
     onIntent: (ImageEditorIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = QingShapeTokens.SheetTop,
@@ -75,19 +140,32 @@ fun ImageEditorControlsPanel(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
-            when (state.activeTab) {
-                EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
-                EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
-                EditorTab.FILTER -> EditorFilterControls(
-                    thumbBitmap = state.filterThumbBitmap,
-                    selectedPreset = state.filterPreset,
-                    filterIntensity = state.filterIntensity,
-                    selectedCategory = state.filterCategory,
-                    onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
-                    onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
-                    onIntensityChange = { onIntent(ImageEditorIntent.SetFilterIntensity(it)) },
-                )
-                EditorTab.MARKUP -> MarkupControls(state, onIntent)
+            AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = {
+                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                        slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 12 })
+                        .togetherWith(
+                            fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { -it / 12 },
+                        )
+                },
+                label = "editor_tab_panel",
+            ) { tab ->
+                when (tab) {
+                    EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
+                    EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
+                    EditorTab.FILTER -> EditorFilterControls(
+                        thumbBitmap = state.filterThumbBitmap,
+                        selectedPreset = state.filterPreset,
+                        filterIntensity = state.filterIntensity,
+                        selectedCategory = state.filterCategory,
+                        onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
+                        onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
+                        onIntensityChange = { onIntent(ImageEditorIntent.SetFilterIntensity(it)) },
+                    )
+                    EditorTab.MARKUP -> MarkupControls(state, onIntent)
+                }
             }
 
             Row(
@@ -104,7 +182,10 @@ fun ImageEditorControlsPanel(
                     }
                     NavigationBarItem(
                         selected = state.activeTab == tab,
-                        onClick = { onIntent(ImageEditorIntent.SelectTab(tab)) },
+                        onClick = {
+                            QingEditorHaptics.confirm(view)
+                            onIntent(ImageEditorIntent.SelectTab(tab))
+                        },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(stringResource(labelRes), maxLines = 1) },
                     )
@@ -119,6 +200,11 @@ private fun CropAndGeometryControls(
     state: ImageEditorUiState,
     onIntent: (ImageEditorIntent) -> Unit,
 ) {
+    val view = LocalView.current
+    var straightenLocked by remember { mutableStateOf(false) }
+    var lastStraightenStep by remember {
+        mutableIntStateOf(state.transform.straightenDegrees.roundToInt())
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
@@ -134,16 +220,39 @@ private fun CropAndGeometryControls(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.width(38.dp),
             )
-            Slider(
+            QingExpressiveSlider(
                 value = state.transform.straightenDegrees,
-                onValueChange = { onIntent(ImageEditorIntent.SetStraighten(it)) },
+                onValueChange = { raw ->
+                    val wasLocked = straightenLocked
+                    val (mapped, nowLocked) = ImageEditorMath.straightenWithMagnet(raw, straightenLocked)
+                    straightenLocked = nowLocked
+                    val step = mapped.roundToInt()
+                    if (!wasLocked && nowLocked) {
+                        QingEditorHaptics.confirm(view)
+                        lastStraightenStep = step
+                    } else if (step != lastStraightenStep) {
+                        QingEditorHaptics.tick(view)
+                        lastStraightenStep = step
+                    }
+                    onIntent(ImageEditorIntent.SetStraighten(mapped))
+                },
                 valueRange = -45f..45f,
+                steps = 89,
+                centerValue = 0f,
+                stopIndicatorCount = 19,
+                hapticsEnabled = false,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { onIntent(ImageEditorIntent.Rotate90Clockwise) }) {
+            IconButton(onClick = {
+                QingEditorHaptics.confirm(view)
+                onIntent(ImageEditorIntent.Rotate90Clockwise)
+            }) {
                 Icon(QingIcons.RotateRight, contentDescription = stringResource(R.string.editor_rotate))
             }
-            IconButton(onClick = { onIntent(ImageEditorIntent.ToggleFlipHorizontal) }) {
+            IconButton(onClick = {
+                QingEditorHaptics.confirm(view)
+                onIntent(ImageEditorIntent.ToggleFlipHorizontal)
+            }) {
                 Icon(QingIcons.Flip, contentDescription = stringResource(R.string.editor_flip))
             }
         }
@@ -181,10 +290,13 @@ private fun CropAndGeometryControls(
                         CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
                         CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
                     }
-                    FilterChip(
+                    MorphingOptionChip(
                         selected = activePreset == preset,
-                        onClick = { onIntent(ImageEditorIntent.SelectCropPreset(preset)) },
-                        label = { Text(stringResource(labelRes)) },
+                        onClick = {
+                            QingEditorHaptics.tick(view)
+                            onIntent(ImageEditorIntent.SelectCropPreset(preset))
+                        },
+                        label = stringResource(labelRes),
                     )
                 }
             }
@@ -214,8 +326,15 @@ private fun AdjustmentsControls(
     state: ImageEditorUiState,
     onIntent: (ImageEditorIntent) -> Unit,
 ) {
+    val view = LocalView.current
     val kind = state.activeAdjustKind
     val (value, range, defaultVal) = adjustSpec(state.adjustments, kind)
+    val isBipolar = kind != AdjustSliderKind.SHARPNESS
+    val sliderStep = if (isBipolar) {
+        ImageEditorMath.bipolarStepForValue(value, range.start, range.endInclusive, defaultVal)
+    } else {
+        ImageEditorMath.unidirectionalStepForValue(value, range.start, range.endInclusive)
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -232,10 +351,20 @@ private fun AdjustmentsControls(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.width(42.dp),
             )
-            Slider(
-                value = value,
-                onValueChange = { onIntent(ImageEditorIntent.UpdateAdjustmentValue(kind, it)) },
-                valueRange = range,
+            QingExpressiveSlider(
+                value = sliderStep.toFloat(),
+                onValueChange = { stepFloat ->
+                    val step = stepFloat.roundToInt()
+                    val internal = if (isBipolar) {
+                        ImageEditorMath.bipolarValueForStep(step, range.start, range.endInclusive, defaultVal)
+                    } else {
+                        ImageEditorMath.unidirectionalValueForStep(step, range.start, range.endInclusive)
+                    }
+                    onIntent(ImageEditorIntent.UpdateAdjustmentValue(kind, internal))
+                },
+                valueRange = if (isBipolar) -5f..5f else 0f..5f,
+                steps = if (isBipolar) 9 else 4,
+                centerValue = if (isBipolar) 0f else null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -247,7 +376,10 @@ private fun AdjustmentsControls(
             items(AdjustSliderKind.entries) { itemKind ->
                 FilterChip(
                     selected = itemKind == kind,
-                    onClick = { onIntent(ImageEditorIntent.SelectAdjustKind(itemKind)) },
+                    onClick = {
+                        QingEditorHaptics.tick(view)
+                        onIntent(ImageEditorIntent.SelectAdjustKind(itemKind))
+                    },
                     label = { Text(stringResource(adjustLabelRes(itemKind))) },
                 )
             }
@@ -271,6 +403,7 @@ fun EditorFilterControls(
     onIntensityChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
@@ -286,7 +419,10 @@ fun EditorFilterControls(
             EditorFilterCategory.entries.forEach { category ->
                 FilterChip(
                     selected = selectedCategory == category,
-                    onClick = { onCategorySelected(category) },
+                    onClick = {
+                        QingEditorHaptics.tick(view)
+                        onCategorySelected(category)
+                    },
                     label = { Text(stringResource(filterCategoryLabelRes(category))) },
                 )
             }
@@ -303,19 +439,25 @@ fun EditorFilterControls(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val intensityStep = ImageEditorMath.filterIntensityToStep(filterIntensity)
                 Text(
                     text = stringResource(
                         R.string.editor_filter_intensity_value,
-                        (filterIntensity.coerceIn(0f, 1f) * 100f).roundToInt(),
+                        intensityStep,
                     ),
                     style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.width(42.dp),
                 )
-                Slider(
-                    value = filterIntensity.coerceIn(0f, 1f),
-                    onValueChange = onIntensityChange,
-                    valueRange = 0f..1f,
+                QingExpressiveSlider(
+                    value = intensityStep.toFloat(),
+                    onValueChange = { stepFloat ->
+                        onIntensityChange(
+                            ImageEditorMath.filterIntensityForStep(stepFloat.roundToInt()),
+                        )
+                    },
+                    valueRange = 0f..10f,
+                    steps = 9,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -386,84 +528,230 @@ private fun MarkupControls(
     state: ImageEditorUiState,
     onIntent: (ImageEditorIntent) -> Unit,
 ) {
+    val view = LocalView.current
     val paletteColors = remember {
         listOf(
             "#FF5252".toColorInt(),
             "#FFB300".toColorInt(),
             "#4CAF50".toColorInt(),
             "#29B6F6".toColorInt(),
+            "#AB47BC".toColorInt(),
             "#FFFFFF".toColorInt(),
+            "#616161".toColorInt(),
             "#1A1C1E".toColorInt(),
         )
     }
+    val isMosaic = state.markupTool == MarkupTool.MOSAIC_BLUR
+    val paletteVisible = state.markupPaletteExpanded && !isMosaic
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(horizontal = 16.dp),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         ) {
-            MarkupTool.entries.forEach { tool ->
-                val (labelRes, icon) = when (tool) {
-                    MarkupTool.BRUSH -> R.string.editor_tool_brush to QingIcons.Brush
-                    MarkupTool.HIGHLIGHTER -> R.string.editor_tool_highlighter to QingIcons.Highlighter
-                    MarkupTool.RECTANGLE -> R.string.editor_tool_rect to QingIcons.RectShape
-                    MarkupTool.ARROW -> R.string.editor_tool_arrow to QingIcons.ArrowShape
-                    MarkupTool.MOSAIC_BLUR -> R.string.editor_tool_mosaic to QingIcons.MosaicBlur
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                MarkupTool.entries.forEach { tool ->
+                    val (labelRes, icon) = when (tool) {
+                        MarkupTool.BRUSH -> R.string.editor_tool_brush to QingIcons.Brush
+                        MarkupTool.HIGHLIGHTER -> R.string.editor_tool_highlighter to QingIcons.Highlighter
+                        MarkupTool.RECTANGLE -> R.string.editor_tool_rect to QingIcons.RectShape
+                        MarkupTool.ARROW -> R.string.editor_tool_arrow to QingIcons.ArrowShape
+                        MarkupTool.MOSAIC_BLUR -> R.string.editor_tool_mosaic to QingIcons.MosaicBlur
+                    }
+                    MorphingOptionChip(
+                        selected = state.markupTool == tool,
+                        onClick = {
+                            QingEditorHaptics.confirm(view)
+                            onIntent(ImageEditorIntent.SelectMarkupTool(tool))
+                        },
+                        label = stringResource(labelRes),
+                        leadingIcon = icon,
+                    )
                 }
-                FilterChip(
-                    selected = state.markupTool == tool,
-                    onClick = { onIntent(ImageEditorIntent.SelectMarkupTool(tool)) },
-                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(stringResource(labelRes)) },
-                )
+            }
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AnimatedVisibility(
+                        visible = !isMosaic,
+                        enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                            scaleIn(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                initialScale = 0.8f,
+                            ),
+                        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            scaleOut(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                targetScale = 0.8f,
+                            ),
+                    ) {
+                        Surface(
+                            onClick = {
+                                val next = !state.markupPaletteExpanded
+                                if (next) QingEditorHaptics.tick(view) else QingEditorHaptics.confirm(view)
+                                onIntent(ImageEditorIntent.SetMarkupPaletteExpanded(next))
+                            },
+                            shape = QingShapeTokens.Pill,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(state.markupColorArgb))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                )
+                                Icon(
+                                    imageVector = if (state.markupPaletteExpanded) {
+                                        QingIcons.ExpandLess
+                                    } else {
+                                        QingIcons.ExpandMore
+                                    },
+                                    contentDescription = stringResource(R.string.editor_markup_color),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    QingExpressiveSlider(
+                        value = ImageEditorMath.markupWidthStepForValue(state.markupWidthFraction).toFloat(),
+                        onValueChange = { stepFloat ->
+                            onIntent(
+                                ImageEditorIntent.SetMarkupWidth(
+                                    ImageEditorMath.markupWidthForStep(stepFloat.roundToInt()),
+                                ),
+                            )
+                        },
+                        valueRange = 1f..5f,
+                        steps = 3,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+
             }
         }
+        if (paletteVisible) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable {
+                        QingEditorHaptics.confirm(view)
+                        onIntent(ImageEditorIntent.SetMarkupPaletteExpanded(false))
+                    },
+            )
+        }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
+        AnimatedVisibility(
+            visible = paletteVisible,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                scaleIn(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    initialScale = 0.85f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                ),
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                scaleOut(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    targetScale = 0.85f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = (-64).dp)
+                .fillMaxWidth(),
         ) {
-            if (state.markupTool != MarkupTool.MOSAIC_BLUR) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    paletteColors.forEach { argb ->
-                        val selected = state.markupColorArgb == argb
-                        Box(
-                            modifier = Modifier
-                                .size(if (selected) 26.dp else 22.dp)
-                                .clip(CircleShape)
-                                .background(Color(argb))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape,
-                                )
-                                .clickable { onIntent(ImageEditorIntent.SelectMarkupColor(argb)) },
-                        )
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shadowElevation = 6.dp,
+                    tonalElevation = 0.dp,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(10.dp),
+                    ) {
+                        paletteColors.forEach { argb ->
+                            val selected = state.markupColorArgb == argb
+                            val cornerPercent by animateFloatAsState(
+                                targetValue = if (selected) 28f else 50f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "markup_swatch_corner",
+                            )
+                            val swatchColor = Color(argb)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(cornerPercent))
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = RoundedCornerShape(cornerPercent),
+                                    )
+                                    .clickable {
+                                        QingEditorHaptics.confirm(view)
+                                        onIntent(ImageEditorIntent.SelectMarkupColor(argb))
+                                    },
+                            ) {
+                                if (selected) {
+                                    val luminance = 0.2126f * swatchColor.red +
+                                        0.7152f * swatchColor.green +
+                                        0.0722f * swatchColor.blue
+                                    Icon(
+                                        QingIcons.Check,
+                                        contentDescription = null,
+                                        tint = if (luminance > 0.6f) Color.Black else Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.editor_mosaic_hint),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
             }
-            if (state.markupTool != MarkupTool.MOSAIC_BLUR) {
-                Spacer(Modifier.weight(1f))
-            }
-            Slider(
-                value = state.markupWidthFraction,
-                onValueChange = { onIntent(ImageEditorIntent.SetMarkupWidth(it)) },
-                valueRange = 0.006f..0.040f,
-                modifier = Modifier.width(120.dp),
-            )
         }
     }
 }

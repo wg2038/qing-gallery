@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
+import io.github.wg2038.qinggallery.ui.editor.EditorTab
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -500,6 +501,94 @@ class ImageEditorMathTest {
         assertTrue(glsl.contains("varying vec2 vTexSamplingCoord"))
         assertTrue(OpticalShader.GLSL_VERTEX_SHADER.contains("attribute vec4 aFramePosition"))
         assertTrue(OpticalShader.GLSL_VERTEX_SHADER.contains("uTexTransformationMatrix"))
+    }
+
+    @Test
+    fun `editor tab order places filter second`() {
+        assertEquals(EditorTab.FILTER, EditorTab.entries[1])
+        assertEquals(
+            listOf(EditorTab.CROP, EditorTab.FILTER, EditorTab.ADJUST, EditorTab.MARKUP),
+            EditorTab.entries,
+        )
+    }
+
+    @Test
+    fun `filter intensity steps roundtrip across all eleven positions`() {
+        for (step in 0..10) {
+            val intensity = ImageEditorMath.filterIntensityForStep(step)
+            assertEquals(step / 10f, intensity, 0.0001f)
+            assertEquals(step, ImageEditorMath.filterIntensityToStep(intensity))
+        }
+        assertEquals(0, ImageEditorMath.filterIntensityToStep(-0.5f))
+        assertEquals(10, ImageEditorMath.filterIntensityToStep(1.5f))
+        assertEquals(0f, ImageEditorMath.filterIntensityForStep(-3), 0.0001f)
+        assertEquals(1f, ImageEditorMath.filterIntensityForStep(99), 0.0001f)
+    }
+
+    @Test
+    fun `markup width steps roundtrip and clamp`() {
+        for (step in 1..5) {
+            val width = ImageEditorMath.markupWidthForStep(step)
+            assertEquals(step, ImageEditorMath.markupWidthStepForValue(width))
+        }
+        assertEquals(0.006f, ImageEditorMath.markupWidthForStep(0), 0.0001f)
+        assertEquals(0.040f, ImageEditorMath.markupWidthForStep(99), 0.0001f)
+        // The pre-existing default width lands on the second step.
+        assertEquals(2, ImageEditorMath.markupWidthStepForValue(0.014f))
+        assertEquals(1, ImageEditorMath.markupWidthStepForValue(0f))
+        assertEquals(5, ImageEditorMath.markupWidthStepForValue(1f))
+    }
+
+    @Test
+    fun `bipolar steps map symmetrically and asymmetrically and roundtrip`() {
+        // Brightness-like symmetric range around 0.
+        for (step in -5..5) {
+            val value = ImageEditorMath.bipolarValueForStep(step, -0.45f, 0.45f, 0f)
+            assertEquals(step, ImageEditorMath.bipolarStepForValue(value, -0.45f, 0.45f, 0f))
+        }
+        assertEquals(0.45f, ImageEditorMath.bipolarValueForStep(5, -0.45f, 0.45f, 0f), 0.0001f)
+        assertEquals(-0.45f, ImageEditorMath.bipolarValueForStep(-5, -0.45f, 0.45f, 0f), 0.0001f)
+        assertEquals(0.27f, ImageEditorMath.bipolarValueForStep(3, -0.45f, 0.45f, 0f), 0.0001f)
+
+        // Contrast-like asymmetric range around 1: each side uses its own span.
+        for (step in -5..5) {
+            val value = ImageEditorMath.bipolarValueForStep(step, 0.55f, 1.75f, 1f)
+            assertEquals(step, ImageEditorMath.bipolarStepForValue(value, 0.55f, 1.75f, 1f))
+        }
+        assertEquals(1.75f, ImageEditorMath.bipolarValueForStep(5, 0.55f, 1.75f, 1f), 0.0001f)
+        assertEquals(0.55f, ImageEditorMath.bipolarValueForStep(-5, 0.55f, 1.75f, 1f), 0.0001f)
+        assertEquals(1.3f, ImageEditorMath.bipolarValueForStep(2, 0.55f, 1.75f, 1f), 0.0001f)
+        assertEquals(0.82f, ImageEditorMath.bipolarValueForStep(-2, 0.55f, 1.75f, 1f), 0.0001f)
+        assertEquals(0f, ImageEditorMath.bipolarValueForStep(0, 0.55f, 1.75f, 1f) - 1f, 0.0001f)
+    }
+
+    @Test
+    fun `unidirectional steps map sharpness from zero to full`() {
+        for (step in 0..5) {
+            val value = ImageEditorMath.unidirectionalValueForStep(step, 0f, 1f)
+            assertEquals(step, ImageEditorMath.unidirectionalStepForValue(value, 0f, 1f))
+        }
+        assertEquals(0.6f, ImageEditorMath.unidirectionalValueForStep(3, 0f, 1f), 0.0001f)
+        assertEquals(0, ImageEditorMath.unidirectionalStepForValue(-1f, 0f, 1f))
+        assertEquals(5, ImageEditorMath.unidirectionalStepForValue(9f, 0f, 1f))
+    }
+
+    @Test
+    fun `straighten magnet enters at one point five and exits beyond two point five`() {
+        // Entering from either side locks onto zero.
+        assertEquals(0f to true, ImageEditorMath.straightenWithMagnet(0.5f, locked = false))
+        assertEquals(0f to true, ImageEditorMath.straightenWithMagnet(1.5f, locked = false))
+        assertEquals(0f to true, ImageEditorMath.straightenWithMagnet(-1.5f, locked = false))
+        // Staying unlocked outside the enter zone.
+        assertEquals(1.6f to false, ImageEditorMath.straightenWithMagnet(1.6f, locked = false))
+        assertEquals(-4f to false, ImageEditorMath.straightenWithMagnet(-4f, locked = false))
+        // Locked holds zero through the exit dead zone, then releases.
+        assertEquals(0f to true, ImageEditorMath.straightenWithMagnet(2.5f, locked = true))
+        assertEquals(0f to true, ImageEditorMath.straightenWithMagnet(-2f, locked = true))
+        assertEquals(2.6f to false, ImageEditorMath.straightenWithMagnet(2.6f, locked = true))
+        assertEquals(-3f to false, ImageEditorMath.straightenWithMagnet(-3f, locked = true))
+        // Raw drags are clamped to the slider range.
+        assertEquals(45f to false, ImageEditorMath.straightenWithMagnet(50f, locked = false))
     }
 
     @Test

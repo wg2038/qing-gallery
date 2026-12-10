@@ -8,7 +8,15 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.view.TextureView
 import androidx.annotation.OptIn as AndroidxOptIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -39,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -49,19 +58,19 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -81,6 +90,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -93,6 +103,8 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingEditorHaptics
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveSlider
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -103,8 +115,10 @@ import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
+import io.github.wg2038.qinggallery.ui.editor.EditorTopBarActionGroup
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -216,29 +230,29 @@ fun VideoEditorScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
                 ),
                 title = {
-                    Text(
-                        text = stringResource(R.string.video_editor_title),
-                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                    EditorTopBarActionGroup(
+                        visible = state.hasAnyEdits,
+                        showUndoRedo = false,
+                        undoEnabled = false,
+                        redoEnabled = false,
+                        onUndo = {},
+                        onRedo = {},
+                        onReset = { viewModel.onIntent(VideoEditorIntent.ResetAllEdits) },
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    FilledTonalIconButton(onClick = onNavigateBack) {
                         Icon(QingIcons.Back, contentDescription = stringResource(R.string.viewer_back))
                     }
                 },
                 actions = {
-                    if (state.hasAnyEdits) {
-                        TextButton(onClick = { viewModel.onIntent(VideoEditorIntent.ResetAllEdits) }) {
-                            Text(stringResource(R.string.editor_reset))
-                        }
-                    }
                     Button(
                         enabled = state.selectedMedia != null && state.durationMs > 0L && !state.isExportingVideo,
                         onClick = { viewModel.onIntent(VideoEditorIntent.ExportTrimmedVideo) },
@@ -500,6 +514,7 @@ private fun VideoEditorControlsPanel(
     onIntent: (VideoEditorIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     Surface(
         shape = QingShapeTokens.SheetTop,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -513,7 +528,19 @@ private fun VideoEditorControlsPanel(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
-            when (state.activeTab) {
+            AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = {
+                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                        slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 12 })
+                        .togetherWith(
+                            fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                                slideOutVertically(spring(stiffness = Spring.StiffnessMedium)) { -it / 12 },
+                        )
+                },
+                label = "video_tab_panel",
+            ) { tab ->
+            when (tab) {
                 VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
                 VideoEditorTab.FILTER -> EditorFilterControls(
                     thumbBitmap = state.timelineThumbnails.getOrNull(
@@ -529,6 +556,7 @@ private fun VideoEditorControlsPanel(
                 )
                 VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
             }
+            }
 
             Row(
                 modifier = Modifier
@@ -543,7 +571,10 @@ private fun VideoEditorControlsPanel(
                     }
                     NavigationBarItem(
                         selected = state.activeTab == tab,
-                        onClick = { onIntent(VideoEditorIntent.SelectTab(tab)) },
+                        onClick = {
+                            QingEditorHaptics.confirm(view)
+                            onIntent(VideoEditorIntent.SelectTab(tab))
+                        },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(stringResource(labelRes), maxLines = 1) },
                     )
@@ -558,6 +589,7 @@ private fun VideoTrimTabContent(
     state: VideoEditorUiState,
     onIntent: (VideoEditorIntent) -> Unit,
 ) {
+    val view = LocalView.current
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
@@ -646,7 +678,10 @@ private fun VideoTrimTabContent(
             val speedModified = abs(state.playbackSpeed - 1f) > 0.01f
             FilterChip(
                 selected = speedModified,
-                onClick = { onIntent(VideoEditorIntent.CyclePlaybackSpeed) },
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.CyclePlaybackSpeed)
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = QingIcons.Speed,
@@ -665,7 +700,10 @@ private fun VideoTrimTabContent(
             val rotated = state.rotationDegrees != 0
             FilterChip(
                 selected = rotated,
-                onClick = { onIntent(VideoEditorIntent.Rotate90Clockwise) },
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.Rotate90Clockwise)
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = QingIcons.RotateRight,
@@ -683,7 +721,10 @@ private fun VideoTrimTabContent(
 
             FilterChip(
                 selected = state.muteAudio,
-                onClick = { onIntent(VideoEditorIntent.SetMuteAudio(!state.muteAudio)) },
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.SetMuteAudio(!state.muteAudio))
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = if (state.muteAudio) QingIcons.VolumeOff else QingIcons.VolumeUp,
@@ -696,7 +737,10 @@ private fun VideoTrimTabContent(
 
             FilterChip(
                 selected = state.flipHorizontal,
-                onClick = { onIntent(VideoEditorIntent.ToggleFlipHorizontal) },
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.ToggleFlipHorizontal)
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = QingIcons.Flip,
@@ -712,6 +756,7 @@ private fun VideoTrimTabContent(
             FilterChip(
                 selected = state.exportResolution != VideoExportResolution.ORIGINAL,
                 onClick = {
+                    QingEditorHaptics.tick(view)
                     val next = VideoExportResolution.entries[
                         (state.exportResolution.ordinal + 1) % VideoExportResolution.entries.size
                     ]
@@ -736,7 +781,10 @@ private fun VideoTrimTabContent(
             FilterChip(
                 selected = false,
                 enabled = !state.isExtractingFrame && !state.isExportingVideo,
-                onClick = { onIntent(VideoEditorIntent.ExtractCurrentFrame) },
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.ExtractCurrentFrame)
+                },
                 leadingIcon = {
                     if (state.isExtractingFrame) {
                         QingMorphingIndicator(modifier = Modifier.size(14.dp))
@@ -759,6 +807,7 @@ private fun VideoAdjustTabContent(
     state: VideoEditorUiState,
     onIntent: (VideoEditorIntent) -> Unit,
 ) {
+    val view = LocalView.current
     val kind = state.activeAdjustKind
     val value = videoAdjustmentValue(state.adjustments, kind)
     val range = videoAdjustmentRange(kind)
@@ -766,6 +815,12 @@ private fun VideoAdjustTabContent(
         VideoAdjustKind.BRIGHTNESS, VideoAdjustKind.WARMTH -> 0f
         VideoAdjustKind.CONTRAST, VideoAdjustKind.SATURATION -> 1f
     }
+    val sliderStep = ImageEditorMath.bipolarStepForValue(
+        value,
+        range.start,
+        range.endInclusive,
+        defaultValue,
+    )
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -786,10 +841,20 @@ private fun VideoAdjustTabContent(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.width(42.dp),
             )
-            Slider(
-                value = value,
-                onValueChange = { onIntent(VideoEditorIntent.UpdateAdjustmentValue(kind, it)) },
-                valueRange = range,
+            QingExpressiveSlider(
+                value = sliderStep.toFloat(),
+                onValueChange = { stepFloat ->
+                    val internal = ImageEditorMath.bipolarValueForStep(
+                        stepFloat.roundToInt(),
+                        range.start,
+                        range.endInclusive,
+                        defaultValue,
+                    )
+                    onIntent(VideoEditorIntent.UpdateAdjustmentValue(kind, internal))
+                },
+                valueRange = -5f..5f,
+                steps = 9,
+                centerValue = 0f,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -803,7 +868,10 @@ private fun VideoAdjustTabContent(
             VideoAdjustKind.entries.forEach { itemKind ->
                 FilterChip(
                     selected = itemKind == kind,
-                    onClick = { onIntent(VideoEditorIntent.SelectAdjustKind(itemKind)) },
+                    onClick = {
+                        QingEditorHaptics.tick(view)
+                        onIntent(VideoEditorIntent.SelectAdjustKind(itemKind))
+                    },
                     label = { Text(stringResource(videoAdjustLabelRes(itemKind))) },
                 )
             }
@@ -854,6 +922,9 @@ private fun VideoFilmstripTimeline(
     val handleHitSlopPx = with(density) { 24.dp.toPx() }
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     var dragTarget by remember { mutableStateOf(FilmstripDragTarget.NONE) }
+    val hapticView = LocalView.current
+    var lastTickSecond by remember { mutableIntStateOf(-1) }
+    var borderLatched by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -874,6 +945,8 @@ private fun VideoFilmstripTimeline(
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { startOffset ->
+                        lastTickSecond = ((startOffset.x / trackWidthPx).coerceIn(0f, 1f) * latestDuration / 1000f).toInt()
+                        borderLatched = false
                         val startX = (latestStartMs.toFloat() / latestDuration) * trackWidthPx
                         val endX = (latestEndMs.toFloat() / latestDuration) * trackWidthPx
                         val distStart = abs(startOffset.x - startX)
@@ -894,6 +967,24 @@ private fun VideoFilmstripTimeline(
                         change.consume()
                         val fraction = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
                         val targetMs = (fraction * latestDuration).roundToLong()
+                        val second = (targetMs / 1000L).toInt()
+                        if (second != lastTickSecond) {
+                            QingEditorHaptics.tick(hapticView)
+                            lastTickSecond = second
+                        }
+                        val atBorder = when (dragTarget) {
+                            FilmstripDragTarget.START_HANDLE ->
+                                targetMs <= 0L || latestEndMs - targetMs <= 300L
+                            FilmstripDragTarget.END_HANDLE ->
+                                targetMs >= latestDuration || targetMs - latestStartMs <= 300L
+                            else -> false
+                        }
+                        if (atBorder && !borderLatched) {
+                            QingEditorHaptics.border(hapticView)
+                            borderLatched = true
+                        } else if (!atBorder) {
+                            borderLatched = false
+                        }
                         when (dragTarget) {
                             FilmstripDragTarget.START_HANDLE -> {
                                 latestOnTrimChanged(targetMs, latestEndMs)

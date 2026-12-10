@@ -63,6 +63,7 @@ fun ImageEditorCanvas(
     markupWidthFraction: Float,
     onCropDrag: (CropHandle, Float, Float) -> Unit,
     onStrokeCommitted: (List<NormalizedPoint>) -> Unit,
+    onCanvasInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val activeBitmap = if (isComparingOriginal) originalBitmap else stageBitmap
@@ -76,6 +77,7 @@ fun ImageEditorCanvas(
     val latestCropRect by rememberUpdatedState(cropRect)
     val latestOnCropDrag by rememberUpdatedState(onCropDrag)
     val latestOnCommit by rememberUpdatedState(onStrokeCommitted)
+    val latestOnCanvasInteraction by rememberUpdatedState(onCanvasInteraction)
     // pointerInput only restarts on its keys, so the drag handler must read
     // the tool through an updated-state delegate instead of capturing it.
     val latestMarkupTool by rememberUpdatedState(markupTool)
@@ -147,6 +149,7 @@ fun ImageEditorCanvas(
                         .pointerInput(fitW, fitH) {
                             detectDragGestures(
                                 onDragStart = { start ->
+                                    latestOnCanvasInteraction()
                                     activeHandle = detectNearestCropHandle(
                                         point = start,
                                         width = fitW,
@@ -179,6 +182,7 @@ fun ImageEditorCanvas(
                         .pointerInput(fitW, fitH) {
                             detectDragGestures(
                                 onDragStart = { start ->
+                                    latestOnCanvasInteraction()
                                     activePoints.clear()
                                     activePoints.add(
                                         NormalizedPoint(

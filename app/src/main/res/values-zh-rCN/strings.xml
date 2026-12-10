@@ -214,7 +214,6 @@
     <string name="toolbox_choose_video">选择一段视频</string>
     <string name="toolbox_no_media_available">当前图库没有可选媒体。</string>
 
-    <string name="editor_title">图片编辑器</string>
     <string name="editor_exit_title">放弃修改？</string>
     <string name="editor_exit_message">现在退出编辑器，所做的修改将不会保留。</string>
     <string name="editor_exit_confirm">退出</string>
@@ -227,10 +226,10 @@
     <string name="editor_pick_prompt">请选择要编辑的照片</string>
     <string name="editor_hold_compare">长按对比原图</string>
     <string name="editor_original_badge">原图</string>
-    <string name="editor_tab_crop">裁剪校正</string>
+    <string name="editor_tab_crop">裁剪</string>
     <string name="editor_tab_adjust">调色</string>
     <string name="editor_tab_filters">滤镜</string>
-    <string name="editor_tab_markup">标注脱敏</string>
+    <string name="editor_tab_markup">标注</string>
     <string name="editor_rotate">顺时针旋转 90°</string>
     <string name="editor_flip">水平镜像</string>
     <string name="editor_aspect_free">自由</string>
@@ -249,7 +248,7 @@
     <string name="editor_filter_category_film">胶片</string>
     <string name="editor_filter_category_classic">经典</string>
     <string name="editor_filter_intensity">强度</string>
-    <string name="editor_filter_intensity_value">%1$d%%</string>
+    <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·经典</string>
     <string name="editor_filter_l_vivid">L·生动</string>
     <string name="editor_filter_l_monochrom">L·黑白</string>
@@ -272,9 +271,8 @@
     <string name="editor_tool_rect">矩形</string>
     <string name="editor_tool_arrow">箭头</string>
     <string name="editor_tool_mosaic">马赛克脱敏</string>
-    <string name="editor_mosaic_hint">涂抹需要遮挡或脱敏的局部区域</string>
+    <string name="editor_markup_color">颜色</string>
 
-    <string name="video_editor_title">视频剪辑与抽帧</string>
     <string name="video_pick_prompt">请选择一段视频进行裁剪或抽帧</string>
     <string name="video_extract_frame">提取帧</string>
     <string name="video_export_clip">导出视频</string>
