@@ -120,6 +120,10 @@ fun MediaViewerScreen(
     onEditMedia: (Long, MediaType) -> Unit,
     modifier: Modifier = Modifier,
     skipEnterAnimation: Boolean = false,
+    // True while an editor is stacked above this viewer: playback pauses and back handling is
+    // handed to the editor layer, so a predictive swipe shrinks the editor onto this surface
+    // instead of driving the viewer's own hero-dismiss underneath it.
+    isCoveredByEditor: Boolean = false,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -162,6 +166,24 @@ fun MediaViewerScreen(
     DisposableEffect(sharedPlayerHolder) {
         onDispose {
             sharedPlayerHolder.release()
+        }
+    }
+
+    // The viewer stays mounted under the editor, so its media must not keep playing (or keep a
+    // motion photo looping) invisibly underneath it. Remember whether the video was playing when
+    // the editor covered the viewer and resume only that state on the way back, so a video the
+    // user had paused stays paused after an editor round-trip.
+    var wasPlayingBeforeCover by remember { mutableStateOf(false) }
+    LaunchedEffect(isCoveredByEditor) {
+        if (isCoveredByEditor) {
+            wasPlayingBeforeCover = sharedPlayerHolder.player?.isPlaying == true
+            sharedPlayerHolder.pauseIfCreated()
+            if (state.isMotionPlaying) {
+                viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
+            }
+        } else if (wasPlayingBeforeCover) {
+            wasPlayingBeforeCover = false
+            sharedPlayerHolder.player?.play()
         }
     }
 
@@ -473,8 +495,9 @@ fun MediaViewerScreen(
     LaunchedEffect(heroState.enterReady) {
         if (heroState.enterReady && !heroState.isClosing) {
             if (skipEnterOnMount) {
-                // Coming back from an editor: the grid is covered, so a shared bounds replay from a
-                // tile the user cannot see would only flash. Present the surface settled instead.
+                // Coming back from an editor in a host that remounted the viewer: the grid is
+                // covered, so a shared bounds replay from a tile the user cannot see would only
+                // flash. Present the surface settled instead.
                 heroState.enterProgress.snapTo(1f)
                 heroState.isEnterAnimating = false
             } else {
@@ -516,12 +539,13 @@ fun MediaViewerScreen(
         }
     }
 
-    BackHandler(enabled = heroState.isClosing) {
+    BackHandler(enabled = heroState.isClosing && !isCoveredByEditor) {
         // Swallow duplicate back presses while Hero Return finishes.
     }
 
     PredictiveBackHandler(
-        enabled = !state.showExifSheet &&
+        enabled = !isCoveredByEditor &&
+            !state.showExifSheet &&
             !state.showShareSheet &&
             state.pendingPermanentDeleteItem == null &&
             state.wallpaperPreviewItem == null &&

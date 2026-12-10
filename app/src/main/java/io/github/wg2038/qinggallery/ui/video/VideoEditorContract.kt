@@ -132,6 +132,9 @@ data class VideoEditorUiState(
     val adjustments: EditorAdjustments = EditorAdjustments(),
     val activeAdjustKind: VideoAdjustKind = VideoAdjustKind.BRIGHTNESS,
     val exportResolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
+    // True only while the initial media row is resolving, so the stage can stay empty (the viewer
+    // underneath shows through the entry fade) instead of flashing the pick-a-video prompt.
+    val isLoading: Boolean = false,
 ) : UiState {
     val rotationDegrees: Int
         get() = ((rotationQuarterTurns % 4) + 4) % 4 * 90

@@ -288,7 +288,12 @@ fun VideoEditorScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (state.selectedMedia == null) {
+            if (state.isLoading) {
+                // Initial media row still resolving: leave the stage empty so the paused viewer
+                // frame underneath shows through the entry fade instead of flashing the
+                // pick-a-video prompt for a few frames.
+                Box(modifier = Modifier.fillMaxSize())
+            } else if (state.selectedMedia == null) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),

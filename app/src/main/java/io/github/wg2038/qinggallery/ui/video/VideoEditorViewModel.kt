@@ -76,7 +76,10 @@ class VideoEditorViewModel(
     private val mediaRepository: MediaRepository,
     private val dispatchers: DispatcherProvider,
 ) : MviViewModel<VideoEditorUiState, VideoEditorIntent, VideoEditorEffect>(
-    VideoEditorUiState(showMediaPicker = initialMediaId <= 0L),
+    VideoEditorUiState(
+        showMediaPicker = initialMediaId <= 0L,
+        isLoading = initialMediaId > 0L,
+    ),
 ) {
     private var exportJob: Job? = null
     private var thumbnailJob: Job? = null
@@ -99,7 +102,7 @@ class VideoEditorViewModel(
             if (found != null) {
                 selectVideo(found)
             } else {
-                setState { copy(showMediaPicker = true) }
+                setState { copy(isLoading = false, showMediaPicker = true) }
                 ensureAvailableVideosObserved()
             }
         }
@@ -268,6 +271,7 @@ class VideoEditorViewModel(
                 activeTab = VideoEditorTab.TRIM,
                 timelineThumbnails = emptyList(),
                 isLoadingThumbnails = dur > 0L,
+                isLoading = false,
             )
         }
         // Previous thumbnails are only removed from state above, not recycled:

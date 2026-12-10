@@ -53,17 +53,24 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 
@@ -164,6 +171,7 @@ fun ImageEditorScreen(
     initialPreviewUri: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitConfirm by remember { mutableStateOf(false) }
@@ -268,10 +276,51 @@ fun ImageEditorScreen(
                 state.isLoading -> {
                     // The editor decode takes a beat, so paint the already cached thumbnail (or the
                     // content uri handed in by the caller) instead of a spinner on an empty surface.
-                    val preview = state.selectedMedia?.contentUri ?: initialPreviewUri
+                    // The grid/viewer thumbnail for this media is normally already in Coil's memory
+                    // cache: handing its key to the request as the placeholder paints that bitmap on
+                    // the very first frame, before either the full-size request or the editor's own
+                    // decode lands, so the canvas never flashes blank. Until the media row resolves
+                    // (and no thumbnail is cached yet) the still-mounted viewer underneath the
+                    // editor's entry fade shows the same photo through the loading canvas.
+                    val previewMedia = state.selectedMedia
+                    val preview = previewMedia?.contentUri ?: initialPreviewUri
                     if (preview != null) {
+                        val placeholderKey = remember(previewMedia?.id, previewMedia?.dateModifiedSeconds) {
+                            val media = previewMedia ?: return@remember null
+                            val memoryCache = SingletonImageLoader.get(context).memoryCache
+                            listOf(320, 360, 240).firstOrNull { targetPx ->
+                                memoryCache?.get(
+                                    MemoryCache.Key(
+                                        mediaThumbnailCacheKey(
+                                            mediaId = media.id,
+                                            dateModifiedSeconds = media.dateModifiedSeconds,
+                                            targetPx = targetPx,
+                                            mediaType = MediaType.IMAGE,
+                                        ),
+                                    ),
+                                ) != null
+                            }?.let { targetPx ->
+                                mediaThumbnailCacheKey(
+                                    mediaId = media.id,
+                                    dateModifiedSeconds = media.dateModifiedSeconds,
+                                    targetPx = targetPx,
+                                    mediaType = MediaType.IMAGE,
+                                )
+                            }
+                        }
+                        val previewRequest = remember(preview, placeholderKey) {
+                            ImageRequest.Builder(context)
+                                .data(preview.toUri())
+                                .crossfade(false)
+                                .apply {
+                                    if (placeholderKey != null) {
+                                        placeholderMemoryCacheKey(placeholderKey)
+                                    }
+                                }
+                                .build()
+                        }
                         AsyncImage(
-                            model = preview.toUri(),
+                            model = previewRequest,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier

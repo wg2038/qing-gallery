@@ -4,9 +4,6 @@ package io.github.wg2038.qinggallery.ui.navigation
 
 import android.content.ContentUris
 import android.provider.MediaStore
-import androidx.compose.material3.MotionScheme
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -36,15 +33,12 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     navController: NavHostController,
     appContainer: QingAppContainer,
 ) {
+    // No per-destination transitions: the editor `NavHost` in QingNavGraph owns them (effects
+    // fade-in over the viewer on entry, predictive scale/fade pop-exit back onto it), so the
+    // editor's first frames dissolve over the still-mounted viewer instead of the grid below.
     composable(
         route = QingToolboxRoute.IMAGE_EDITOR_PATTERN,
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
-        // The editor paints its own full-bleed surface, so a quick fade reads faster than the
-        // spatial spring that the gallery destinations use.
-        enterTransition = { fadeIn(MotionScheme.expressive().defaultEffectsSpec()) },
-        exitTransition = { fadeOut(MotionScheme.expressive().fastEffectsSpec()) },
-        popEnterTransition = { fadeIn(MotionScheme.expressive().defaultEffectsSpec()) },
-        popExitTransition = { fadeOut(MotionScheme.expressive().fastEffectsSpec()) },
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
         val appCtx = LocalContext.current.applicationContext
@@ -74,10 +68,6 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
     composable(
         route = QingToolboxRoute.VIDEO_EDITOR_PATTERN,
         arguments = listOf(navArgument("mediaId") { type = NavType.LongType; defaultValue = -1L }),
-        enterTransition = { fadeIn(MotionScheme.expressive().defaultEffectsSpec()) },
-        exitTransition = { fadeOut(MotionScheme.expressive().fastEffectsSpec()) },
-        popEnterTransition = { fadeIn(MotionScheme.expressive().defaultEffectsSpec()) },
-        popExitTransition = { fadeOut(MotionScheme.expressive().fastEffectsSpec()) },
     ) { entry ->
         val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
         val appCtx = LocalContext.current.applicationContext

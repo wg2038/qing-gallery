@@ -79,9 +79,12 @@ private data class ViewerOverlaySession(
  * Secondary destinations start on [QingRoute.OVERLAY_EMPTY], a transparent route that renders
  * nothing and owns no touch targets, so pushing Settings/Search/album detail never disposes the
  * shell's photo grids, never re-collects their flows and never drops a full-screen transition layer
- * over them on the way back. The [MediaViewerScreen] overlay still sits on top of everything, backed
- * by [ViewerSharedBoundsRegistry] so grids stay mounted without global `SharedTransitionLayout`
- * lookahead passes.
+ * over them on the way back. The [MediaViewerScreen] overlay sits between the secondary `NavHost`
+ * and a second, editor-only `NavHost` stacked above it, backed by [ViewerSharedBoundsRegistry] so
+ * grids stay mounted without global `SharedTransitionLayout` lookahead passes. Keeping the viewer
+ * mounted *under* the editor layer is what makes the editor's entry fade over the viewer instead of
+ * over the grid below it, and lets a predictive back from the editor reveal the viewer (not the
+ * album page underneath it) while the editor card is still shrinking.
  */
 @Composable
 fun QingNavGraph(
@@ -92,6 +95,10 @@ fun QingNavGraph(
     val context = LocalContext.current
     val resources = LocalResources.current
     val navController = rememberNavController()
+    // Editors live in their own `NavHost` above the viewer overlay (see the graph KDoc): a single
+    // `NavHost` cannot render the viewer between the album page and the editor, because its pop
+    // reveal always targets the destination below the editor in the same back stack.
+    val editorNavController = rememberNavController()
     val latestOnAtRootChanged by rememberUpdatedState(onAtRootDestinationChanged)
 
     val boundsRegistry = remember { ViewerSharedBoundsRegistry() }
@@ -230,8 +237,9 @@ fun QingNavGraph(
                 startDestination = QingRoute.OVERLAY_EMPTY,
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = { navForwardEnterTransition(motionScheme) },
-                // The covered page keeps its pixels while the new one grows in above it: fading it
-                // out would punch a hole straight through to the shell underneath.
+                // The covered page stays fully opaque underneath while the incoming surface grows
+                // over it (see navForwardEnterTransition): fading or shrinking it out would punch a
+                // hole straight through to the shell underneath.
                 exitTransition = { ExitTransition.None },
                 // Predictive back reveals the page underneath: another secondary page scales in from
                 // 110% with the official hand-off fade, while the transparent OVERLAY_EMPTY stays
@@ -314,21 +322,51 @@ fun QingNavGraph(
                     resources = resources,
                     onOpenMediaViewer = openViewer,
                 )
-
-                addCreationToolboxRoutes(
-                    navController = navController,
-                    appContainer = appContainer,
-                )
             }
 
             // Reading the session inside this host keeps opening or closing the viewer out of the
             // graph's recompose scope, so the secondary `NavHost` is never rebuilt for it.
             ViewerSessionHost(
                 sessionState = viewerSessionState,
-                navController = navController,
+                editorNavController = editorNavController,
                 appContainer = appContainer,
                 boundsRegistry = boundsRegistry,
             )
+
+            // Editor-only layer above the viewer. Its transparent start route lets the viewer show
+            // through whenever no editor is open; pushing an editor fades its opaque surface in over
+            // the still-mounted viewer, and a predictive back shrinks/fades it onto that same viewer
+            // instead of the album grid the secondary `NavHost` would reveal.
+            NavHost(
+                navController = editorNavController,
+                startDestination = QingRoute.OVERLAY_EMPTY,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(motionScheme.defaultEffectsSpec()) },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = {
+                    if (targetState.isTransparentOverlayRoute()) {
+                        EnterTransition.None
+                    } else {
+                        navPopRevealTransition()
+                    }
+                },
+                popExitTransition = { navPopDismissTransition() },
+            ) {
+                composable(
+                    route = QingRoute.OVERLAY_EMPTY,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) {
+                    // Intentionally empty and fully transparent: the viewer underneath owns the
+                    // pixels and the touches while no editor is open.
+                }
+                addCreationToolboxRoutes(
+                    navController = editorNavController,
+                    appContainer = appContainer,
+                )
+            }
         }
     }
 }
@@ -339,14 +377,14 @@ fun QingNavGraph(
 @Composable
 private fun ViewerSessionHost(
     sessionState: MutableState<ViewerOverlaySession?>,
-    navController: NavHostController,
+    editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
 ) {
     val session = sessionState.value ?: return
     ViewerSessionOverlay(
         session = session,
-        navController = navController,
+        editorNavController = editorNavController,
         appContainer = appContainer,
         boundsRegistry = boundsRegistry,
         onClose = { closedSessionId ->
@@ -402,16 +440,16 @@ private const val MAIN_COLLECTIONS_VIEW_MODEL_KEY = "main_collections"
 @Composable
 private fun ViewerSessionOverlay(
     session: ViewerOverlaySession,
-    navController: NavHostController,
+    editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
     onClose: (Long) -> Unit,
     onDisposed: (Long) -> Unit,
 ) {
     val context = LocalContext.current
-    val viewerRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    val isEditorOnTop = viewerRoute == QingToolboxRoute.IMAGE_EDITOR_PATTERN ||
-        viewerRoute == QingToolboxRoute.VIDEO_EDITOR_PATTERN
+    val editorRoute = editorNavController.currentBackStackEntryAsState().value?.destination?.route
+    val isEditorOnTop = editorRoute == QingToolboxRoute.IMAGE_EDITOR_PATTERN ||
+        editorRoute == QingToolboxRoute.VIDEO_EDITOR_PATTERN
     key(session.sessionId) {
         val viewerStoreOwner = remember {
             object : ViewModelStoreOwner {
@@ -424,12 +462,6 @@ private fun ViewerSessionOverlay(
                 onDisposed(session.sessionId)
             }
         }
-        // Re-entry counter: it must only count entries *after* the first one, which is why it is
-        // bumped on dispose (the editor detour unmounts the viewer) instead of when it mounts.
-        // Bumping it on mount made the frame that resolved the library query read
-        // `skipEnterAnimation = true` and snap the hero expansion to its end state: the viewer then
-        // appeared with no visible animation on the very first open.
-        val viewerEnterCount = remember { intArrayOf(0) }
         CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
             val viewerViewModel = qingViewModel(
                 key = "media_viewer_${session.sessionId}",
@@ -445,36 +477,51 @@ private fun ViewerSessionOverlay(
                     dispatchers = appContainer.dispatchers,
                 )
             }
-            if (isEditorOnTop) {
-                return@CompositionLocalProvider
+            // The viewer is never unmounted for the editor detour: it stays composed underneath
+            // the editor `NavHost`, so the editor cross-dissolves over the already-decoded photo
+            // (no see-through to the grid, no empty-canvas flash while the editor decodes) and a
+            // predictive back from the editor shrinks onto this exact surface, pager state intact.
+            // While covered, its own back handling and playback are suspended (see
+            // `isCoveredByEditor` in MediaViewerScreen) and it leaves the semantics tree, exactly
+            // like the shell gate does under a secondary page.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isEditorOnTop) Modifier.clearAndSetSemantics { } else Modifier),
+            ) {
+                MediaViewerScreen(
+                    viewModel = viewerViewModel,
+                    skipEnterAnimation = false,
+                    isCoveredByEditor = isEditorOnTop,
+                    onNavigateBack = { onClose(session.sessionId) },
+                    onEditMedia = { targetId, mediaType ->
+                        if (mediaType == MediaType.VIDEO) {
+                            editorNavController.navigate(QingToolboxRoute.videoEditor(targetId))
+                        } else {
+                            editorNavController.navigate(QingToolboxRoute.imageEditor(targetId))
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            DisposableEffect(Unit) {
-                onDispose { viewerEnterCount[0] += 1 }
-            }
-            MediaViewerScreen(
-                viewModel = viewerViewModel,
-                skipEnterAnimation = viewerEnterCount[0] > 0,
-                onNavigateBack = { onClose(session.sessionId) },
-                onEditMedia = { targetId, mediaType ->
-                    if (mediaType == MediaType.VIDEO) {
-                        navController.navigate(QingToolboxRoute.videoEditor(targetId))
-                    } else {
-                        navController.navigate(QingToolboxRoute.imageEditor(targetId))
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
         }
     }
 }
 
 /**
- * Forward push: the incoming surface grows from 94% while fading in over the page it covers, which
+ * Forward push: the incoming surface grows from 94% *fully opaque* over the page it covers, which
  * reads as an M3E layer arriving instead of a hard cut. The spring comes from the theme's motion
  * scheme so the transition follows the same spatial physics as the rest of the UI.
+ *
+ * Deliberately no fade-in. Fading the incoming page in over a still-opaque covered page composites
+ * two half-readable texts for the whole effects tween (the double-text ghost on About -> Licenses
+ * and friends), while fading the covered page out instead would punch a hole through to the shell
+ * underneath this `NavHost`. An opaque spatial-only entrance can do neither: the covered page is
+ * only ever visible in the shrinking margin outside the incoming surface, never through it. This
+ * mirrors [navPopRevealTransition], which keeps the revealed surface opaque for the same reason.
  */
 private fun navForwardEnterTransition(motionScheme: MotionScheme): EnterTransition =
-    fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(
+    scaleIn(
         initialScale = QingMotionTokens.NAV_FORWARD_ENTER_SCALE,
         transformOrigin = TransformOrigin.Center,
         animationSpec = motionScheme.defaultSpatialSpec(),
