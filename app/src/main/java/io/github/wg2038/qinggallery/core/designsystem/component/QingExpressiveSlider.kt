@@ -215,7 +215,10 @@ private fun QingExpressiveTrack(
         if (stopCount > 1) {
             val activeMin = minOf(centerFraction, thumbFraction)
             val activeMax = maxOf(centerFraction, thumbFraction)
-            for (index in 0 until stopCount) {
+            // Endpoint stops are intentionally skipped: a dot centred on the
+            // track's rounded end cap would bite a visible notch out of the
+            // 8.dp corner. Intermediate stops keep the step rhythm.
+            for (index in 1 until stopCount - 1) {
                 val dotFraction = index.toFloat() / (stopCount - 1).toFloat()
                 val isActive = activeMax > activeMin &&
                     dotFraction >= activeMin - 0.001f &&

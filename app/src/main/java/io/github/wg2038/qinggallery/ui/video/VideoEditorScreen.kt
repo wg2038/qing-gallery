@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
@@ -26,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -806,7 +808,7 @@ private fun VideoAdjustTabContent(
                 text = if (pct > 0) "+$pct" else "$pct",
                 style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(42.dp),
+                modifier = Modifier.width(44.dp),
             )
             QingExpressiveSlider(
                 value = sliderStep.toFloat(),
@@ -833,8 +835,13 @@ private fun VideoAdjustTabContent(
                 .horizontalScroll(rememberScrollState()),
         ) {
             VideoAdjustKind.entries.forEach { itemKind ->
+                val itemRequester = remember(itemKind) { BringIntoViewRequester() }
+                val isItemSelected = itemKind == kind
+                LaunchedEffect(isItemSelected) {
+                    if (isItemSelected) itemRequester.bringIntoView()
+                }
                 QingExpressiveToggleChip(
-                    selected = itemKind == kind,
+                    selected = isItemSelected,
                     onClick = {
                         QingEditorHaptics.tick(view)
                         onIntent(VideoEditorIntent.SelectAdjustKind(itemKind))
@@ -844,6 +851,7 @@ private fun VideoAdjustTabContent(
                         videoAdjustmentValue(state.adjustments, itemKind) -
                             videoAdjustmentValue(EditorAdjustments(), itemKind),
                     ) > 0.001f,
+                    modifier = Modifier.bringIntoViewRequester(itemRequester),
                 )
             }
         }
