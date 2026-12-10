@@ -342,7 +342,7 @@ class ImageEditorViewModel(
                     val fullResSource = MediaStoreExportHelper.loadOrientedBitmap(
                         context = appContext,
                         uri = media.contentUri.toUri(),
-                        maxEdgePx = 3072,
+                        maxEdgePx = 8192,
                     ) ?: return@withContext null
 
                     val rendered = ImageEditorRenderer.renderFullEditedBitmap(
