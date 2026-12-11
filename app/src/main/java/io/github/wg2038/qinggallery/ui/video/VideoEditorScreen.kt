@@ -164,19 +164,26 @@ fun VideoEditorScreen(
     BackHandler(enabled = !state.showMediaPicker) { requestExit() }
 
     val selectedMedia = state.selectedMedia
-    var videoWidth by remember(selectedMedia?.id) {
-        mutableFloatStateOf((selectedMedia?.width ?: 16).coerceAtLeast(1).toFloat())
+    var videoWidth by remember {
+        mutableFloatStateOf((selectedMedia?.width?.takeIf { it > 0 } ?: 16).toFloat())
     }
-    var videoHeight by remember(selectedMedia?.id) {
-        mutableFloatStateOf((selectedMedia?.height ?: 9).coerceAtLeast(1).toFloat())
+    var videoHeight by remember {
+        mutableFloatStateOf((selectedMedia?.height?.takeIf { it > 0 } ?: 9).toFloat())
     }
-    var unappliedRotationDegrees by remember(selectedMedia?.id) { mutableIntStateOf(0) }
+    var unappliedRotationDegrees by remember { mutableIntStateOf(0) }
 
     val exoPlayer = remember {
         newGalleryExoPlayer(context).apply {
             repeatMode = Player.REPEAT_MODE_ONE
         }
     }
+
+    // Trim bounds are read through updated-state delegates so dragging a trim
+    // handle does not tear down and restart the player listener or polling
+    // coroutine on every state change.
+    val latestTrimStartMs by rememberUpdatedState(state.trimStartMs)
+    val latestTrimEndMs by rememberUpdatedState(state.trimEndMs)
+    val latestSelectedMediaId by rememberUpdatedState(state.selectedMedia?.id)
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -188,6 +195,16 @@ fun VideoEditorScreen(
                     videoWidth = if (swapped) rawH else correctedW
                     videoHeight = if (swapped) correctedW else rawH
                     unappliedRotationDegrees = videoSize.unappliedRotationDegrees
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && latestTrimStartMs > 0L) {
+                    exoPlayer.seekTo(latestTrimStartMs)
                 }
             }
         }
@@ -217,6 +234,9 @@ fun VideoEditorScreen(
 
     LaunchedEffect(state.selectedMedia?.contentUri) {
         val media = state.selectedMedia ?: return@LaunchedEffect
+        videoWidth = (media.width.takeIf { it > 0 } ?: 16).toFloat()
+        videoHeight = (media.height.takeIf { it > 0 } ?: 9).toFloat()
+        unappliedRotationDegrees = 0
         exoPlayer.setMediaItem(
             Media3Item.Builder()
                 .setMediaId(media.id.toString())
@@ -234,12 +254,6 @@ fun VideoEditorScreen(
         exoPlayer.setPlaybackSpeed(state.playbackSpeed)
     }
 
-    // Trim bounds are read through updated-state delegates so dragging a trim
-    // handle does not tear down and restart this polling coroutine on every
-    // state change.
-    val latestTrimStartMs by rememberUpdatedState(state.trimStartMs)
-    val latestTrimEndMs by rememberUpdatedState(state.trimEndMs)
-    val latestSelectedMediaId by rememberUpdatedState(state.selectedMedia?.id)
     LaunchedEffect(exoPlayer) {
         var lastPushedPositionMs = -1L
         var lastPushedIsPlaying = false
@@ -254,12 +268,15 @@ fun VideoEditorScreen(
             if (isCurrentItemReady && dur > 0L) {
                 viewModel.onIntent(VideoEditorIntent.UpdateDurationIfUnknown(dur))
             }
-            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val rawPos = exoPlayer.currentPosition.coerceAtLeast(0L)
             val playing = exoPlayer.isPlaying
             val trimStartMs = latestTrimStartMs
             val trimEndMs = latestTrimEndMs
-            if (playing && trimEndMs > trimStartMs && pos >= trimEndMs) {
+            val pos = if (playing && trimEndMs > trimStartMs && (rawPos >= trimEndMs || rawPos < trimStartMs)) {
                 exoPlayer.seekTo(trimStartMs)
+                trimStartMs
+            } else {
+                rawPos
             }
             // While paused the position cannot move on its own: skip the
             // redundant 80ms state pushes and poll slower until playback or

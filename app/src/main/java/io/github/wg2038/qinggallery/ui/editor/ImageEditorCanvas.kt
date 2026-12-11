@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
+import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
@@ -68,6 +70,7 @@ fun ImageEditorCanvas(
     isCropApplied: Boolean = false,
     comparePillVisible: Boolean = false,
     onCompareChanged: (Boolean) -> Unit = {},
+    strokes: List<MarkupStroke> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val activeBitmap = if (isComparingOriginal) originalBitmap else stageBitmap
@@ -122,7 +125,8 @@ fun ImageEditorCanvas(
 
         Box(
             modifier = Modifier
-                .size(fitWidthDp, fitHeightDp),
+                .size(fitWidthDp, fitHeightDp)
+                .clipToBounds(),
         ) {
             val activeImageBitmap = remember(activeBitmap) { activeBitmap.asImageBitmap() }
             Image(
@@ -144,6 +148,25 @@ fun ImageEditorCanvas(
                         },
                     ),
             )
+
+            val showCommittedMarkup = !isComparingOriginal && (activeTab != EditorTab.CROP || isCropApplied)
+            val overlayStrokes = remember(strokes) {
+                strokes.filter { it.tool != MarkupTool.MOSAIC_BLUR }
+            }
+            if (showCommittedMarkup && overlayStrokes.isNotEmpty()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    overlayStrokes.forEach { stroke ->
+                        if (stroke.points.isNotEmpty()) {
+                            drawInProgressStroke(
+                                points = stroke.points,
+                                tool = stroke.tool,
+                                colorArgb = stroke.colorArgb,
+                                widthFraction = stroke.widthFraction,
+                            )
+                        }
+                    }
+                }
+            }
 
             if (!isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied) {
                 var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
@@ -335,20 +358,36 @@ private fun DrawScope.drawInProgressStroke(
     colorArgb: Int,
     widthFraction: Float,
 ) {
+    if (points.isEmpty()) return
     val ref = min(size.width, size.height)
-    val strokePx = (widthFraction * ref).coerceIn(4f, ref * 0.14f)
+    val strokePx = (widthFraction * ref).coerceIn(4f, max(4f, ref * 0.14f))
     val baseColor = if (tool == MarkupTool.MOSAIC_BLUR) {
         Color.White.copy(alpha = 0.55f)
     } else {
-        Color(colorArgb).let { if (tool == MarkupTool.HIGHLIGHTER) it.copy(alpha = 0.45f) else it }
+        Color(colorArgb).let { if (tool == MarkupTool.HIGHLIGHTER) it.copy(alpha = 115f / 255f) else it }
     }
 
     when (tool) {
         MarkupTool.BRUSH, MarkupTool.HIGHLIGHTER, MarkupTool.MOSAIC_BLUR -> {
             val path = Path().apply {
-                moveTo(points.first().x * size.width, points.first().y * size.height)
-                for (i in 1 until points.size) {
-                    lineTo(points[i].x * size.width, points[i].y * size.height)
+                val first = points.first()
+                moveTo(first.x * size.width, first.y * size.height)
+                if (points.size == 1) {
+                    lineTo(first.x * size.width + 0.01f, first.y * size.height)
+                } else if (tool == MarkupTool.MOSAIC_BLUR) {
+                    for (i in 1 until points.size) {
+                        lineTo(points[i].x * size.width, points[i].y * size.height)
+                    }
+                } else {
+                    for (i in 1 until points.size) {
+                        val prev = points[i - 1]
+                        val cur = points[i]
+                        val midX = ((prev.x + cur.x) * 0.5f) * size.width
+                        val midY = ((prev.y + cur.y) * 0.5f) * size.height
+                        quadraticTo(prev.x * size.width, prev.y * size.height, midX, midY)
+                    }
+                    val last = points.last()
+                    lineTo(last.x * size.width, last.y * size.height)
                 }
             }
             val multiplier = when (tool) {
@@ -367,13 +406,19 @@ private fun DrawScope.drawInProgressStroke(
             )
         }
         MarkupTool.RECTANGLE -> {
+            if (points.size < 2) return
             val s = points.first()
             val e = points.last()
             val l = min(s.x, e.x) * size.width
             val t = min(s.y, e.y) * size.height
             val r = max(s.x, e.x) * size.width
             val b = max(s.y, e.y) * size.height
-            drawRect(baseColor, Offset(l, t), Size(r - l, b - t), style = Stroke(width = strokePx))
+            drawRect(
+                color = baseColor,
+                topLeft = Offset(l, t),
+                size = Size(r - l, b - t),
+                style = Stroke(width = strokePx, join = StrokeJoin.Round),
+            )
         }
         MarkupTool.ARROW -> {
             val s = points.first()

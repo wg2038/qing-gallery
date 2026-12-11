@@ -76,6 +76,35 @@ object PinAttemptPolicy {
         lockoutStartedElapsedMillis = nowElapsedMillis,
     )
 
+    /**
+     * True when any lockout deadline or duration field is still persisted.
+     */
+    fun hasLockoutMetadata(state: PinAttemptState): Boolean =
+        state.lockoutUntilMillis > 0L ||
+            state.lockoutUntilElapsedMillis > 0L ||
+            state.lockoutStartedElapsedMillis > 0L ||
+            state.lockoutDurationMillis > 0L
+
+    /**
+     * Clears expired lockout metadata while preserving [PinAttemptState.failedAttempts],
+     * so a cooldown that already elapsed within the current boot cannot be resurrected
+     * as an active previous-boot lockout after a later reboot.
+     */
+    fun clearExpiredLockout(
+        state: PinAttemptState,
+        nowMillis: Long,
+        nowElapsedMillis: Long? = null,
+    ): PinAttemptState {
+        if (!hasLockoutMetadata(state)) return state
+        if (remainingLockoutMillis(state, nowMillis, nowElapsedMillis) > 0L) return state
+        return state.copy(
+            lockoutUntilMillis = 0L,
+            lockoutUntilElapsedMillis = 0L,
+            lockoutStartedElapsedMillis = 0L,
+            lockoutDurationMillis = 0L,
+        )
+    }
+
     fun registerFailure(
         state: PinAttemptState,
         nowMillis: Long,

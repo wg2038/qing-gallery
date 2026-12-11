@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.MarkupStroke
@@ -274,5 +275,103 @@ class ImageEditorRendererTest {
         val values = (0..15).map { ImageEditorRenderer.grainNoise(it, 5, channel = 0, seed = 7) }
         assertTrue(values.all { it in 0f..1f })
         assertTrue(values.toSet().size > 1)
+    }
+
+    @Test
+    fun `renderFullEditedBitmap recycles source only when recycleSource is true`() {
+        val keepSource = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val outKeep = ImageEditorRenderer.renderFullEditedBitmap(
+            source = keepSource,
+            transform = partialCrop,
+            adjustments = EditorAdjustments(),
+            preset = EditorFilterPreset.ORIGINAL,
+            strokes = emptyList(),
+        )
+        assertFalse(keepSource.isRecycled)
+        assertFalse(outKeep.isRecycled)
+        outKeep.recycle()
+        keepSource.recycle()
+
+        val ownedSource = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val outOwned = ImageEditorRenderer.renderFullEditedBitmap(
+            source = ownedSource,
+            transform = partialCrop,
+            adjustments = EditorAdjustments(),
+            preset = EditorFilterPreset.ORIGINAL,
+            strokes = emptyList(),
+            recycleSource = true,
+        )
+        assertTrue(ownedSource.isRecycled)
+        assertFalse(outOwned.isRecycled)
+        outOwned.recycle()
+    }
+
+    @Test
+    fun `renderFullEditedBitmap applies unsharp mask before film grain so uniform midtone grain is not sharpened`() {
+        val uniform = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        uniform.eraseColor(Color.rgb(128, 128, 128))
+        val unsharpened = ImageEditorRenderer.renderFullEditedBitmap(
+            source = uniform,
+            transform = EditorTransformState(),
+            adjustments = EditorAdjustments(sharpness = 0f),
+            preset = EditorFilterPreset.L_MONOCHROM,
+            strokes = emptyList(),
+        )
+        val sharpened = ImageEditorRenderer.renderFullEditedBitmap(
+            source = uniform,
+            transform = EditorTransformState(),
+            adjustments = EditorAdjustments(sharpness = 1f),
+            preset = EditorFilterPreset.L_MONOCHROM,
+            strokes = emptyList(),
+        )
+        // Because the image is uniform before grain, sharpening BEFORE grain is a no-op
+        // on interior pixels (every neighbor matches), so both outputs match pixel-for-pixel
+        // at the center where vignette is flat.
+        assertEquals(unsharpened.getPixel(12, 12), sharpened.getPixel(12, 12))
+        unsharpened.recycle()
+        sharpened.recycle()
+        uniform.recycle()
+    }
+
+    @Test
+    fun `renderFullEditedBitmap filters mosaic on stage and draws non-mosaic overlay strokes unfiltered on top`() {
+        val source = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.rgb(200, 40, 40))
+        val overlayBrush = MarkupStroke(
+            id = 1L,
+            tool = MarkupTool.BRUSH,
+            colorArgb = Color.RED,
+            widthFraction = 0.25f,
+            points = listOf(NormalizedPoint(0.2f, 0.5f), NormalizedPoint(0.8f, 0.5f)),
+        )
+        // Mosaic stroke added AFTER brush stroke in list order must still render underneath
+        // the unfiltered overlay brush and be filtered by NOIR_BW, matching preview z-order.
+        val mosaicStroke = MarkupStroke(
+            id = 2L,
+            tool = MarkupTool.MOSAIC_BLUR,
+            colorArgb = Color.BLACK,
+            widthFraction = 0.5f,
+            points = listOf(NormalizedPoint(0.2f, 0.5f), NormalizedPoint(0.8f, 0.5f)),
+        )
+        val out = ImageEditorRenderer.renderFullEditedBitmap(
+            source = source,
+            transform = EditorTransformState(),
+            adjustments = EditorAdjustments(),
+            preset = EditorFilterPreset.NOIR_BW,
+            strokes = listOf(overlayBrush, mosaicStroke),
+        )
+        try {
+            // Center pixel lies under both strokes: unfiltered red brush must sit on top of mosaic.
+            val center = out.getPixel(16, 16)
+            assertTrue("expected red overlay on top, got ${Integer.toHexString(center)}", Color.red(center) > 200)
+            assertTrue("expected red overlay unfiltered, got ${Integer.toHexString(center)}", Color.blue(center) < 50)
+            // Corner pixel (background) is desaturated by NOIR_BW.
+            val corner = out.getPixel(2, 2)
+            assertEquals(Color.red(corner), Color.green(corner))
+            assertEquals(Color.green(corner), Color.blue(corner))
+        } finally {
+            out.recycle()
+            source.recycle()
+        }
     }
 }

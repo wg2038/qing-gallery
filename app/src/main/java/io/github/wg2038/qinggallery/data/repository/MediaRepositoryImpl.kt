@@ -390,11 +390,12 @@ class MediaRepositoryImpl(
         private val asciiSearchToken = Regex("[A-Za-z0-9]+")
 
         /**
-         * Bare uppercase `AND`/`OR`/`NOT` are FTS5 operators: unquoted `AND*` is a
-         * syntax error that throws out of the Room flow. Quoting the token turns it
-         * back into a prefix phrase search (accepted by both FTS5 and FTS4).
+         * Bare uppercase `AND`/`OR`/`NOT`/`NEAR` are FTS4/FTS5 operators: unquoted
+         * `AND*` is a syntax error, while quoted `"AND"*` silently returns zero rows
+         * on FTS4. Lowercasing the token turns it into a plain prefix term accepted
+         * by both FTS4 and FTS5.
          */
-        private val ftsOperatorTokens = setOf("AND", "OR", "NOT")
+        private val ftsOperatorTokens = setOf("AND", "OR", "NOT", "NEAR")
 
         /**
          * Escapes SQL `LIKE` metacharacters so a query such as `%` or `_` searches for that
@@ -487,7 +488,8 @@ class MediaRepositoryImpl(
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
             val ftsTokens = sanitizedTokens.joinToString(" AND ") { token ->
-                if (token in ftsOperatorTokens) "\"$token\"*" else "$token*"
+                val normalized = if (token in ftsOperatorTokens) token.lowercase() else token
+                "$normalized*"
             }
 
             val useFts = ftsReady &&

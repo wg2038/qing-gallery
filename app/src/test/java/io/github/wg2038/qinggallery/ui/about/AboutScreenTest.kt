@@ -4,6 +4,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
+import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -100,5 +101,29 @@ class AboutScreenTest {
             UpdateStatusTextSpec(R.string.about_update_status_error, listOf("timeout")),
             resolveUpdateStatusTextSpec(UpdateInstallState.Error("timeout")),
         )
+    }
+
+    @Test
+    fun `isAllowedExternalUrl accepts HTTPS GitHub links and rejects unsafe schemes or hosts`() {
+        assertTrue(isAllowedExternalUrl(QingRepoConfig.AUTHOR_PROFILE_URL))
+        assertTrue(isAllowedExternalUrl(QingRepoConfig.LICENSE_URL))
+        assertTrue(isAllowedExternalUrl("https://github.com/wg2038/qing-gallery/releases/tag/v1.0.0"))
+        assertTrue(isAllowedExternalUrl("https://github.com/wg2038/qing-gallery/commit/abcdef1"))
+        assertTrue(isAllowedExternalUrl("https://raw.githubusercontent.com/wg2038/qing-gallery/main/README.md"))
+
+        assertFalse(isAllowedExternalUrl(""))
+        assertFalse(isAllowedExternalUrl("   "))
+        assertFalse(isAllowedExternalUrl("http://github.com/wg2038/qing-gallery"))
+        assertFalse(isAllowedExternalUrl("javascript:alert(1)"))
+        assertFalse(isAllowedExternalUrl("file:///etc/passwd"))
+        assertFalse(isAllowedExternalUrl("content://io.github.wg2038.qinggallery/secret"))
+        assertFalse(isAllowedExternalUrl("intent://github.com/#Intent;scheme=https;end"))
+        assertFalse(isAllowedExternalUrl("https://evil.example.com/wg2038/qing-gallery"))
+        assertFalse(isAllowedExternalUrl("https://github.com.evil.example.com/release"))
+        assertFalse(isAllowedExternalUrl("https://evilgithubusercontent.com/asset"))
+        assertFalse(isAllowedExternalUrl("https://.githubusercontent.com/asset"))
+        assertFalse(isAllowedExternalUrl("https://github.com@evil.example.com/release"))
+        assertFalse(isAllowedExternalUrl("https://github.com\\@evil.example.com/release"))
+        assertFalse(isAllowedExternalUrl("https://github.com:8443/wg2038/qing-gallery"))
     }
 }

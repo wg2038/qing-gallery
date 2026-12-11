@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.photos
 
 import android.content.Context
+import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -52,9 +55,18 @@ class PhotosViewModel(
     private var hasCompletedInitialSync = false
     private val optimisticDensityMode = MutableStateFlow<GridDensityMode?>(null)
     private val dateFormatterSpec = MutableStateFlow(readLocaleFormatterSpec(appContext))
+    private val densityWriteMutex = Mutex()
+    private var lastPersistedDensityMode: GridDensityMode? = null
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
     private var shareJob: Job? = null
+    private val pendingSystemWriteQueue = ArrayDeque<PendingSystemWriteBatch>()
+
+    private data class PendingSystemWriteBatch(
+        val action: MediaActionType,
+        val uris: List<Uri>,
+        val targetIds: List<Long>,
+    )
 
     private data class LocaleFormatterSpec(
         val todayLabel: String,
@@ -104,6 +116,7 @@ class PhotosViewModel(
             preferencesRepository.gridDensityMode
                 .distinctUntilChanged()
                 .collect { persisted ->
+                    lastPersistedDensityMode = persisted
                     val pending = pendingDensityTarget
                     if (pending != null) {
                         if (persisted == pending) {
@@ -254,6 +267,10 @@ class PhotosViewModel(
                 if (shareJob?.isActive == true) return
                 val selectedItems = selectedMediaItems()
                 if (selectedItems.isNotEmpty()) {
+                    if (selectedItems.size > SystemMediaRequests.MAX_SHARE_BATCH_SIZE) {
+                        sendEffect(PhotosEffect.ShowMessage(R.string.share_prepare_failed))
+                        return
+                    }
                     shareJob = viewModelScope.launch {
                         val stripExif = preferencesRepository.stripExifOnShare.first()
                         val prepared = ExifStripper.prepareShareSelection(
@@ -296,22 +313,18 @@ class PhotosViewModel(
                         mediaRepository.syncWithMediaStore(forceFullScan = false)
                         return@launch
                     }
-                    val failedIds = ids.filterIndexed { index, _ -> uris[index] in failedUris }
-                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+                    val failedUriSet = failedUris.toHashSet()
+                    val failedPairs = ids.indices
+                        .filter { uris[it] in failedUriSet }
+                        .map { uris[it] to ids[it] }
+                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUriSet }
                     if (succeededIds.isNotEmpty()) {
                         mediaRepository.applyFavoriteState(succeededIds, isFavorite = targetFavorite)
                     }
-                    val sender = SystemMediaRequests.createFavoriteIntentSender(
-                        context = appContext,
-                        uris = failedUris,
-                        isFavorite = targetFavorite,
-                    ) ?: return@launch
-                    sendEffect(
-                        PhotosEffect.LaunchSystemIntentSender(
-                            intentSender = sender,
-                            action = if (targetFavorite) MediaActionType.FAVORITE else MediaActionType.UNFAVORITE,
-                            targetIds = failedIds,
-                        ),
+                    enqueueAndLaunchSystemWrite(
+                        action = if (targetFavorite) MediaActionType.FAVORITE else MediaActionType.UNFAVORITE,
+                        uris = failedPairs.map { it.first },
+                        ids = failedPairs.map { it.second },
                     )
                 }
             }
@@ -341,22 +354,18 @@ class PhotosViewModel(
                         mediaRepository.syncWithMediaStore(forceFullScan = false)
                         return@launch
                     }
-                    val failedIds = ids.filterIndexed { index, _ -> uris[index] in failedUris }
-                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+                    val failedUriSet = failedUris.toHashSet()
+                    val failedPairs = ids.indices
+                        .filter { uris[it] in failedUriSet }
+                        .map { uris[it] to ids[it] }
+                    val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUriSet }
                     if (succeededIds.isNotEmpty()) {
                         mediaRepository.applyTrashedState(succeededIds, isTrashed = false)
                     }
-                    val sender = SystemMediaRequests.createTrashIntentSender(
-                        context = appContext,
-                        uris = failedUris,
-                        isTrashed = false,
-                    ) ?: return@launch
-                    sendEffect(
-                        PhotosEffect.LaunchSystemIntentSender(
-                            intentSender = sender,
-                            action = MediaActionType.RESTORE,
-                            targetIds = failedIds,
-                        ),
+                    enqueueAndLaunchSystemWrite(
+                        action = MediaActionType.RESTORE,
+                        uris = failedPairs.map { it.first },
+                        ids = failedPairs.map { it.second },
                     )
                 }
             }
@@ -385,29 +394,87 @@ class PhotosViewModel(
                 sendEffect(PhotosEffect.ShowTrashUndoSnackbar(items))
                 return@launch
             }
-            val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUris }
+            val failedUriSet = failedUris.toHashSet()
+            val succeededIds = ids.filterIndexed { index, _ -> uris[index] !in failedUriSet }
             if (succeededIds.isNotEmpty()) {
                 mediaRepository.applyTrashedState(succeededIds, isTrashed = true)
             }
-            launchSystemTrashRequest(items.filter { it.contentUri.toUri() in failedUris })
+            launchSystemTrashRequest(items.filterIndexed { index, _ -> uris[index] in failedUriSet })
         }
     }
 
     private fun launchSystemTrashRequest(items: List<MediaItem>) {
-        val uris = items.map { it.contentUri.toUri() }
-        val ids = items.map { it.id }
-        val sender = SystemMediaRequests.createTrashIntentSender(
-            context = appContext,
-            uris = uris,
-            isTrashed = true,
-        ) ?: return
+        enqueueAndLaunchSystemWrite(
+            action = MediaActionType.TRASH,
+            uris = items.map { it.contentUri.toUri() },
+            ids = items.map { it.id },
+        )
+    }
+
+    private fun enqueueAndLaunchSystemWrite(
+        action: MediaActionType,
+        uris: List<Uri>,
+        ids: List<Long>,
+    ) {
+        pendingSystemWriteQueue.clear()
+        val pairCount = minOf(uris.size, ids.size)
+        if (pairCount == 0) return
+        val batchSize = SystemMediaRequests.MAX_SYSTEM_WRITE_BATCH_SIZE
+        var offset = 0
+        while (offset < pairCount) {
+            val end = minOf(offset + batchSize, pairCount)
+            pendingSystemWriteQueue.addLast(
+                PendingSystemWriteBatch(
+                    action = action,
+                    uris = uris.subList(offset, end).toList(),
+                    targetIds = ids.subList(offset, end).toList(),
+                ),
+            )
+            offset = end
+        }
+        launchNextQueuedSystemWrite()
+    }
+
+    private fun launchNextQueuedSystemWrite(): Boolean {
+        val next = pendingSystemWriteQueue.removeFirstOrNull() ?: return false
+        val sender = when (next.action) {
+            MediaActionType.FAVORITE -> SystemMediaRequests.createFavoriteIntentSender(
+                context = appContext,
+                uris = next.uris,
+                isFavorite = true,
+            )
+
+            MediaActionType.UNFAVORITE -> SystemMediaRequests.createFavoriteIntentSender(
+                context = appContext,
+                uris = next.uris,
+                isFavorite = false,
+            )
+
+            MediaActionType.TRASH -> SystemMediaRequests.createTrashIntentSender(
+                context = appContext,
+                uris = next.uris,
+                isTrashed = true,
+            )
+
+            MediaActionType.RESTORE -> SystemMediaRequests.createTrashIntentSender(
+                context = appContext,
+                uris = next.uris,
+                isTrashed = false,
+            )
+        }
+        if (sender == null) {
+            pendingSystemWriteQueue.clear()
+            sendEffect(PhotosEffect.ShowMessage(R.string.viewer_action_failed))
+            return false
+        }
         sendEffect(
             PhotosEffect.LaunchSystemIntentSender(
                 intentSender = sender,
-                action = MediaActionType.TRASH,
-                targetIds = ids,
+                action = next.action,
+                targetIds = next.targetIds,
             ),
         )
+        return true
     }
 
     private fun updateDensityMode(mode: GridDensityMode) {
@@ -417,11 +484,18 @@ class PhotosViewModel(
         setState { copy(densityMode = mode) }
         optimisticDensityMode.value = mode
         viewModelScope.launch {
-            try {
-                preferencesRepository.setGridDensityMode(mode)
-            } finally {
-                if (latestDensityRequestId == requestId) {
-                    pendingDensityTarget = null
+            densityWriteMutex.withLock {
+                if (requestId != latestDensityRequestId) return@withLock
+                try {
+                    preferencesRepository.setGridDensityMode(mode)
+                    if (latestDensityRequestId == requestId && lastPersistedDensityMode == mode) {
+                        pendingDensityTarget = null
+                    }
+                } catch (t: Throwable) {
+                    if (latestDensityRequestId == requestId) {
+                        pendingDensityTarget = null
+                    }
+                    throw t
                 }
             }
         }
@@ -444,10 +518,12 @@ class PhotosViewModel(
 
     private fun handleSystemWriteResult(intent: PhotosIntent.SystemWriteCompleted) {
         if (!intent.approved) {
+            pendingSystemWriteQueue.clear()
             return
         }
 
         viewModelScope.launch {
+            val hasNextBatch = pendingSystemWriteQueue.firstOrNull()?.action == intent.action
             when (intent.action) {
                 MediaActionType.FAVORITE -> {
                     mediaRepository.applyFavoriteState(intent.targetIds, isFavorite = true)
@@ -459,14 +535,28 @@ class PhotosViewModel(
 
                 MediaActionType.TRASH -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = true)
-                    setState { copy(selectedIds = emptySet()) }
+                    setState {
+                        copy(
+                            selectedIds = if (hasNextBatch) {
+                                selectedIds - intent.targetIds.toSet()
+                            } else {
+                                emptySet()
+                            },
+                        )
+                    }
                 }
 
                 MediaActionType.RESTORE -> {
                     mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
                 }
             }
-            mediaRepository.syncWithMediaStore(forceFullScan = false)
+            if (hasNextBatch) {
+                if (!launchNextQueuedSystemWrite()) {
+                    mediaRepository.syncWithMediaStore(forceFullScan = false)
+                }
+            } else {
+                mediaRepository.syncWithMediaStore(forceFullScan = false)
+            }
         }
     }
 

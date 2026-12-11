@@ -110,16 +110,54 @@ class SecurityPreferencesStore(
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinAttemptState = pinMutex.withLock {
         val attemptState = dataStore.data.first().toAttemptState()
-        if (!PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
-            return@withLock attemptState
+        if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
+            val reanchored = PinAttemptPolicy.reanchorAfterReboot(
+                state = attemptState,
+                nowMillis = nowMillis,
+                nowElapsedMillis = nowElapsedMillis,
+            )
+            persistAttemptState(reanchored)
+            return@withLock reanchored
         }
-        val reanchored = PinAttemptPolicy.reanchorAfterReboot(
+        val cleaned = PinAttemptPolicy.clearExpiredLockout(
             state = attemptState,
             nowMillis = nowMillis,
             nowElapsedMillis = nowElapsedMillis,
         )
-        persistAttemptState(reanchored)
-        reanchored
+        if (cleaned != attemptState) {
+            persistAttemptState(cleaned)
+        }
+        cleaned
+    }
+
+    /**
+     * Clears persisted lockout metadata once the cooldown has already elapsed within the
+     * current boot so a subsequent reboot cannot resurrect an expired lockout.
+     */
+    suspend fun clearExpiredLockout(
+        nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
+    ): PinAttemptState = pinMutex.withLock {
+        val attemptState = dataStore.data.first().toAttemptState()
+        val cleaned = PinAttemptPolicy.clearExpiredLockout(
+            state = attemptState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        )
+        if (cleaned != attemptState) {
+            persistAttemptState(cleaned)
+        }
+        cleaned
+    }
+
+    /**
+     * Resets persisted PIN failure counters and lockout timestamps (e.g. after biometric unlock).
+     */
+    suspend fun resetPinAttempts() = pinMutex.withLock {
+        val attemptState = dataStore.data.first().toAttemptState()
+        if (attemptState != PinAttemptState()) {
+            persistAttemptState(PinAttemptPolicy.reset())
+        }
     }
 
     /**

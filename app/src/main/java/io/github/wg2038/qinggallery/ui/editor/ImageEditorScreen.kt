@@ -414,6 +414,7 @@ fun ImageEditorScreen(
                         onCompareChanged = { active ->
                             viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(active))
                         },
+                        strokes = state.strokes,
                         modifier = Modifier.padding(14.dp),
                     )
 

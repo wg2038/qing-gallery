@@ -4,6 +4,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Structured representation of an offline search query combining dates, media types,
@@ -13,21 +14,25 @@ data class ParsedSearchQuery(
     val rawQuery: String,
     val year: Int? = null,
     val month: Int? = null,
+    val day: Int? = null,
     val requiredMediaType: MediaType? = null,
     val requiredMimeExtension: String? = null,
     val onlyFavorites: Boolean = false,
     val onlyScreenshots: Boolean = false,
     val onlyGifs: Boolean = false,
+    val onlyRaw: Boolean = false,
     val textTerms: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = year == null &&
             month == null &&
+            day == null &&
             requiredMediaType == null &&
             requiredMimeExtension == null &&
             !onlyFavorites &&
             !onlyScreenshots &&
             !onlyGifs &&
+            !onlyRaw &&
             textTerms.isEmpty()
 }
 
@@ -38,12 +43,15 @@ data class LocationCluster(
 )
 
 /**
- * Pure offline query parser supporting Chinese/English dates ("2025年10月", "2025-10", "2026年"),
- * media type & extension keywords ("视频", "mp4", "动图", "gif", "截图", "收藏"),
- * and free-text location/filename/album tokens.
+ * Pure offline query parser supporting Chinese/English dates ("2025-10-15", "2025年10月15日",
+ * "2025年10月", "2025-10", "2026年"), media type & extension keywords ("视频", "mp4", "raw",
+ * "动图", "gif", "截图", "收藏"), and free-text location/filename/album tokens.
  */
 object SearchQueryParser {
 
+    private val fullDateRegex = Regex(
+        """(?<!\d)(19\d{2}|20\d{2})\s*[年\-/.]\s*(1[0-2]|0?[1-9])\s*[月\-/.]\s*(3[01]|[12]\d|0?[1-9])[日号號]?(?!\d)""",
+    )
     private val yearMonthRegex = Regex("""(?<!\d)(19\d{2}|20\d{2})\s*[年\-/.]\s*(1[0-2]|0?[1-9])月?(?!\d)""")
     private val yearOnlyRegex = Regex("""(?<!\d)(19\d{2}|20\d{2})年?(?!\d)""")
     private val monthOnlyRegex = Regex("""(?<!\d)(1[0-2]|0?[1-9])月(?!\d)""")
@@ -51,7 +59,8 @@ object SearchQueryParser {
     private val videoKeywords = setOf("视频", "录像", "視頻", "影片", "video", "videos", "movie")
     private val videoExtensions = setOf("mp4", "mov", "mkv", "webm", "avi", "3gp")
     private val imageKeywords = setOf("照片", "图片", "photo", "photos", "image", "images")
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "dng", "raw")
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "dng")
+    private val rawKeywords = setOf("raw")
     private val gifKeywords = setOf("动图", "動圖", "gif", "gifs")
     private val screenshotKeywords = setOf("截图", "屏幕截图", "截屏", "截圖", "螢幕截圖", "screenshot", "screenshots")
     private val favoriteKeywords = setOf("收藏", "喜欢", "最愛", "我的最愛", "favorite", "favorites", "fav")
@@ -62,22 +71,32 @@ object SearchQueryParser {
 
         var year: Int? = null
         var month: Int? = null
+        var day: Int? = null
 
-        val ymMatch = yearMonthRegex.find(remaining)
-        if (ymMatch != null) {
-            year = ymMatch.groupValues[1].toIntOrNull()
-            month = ymMatch.groupValues[2].toIntOrNull()
-            remaining = remaining.removeRange(ymMatch.range)
+        val fullDateMatch = fullDateRegex.find(remaining)
+        val parsedDay = fullDateMatch?.groupValues?.get(3)?.toIntOrNull()
+        if (fullDateMatch != null && parsedDay != null && parsedDay in 1..31) {
+            year = fullDateMatch.groupValues[1].toIntOrNull()
+            month = fullDateMatch.groupValues[2].toIntOrNull()
+            day = parsedDay
+            remaining = remaining.removeRange(fullDateMatch.range)
         } else {
-            val yMatch = yearOnlyRegex.find(remaining)
-            if (yMatch != null) {
-                year = yMatch.groupValues[1].toIntOrNull()
-                remaining = remaining.removeRange(yMatch.range)
-            }
-            val mMatch = monthOnlyRegex.find(remaining)
-            if (mMatch != null) {
-                month = mMatch.groupValues[1].toIntOrNull()
-                remaining = remaining.removeRange(mMatch.range)
+            val ymMatch = yearMonthRegex.find(remaining)
+            if (ymMatch != null) {
+                year = ymMatch.groupValues[1].toIntOrNull()
+                month = ymMatch.groupValues[2].toIntOrNull()
+                remaining = remaining.removeRange(ymMatch.range)
+            } else {
+                val yMatch = yearOnlyRegex.find(remaining)
+                if (yMatch != null) {
+                    year = yMatch.groupValues[1].toIntOrNull()
+                    remaining = remaining.removeRange(yMatch.range)
+                }
+                val mMatch = monthOnlyRegex.find(remaining)
+                if (mMatch != null) {
+                    month = mMatch.groupValues[1].toIntOrNull()
+                    remaining = remaining.removeRange(mMatch.range)
+                }
             }
         }
 
@@ -86,6 +105,7 @@ object SearchQueryParser {
         var onlyFavorites = false
         var onlyScreenshots = false
         var onlyGifs = false
+        var onlyRaw = false
         val freeTokens = mutableListOf<String>()
 
         val tokens = remaining.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -98,6 +118,10 @@ object SearchQueryParser {
                     requiredMimeExtension = normalized
                 }
                 normalized in imageKeywords -> requiredMediaType = MediaType.IMAGE
+                normalized in rawKeywords -> {
+                    onlyRaw = true
+                    requiredMediaType = MediaType.IMAGE
+                }
                 normalized in imageExtensions -> {
                     requiredMediaType = MediaType.IMAGE
                     requiredMimeExtension = if (normalized == "jpg") "jpeg" else normalized
@@ -116,11 +140,13 @@ object SearchQueryParser {
             rawQuery = rawInput.trim(),
             year = year,
             month = month,
+            day = day,
             requiredMediaType = requiredMediaType,
             requiredMimeExtension = requiredMimeExtension,
             onlyFavorites = onlyFavorites,
             onlyScreenshots = onlyScreenshots,
             onlyGifs = onlyGifs,
+            onlyRaw = onlyRaw,
             textTerms = freeTokens,
         )
     }
@@ -150,6 +176,7 @@ object SearchMediaMatcher {
         if (parsed.requiredMediaType != null && item.mediaType != parsed.requiredMediaType) {
             return false
         }
+        if (parsed.onlyRaw && !item.isRaw) return false
         if (parsed.requiredMimeExtension != null) {
             val ext = parsed.requiredMimeExtension
             val mimeMatch = item.mimeType.lowercase().contains(ext)
@@ -161,10 +188,11 @@ object SearchMediaMatcher {
         if (parsed.onlyScreenshots && !AlbumAggregationUseCase.isScreenshot(item)) return false
         if (parsed.onlyGifs && !item.isAnimatedOrGif) return false
 
-        if (parsed.year != null || parsed.month != null) {
+        if (parsed.year != null || parsed.month != null || parsed.day != null) {
             val date = Instant.ofEpochMilli(item.effectiveDateMillis).atZone(zoneId).toLocalDate()
             if (parsed.year != null && date.year != parsed.year) return false
             if (parsed.month != null && date.monthValue != parsed.month) return false
+            if (parsed.day != null && date.dayOfMonth != parsed.day) return false
         }
 
         if (parsed.textTerms.isNotEmpty()) {
@@ -175,11 +203,23 @@ object SearchMediaMatcher {
                 append(item.mimeType).append(' ')
                 item.locationLabel?.let { append(it) }
             }.lowercase()
+            var normalizedLocation: String? = null
 
             for (term in parsed.textTerms) {
-                if (!searchable.contains(term.lowercase())) {
-                    return false
+                val lowerTerm = term.lowercase()
+                if (searchable.contains(lowerTerm)) continue
+                val locationLabel = item.locationLabel
+                if (locationLabel != null) {
+                    val normLoc = normalizedLocation ?: LocationLabelScript
+                        .normalize(locationLabel, Locale.SIMPLIFIED_CHINESE)
+                        .lowercase()
+                        .also { normalizedLocation = it }
+                    val normTerm = LocationLabelScript
+                        .normalize(term, Locale.SIMPLIFIED_CHINESE)
+                        .lowercase()
+                    if (normLoc.contains(normTerm)) continue
                 }
+                return false
             }
         }
 

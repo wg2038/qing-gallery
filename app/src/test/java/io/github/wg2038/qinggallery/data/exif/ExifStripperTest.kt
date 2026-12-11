@@ -75,11 +75,11 @@ class ExifStripperTest {
     )
 
     @Test
-    fun `metadata stripping is only advertised for still photos`() {
+    fun `metadata stripping is advertised for still photos, RAW images, and videos but not GIFs`() {
         val still = sampleItem(1L, "content://media/1", "IMG_1.jpg", "image/jpeg")
         assertTrue(ExifStripper.supportsMetadataStrip(still))
 
-        assertFalse(
+        assertTrue(
             ExifStripper.supportsMetadataStrip(
                 still.copy(id = 2L, mediaType = MediaType.VIDEO, mimeType = "video/mp4"),
             ),
@@ -89,7 +89,7 @@ class ExifStripperTest {
                 still.copy(id = 3L, displayName = "anim.gif", mimeType = "image/gif"),
             ),
         )
-        assertFalse(
+        assertTrue(
             ExifStripper.supportsMetadataStrip(
                 still.copy(id = 4L, displayName = "RAW_4.dng", mimeType = "image/x-adobe-dng"),
             ),
@@ -284,11 +284,32 @@ class ExifStripperTest {
             )
             assertNotNull(reencodedUri)
             assertTrue(reencodedUri!!.lastPathSegment!!.endsWith(".jpg"))
-            val reencodedFile = File(cleanDir, "clean_201_IMG_201.jpg")
+            val reencodedFile = File(cleanDir, reencodedUri.lastPathSegment!!)
             assertTrue(reencodedFile.exists() && reencodedFile.length() > 0L)
             val reencodedExif = ExifInterface(reencodedFile.absolutePath)
             assertNull(reencodedExif.latLong)
             assertNull(reencodedExif.getAttribute(ExifInterface.TAG_MAKE))
+
+            // 2b. RAW image re-encodes to clean .jpg without leaking GPS/camera EXIF
+            val rawItem = sampleItem(
+                id = 204L,
+                uri = "content://$authority/goodheic",
+                displayName = "RAW_204.dng",
+                mimeType = "image/x-adobe-dng",
+            )
+            val rawShareUri = ExifStripper.createShareUri(
+                context = context,
+                item = rawItem,
+                stripMetadata = true,
+                dispatchers = testDispatchers(),
+            )
+            assertNotNull(rawShareUri)
+            assertTrue(rawShareUri!!.lastPathSegment!!.endsWith(".jpg"))
+            val cleanedRawFile = File(cleanDir, rawShareUri.lastPathSegment!!)
+            assertTrue(cleanedRawFile.exists() && cleanedRawFile.length() > 0L)
+            val cleanedRawExif = ExifInterface(cleanedRawFile.absolutePath)
+            assertNull(cleanedRawExif.latLong)
+            assertNull(cleanedRawExif.getAttribute(ExifInterface.TAG_MAKE))
 
             // 3. Corrupt HEIC returns null (never leaks original contentUri) and leaves no temp file
             val badHeicItem = sampleItem(
@@ -305,7 +326,24 @@ class ExifStripperTest {
                     dispatchers = testDispatchers(),
                 ),
             )
-            assertFalse(File(cleanDir, "clean_202_IMG_202.jpg").exists())
+            assertTrue(cleanDir.listFiles { _, name -> name.startsWith("clean_202_") }.isNullOrEmpty())
+
+            // 3b. Corrupt video returns null when stripMetadata=true (never leaks sourceUri)
+            val badVideoItem = sampleItem(
+                id = 205L,
+                uri = "content://$authority/badheic",
+                displayName = "VID_205.mp4",
+                mimeType = "video/mp4",
+            ).copy(mediaType = MediaType.VIDEO)
+            assertNull(
+                ExifStripper.createShareUri(
+                    context = context,
+                    item = badVideoItem,
+                    stripMetadata = true,
+                    dispatchers = testDispatchers(),
+                ),
+            )
+            assertTrue(cleanDir.listFiles { _, name -> name.startsWith("clean_205_") }.isNullOrEmpty())
 
             // 4. Corrupt JPEG (saveAttributes fails & re-encode fails) cleans up uncleaned copy and returns null
             val badJpegItem = sampleItem(
@@ -322,7 +360,7 @@ class ExifStripperTest {
                     dispatchers = testDispatchers(),
                 ),
             )
-            assertFalse(File(cleanDir, "clean_203_IMG_203.jpg").exists())
+            assertTrue(cleanDir.listFiles { _, name -> name.startsWith("clean_203_") }.isNullOrEmpty())
 
             // 5. Strip disabled returns original contentUri directly
             assertEquals(
@@ -409,13 +447,32 @@ class ExifStripperTest {
     }
 
     @Test
-    fun `shareItemWithAdjustedMime maps re-encoded heic copies to jpeg`() {
+    fun `shareItemWithAdjustedMime maps re-encoded images to jpeg and remuxed videos to mp4`() {
         val heic = sampleItem(301L, "content://media/301", "IMG_301.heic", "image/heic")
         assertEquals(
             "image/jpeg",
             ExifStripper.shareItemWithAdjustedMime(
                 heic,
-                "content://x.fileprovider/shared_clean/clean_301_IMG_301.jpg".toUri(),
+                "content://x.fileprovider/shared_clean/clean_301_1234.jpg".toUri(),
+            ).mimeType,
+        )
+
+        val raw = sampleItem(303L, "content://media/303", "RAW_303.dng", "image/x-adobe-dng")
+        assertEquals(
+            "image/jpeg",
+            ExifStripper.shareItemWithAdjustedMime(
+                raw,
+                "content://x.fileprovider/shared_clean/clean_303_1234.jpg".toUri(),
+            ).mimeType,
+        )
+
+        val mov = sampleItem(304L, "content://media/304", "VID_304.mov", "video/quicktime")
+            .copy(mediaType = MediaType.VIDEO)
+        assertEquals(
+            "video/mp4",
+            ExifStripper.shareItemWithAdjustedMime(
+                mov,
+                "content://x.fileprovider/shared_clean/clean_304_1234.mp4".toUri(),
             ).mimeType,
         )
 
@@ -579,6 +636,41 @@ class ExifStripperTest {
     }
 
     @Test
+    fun `stripJpegNonImageSegments drops post-SOS COM and APP1 segments without dangling markers`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val entropy = ints(0x11, 0xFF, 0x00, 0x22, 0xFF, 0xFF, 0xD5, 0x33, 0x44)
+        val jpegBytes = ints(0xFF, 0xD8) +
+            jpegSegment(0xDB, ints(0, 1, 2, 3)) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            jpegSegment(0xC4, ints(0, 1, 0)) +
+            jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            entropy +
+            jpegSegment(0xFE, ascii("POST_SOS_SECRET_COMMENT")) +
+            jpegSegment(0xE1, ascii("Exif\u0000\u0000POST_SOS_SECRET_EXIF")) +
+            ints(0xFF, 0xD9)
+        val file = File.createTempFile("strip_jpeg_post_sos_", ".jpg", context.cacheDir)
+        try {
+            file.writeBytes(jpegBytes)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(file))
+
+            val cleaned = file.readBytes()
+            assertFalse(containsBytes(cleaned, ascii("POST_SOS_SECRET_COMMENT")))
+            assertFalse(containsBytes(cleaned, ascii("POST_SOS_SECRET_EXIF")))
+            assertFalse("dangling COM marker leaked", containsBytes(cleaned, ints(0xFF, 0xFE)))
+            assertFalse("dangling APP1 marker leaked", containsBytes(cleaned, ints(0xFF, 0xE1)))
+            assertTrue(containsBytes(cleaned, entropy))
+            // Entropy must be followed immediately by EOI (0xFF 0xD9) with no dangling bytes.
+            val entropyEnd = indexOfBytes(cleaned, entropy) + entropy.size
+            assertEquals(cleaned.size, entropyEnd + 2)
+            assertEquals(0xFF, cleaned[entropyEnd].toInt() and 0xFF)
+            assertEquals(0xD9, cleaned[entropyEnd + 1].toInt() and 0xFF)
+            assertEquals(cleaned.size.toLong(), ExifStripper.findJpegEoiEndOffset(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun `stripPngMetadataChunks drops text and EXIF chunks and post-IEND tail but keeps image chunks`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
@@ -651,6 +743,232 @@ class ExifStripperTest {
             val vp8xIndex = indexOfBytes(cleaned, ascii("VP8X"))
             assertTrue(vp8xIndex >= 0)
             assertEquals(0x10, cleaned[vp8xIndex + 8].toInt() and 0xFF)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripJpegNonImageSegments preserves valid Adobe APP14 and DAC while dropping non-Adobe APP14`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val adobePayload = ascii("Adobe") + ints(0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x02)
+        assertEquals(12, adobePayload.size)
+        val fakeApp14Payload = ascii("NotAdobe1234")
+        val shortAdobePayload = ascii("Adobe") + ints(0x00, 0x64)
+        val dacPayload = ints(0x00, 0x05)
+        val entropy = ints(0x11, 0x22, 0x33)
+        val jpegBytes = ints(0xFF, 0xD8) +
+            jpegSegment(0xEE, adobePayload) +
+            jpegSegment(0xEE, fakeApp14Payload) +
+            jpegSegment(0xEE, shortAdobePayload) +
+            jpegSegment(0xCC, dacPayload) +
+            jpegSegment(0xDB, ints(0, 1, 2, 3)) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            jpegSegment(0xC4, ints(0, 1, 0)) +
+            jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            entropy +
+            ints(0xFF, 0xD9)
+        val file = File.createTempFile("strip_jpeg_adobe_", ".jpg", context.cacheDir)
+        try {
+            file.writeBytes(jpegBytes)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(file))
+
+            val cleaned = file.readBytes()
+            assertTrue(containsBytes(cleaned, jpegSegment(0xEE, adobePayload)))
+            assertTrue(containsBytes(cleaned, jpegSegment(0xCC, dacPayload)))
+            assertFalse(containsBytes(cleaned, fakeApp14Payload))
+            assertFalse(containsBytes(cleaned, jpegSegment(0xEE, shortAdobePayload)))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripJpegNonImageSegments rejects malformed jpegs missing SOF or SOS`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val missingSof = ints(0xFF, 0xD8) +
+            jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            ints(0x11, 0x22, 0xFF, 0xD9)
+        val missingSos = ints(0xFF, 0xD8) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            ints(0xFF, 0xD9)
+        val fileMissingSof = File.createTempFile("strip_jpeg_no_sof_", ".jpg", context.cacheDir)
+        val fileMissingSos = File.createTempFile("strip_jpeg_no_sos_", ".jpg", context.cacheDir)
+        try {
+            fileMissingSof.writeBytes(missingSof)
+            assertFalse(ExifStripper.stripJpegNonImageSegments(fileMissingSof))
+            assertTrue(fileMissingSof.readBytes().contentEquals(missingSof))
+
+            fileMissingSos.writeBytes(missingSos)
+            assertFalse(ExifStripper.stripJpegNonImageSegments(fileMissingSos))
+            assertTrue(fileMissingSos.readBytes().contentEquals(missingSos))
+        } finally {
+            fileMissingSof.delete()
+            fileMissingSos.delete()
+        }
+    }
+
+    @Test
+    fun `stripPngMetadataChunks preserves HDR color chunks cICP mDCV cLLI`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val ihdr = pngChunk("IHDR", ints(0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0))
+        val cicp = pngChunk("cICP", ints(9, 16, 0, 1))
+        val mdcv = pngChunk("mDCV", ByteArray(24) { it.toByte() })
+        val clli = pngChunk("cLLI", ints(0, 0, 0x27, 0x10, 0, 0, 0x0F, 0xA0))
+        val idat = pngChunk("IDAT", ints(0x78, 0x9C, 1, 2, 3))
+        val iend = pngChunk("IEND", ByteArray(0))
+        val pngBytes = signature + ihdr + cicp + mdcv + clli +
+            pngChunk("tEXt", ascii("Secret\u0000DROP_ME")) +
+            idat + iend
+        val file = File.createTempFile("strip_png_cicp_", ".png", context.cacheDir)
+        try {
+            file.writeBytes(pngBytes)
+            assertTrue(ExifStripper.stripPngMetadataChunks(file))
+
+            val cleaned = file.readBytes()
+            assertTrue(containsBytes(cleaned, cicp))
+            assertTrue(containsBytes(cleaned, mdcv))
+            assertTrue(containsBytes(cleaned, clli))
+            assertFalse(containsBytes(cleaned, ascii("DROP_ME")))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripPngMetadataChunks rejects APNG chunks`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val ihdr = pngChunk("IHDR", ints(0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0))
+        val idat = pngChunk("IDAT", ints(0x78, 0x9C, 1, 2, 3))
+        val iend = pngChunk("IEND", ByteArray(0))
+
+        for (apngType in listOf("acTL", "fcTL", "fdAT")) {
+            val apngBytes = signature + ihdr + pngChunk(apngType, ints(0, 0, 0, 2, 0, 0, 0, 0)) + idat + iend
+            val file = File.createTempFile("strip_apng_${apngType}_", ".png", context.cacheDir)
+            try {
+                file.writeBytes(apngBytes)
+                assertFalse("APNG with $apngType should be rejected", ExifStripper.stripPngMetadataChunks(file))
+                assertTrue(file.readBytes().contentEquals(apngBytes))
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `stripPngMetadataChunks rejects malformed pngs missing IHDR or IDAT`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val ihdr = pngChunk("IHDR", ints(0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0))
+        val idat = pngChunk("IDAT", ints(0x78, 0x9C, 1, 2, 3))
+        val iend = pngChunk("IEND", ByteArray(0))
+
+        val missingIhdr = signature + idat + iend
+        val missingIdat = signature + ihdr + iend
+        val fileNoIhdr = File.createTempFile("strip_png_no_ihdr_", ".png", context.cacheDir)
+        val fileNoIdat = File.createTempFile("strip_png_no_idat_", ".png", context.cacheDir)
+        try {
+            fileNoIhdr.writeBytes(missingIhdr)
+            assertFalse(ExifStripper.stripPngMetadataChunks(fileNoIhdr))
+            assertTrue(fileNoIhdr.readBytes().contentEquals(missingIhdr))
+
+            fileNoIdat.writeBytes(missingIdat)
+            assertFalse(ExifStripper.stripPngMetadataChunks(fileNoIdat))
+            assertTrue(fileNoIdat.readBytes().contentEquals(missingIdat))
+        } finally {
+            fileNoIhdr.delete()
+            fileNoIdat.delete()
+        }
+    }
+
+    @Test
+    fun `stripWebpMetadataChunks enforces allowlist and drops trailing bytes after RIFF container`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        // VP8X flags: ICCP (0x20) + alpha (0x10) kept; EXIF (0x08) + XMP (0x04) cleared.
+        val vp8xPayload = byteArrayOf(0x3C, 0, 0, 0, 15, 0, 0, 15, 0, 0)
+        val body = ascii("WEBP") +
+            webpChunk("VP8X", vp8xPayload) +
+            webpChunk("ICCP", ascii("KEEP_ICC_PROFILE")) +
+            webpChunk("ALPH", ints(0x00, 0x11, 0x22, 0x33)) +
+            webpChunk("VP8 ", ints(1, 2, 3, 4)) +
+            webpChunk("LIST", ascii("INFO_SECRET_LIST")) +
+            webpChunk("C2PA", ascii("SECRET_C2PA_CRED")) +
+            webpChunk("VEND", ascii("SECRET_VENDOR_CHUNK"))
+        val webpBytes = ascii("RIFF") + le32(body.size) + body + ascii("SECRET_POST_RIFF_TAIL")
+        val file = File.createTempFile("strip_webp_allowlist_", ".webp", context.cacheDir)
+        try {
+            file.writeBytes(webpBytes)
+            assertTrue(ExifStripper.stripWebpMetadataChunks(file))
+
+            val cleaned = file.readBytes()
+            for (secret in listOf(
+                "INFO_SECRET_LIST",
+                "SECRET_C2PA_CRED",
+                "SECRET_VENDOR_CHUNK",
+                "SECRET_POST_RIFF_TAIL",
+            )) {
+                assertFalse("$secret leaked", containsBytes(cleaned, ascii(secret)))
+            }
+            for (droppedType in listOf("LIST", "C2PA", "VEND")) {
+                assertFalse("$droppedType chunk leaked", containsBytes(cleaned, ascii(droppedType)))
+            }
+            assertTrue(containsBytes(cleaned, ascii("KEEP_ICC_PROFILE")))
+            assertTrue(containsBytes(cleaned, ascii("ALPH")))
+            assertTrue(containsBytes(cleaned, ascii("VP8 ")))
+            val riffSize = (cleaned[4].toInt() and 0xFF) or
+                ((cleaned[5].toInt() and 0xFF) shl 8) or
+                ((cleaned[6].toInt() and 0xFF) shl 16) or
+                ((cleaned[7].toInt() and 0xFF) shl 24)
+            assertEquals(cleaned.size - 8, riffSize)
+            val vp8xIndex = indexOfBytes(cleaned, ascii("VP8X"))
+            assertTrue(vp8xIndex >= 0)
+            assertEquals(0x30, cleaned[vp8xIndex + 8].toInt() and 0xFF)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `stripJpegNonImageSegments keeps thumbnail-free JFIF APP0 and drops JFXX or thumbnail-bearing APP0`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val cleanJfif = ascii("JFIF\u0000") + ints(1, 1, 0, 0, 1, 0, 1, 0, 0)
+        assertEquals(14, cleanJfif.size)
+        // JFIF with 1x1 RGB thumbnail (payload size 14 + 3 = 17, Xthumb=1, Ythumb=1)
+        val thumbJfif = ascii("JFIF\u0000") + ints(1, 1, 0, 0, 1, 0, 1, 1, 1, 0xAA, 0xBB, 0xCC)
+        // JFIF with 14 bytes but non-zero thumbnail dimensions
+        val nonZeroThumbHeaderJfif = ascii("JFIF\u0000") + ints(1, 1, 0, 0, 1, 0, 1, 1, 0)
+        // JFXX extension APP0
+        val jfxxPayload = ascii("JFXX\u0000") + ints(0x10) + ascii("SECRET_JFXX_THUMB")
+        // Non-JFIF APP0
+        val customApp0 = ascii("VENDOR_APP0_SECRET")
+        val entropy = ints(0x11, 0x22, 0x33)
+
+        val jpegBytes = ints(0xFF, 0xD8) +
+            jpegSegment(0xE0, cleanJfif) +
+            jpegSegment(0xE0, thumbJfif) +
+            jpegSegment(0xE0, nonZeroThumbHeaderJfif) +
+            jpegSegment(0xE0, jfxxPayload) +
+            jpegSegment(0xE0, customApp0) +
+            jpegSegment(0xDB, ints(0, 1, 2, 3)) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            jpegSegment(0xC4, ints(0, 1, 0)) +
+            jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            entropy +
+            ints(0xFF, 0xD9)
+
+        val file = File.createTempFile("strip_jpeg_app0_", ".jpg", context.cacheDir)
+        try {
+            file.writeBytes(jpegBytes)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(file))
+
+            val cleaned = file.readBytes()
+            assertTrue(containsBytes(cleaned, jpegSegment(0xE0, cleanJfif)))
+            assertFalse(containsBytes(cleaned, jpegSegment(0xE0, thumbJfif)))
+            assertFalse(containsBytes(cleaned, jpegSegment(0xE0, nonZeroThumbHeaderJfif)))
+            assertFalse(containsBytes(cleaned, ascii("SECRET_JFXX_THUMB")))
+            assertFalse(containsBytes(cleaned, ascii("VENDOR_APP0_SECRET")))
         } finally {
             file.delete()
         }

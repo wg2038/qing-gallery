@@ -107,13 +107,15 @@ class MediaStoreScannerTest {
         height: Int = 1_920,
         orientation: Int = 0,
         duration: Long = 0L,
+        isTrashed: Int = 0,
+        dateExpires: Long = 0L,
     ): MatrixCursor {
         val cursor = MatrixCursor(MediaStoreScanner.PROJECTION)
         cursor.addRow(
             arrayOf<Any>(
                 id, displayName, mimeType, mediaType,
                 1_000L, 900L, 950L, 2_048L, width, height, orientation, duration, 11L,
-                "Camera", "DCIM/Camera/", 0, 0,
+                "Camera", "DCIM/Camera/", 0, isTrashed, dateExpires,
             ),
         )
         return cursor
@@ -131,7 +133,39 @@ class MediaStoreScannerTest {
         assertEquals(listOf(7L), items!!.map { it.id })
         assertEquals(1_080, items[0].width)
         assertEquals(1_920, items[0].height)
+        assertNull(items[0].trashedAtMillis)
         assertEquals(1, queryCount.size)
+    }
+
+    @Test
+    fun `scanItems derives trashedAtMillis from DATE_EXPIRES for trashed rows`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val queryCount = mutableListOf<Int>()
+        val trashedAtSeconds = 1_700_000_000L
+        val dateExpiresSeconds = trashedAtSeconds + 30L * 86_400L
+        registerProvider(context, "media", queryCount) {
+            MatrixCursor(MediaStoreScanner.PROJECTION).apply {
+                addRow(
+                    arrayOf<Any>(
+                        20L, "TRASHED_EXP.jpg", "image/jpeg", MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                        1_000L, 900L, 950L, 2_048L, 1_080, 1_920, 0, 0L, 11L,
+                        "Camera", "DCIM/Camera/", 0, 1, dateExpiresSeconds,
+                    ),
+                )
+                addRow(
+                    arrayOf<Any>(
+                        21L, "TRASHED_NO_EXP.jpg", "image/jpeg", MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+                        1_000L, 900L, 950L, 2_048L, 1_080, 1_920, 0, 0L, 11L,
+                        "Camera", "DCIM/Camera/", 0, 1, 0L,
+                    ),
+                )
+            }
+        }
+
+        val items = MediaStoreScanner(context.contentResolver).scanItems(listOf(20L, 21L))!!
+        assertEquals(2, items.size)
+        assertEquals(trashedAtSeconds * 1000L, items[0].trashedAtMillis)
+        assertNull(items[1].trashedAtMillis)
     }
 
     @Test
@@ -144,21 +178,21 @@ class MediaStoreScannerTest {
                     arrayOf<Any>(
                         10L, "VID_90.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
                         1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 90, 5_000L, 11L,
-                        "Camera", "DCIM/Camera/", 0, 0,
+                        "Camera", "DCIM/Camera/", 0, 0, 0L,
                     ),
                 )
                 addRow(
                     arrayOf<Any>(
                         11L, "VID_270.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
                         1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 270, 5_000L, 11L,
-                        "Camera", "DCIM/Camera/", 0, 0,
+                        "Camera", "DCIM/Camera/", 0, 0, 0L,
                     ),
                 )
                 addRow(
                     arrayOf<Any>(
                         12L, "VID_180.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
                         1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 180, 5_000L, 11L,
-                        "Camera", "DCIM/Camera/", 0, 0,
+                        "Camera", "DCIM/Camera/", 0, 0, 0L,
                     ),
                 )
             }

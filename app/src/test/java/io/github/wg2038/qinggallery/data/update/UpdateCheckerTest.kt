@@ -131,4 +131,30 @@ class UpdateCheckerTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `writeTextAtomically supports concurrent writers without temp-file collisions`() {
+        val dir = Files.createTempDirectory("update_cache_concurrent_").toFile()
+        try {
+            val target = File(dir, "releases.json")
+            val payloads = (1..8).map { """{"batch":$it,"data":"${"x".repeat(512)}"}""" }
+            val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+            val threads = payloads.map { payload ->
+                Thread {
+                    repeat(5) {
+                        runCatching { writeTextAtomically(target, payload) }
+                            .onFailure { errors.add(it) }
+                    }
+                }
+            }
+            threads.forEach { it.start() }
+            threads.forEach { it.join(15_000L) }
+
+            assertTrue("Unexpected concurrent write errors: $errors", errors.isEmpty())
+            assertTrue(target.readText(Charsets.UTF_8) in payloads)
+            assertTrue(dir.listFiles().orEmpty().all { it.name == target.name })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.ImageHistogram
@@ -70,16 +71,35 @@ class LocalExifResolver(
                 val sourceUri = item.contentUri.toUri()
                 // Without requireOriginal, MediaStore redacts GPS EXIF from the
                 // stream unless ACCESS_MEDIA_LOCATION was granted for this read.
-                val targetUri = try {
-                    MediaStore.setRequireOriginal(sourceUri)
-                } catch (_: SecurityException) {
-                    sourceUri
-                } catch (_: UnsupportedOperationException) {
-                    sourceUri
-                } catch (_: IllegalArgumentException) {
+                val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
+                    try {
+                        MediaStore.setRequireOriginal(sourceUri)
+                    } catch (_: SecurityException) {
+                        sourceUri
+                    } catch (_: UnsupportedOperationException) {
+                        sourceUri
+                    } catch (_: IllegalArgumentException) {
+                        sourceUri
+                    }
+                } else {
                     sourceUri
                 }
-                context.contentResolver.openInputStream(targetUri)?.use { stream ->
+                val inputStream = try {
+                    context.contentResolver.openInputStream(targetUri)
+                } catch (_: SecurityException) {
+                    if (targetUri != sourceUri) {
+                        context.contentResolver.openInputStream(sourceUri)
+                    } else {
+                        null
+                    }
+                } catch (_: UnsupportedOperationException) {
+                    if (targetUri != sourceUri) {
+                        context.contentResolver.openInputStream(sourceUri)
+                    } else {
+                        null
+                    }
+                }
+                inputStream?.use { stream ->
                     val exif = ExifInterface(stream)
                     make = exif.getAttribute(ExifInterface.TAG_MAKE)
                     model = exif.getAttribute(ExifInterface.TAG_MODEL)
@@ -165,11 +185,23 @@ class LocalExifResolver(
                 }
             }
         } else if (item.mediaType == MediaType.VIDEO) {
+            val sourceUri = item.contentUri.toUri()
+            val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
+                try {
+                    MediaStore.setRequireOriginal(sourceUri)
+                } catch (_: RuntimeException) {
+                    sourceUri
+                }
+            } else {
+                sourceUri
+            }
             val retriever = MediaMetadataRetriever()
             try {
                 val retrieverReady = runCatching {
-                    retriever.setDataSource(context, item.contentUri.toUri())
-                }.isSuccess
+                    retriever.setDataSource(context, targetUri)
+                }.isSuccess || (targetUri != sourceUri && runCatching {
+                    retriever.setDataSource(context, sourceUri)
+                }.isSuccess)
                 if (retrieverReady) {
                     if (videoDurationMs <= 0L) {
                         videoDurationMs = retriever.extractMetadata(
@@ -246,8 +278,9 @@ class LocalExifResolver(
                                 if (videoFrameRateValue == null &&
                                     format.containsKey(MediaFormat.KEY_FRAME_RATE)
                                 ) {
-                                    videoFrameRateValue =
-                                        format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble()
+                                    videoFrameRateValue = format.getNumber(MediaFormat.KEY_FRAME_RATE)
+                                        ?.toDouble()
+                                        ?.takeIf { it.isFinite() && it > 0.0 }
                                 }
                                 val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
                                     format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)

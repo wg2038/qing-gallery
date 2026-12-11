@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -44,11 +46,12 @@ class ReverseGeocodeWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = workMutex.withLock {
+        if (isStopped) return@withLock Result.success()
         val snapshot = MediaPermissionChecker.readSnapshot(applicationContext)
-        if (!snapshot.canBrowseLibrary) return Result.success()
+        if (!snapshot.canBrowseLibrary) return@withLock Result.success()
 
-        val app = applicationContext as? QingGalleryApp ?: return Result.failure()
+        val app = applicationContext as? QingGalleryApp ?: return@withLock Result.failure()
         val mediaRepo = app.container.mediaRepository
 
         if (inputData.getBoolean(KEY_RESET_MISSING_GPS, false)) {
@@ -60,7 +63,7 @@ class ReverseGeocodeWorker(
             .let { if (it.isEmpty) Locale.getDefault() else it[0] }
         val hasMediaLocation = MediaPermissionChecker.hasMediaLocationPermission(applicationContext)
         val batch = mediaRepo.getMediaNeedingLocationScan(limit = BATCH_SIZE)
-        if (batch.isEmpty()) return Result.success()
+        if (batch.isEmpty()) return@withLock Result.success()
 
         val geocodeCache = HashMap<String, String?>()
         val geocoderAvailable = Geocoder.isPresent()
@@ -198,7 +201,7 @@ class ReverseGeocodeWorker(
                 )
             }
         }
-        return Result.success()
+        Result.success()
     }
 
     private fun extractCoordinates(item: MediaItem, hasMediaLocation: Boolean): Pair<Double, Double>? {
@@ -330,8 +333,15 @@ class ReverseGeocodeWorker(
         /** Chunk size for transactional location writes (one Flow invalidation per chunk). */
         private const val LOCATION_WRITE_BATCH_SIZE = 16
 
+        // Serializes overlapping runs across the incremental and connected-retry queues.
+        private val workMutex = Mutex()
+
         fun enqueueIncremental(context: Context, resetMissingGps: Boolean = false) {
             if (!WorkManager.isInitialized()) return
+            val workManager = WorkManager.getInstance(context)
+            if (resetMissingGps) {
+                workManager.cancelUniqueWork(UNIQUE_CONNECTED_RETRY_NAME)
+            }
             val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
                 .setInputData(workDataOf(KEY_RESET_MISSING_GPS to resetMissingGps))
                 .build()
@@ -340,7 +350,7 @@ class ReverseGeocodeWorker(
             } else {
                 ExistingWorkPolicy.KEEP
             }
-            WorkManager.getInstance(context).enqueueUniqueWork(
+            workManager.enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 policy,
                 request,

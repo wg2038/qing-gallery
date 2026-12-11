@@ -109,6 +109,7 @@ fun QingNavGraph(
     var hasCompletedOnboarding by rememberSaveable {
         mutableStateOf(initialSnapshot.canBrowseLibrary)
     }
+    var permissionResyncToken by remember { mutableLongStateOf(0L) }
     // Held as state and read only by the small scopes that need it. Painting a secondary page must
     // not recompose the shell or the graph root, and the shell must never rebuild its modifier
     // chain (that invalidated the whole grid layout on every push and pop).
@@ -210,7 +211,23 @@ fun QingNavGraph(
                             onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
                             onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
                             onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
-                            onPermissionRevoked = { hasCompletedOnboarding = false },
+                            onPermissionRevoked = {
+                                viewerSessionState.value = null
+                                if (isOverlayRoute(editorNavController.currentDestination?.route)) {
+                                    editorNavController.popBackStack(
+                                        QingRoute.OVERLAY_EMPTY,
+                                        inclusive = false,
+                                    )
+                                }
+                                if (isOverlayRoute(navController.currentDestination?.route)) {
+                                    navController.popBackStack(
+                                        QingRoute.OVERLAY_EMPTY,
+                                        inclusive = false,
+                                    )
+                                }
+                                hasCompletedOnboarding = false
+                            },
+                            permissionResyncToken = permissionResyncToken,
                             // A lambda, not a value: only the screens that care about foreground
                             // state re-read it, so the shell body is not recomposed for it.
                             isForeground = { !overlayActiveState.value },
@@ -224,7 +241,10 @@ fun QingNavGraph(
                     }
                     PermissionOnboardingScreen(
                         viewModel = viewModel,
-                        onNavigateToGallery = { hasCompletedOnboarding = true },
+                        onNavigateToGallery = {
+                            permissionResyncToken++
+                            hasCompletedOnboarding = true
+                        },
                     )
                 }
             }

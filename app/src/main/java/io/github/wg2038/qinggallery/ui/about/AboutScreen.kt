@@ -48,6 +48,8 @@ import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
 import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
+import java.net.URI
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -262,9 +264,43 @@ private fun resolveUpdateStatusText(state: UpdateInstallState): String? {
     return stringResource(spec.resId, *spec.formatArgs.toTypedArray())
 }
 
-internal fun openUrlExternal(context: Context, url: String) {
+internal val DEFAULT_ALLOWED_EXTERNAL_HOSTS = setOf("github.com")
+internal val DEFAULT_ALLOWED_EXTERNAL_HOST_SUFFIXES = setOf(".githubusercontent.com")
+
+/**
+ * Validates that [url] is an HTTPS URL without userinfo or backslash ambiguity whose host matches
+ * the allowlist (GitHub and GitHub-owned user content hosts by default).
+ */
+internal fun isAllowedExternalUrl(
+    url: String,
+    allowedHosts: Set<String> = DEFAULT_ALLOWED_EXTERNAL_HOSTS,
+    allowedHostSuffixes: Set<String> = DEFAULT_ALLOWED_EXTERNAL_HOST_SUFFIXES,
+): Boolean {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty() || trimmed.contains('\\')) return false
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    if (uri.rawUserInfo != null) return false
+    if (uri.port != -1 && uri.port != 443) return false
+    val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+    if (host.isEmpty()) return false
+    return host in allowedHosts ||
+        allowedHostSuffixes.any { suffix ->
+            host.endsWith(suffix) && host.length > suffix.length
+        }
+}
+
+internal fun openUrlExternal(
+    context: Context,
+    url: String,
+    allowedHosts: Set<String> = DEFAULT_ALLOWED_EXTERNAL_HOSTS,
+    allowedHostSuffixes: Set<String> = DEFAULT_ALLOWED_EXTERNAL_HOST_SUFFIXES,
+) {
+    val trimmed = url.trim()
+    if (!isAllowedExternalUrl(trimmed, allowedHosts, allowedHostSuffixes)) return
     runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+        val intent = Intent(Intent.ACTION_VIEW, trimmed.toUri()).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

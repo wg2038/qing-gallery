@@ -134,4 +134,31 @@ class TileRegionCalculatorTest {
         assertEquals(4000, transverse.right)
         assertEquals(3000, transverse.bottom)
     }
+
+    @Test
+    fun `calculateSampleSize caps decoded tile edge for ultra-wide panoramas and long screenshots`() {
+        val panoramaSample = TileRegionCalculator.calculateSampleSize(
+            regionWidth = 12000,
+            regionHeight = 3000,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+        )
+        assertTrue("expected panorama sample > 1, got $panoramaSample", panoramaSample > 1)
+        assertTrue(
+            "expected panorama decoded max edge <= ${TileRegionCalculator.MAX_TILE_EDGE_PX}",
+            maxOf(12000, 3000) / panoramaSample <= TileRegionCalculator.MAX_TILE_EDGE_PX,
+        )
+
+        val longScreenshotSample = TileRegionCalculator.calculateSampleSize(
+            regionWidth = 1080,
+            regionHeight = 20000,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+        )
+        assertTrue("expected long screenshot sample > 1, got $longScreenshotSample", longScreenshotSample > 1)
+        assertTrue(
+            "expected long screenshot decoded max edge <= ${TileRegionCalculator.MAX_TILE_EDGE_PX}",
+            maxOf(1080, 20000) / longScreenshotSample <= TileRegionCalculator.MAX_TILE_EDGE_PX,
+        )
+    }
 }

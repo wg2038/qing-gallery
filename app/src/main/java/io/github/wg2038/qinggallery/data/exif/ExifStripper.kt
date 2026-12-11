@@ -2,7 +2,14 @@ package io.github.wg2038.qinggallery.data.exif
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -12,12 +19,16 @@ import io.github.wg2038.qinggallery.data.media.MediaStoreExportHelper
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import kotlin.math.max
 
 /**
@@ -28,6 +39,8 @@ object ExifStripper {
 
     private const val REENCODE_JPEG_QUALITY = 95
     private const val REENCODE_MAX_EDGE_PX = 4096
+    private const val DEFAULT_VIDEO_BUFFER_SIZE = 1024 * 1024
+    private const val MAX_VIDEO_SAMPLE_BUFFER_BYTES = 32 * 1024 * 1024
 
     private val REENCODE_MIME_TYPES = setOf(
         "image/heic",
@@ -98,8 +111,10 @@ object ExifStripper {
         ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
     )
 
-    internal fun supportsMetadataStrip(item: MediaItem): Boolean =
-        item.mediaType == MediaType.IMAGE && !item.isAnimatedOrGif && !item.isRaw
+    internal fun supportsMetadataStrip(item: MediaItem): Boolean = when (item.mediaType) {
+        MediaType.IMAGE -> !item.isAnimatedOrGif
+        MediaType.VIDEO -> true
+    }
 
     internal fun requiresReencodeForExifStrip(mimeType: String, displayName: String): Boolean {
         if (mimeType.trim().lowercase() in REENCODE_MIME_TYPES) return true
@@ -136,7 +151,16 @@ object ExifStripper {
             listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
         }
 
-        if (requiresReencodeForExifStrip(item.mimeType, item.displayName)) {
+        if (item.mediaType == MediaType.VIDEO) {
+            return@withContext stripVideoMetadataToCache(
+                context = context,
+                cleanDir = cleanDir,
+                item = item,
+                sourceUri = sourceUri,
+            )
+        }
+
+        if (item.isRaw || requiresReencodeForExifStrip(item.mimeType, item.displayName)) {
             return@withContext reencodeCleanJpegShareUri(
                 context = context,
                 cleanDir = cleanDir,
@@ -259,17 +283,21 @@ object ExifStripper {
     }
 
     /**
-     * A stripped copy that lands in a `.jpg` file (the HEIC/HEIF re-encode path)
-     * must be advertised as `image/jpeg`, not the source's HEIC mime type.
+     * A stripped copy that lands in a `.jpg` file (HEIC/HEIF/RAW re-encode) or
+     * `.mp4` file (video remux) must advertise the output container's MIME type.
      */
-    internal fun shareItemWithAdjustedMime(item: MediaItem, uri: Uri): MediaItem =
-        if (uri.lastPathSegment?.endsWith(".jpg", ignoreCase = true) == true &&
-            !item.mimeType.equals("image/jpeg", ignoreCase = true)
-        ) {
-            item.copy(mimeType = "image/jpeg")
-        } else {
-            item
+    internal fun shareItemWithAdjustedMime(item: MediaItem, uri: Uri): MediaItem {
+        val segment = uri.lastPathSegment ?: return item
+        return when {
+            segment.endsWith(".jpg", ignoreCase = true) &&
+                !item.mimeType.equals("image/jpeg", ignoreCase = true) ->
+                item.copy(mimeType = "image/jpeg")
+            segment.endsWith(".mp4", ignoreCase = true) &&
+                !item.mimeType.equals("video/mp4", ignoreCase = true) ->
+                item.copy(mimeType = "video/mp4")
+            else -> item
         }
+    }
 
     private suspend fun reencodeCleanJpegShareUri(
         context: Context,
@@ -279,13 +307,21 @@ object ExifStripper {
         uncleanedTempFile: File?,
     ): Uri? {
         val bitmap = try {
-            decodeOrientedForReencode(context, sourceUri, uncleanedTempFile)
+            decodeOrientedForReencode(context, sourceUri, uncleanedTempFile, item.isRaw)
         } finally {
             // Never retain an unstripped copy on disk regardless of decode outcome.
             uncleanedTempFile?.delete()
         } ?: return null
 
-        val jpegFile = File(cleanDir, toCleanJpegFileName(item.id, item.displayName))
+        val jpegFile = try {
+            File.createTempFile("clean_${item.id}_", ".jpg", cleanDir)
+        } catch (_: IOException) {
+            bitmap.recycle()
+            return null
+        } catch (_: RuntimeException) {
+            bitmap.recycle()
+            return null
+        }
         val encoded = try {
             FileOutputStream(jpegFile).use { out ->
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, REENCODE_JPEG_QUALITY, out)) {
@@ -312,10 +348,155 @@ object ExifStripper {
         return fileProviderUriOrDelete(context, jpegFile)
     }
 
+    /**
+     * Remuxes video and audio tracks from [sourceUri] into a fresh MP4 file in
+     * [cleanDir], preserving display orientation while omitting container-level
+     * ISO-6709 GPS and metadata atoms. Returns `null` on any failure so callers
+     * never leak the unstripped source URI when metadata stripping is enabled.
+     */
+    private suspend fun stripVideoMetadataToCache(
+        context: Context,
+        cleanDir: File,
+        item: MediaItem,
+        sourceUri: Uri,
+    ): Uri? {
+        val destFile = try {
+            File.createTempFile("clean_${item.id}_", ".mp4", cleanDir)
+        } catch (_: IOException) {
+            return null
+        } catch (_: RuntimeException) {
+            return null
+        }
+
+        val rotation = readVideoRotationDegrees(context, sourceUri)
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        var remuxed = false
+        try {
+            extractor.setDataSource(context, sourceUri, null)
+            val createdMuxer = MediaMuxer(
+                destFile.absolutePath,
+                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
+            )
+            muxer = createdMuxer
+            if (rotation == 90 || rotation == 180 || rotation == 270) {
+                createdMuxer.setOrientationHint(rotation)
+            }
+
+            val trackIndexMap = HashMap<Int, Int>()
+            var hasVideoTrack = false
+            var maxInputSize = 0
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                val isVideo = mime.startsWith("video/")
+                if (!isVideo && !mime.startsWith("audio/")) continue
+                val muxerTrack = runCatching { createdMuxer.addTrack(format) }.getOrNull() ?: continue
+                trackIndexMap[index] = muxerTrack
+                if (isVideo) hasVideoTrack = true
+                extractor.selectTrack(index)
+                if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    maxInputSize = max(maxInputSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                }
+            }
+
+            if (hasVideoTrack && trackIndexMap.isNotEmpty()) {
+                createdMuxer.start()
+                muxerStarted = true
+                val bufferSize = maxInputSize.coerceIn(DEFAULT_VIDEO_BUFFER_SIZE, MAX_VIDEO_SAMPLE_BUFFER_BYTES)
+                var buffer = ByteBuffer.allocate(bufferSize)
+                val bufferInfo = MediaCodec.BufferInfo()
+                var sampleCount = 0
+                var aborted = false
+                var ptsOffsetUs: Long? = null
+                while (true) {
+                    if ((sampleCount++ and 0xFF) == 0) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                    val expectedSampleSize = extractor.sampleSize
+                    if (expectedSampleSize > MAX_VIDEO_SAMPLE_BUFFER_BYTES) {
+                        aborted = true
+                        break
+                    }
+                    if (expectedSampleSize > buffer.capacity()) {
+                        buffer = ByteBuffer.allocate(expectedSampleSize.toInt())
+                    }
+                    buffer.clear()
+                    val sampleSize = extractor.readSampleData(buffer, 0)
+                    if (sampleSize < 0) break
+                    val destTrack = trackIndexMap[extractor.sampleTrackIndex]
+                    if (destTrack != null) {
+                        val sampleTime = extractor.sampleTime
+                        if (ptsOffsetUs == null && sampleTime < 0L) {
+                            ptsOffsetUs = -sampleTime
+                        }
+                        val shiftedPts = (sampleTime + (ptsOffsetUs ?: 0L)).coerceAtLeast(0L)
+                        bufferInfo.offset = 0
+                        bufferInfo.size = sampleSize
+                        bufferInfo.presentationTimeUs = shiftedPts
+                        var flags = 0
+                        val sampleFlags = extractor.sampleFlags
+                        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                            flags = flags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+                        }
+                        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+                            flags = flags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+                        }
+                        bufferInfo.flags = flags
+                        createdMuxer.writeSampleData(destTrack, buffer, bufferInfo)
+                    }
+                    if (!extractor.advance()) break
+                }
+                if (!aborted) {
+                    createdMuxer.stop()
+                    muxerStarted = false
+                    remuxed = destFile.exists() && destFile.length() > 0L
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            remuxed = false
+        } catch (_: RuntimeException) {
+            remuxed = false
+        } finally {
+            if (muxerStarted) {
+                runCatching { muxer?.stop() }
+            }
+            runCatching { muxer?.release() }
+            runCatching { extractor.release() }
+            if (!remuxed) {
+                destFile.delete()
+            }
+        }
+
+        if (!remuxed) {
+            return null
+        }
+        return fileProviderUriOrDelete(context, destFile)
+    }
+
+    private fun readVideoRotationDegrees(context: Context, sourceUri: Uri): Int {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, sourceUri)
+            val raw = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION,
+            )?.toIntOrNull() ?: 0
+            ((raw % 360) + 360) % 360
+        } catch (_: Exception) {
+            0
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
     private suspend fun decodeOrientedForReencode(
         context: Context,
         sourceUri: Uri,
         tempFile: File?,
+        isRaw: Boolean = false,
     ): Bitmap? {
         val imageDecoderBitmap = try {
             val source = if (tempFile != null && tempFile.exists()) {
@@ -339,7 +520,7 @@ object ExifStripper {
         }
         if (imageDecoderBitmap != null) return imageDecoderBitmap
 
-        return try {
+        val exportedBitmap = try {
             MediaStoreExportHelper.loadOrientedBitmap(
                 context = context,
                 uri = sourceUri,
@@ -352,6 +533,68 @@ object ExifStripper {
         } catch (_: RuntimeException) {
             null
         }
+        if (exportedBitmap != null || !isRaw) return exportedBitmap
+
+        return decodeRawFallback(context, sourceUri)
+    }
+
+    private fun decodeRawFallback(context: Context, sourceUri: Uri): Bitmap? {
+        var rotationDegrees = 0
+        var isFlipped = false
+        val exifThumb = try {
+            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                rotationDegrees = exif.rotationDegrees
+                isFlipped = exif.isFlipped
+                exif.thumbnailBitmap
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (exifThumb != null) {
+            return applyExifOrientation(exifThumb, rotationDegrees, isFlipped)
+        }
+
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight, REENCODE_MAX_EDGE_PX)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            } ?: return null
+            applyExifOrientation(decoded, rotationDegrees, isFlipped)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun applyExifOrientation(
+        bitmap: Bitmap,
+        rotationDegrees: Int,
+        isFlipped: Boolean,
+    ): Bitmap {
+        if (rotationDegrees == 0 && !isFlipped) return bitmap
+        val matrix = Matrix().apply {
+            if (isFlipped) postScale(-1f, 1f)
+            if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+        }
+        val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (oriented !== bitmap) bitmap.recycle()
+        return oriented
     }
 
     private fun calculateSample(srcW: Int, srcH: Int, maxEdgePx: Int): Int {
@@ -426,20 +669,28 @@ object ExifStripper {
             0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
             0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
         )
+        val jfifPrefix = "JFIF\u0000".toByteArray(Charsets.US_ASCII)
         val iccPrefix = "ICC_PROFILE\u0000".toByteArray(Charsets.US_ASCII)
+        val adobePrefix = "Adobe".toByteArray(Charsets.US_ASCII)
         fun shouldKeepSegment(marker: Int, payload: ByteArray): Boolean {
             if (marker in sofMarkers) return true
             return when (marker) {
-                0xE0, 0xC4, 0xDB, 0xDD -> true
+                0xC4, 0xCC, 0xDB, 0xDD -> true
+                0xE0 -> payload.size == 14 &&
+                    jfifPrefix.indices.all { index -> payload[index] == jfifPrefix[index] } &&
+                    payload[12] == 0.toByte() &&
+                    payload[13] == 0.toByte()
                 0xE2 -> payload.size >= iccPrefix.size &&
                     iccPrefix.indices.all { index -> payload[index] == iccPrefix[index] }
+                0xEE -> payload.size == 12 &&
+                    adobePrefix.indices.all { index -> payload[index] == adobePrefix[index] }
                 else -> false
             }
         }
         var succeeded = false
         try {
             file.inputStream().buffered().use { input ->
-                FileOutputStream(tempFile).use { output ->
+                FileOutputStream(tempFile).buffered(64 * 1024).use { output ->
                     fun readByte(): Int = input.read()
                     fun readMarker(): Int {
                         while (true) {
@@ -454,22 +705,28 @@ object ExifStripper {
                     }
                     // Copies entropy bytes verbatim until the next real marker,
                     // honouring FF00 stuffing and FFD0-FFD7 restart markers.
-                    // The terminating FF+marker pair is already written.
+                    // Does NOT emit the terminating 0xFF+marker pair so the
+                    // main loop only writes markers for kept segments / EOI.
                     fun scanEntropyToNextMarker(): Int {
                         while (true) {
-                            var byte = readByte()
+                            val byte = readByte()
                             if (byte < 0) return -1
-                            output.write(byte)
-                            if (byte != 0xFF) continue
-                            var marker = readByte()
-                            if (marker < 0) return -1
-                            output.write(marker)
-                            while (marker == 0xFF) {
-                                marker = readByte()
-                                if (marker < 0) return -1
-                                output.write(marker)
+                            if (byte != 0xFF) {
+                                output.write(byte)
+                                continue
                             }
-                            if (marker == 0x00 || marker in 0xD0..0xD7) continue
+                            var ffCount = 1
+                            var marker = readByte()
+                            while (marker == 0xFF) {
+                                ffCount++
+                                marker = readByte()
+                            }
+                            if (marker < 0) return -1
+                            if (marker == 0x00 || marker in 0xD0..0xD7) {
+                                repeat(ffCount) { output.write(0xFF) }
+                                output.write(marker)
+                                continue
+                            }
                             return marker
                         }
                     }
@@ -482,37 +739,32 @@ object ExifStripper {
                         output.write(minimalExifApp1Segment(orientation))
                     }
                     var pendingMarker = -1
+                    var sawSof = false
+                    var sawSos = false
                     var failed = false
                     var done = false
                     while (!done && !failed) {
-                        val marker: Int
-                        val alreadyWritten: Boolean
-                        if (pendingMarker >= 0) {
-                            marker = pendingMarker
-                            alreadyWritten = true
+                        val marker = if (pendingMarker >= 0) {
+                            val next = pendingMarker
                             pendingMarker = -1
+                            next
                         } else {
-                            marker = readMarker()
-                            alreadyWritten = false
+                            readMarker()
                         }
                         if (marker < 0) {
                             failed = true
                             break
                         }
                         if (marker == 0xD9) {
-                            if (!alreadyWritten) {
-                                output.write(0xFF)
-                                output.write(0xD9)
-                            }
-                            succeeded = true
+                            output.write(0xFF)
+                            output.write(0xD9)
+                            succeeded = sawSof && sawSos
                             done = true
                             break
                         }
                         if (marker == 0x01 || marker == 0xD8 || marker in 0xD0..0xD7) {
-                            if (!alreadyWritten) {
-                                output.write(0xFF)
-                                output.write(marker)
-                            }
+                            output.write(0xFF)
+                            output.write(marker)
                             continue
                         }
                         val lengthHigh = readByte()
@@ -527,10 +779,9 @@ object ExifStripper {
                             break
                         }
                         if (marker == 0xDA) {
-                            if (!alreadyWritten) {
-                                output.write(0xFF)
-                                output.write(marker)
-                            }
+                            sawSos = true
+                            output.write(0xFF)
+                            output.write(marker)
                             output.write(lengthHigh)
                             output.write(lengthLow)
                             if (!copyExactly(input, output, (segmentLength - 2).toLong())) {
@@ -545,22 +796,24 @@ object ExifStripper {
                             pendingMarker = nextMarker
                             continue
                         }
+                        if (marker in sofMarkers) {
+                            sawSof = true
+                        }
                         val payload = ByteArray(segmentLength - 2)
                         if (!readFully(input, payload)) {
                             failed = true
                             break
                         }
                         if (shouldKeepSegment(marker, payload)) {
-                            if (!alreadyWritten) {
-                                output.write(0xFF)
-                                output.write(marker)
-                            }
+                            output.write(0xFF)
+                            output.write(marker)
                             output.write(lengthHigh)
                             output.write(lengthLow)
                             output.write(payload)
                         }
                     }
                     if (failed) succeeded = false
+                    output.flush()
                 }
             }
         } catch (_: Exception) {
@@ -586,6 +839,19 @@ object ExifStripper {
      */
     internal fun stripPngMetadataChunks(file: File): Boolean {
         if (!file.isFile) return false
+        val orientation = try {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_UNDEFINED,
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_UNDEFINED
+        }
+        if (orientation != ExifInterface.ORIENTATION_UNDEFINED &&
+            orientation != ExifInterface.ORIENTATION_NORMAL
+        ) {
+            return false
+        }
         val tempFile = try {
             File.createTempFile("strip_png_", ".tmp", file.absoluteFile.parentFile)
         } catch (_: Exception) {
@@ -597,7 +863,9 @@ object ExifStripper {
         val keepTypes = setOf(
             "IHDR", "PLTE", "IDAT", "IEND",
             "iCCP", "sRGB", "gAMA", "cHRM", "pHYs", "tRNS",
+            "cICP", "mDCV", "cLLI",
         )
+        val apngTypes = setOf("acTL", "fcTL", "fdAT")
         var succeeded = false
         try {
             file.inputStream().buffered().use { input ->
@@ -607,6 +875,8 @@ object ExifStripper {
                         return@use
                     }
                     output.write(signature)
+                    var sawIhdr = false
+                    var sawIdat = false
                     var sawIend = false
                     var failed = false
                     while (!sawIend && !failed) {
@@ -630,6 +900,12 @@ object ExifStripper {
                             break
                         }
                         val type = String(typeBytes, Charsets.US_ASCII)
+                        if (type in apngTypes) {
+                            failed = true
+                            break
+                        }
+                        if (type == "IHDR") sawIhdr = true
+                        if (type == "IDAT") sawIdat = true
                         val crcBytes = ByteArray(4)
                         if (type in keepTypes) {
                             output.write(lengthBytes)
@@ -649,7 +925,7 @@ object ExifStripper {
                         }
                         if (type == "IEND") sawIend = true
                     }
-                    succeeded = sawIend && !failed
+                    succeeded = sawIhdr && sawIdat && sawIend && !failed
                 }
             }
         } catch (_: Exception) {
@@ -676,11 +952,25 @@ object ExifStripper {
      */
     internal fun stripWebpMetadataChunks(file: File): Boolean {
         if (!file.isFile) return false
+        val orientation = try {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_UNDEFINED,
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_UNDEFINED
+        }
+        if (orientation != ExifInterface.ORIENTATION_UNDEFINED &&
+            orientation != ExifInterface.ORIENTATION_NORMAL
+        ) {
+            return false
+        }
         val tempFile = try {
             File.createTempFile("strip_webp_", ".tmp", file.absoluteFile.parentFile)
         } catch (_: Exception) {
             return false
         }
+        val keepTypes = setOf("VP8 ", "VP8L", "VP8X", "ALPH", "ICCP")
         var succeeded = false
         try {
             file.inputStream().buffered().use { input ->
@@ -692,39 +982,44 @@ object ExifStripper {
                     ) {
                         return@use
                     }
+                    val declaredRiffSize =
+                        (header[4].toInt() and 0xFF).toLong() or
+                            ((header[5].toInt() and 0xFF).toLong() shl 8) or
+                            ((header[6].toInt() and 0xFF).toLong() shl 16) or
+                            ((header[7].toInt() and 0xFF).toLong() shl 24)
+                    if (declaredRiffSize < 4L) {
+                        return@use
+                    }
+                    val riffEndOffset = minOf(8L + declaredRiffSize, file.length())
+                    var bytesRead = 12L
                     // RIFF size is patched to the rewritten length after the copy.
                     output.write(header)
                     var sawImageChunk = false
                     var failed = false
-                    while (!failed) {
+                    while (!failed && bytesRead < riffEndOffset) {
+                        if (riffEndOffset - bytesRead < 8L) {
+                            failed = true
+                            break
+                        }
                         val typeBytes = ByteArray(4)
-                        var headerBytesRead = 0
-                        while (headerBytesRead < 4) {
-                            val read = input.read(typeBytes, headerBytesRead, 4 - headerBytesRead)
-                            if (read < 0) break
-                            headerBytesRead += read
-                        }
-                        if (headerBytesRead == 0) break
-                        if (headerBytesRead < 4) {
-                            failed = true
-                            break
-                        }
                         val sizeBytes = ByteArray(4)
-                        if (!readFully(input, sizeBytes)) {
+                        if (!readFully(input, typeBytes) || !readFully(input, sizeBytes)) {
                             failed = true
                             break
                         }
+                        bytesRead += 8L
                         val chunkSize =
                             (sizeBytes[0].toInt() and 0xFF).toLong() or
                                 ((sizeBytes[1].toInt() and 0xFF).toLong() shl 8) or
                                 ((sizeBytes[2].toInt() and 0xFF).toLong() shl 16) or
                                 ((sizeBytes[3].toInt() and 0xFF).toLong() shl 24)
                         val paddedSize = chunkSize + (chunkSize and 1L)
+                        if (paddedSize > riffEndOffset - bytesRead) {
+                            failed = true
+                            break
+                        }
                         val type = String(typeBytes, Charsets.US_ASCII)
                         when (type) {
-                            "EXIF", "XMP " -> {
-                                if (!skipExactly(input, paddedSize)) failed = true
-                            }
                             "ANIM", "ANMF" -> failed = true
                             "VP8X" -> {
                                 if (chunkSize != 10L) {
@@ -746,13 +1041,17 @@ object ExifStripper {
                                 output.write(sizeBytes)
                                 output.write(payload)
                             }
-                            else -> {
+                            in keepTypes -> {
                                 if (type == "VP8 " || type == "VP8L") sawImageChunk = true
                                 output.write(typeBytes)
                                 output.write(sizeBytes)
                                 if (!copyExactly(input, output, paddedSize)) failed = true
                             }
+                            else -> {
+                                if (!skipExactly(input, paddedSize)) failed = true
+                            }
                         }
+                        bytesRead += paddedSize
                     }
                     succeeded = !failed && sawImageChunk
                 }
@@ -791,7 +1090,7 @@ object ExifStripper {
         return true
     }
 
-    private fun copyExactly(input: InputStream, output: FileOutputStream, count: Long): Boolean {
+    private fun copyExactly(input: InputStream, output: OutputStream, count: Long): Boolean {
         val buffer = ByteArray(8192)
         var remaining = count
         while (remaining > 0L) {

@@ -269,8 +269,7 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
                 Log.e("QingGalleryApp", summary, throwable)
                 val fullTrace = buildCrashReportText(thread.name, throwable)
                 try {
-                    val baseDir = getExternalFilesDir(null) ?: filesDir
-                    File(baseDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
+                    File(filesDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
                 } catch (_: IOException) {
                     // Crash reporting is best effort; the recovery screen still receives the trace.
                 } catch (_: SecurityException) {

@@ -95,72 +95,70 @@ class UpdateManager(
     ): Flow<UpdateInstallState> = flow {
         val safeTag = release.tagName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
         val destFile = File(updatesDir, "qing_${safeTag}.apk")
-        val tempFile = File.createTempFile("qing_${safeTag}_", ".apk.part", updatesDir)
 
-        try {
-            downloadMutex.withLock {
+        downloadMutex.withLock {
+            var tempFile: File? = null
+            try {
                 emit(UpdateInstallState.Downloading(release, asset, 0L, asset.sizeBytes))
+                if (!updatesDir.exists() && !updatesDir.mkdirs() && !updatesDir.isDirectory) {
+                    throw IOException("Failed to create updates cache directory")
+                }
+                val activeTempFile = File.createTempFile("qing_${safeTag}_", ".apk.part", updatesDir)
+                tempFile = activeTempFile
+
+                downloadFileWithProgress(
+                    url = asset.downloadUrl,
+                    targetFile = activeTempFile,
+                    expectedSize = asset.sizeBytes,
+                    onProgress = { downloaded, total ->
+                        emit(UpdateInstallState.Downloading(release, asset, downloaded, total))
+                    },
+                )
+
+                if (!verifyApkMagicHeader(activeTempFile)) {
+                    emit(UpdateInstallState.Error("Invalid APK archive header"))
+                    return@withLock
+                }
+                if (!verifyApkSigner(activeTempFile)) {
+                    emit(UpdateInstallState.Error("APK signature does not match the installed app"))
+                    return@withLock
+                }
+                val expectedSha = asset.sha256Digest
+                if (!expectedSha.isNullOrBlank()) {
+                    val actualSha = computeSha256Hex(activeTempFile)
+                    if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                        emit(UpdateInstallState.Error("APK SHA-256 verification failed"))
+                        return@withLock
+                    }
+                }
 
                 try {
-                    downloadFileWithProgress(
-                        url = asset.downloadUrl,
-                        targetFile = tempFile,
-                        expectedSize = asset.sizeBytes,
-                        onProgress = { downloaded, total ->
-                            emit(UpdateInstallState.Downloading(release, asset, downloaded, total))
-                        },
-                    )
-
-                    if (!verifyApkMagicHeader(tempFile)) {
-                        tempFile.delete()
-                        emit(UpdateInstallState.Error("Invalid APK archive header"))
-                        return@withLock
+                    if (destFile.exists()) destFile.delete()
+                    if (!activeTempFile.renameTo(destFile)) {
+                        activeTempFile.copyTo(destFile, overwrite = true)
+                        activeTempFile.delete()
                     }
-                    if (!verifyApkSigner(tempFile)) {
-                        tempFile.delete()
-                        emit(UpdateInstallState.Error("APK signature does not match the installed app"))
-                        return@withLock
-                    }
-                    val expectedSha = asset.sha256Digest
-                    if (!expectedSha.isNullOrBlank()) {
-                        val actualSha = computeSha256Hex(tempFile)
-                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                            tempFile.delete()
-                            emit(UpdateInstallState.Error("APK SHA-256 verification failed"))
-                            return@withLock
-                        }
-                    }
-
-                    try {
-                        if (destFile.exists()) destFile.delete()
-                        if (!tempFile.renameTo(destFile)) {
-                            tempFile.copyTo(destFile, overwrite = true)
-                            tempFile.delete()
-                        }
-                    } catch (t: Throwable) {
-                        // The copy fallback may have left a half-written dest
-                        // file behind; remove both temp and dest on any failure.
-                        runCatching { tempFile.delete() }
-                        runCatching { destFile.delete() }
-                        throw t
-                    }
-                    purgeStaleUpdateFiles(updatesDir, keep = destFile)
-                    emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
-                } catch (ce: CancellationException) {
-                    // The caller walked away (screen closed, new check started): stay silent instead of
-                    // reporting a bogus failure, but do keep cancellation propagating.
-                    runCatching { tempFile.delete() }
-                    throw ce
+                    tempFile = null
                 } catch (t: Throwable) {
-                    tempFile.delete()
-                    emit(UpdateInstallState.Error(t.message ?: "Download failed"))
+                    // The copy fallback may have left a half-written dest
+                    // file behind; remove both temp and dest on any failure.
+                    runCatching { activeTempFile.delete() }
+                    runCatching { destFile.delete() }
+                    throw t
+                }
+                purgeStaleUpdateFiles(updatesDir, keep = destFile)
+                emit(UpdateInstallState.ReadyToInstall(release = release, apkFile = destFile))
+            } catch (ce: CancellationException) {
+                // The caller walked away (screen closed, new check started): stay silent instead of
+                // reporting a bogus failure, but do keep cancellation propagating.
+                throw ce
+            } catch (t: Throwable) {
+                emit(UpdateInstallState.Error(t.message ?: "Download failed"))
+            } finally {
+                tempFile?.let { file ->
+                    runCatching { if (file.exists()) file.delete() }
                 }
             }
-        } catch (ce: CancellationException) {
-            // Cancelled while waiting for the download mutex: no download ever
-            // started, just drop the empty temp file and propagate.
-            runCatching { tempFile.delete() }
-            throw ce
         }
     }.flowOn(dispatchers.io)
 

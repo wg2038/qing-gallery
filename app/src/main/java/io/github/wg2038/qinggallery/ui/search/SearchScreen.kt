@@ -133,6 +133,9 @@ fun SearchScreen(
                 onPresetQueryClick = { query ->
                     viewModel.onIntent(SearchIntent.ApplyPresetQuery(query))
                 },
+                onFolderClick = { album ->
+                    viewModel.onIntent(SearchIntent.SelectBucketFilter(album.bucketId, album.bucketName))
+                },
             )
         }
     }

@@ -175,7 +175,12 @@ fun AlbumDetailScreen(
                         chooserTitle = resources.getString(R.string.share_chooser_title),
                         overrideUris = effect.uris,
                     )
-                    if (shareIntent != null) context.startActivity(shareIntent)
+                    if (shareIntent == null || !SystemMediaRequests.launchShareChooserSafely(context, shareIntent)) {
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(resources.getString(R.string.share_prepare_failed))
+                        }
+                    }
                 }
 
                 is AlbumDetailEffect.LaunchSystemIntentSender -> {

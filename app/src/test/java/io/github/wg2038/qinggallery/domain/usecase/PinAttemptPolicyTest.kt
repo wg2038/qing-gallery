@@ -145,6 +145,43 @@ class PinAttemptPolicyTest {
     }
 
     @Test
+    fun `expired lockout cleared within same boot does not resurrect after reboot`() {
+        val locked = PinAttemptPolicy.registerFailure(
+            PinAttemptState(failedAttempts = PinAttemptPolicy.FREE_ATTEMPTS - 1),
+            nowMillis = 1_000_000L,
+            nowElapsedMillis = 500_000L,
+        )
+        // Still active: clearExpiredLockout must leave lockout metadata intact.
+        val stillActive = PinAttemptPolicy.clearExpiredLockout(
+            state = locked,
+            nowMillis = 1_005_000L,
+            nowElapsedMillis = 505_000L,
+        )
+        assertEquals(locked, stillActive)
+
+        // After the 10s cooldown elapses in the same boot, lockout metadata clears while
+        // preserving failedAttempts.
+        val cleared = PinAttemptPolicy.clearExpiredLockout(
+            state = locked,
+            nowMillis = 1_010_001L,
+            nowElapsedMillis = 510_001L,
+        )
+        assertEquals(PinAttemptPolicy.FREE_ATTEMPTS, cleared.failedAttempts)
+        assertFalse(PinAttemptPolicy.hasLockoutMetadata(cleared))
+
+        // Device subsequently reboots (elapsedRealtime resets to 2_000L): must NOT resurrect lockout.
+        assertFalse(PinAttemptPolicy.isFromPreviousBoot(cleared, nowElapsedMillis = 2_000L))
+        assertEquals(
+            0L,
+            PinAttemptPolicy.remainingLockoutMillis(
+                state = cleared,
+                nowMillis = 2_000_000L,
+                nowElapsedMillis = 2_000L,
+            ),
+        )
+    }
+
+    @Test
     fun `reset clears the throttle`() {
         val state = PinAttemptState(failedAttempts = 9, lockoutUntilMillis = 999_999L)
         assertEquals(PinAttemptState(), PinAttemptPolicy.reset())

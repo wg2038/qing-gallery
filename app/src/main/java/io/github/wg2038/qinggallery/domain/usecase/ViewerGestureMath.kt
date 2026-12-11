@@ -76,7 +76,8 @@ object ViewerGestureMath {
         mediaWidth: Float = 0f,
         mediaHeight: Float = 0f,
     ): ViewerTransform {
-        val clampedScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val safeScale = if (scale.isFinite() && scale > 0f) scale else 1f
+        val clampedScale = safeScale.coerceIn(MIN_SCALE, MAX_SCALE)
         if (clampedScale <= 1.001f) {
             return ViewerTransform(scale = 1f, offsetX = 0f, offsetY = 0f)
         }
@@ -87,10 +88,12 @@ object ViewerGestureMath {
             mediaWidth = mediaWidth,
             mediaHeight = mediaHeight,
         )
+        val safeOffsetX = if (offsetX.isFinite()) offsetX else 0f
+        val safeOffsetY = if (offsetY.isFinite()) offsetY else 0f
         return ViewerTransform(
             scale = clampedScale,
-            offsetX = offsetX.coerceIn(-maxX, maxX),
-            offsetY = offsetY.coerceIn(-maxY, maxY),
+            offsetX = safeOffsetX.coerceIn(-maxX, maxX),
+            offsetY = safeOffsetY.coerceIn(-maxY, maxY),
         )
     }
 
@@ -135,7 +138,23 @@ object ViewerGestureMath {
         mediaWidth: Float = 0f,
         mediaHeight: Float = 0f,
     ): ViewerTransform {
-        if (zoomFactor <= 0f || zoomFactor.isNaN()) return current
+        if (current.scale <= 0f ||
+            !current.scale.isFinite() ||
+            !zoomFactor.isFinite() ||
+            zoomFactor <= 0f ||
+            !centroidX.isFinite() ||
+            !centroidY.isFinite() ||
+            !panDx.isFinite() ||
+            !panDy.isFinite()
+        ) {
+            return if (current.scale.isFinite() && current.scale > 0f &&
+                current.offsetX.isFinite() && current.offsetY.isFinite()
+            ) {
+                current
+            } else {
+                ViewerTransform()
+            }
+        }
         val nextScale = (current.scale * zoomFactor).coerceIn(MIN_SCALE, MAX_SCALE)
         if (nextScale <= 1.001f) {
             return ViewerTransform()
@@ -327,16 +346,23 @@ object WallpaperCropMath {
         frameWidth: Float,
         frameHeight: Float,
     ): WallpaperTransformState {
-        val safeZoom = if (zoomFactor > 0f && !zoomFactor.isNaN()) zoomFactor else 1f
-        val nextScale = (current.scale * safeZoom).coerceIn(MIN_SCALE, MAX_SCALE)
-        val actualZoom = if (current.scale > 0f) nextScale / current.scale else 1f
-        val rawX = current.offsetX * actualZoom + panDx
-        val rawY = current.offsetY * actualZoom + panDy
+        val safeCurrentScale = if (current.scale.isFinite() && current.scale > 0f) current.scale else 1f
+        val safeCurrentOffsetX = if (current.offsetX.isFinite()) current.offsetX else 0f
+        val safeCurrentOffsetY = if (current.offsetY.isFinite()) current.offsetY else 0f
+        val safeZoom = if (zoomFactor.isFinite() && zoomFactor > 0f) zoomFactor else 1f
+        val safePanDx = if (panDx.isFinite()) panDx else 0f
+        val safePanDy = if (panDy.isFinite()) panDy else 0f
+        val nextScale = (safeCurrentScale * safeZoom).coerceIn(MIN_SCALE, MAX_SCALE)
+        val actualZoom = nextScale / safeCurrentScale
+        val rawX = safeCurrentOffsetX * actualZoom + safePanDx
+        val rawY = safeCurrentOffsetY * actualZoom + safePanDy
         val (maxX, maxY) = maxOffsets(imageWidth, imageHeight, frameWidth, frameHeight, nextScale)
+        val safeRawX = if (rawX.isFinite()) rawX else 0f
+        val safeRawY = if (rawY.isFinite()) rawY else 0f
         return WallpaperTransformState(
             scale = nextScale,
-            offsetX = rawX.coerceIn(-maxX, maxX),
-            offsetY = rawY.coerceIn(-maxY, maxY),
+            offsetX = safeRawX.coerceIn(-maxX, maxX),
+            offsetY = safeRawY.coerceIn(-maxY, maxY),
         )
     }
 

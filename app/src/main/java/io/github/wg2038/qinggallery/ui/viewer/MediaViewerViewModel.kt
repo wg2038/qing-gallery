@@ -129,19 +129,23 @@ class MediaViewerViewModel(
                     setState { copy(items = emptyList(), hasLoadedLibrary = true) }
                     return@collect
                 }
+                val wasLoaded = currentState.hasLoadedLibrary
+                val previousIndex = currentState.currentIndex
                 val restoreTargetId = pendingRestoreTargetId
                 val targetId = restoreTargetId ?: currentState.currentMedia?.id ?: lastAnchorId
                 val hitIndex = items.indexOfFirst { it.id == targetId }
                 if (restoreTargetId != null && hitIndex >= 0) {
                     pendingRestoreTargetId = null
                 }
-                val resolvedIdx = if (hitIndex >= 0) hitIndex else currentState.currentIndex.coerceIn(0, items.lastIndex)
+                val resolvedIdx = if (hitIndex >= 0) hitIndex else previousIndex.coerceIn(0, items.lastIndex)
                 lastAnchorId = items[resolvedIdx].id
                 setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
-                if (restoreTargetId != null && hitIndex >= 0) {
-                    // The pager itself still sits on the pre-restore page; tell
-                    // the screen to actually scroll to the restored item.
-                    sendEffect(MediaViewerEffect.ScrollToPage(hitIndex))
+                val shouldScrollPager = (restoreTargetId != null && hitIndex >= 0) ||
+                    (wasLoaded && resolvedIdx != previousIndex)
+                if (shouldScrollPager) {
+                    // Keep the pager locked onto the resolved item when items are
+                    // inserted/removed before the current page or restored from trash.
+                    sendEffect(MediaViewerEffect.ScrollToPage(resolvedIdx))
                 }
                 probeMotionPhotoFor(items[resolvedIdx])
                 scheduleExifPreload()

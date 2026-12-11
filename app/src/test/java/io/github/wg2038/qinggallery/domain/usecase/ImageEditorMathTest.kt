@@ -103,6 +103,73 @@ class ImageEditorMathTest {
             .rotated90Clockwise(currentImageAspect = 4f / 3f)
         assertEquals(CropAspectPreset.FREE, freeState.cropPreset)
         assertTrue(freeState.cropRect.isFullFrame)
+
+        // When horizontally flipped, matrix applies R then F (F * R), so a visual 90° CW turn
+        // steps quarter turns backward by 1 (mod 4) to match R_90 * F = F * R_270.
+        val flippedRotated = EditorTransformState(flipHorizontal = true)
+            .rotated90Clockwise(currentImageAspect = 4f / 3f)
+        assertEquals(3, flippedRotated.rotationQuarterTurns)
+        assertTrue(flippedRotated.flipHorizontal)
+        assertEquals(2, flippedRotated.rotated90Clockwise(currentImageAspect = 3f / 4f).rotationQuarterTurns)
+    }
+
+    @Test
+    fun `toggledFlipHorizontal mirrors straighten angle to preserve visual horizontal flip`() {
+        val tilted = EditorTransformState(straightenDegrees = 12.5f)
+        val flipped = tilted.toggledFlipHorizontal()
+        assertTrue(flipped.flipHorizontal)
+        assertEquals(-12.5f, flipped.straightenDegrees, 0.0001f)
+
+        val unflipped = flipped.toggledFlipHorizontal()
+        assertFalse(unflipped.flipHorizontal)
+        assertEquals(12.5f, unflipped.straightenDegrees, 0.0001f)
+
+        val levelFlipped = EditorTransformState(straightenDegrees = 0f).toggledFlipHorizontal()
+        assertTrue(levelFlipped.flipHorizontal)
+        assertEquals(0f, levelFlipped.straightenDegrees, 0.0001f)
+    }
+
+    @Test
+    fun `toggledFlipHorizontal mirrors asymmetric cropRect and keeps cropped strokes aligned on mirrored pixels`() {
+        val asymmetricCrop = NormalizedCropRect(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.8f)
+        val initial = EditorTransformState(cropRect = asymmetricCrop)
+        val flipped = initial.toggledFlipHorizontal()
+
+        assertTrue(flipped.flipHorizontal)
+        assertEquals(0.5f, flipped.cropRect.left, 0.0001f)
+        assertEquals(0.2f, flipped.cropRect.top, 0.0001f)
+        assertEquals(0.9f, flipped.cropRect.right, 0.0001f)
+        assertEquals(0.8f, flipped.cropRect.bottom, 0.0001f)
+
+        // Full-frame crop remains full-frame.
+        val fullFlipped = EditorTransformState().toggledFlipHorizontal()
+        assertTrue(fullFlipped.cropRect.isFullFrame)
+
+        // A stroke point inside the cropped region corresponds to a specific pixel on the stage.
+        // After horizontal flip, the image pixel moves from stageX -> (1 - stageX), and the
+        // remapped stroke inside the mirrored crop must land on that exact mirrored pixel.
+        val cropLocalStroke = MarkupStroke(
+            id = 7L,
+            tool = MarkupTool.BRUSH,
+            colorArgb = 0xFFFF0000.toInt(),
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(x = 0.25f, y = 0.5f)),
+        )
+        val origStageX = asymmetricCrop.left + cropLocalStroke.points[0].x * asymmetricCrop.width
+        val expectedMirroredStageX = 1f - origStageX
+
+        val flippedStrokes = ImageEditorMath.remapStrokesFlipHorizontal(listOf(cropLocalStroke))
+        val actualMirroredStageX =
+            flipped.cropRect.left + flippedStrokes[0].points[0].x * flipped.cropRect.width
+        assertEquals(expectedMirroredStageX, actualMirroredStageX, 0.0001f)
+        assertEquals(0.5f, flippedStrokes[0].points[0].y, 0.0001f)
+
+        // Flipping a second time restores both cropRect and stroke coordinates.
+        val restored = flipped.toggledFlipHorizontal()
+        val restoredStrokes = ImageEditorMath.remapStrokesFlipHorizontal(flippedStrokes)
+        assertEquals(asymmetricCrop.left, restored.cropRect.left, 0.0001f)
+        assertEquals(asymmetricCrop.right, restored.cropRect.right, 0.0001f)
+        assertEquals(0.25f, restoredStrokes[0].points[0].x, 0.0001f)
     }
 
     @Test
@@ -721,5 +788,139 @@ class ImageEditorMathTest {
         assertEquals(1f, ImageEditorMath.smoothstep(0f, 1f, 2f), 0.0001f)
         assertEquals(0f, ImageEditorMath.smoothstep(0.42f, 1f, 0.42f), 0.0001f)
         assertEquals(1f, ImageEditorMath.smoothstep(0.42f, 1f, 1f), 0.0001f)
+    }
+
+    @Test
+    fun `stroke remapping preserves coordinates under 90 degree rotation and horizontal flip`() {
+        val stroke = MarkupStroke(
+            id = 1L,
+            tool = MarkupTool.MOSAIC_BLUR,
+            colorArgb = 0,
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(0.2f, 0.3f), NormalizedPoint(0.8f, 0.1f)),
+        )
+        val rotated = ImageEditorMath.remapStrokesRotate90Clockwise(listOf(stroke))
+        assertEquals(0.7f, rotated[0].points[0].x, 0.0001f)
+        assertEquals(0.2f, rotated[0].points[0].y, 0.0001f)
+        assertEquals(0.9f, rotated[0].points[1].x, 0.0001f)
+        assertEquals(0.8f, rotated[0].points[1].y, 0.0001f)
+
+        // Four quarter-turns return to the original points.
+        var fullTurn = listOf(stroke)
+        repeat(4) { fullTurn = ImageEditorMath.remapStrokesRotate90Clockwise(fullTurn) }
+        assertEquals(0.2f, fullTurn[0].points[0].x, 0.0001f)
+        assertEquals(0.3f, fullTurn[0].points[0].y, 0.0001f)
+
+        val flipped = ImageEditorMath.remapStrokesFlipHorizontal(listOf(stroke))
+        assertEquals(0.8f, flipped[0].points[0].x, 0.0001f)
+        assertEquals(0.3f, flipped[0].points[0].y, 0.0001f)
+        assertEquals(0.2f, flipped[0].points[1].x, 0.0001f)
+        assertEquals(0.1f, flipped[0].points[1].y, 0.0001f)
+    }
+
+    @Test
+    fun `stroke remapping for crop change preserves outside strokes non-destructively and recovers on uncrop`() {
+        val insideStroke = MarkupStroke(
+            id = 1L,
+            tool = MarkupTool.MOSAIC_BLUR,
+            colorArgb = 0,
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(0.5f, 0.5f), NormalizedPoint(0.6f, 0.6f)),
+        )
+        val outsideStroke = MarkupStroke(
+            id = 2L,
+            tool = MarkupTool.BRUSH,
+            colorArgb = 0xFFFF0000.toInt(),
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(0.05f, 0.05f), NormalizedPoint(0.1f, 0.1f)),
+        )
+        val oldCrop = NormalizedCropRect(0f, 0f, 1f, 1f)
+        val newCrop = NormalizedCropRect(0.25f, 0.25f, 0.75f, 0.75f)
+        val remapped = ImageEditorMath.remapStrokesForCropChange(
+            strokes = listOf(insideStroke, outsideStroke),
+            oldCrop = oldCrop,
+            newCrop = newCrop,
+        )
+        assertEquals(2, remapped.size)
+        assertEquals(1L, remapped[0].id)
+        assertEquals(0.5f, remapped[0].points[0].x, 0.0001f)
+        assertEquals(0.5f, remapped[0].points[0].y, 0.0001f)
+        assertEquals(0.7f, remapped[0].points[1].x, 0.0001f)
+        assertEquals(0.7f, remapped[0].points[1].y, 0.0001f)
+        assertEquals(2L, remapped[1].id)
+        assertTrue(remapped[1].points[0].x < 0f)
+        assertTrue(remapped[1].points[0].y < 0f)
+
+        // Restoring the original full-frame crop recovers both strokes cleanly.
+        val restored = ImageEditorMath.remapStrokesForCropChange(
+            strokes = remapped,
+            oldCrop = newCrop,
+            newCrop = oldCrop,
+        )
+        assertEquals(2, restored.size)
+        assertEquals(0.05f, restored[1].points[0].x, 0.0001f)
+        assertEquals(0.05f, restored[1].points[0].y, 0.0001f)
+        assertEquals(0.1f, restored[1].points[1].x, 0.0001f)
+        assertEquals(0.1f, restored[1].points[1].y, 0.0001f)
+    }
+
+    @Test
+    fun `stroke remapping for straighten rotates with cover scale and roundtrips back to zero`() {
+        val stroke = MarkupStroke(
+            id = 1L,
+            tool = MarkupTool.MOSAIC_BLUR,
+            colorArgb = 0,
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(0.5f, 0.5f), NormalizedPoint(0.6f, 0.5f)),
+        )
+        val aspect = 4f / 3f
+        val tilted = ImageEditorMath.remapStrokesForStraightenChange(
+            strokes = listOf(stroke),
+            oldDegrees = 0f,
+            newDegrees = 15f,
+            stageAspect = aspect,
+        )
+        assertEquals(1, tilted.size)
+        // Center stays fixed under straighten.
+        assertEquals(0.5f, tilted[0].points[0].x, 0.0001f)
+        assertEquals(0.5f, tilted[0].points[0].y, 0.0001f)
+        // A point to the right of center moves downward under positive (CW) straighten.
+        assertTrue(tilted[0].points[1].y > 0.5f)
+
+        // Straightening back to 0° restores the exact original coordinates.
+        val restored = ImageEditorMath.remapStrokesForStraightenChange(
+            strokes = tilted,
+            oldDegrees = 15f,
+            newDegrees = 0f,
+            stageAspect = aspect,
+        )
+        assertEquals(1, restored.size)
+        assertEquals(0.6f, restored[0].points[1].x, 0.0005f)
+        assertEquals(0.5f, restored[0].points[1].y, 0.0005f)
+
+        // Corner strokes pushed outside [0, 1]^2 during heavy straighten are kept and recover cleanly.
+        val cornerStroke = MarkupStroke(
+            id = 2L,
+            tool = MarkupTool.BRUSH,
+            colorArgb = 0xFFFF0000.toInt(),
+            widthFraction = 0.02f,
+            points = listOf(NormalizedPoint(0.02f, 0.02f), NormalizedPoint(0.04f, 0.04f)),
+        )
+        val heavilyTilted = ImageEditorMath.remapStrokesForStraightenChange(
+            strokes = listOf(cornerStroke),
+            oldDegrees = 0f,
+            newDegrees = 45f,
+            stageAspect = aspect,
+        )
+        assertEquals(1, heavilyTilted.size)
+        val recoveredCorner = ImageEditorMath.remapStrokesForStraightenChange(
+            strokes = heavilyTilted,
+            oldDegrees = 45f,
+            newDegrees = 0f,
+            stageAspect = aspect,
+        )
+        assertEquals(1, recoveredCorner.size)
+        assertEquals(0.02f, recoveredCorner[0].points[0].x, 0.0005f)
+        assertEquals(0.02f, recoveredCorner[0].points[0].y, 0.0005f)
     }
 }

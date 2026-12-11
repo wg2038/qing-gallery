@@ -313,4 +313,131 @@ class ViewerGestureMathTest {
         assertEquals(1080f, zoomedClip.right, 0.01f)
         assertEquals(2400f, zoomedClip.bottom, 0.01f)
     }
+
+    @Test
+    fun `pinch zoom and clamp reject NaN and Infinity inputs without producing non-finite transforms`() {
+        val valid = ViewerTransform(scale = 2f, offsetX = 50f, offsetY = -30f)
+
+        val nanZoom = ViewerGestureMath.onPinchZoom(
+            current = valid,
+            zoomFactor = Float.NaN,
+            panDx = 10f,
+            panDy = 10f,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(valid, nanZoom)
+
+        val infZoom = ViewerGestureMath.onPinchZoom(
+            current = valid,
+            zoomFactor = Float.POSITIVE_INFINITY,
+            panDx = 0f,
+            panDy = 0f,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(valid, infZoom)
+
+        val nanCentroid = ViewerGestureMath.onPinchZoom(
+            current = valid,
+            zoomFactor = 1.5f,
+            panDx = 0f,
+            panDy = 0f,
+            centroidX = Float.NaN,
+            centroidY = Float.NEGATIVE_INFINITY,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(valid, nanCentroid)
+
+        val infPan = ViewerGestureMath.onPinchZoom(
+            current = valid,
+            zoomFactor = 1.5f,
+            panDx = Float.POSITIVE_INFINITY,
+            panDy = Float.NaN,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(valid, infPan)
+
+        val badCurrent = ViewerGestureMath.onPinchZoom(
+            current = ViewerTransform(scale = Float.NaN, offsetX = Float.NaN, offsetY = Float.POSITIVE_INFINITY),
+            zoomFactor = 1.5f,
+            panDx = 0f,
+            panDy = 0f,
+            centroidX = 500f,
+            centroidY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertTrue(badCurrent.scale.isFinite())
+        assertTrue(badCurrent.offsetX.isFinite())
+        assertTrue(badCurrent.offsetY.isFinite())
+        assertEquals(1f, badCurrent.scale, 0.001f)
+
+        val clampedNanScale = ViewerGestureMath.clamp(
+            scale = Float.NaN,
+            offsetX = 100f,
+            offsetY = 100f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(ViewerTransform(scale = 1f, offsetX = 0f, offsetY = 0f), clampedNanScale)
+
+        val clampedInfOffsets = ViewerGestureMath.clamp(
+            scale = 2f,
+            offsetX = Float.NaN,
+            offsetY = Float.POSITIVE_INFINITY,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(2f, clampedInfOffsets.scale, 0.001f)
+        assertEquals(0f, clampedInfOffsets.offsetX, 0.001f)
+        assertEquals(0f, clampedInfOffsets.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `wallpaper crop applyGesture guards non-finite scale, zoom, and pan inputs`() {
+        val fromNanInputs = WallpaperCropMath.applyGesture(
+            current = WallpaperTransformState(scale = 2f, offsetX = 40f, offsetY = -20f),
+            zoomFactor = Float.POSITIVE_INFINITY,
+            panDx = Float.NaN,
+            panDy = Float.NEGATIVE_INFINITY,
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+        )
+        assertTrue(fromNanInputs.scale.isFinite())
+        assertTrue(fromNanInputs.offsetX.isFinite())
+        assertTrue(fromNanInputs.offsetY.isFinite())
+        assertEquals(2f, fromNanInputs.scale, 0.001f)
+        assertEquals(40f, fromNanInputs.offsetX, 0.001f)
+        assertEquals(-20f, fromNanInputs.offsetY, 0.001f)
+
+        val fromCorruptState = WallpaperCropMath.applyGesture(
+            current = WallpaperTransformState(
+                scale = Float.NaN,
+                offsetX = Float.POSITIVE_INFINITY,
+                offsetY = Float.NaN,
+            ),
+            zoomFactor = 1.5f,
+            panDx = 10f,
+            panDy = -10f,
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+        )
+        assertTrue(fromCorruptState.scale.isFinite())
+        assertTrue(fromCorruptState.offsetX.isFinite())
+        assertTrue(fromCorruptState.offsetY.isFinite())
+        assertEquals(1.5f, fromCorruptState.scale, 0.001f)
+    }
 }

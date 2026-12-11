@@ -46,6 +46,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
@@ -58,6 +59,7 @@ fun SearchDiscoveryContent(
     onOpenPlacesMap: () -> Unit,
     onCategoryClick: (QuickCollectionType) -> Unit,
     onPresetQueryClick: (String) -> Unit,
+    onFolderClick: (AlbumBucket) -> Unit,
 ) {
     val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
@@ -191,7 +193,7 @@ fun SearchDiscoveryContent(
                         state.folderChips.forEach { album ->
                             SuggestionPill(
                                 label = "${album.bucketName} · ${album.itemCount}",
-                                onClick = { onPresetQueryClick(album.bucketName) },
+                                onClick = { onFolderClick(album) },
                             )
                         }
                     }

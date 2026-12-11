@@ -248,17 +248,19 @@ fun TiledRegionImageLayer(
     if (viewportWidth <= 1 || viewportHeight <= 1) return
 
     val context = LocalContext.current
-    val decoderSession = remember(media.id, context) { SerialRegionDecoder(context) }
+    val decoderSession = remember(media.id, media.dateModifiedSeconds, media.contentUri, context) {
+        SerialRegionDecoder(context)
+    }
     val currentScaleProvider by rememberUpdatedState(scaleProvider)
     val currentOffsetProvider by rememberUpdatedState(offsetProvider)
 
-    var rawWidth by remember(media.id) { mutableIntStateOf(0) }
-    var rawHeight by remember(media.id) { mutableIntStateOf(0) }
-    var rotationDegrees by remember(media.id) { mutableIntStateOf(0) }
-    var isFlipped by remember(media.id) { mutableStateOf(false) }
-    var isDecoderReady by remember(media.id) { mutableStateOf(false) }
-    var activeTile by remember(media.id) { mutableStateOf<DecodedTileState?>(null) }
-    var isTileZoomActive by remember(media.id) { mutableStateOf(false) }
+    var rawWidth by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableIntStateOf(0) }
+    var rawHeight by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableIntStateOf(0) }
+    var rotationDegrees by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableIntStateOf(0) }
+    var isFlipped by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableStateOf(false) }
+    var isDecoderReady by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableStateOf(false) }
+    var activeTile by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableStateOf<DecodedTileState?>(null) }
+    var isTileZoomActive by remember(media.id, media.dateModifiedSeconds, media.contentUri) { mutableStateOf(false) }
 
     DisposableEffect(decoderSession) {
         onDispose {
@@ -292,7 +294,7 @@ fun TiledRegionImageLayer(
     val displayW = if (swapAxes) rawHeight else rawWidth
     val displayH = if (swapAxes) rawWidth else rawHeight
 
-    LaunchedEffect(media.id) {
+    LaunchedEffect(media.id, media.dateModifiedSeconds, media.contentUri) {
         snapshotFlow { currentScaleProvider() > TILE_ZOOM_THRESHOLD }
             .distinctUntilChanged()
             .collect { isTileZoomActive = it }

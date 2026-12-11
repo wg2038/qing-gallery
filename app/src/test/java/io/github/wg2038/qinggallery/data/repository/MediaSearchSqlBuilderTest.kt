@@ -139,25 +139,28 @@ class MediaSearchSqlBuilderTest {
     }
 
     @Test
-    fun `fts5 operator tokens are quoted so uppercase AND OR NOT cannot break MATCH`() {
+    fun `fts operator tokens are lowercased so uppercase AND OR NOT NEAR work on both FTS4 and FTS5`() {
         val andSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "AND", ftsReady = true)
         assertTrue(andSpec.usesFts)
-        assertEquals(listOf("\"AND\"*"), andSpec.bindArgs)
+        assertEquals(listOf("and*"), andSpec.bindArgs)
 
         val phraseSpec = MediaRepositoryImpl.buildSearchSqlSpec(
             rawQuery = "hello OR world",
             ftsReady = true,
         )
-        assertEquals(listOf("hello* AND \"OR\"* AND world*"), phraseSpec.bindArgs)
+        assertEquals(listOf("hello* AND or* AND world*"), phraseSpec.bindArgs)
 
         val notSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "NOT", ftsReady = true)
-        assertEquals(listOf("\"NOT\"*"), notSpec.bindArgs)
+        assertEquals(listOf("not*"), notSpec.bindArgs)
+
+        val nearSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "NEAR", ftsReady = true)
+        assertEquals(listOf("near*"), nearSpec.bindArgs)
 
         // Hyphens become token boundaries, so this can no longer merge into AND.
         val mergedSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "A-N-D", ftsReady = true)
         assertEquals(listOf("A* AND N* AND D*"), mergedSpec.bindArgs)
 
-        // Lowercase and/or/not are ordinary FTS5 terms and stay bare prefix tokens.
+        // Lowercase and/or/not/near are ordinary terms and stay bare prefix tokens.
         val lowerSpec = MediaRepositoryImpl.buildSearchSqlSpec(rawQuery = "and", ftsReady = true)
         assertEquals(listOf("and*"), lowerSpec.bindArgs)
     }

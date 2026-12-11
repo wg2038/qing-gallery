@@ -31,7 +31,7 @@ class RawImageDecoder(
     private val options: Options,
 ) : Decoder {
 
-    override suspend fun decode(): DecodeResult? {
+    override suspend fun decode(): DecodeResult? = result.source.use {
         val targetWidth = (options.size.width as? Dimension.Pixels)?.px ?: 2048
         val targetHeight = (options.size.height as? Dimension.Pixels)?.px ?: 2048
 
@@ -40,9 +40,9 @@ class RawImageDecoder(
             decodeFromFile(localFile, targetWidth, targetHeight)
         } else {
             decodeFromStreamFallback(targetWidth, targetHeight)
-        } ?: return null
+        } ?: return@use null
 
-        return DecodeResult(
+        DecodeResult(
             image = decodedBitmap.asImage(),
             isSampled = true,
         )
@@ -195,9 +195,8 @@ class RawImageDecoder(
         ): Decoder? {
             val mime = result.mimeType?.lowercase().orEmpty()
             val path = result.source.fileOrNull()?.toString()?.lowercase().orEmpty()
-            val isRaw = mime.contains("dng") || mime.contains("raw") ||
-                mime.contains("cr2") || mime.contains("nef") || mime.contains("arw") ||
-                RAW_EXTS.any { path.endsWith(".$it") }
+            val isRaw = mime.contains("raw") ||
+                RAW_EXTS.any { mime.contains(it) || path.endsWith(".$it") }
             return if (isRaw) RawImageDecoder(result, options) else null
         }
 

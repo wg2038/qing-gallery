@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class SettingsViewModel(
@@ -39,6 +41,8 @@ class SettingsViewModel(
 ) {
 
     private var hiddenAlbumsJob: Job? = null
+    private val themeWriteMutex = Mutex()
+    private var lastPersistedThemeConfig: QingThemeConfig? = null
     private var pendingThemeConfig: QingThemeConfig? = null
     private var latestThemeRequestId: Long = 0L
 
@@ -96,6 +100,7 @@ class SettingsViewModel(
                     // toggles would otherwise read a stale base and lose the
                     // first change). Only the theme field is held back: every
                     // other setting in the emission still applies immediately.
+                    lastPersistedThemeConfig = settings.themeConfig
                     val pending = pendingThemeConfig
                     if (pending != null && settings.themeConfig == pending) {
                         pendingThemeConfig = null
@@ -236,11 +241,18 @@ class SettingsViewModel(
         pendingThemeConfig = updated
         setState { copy(settings = settings.copy(themeConfig = updated)) }
         viewModelScope.launch {
-            try {
-                preferencesRepository.setThemeConfig(updated)
-            } finally {
-                if (latestThemeRequestId == requestId) {
-                    pendingThemeConfig = null
+            themeWriteMutex.withLock {
+                if (requestId != latestThemeRequestId) return@withLock
+                try {
+                    preferencesRepository.setThemeConfig(updated)
+                    if (latestThemeRequestId == requestId && lastPersistedThemeConfig == updated) {
+                        pendingThemeConfig = null
+                    }
+                } catch (t: Throwable) {
+                    if (latestThemeRequestId == requestId) {
+                        pendingThemeConfig = null
+                    }
+                    throw t
                 }
             }
         }

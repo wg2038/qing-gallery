@@ -43,11 +43,55 @@ object MotionPhotoDetector {
     private val MOTION_PHOTO_XMP_LENGTH_REGEX = Regex(
         """Item:Semantic="MotionPhoto"[^>]*Item:Length="(\d+)"|Item:Length="(\d+)"[^>]*Item:Semantic="MotionPhoto"""",
     )
-    private val MICRO_VIDEO_FLAG_REGEX = Regex("""GCamera:MicroVideo="1"|GCamera:MotionPhoto="1"""")
+    private val CONTAINER_DIRECTORY_REGEX = Regex(
+        """<Container:Directory\b[^>]*>(.*?)</Container:Directory>""",
+        setOf(RegexOption.DOT_MATCHES_ALL),
+    )
+    private val RDF_LI_REGEX = Regex(
+        """<rdf:li\b[^>]*/>|<rdf:li\b[^>]*>.*?</rdf:li>""",
+        setOf(RegexOption.DOT_MATCHES_ALL),
+    )
+    private val ITEM_SEMANTIC_REGEX = Regex("""Item:Semantic="([^"]+)"""")
+    private val ITEM_LENGTH_REGEX = Regex("""Item:Length="(\d+)"""")
+    private val ITEM_PADDING_REGEX = Regex("""Item:Padding="(\d+)"""")
+    private val MICRO_VIDEO_FLAG_REGEX = Regex("""GCamera:MicroVideo="1"|(?:GCamera|Camera):MotionPhoto="1"""")
     private val MICRO_VIDEO_OFFSET_REGEX = Regex("""GCamera:MicroVideoOffset="(\d+)"""")
     private val TIMESTAMP_REGEX = Regex(
-        """GCamera:(?:MotionPhotoPresentationTimestampUs|MicroVideoPresentationTimestampUs)="(-?\d+)"""",
+        """(?:GCamera|Camera):(?:MotionPhotoPresentationTimestampUs|MicroVideoPresentationTimestampUs)="(-?\d+)"""",
     )
+
+    private data class XmpMotionPhotoSlice(
+        val motionLength: Long,
+        val trailingBytes: Long,
+    )
+
+    private fun parseContainerDirectoryMotionPhoto(headerText: String): XmpMotionPhotoSlice? {
+        val directoryBody = CONTAINER_DIRECTORY_REGEX.find(headerText)?.groupValues?.getOrNull(1)
+        if (directoryBody != null) {
+            var motionLength: Long? = null
+            var trailingBytes = 0L
+            for (itemMatch in RDF_LI_REGEX.findAll(directoryBody)) {
+                val itemText = itemMatch.value
+                val semantic = ITEM_SEMANTIC_REGEX.find(itemText)?.groupValues?.getOrNull(1)
+                val length = ITEM_LENGTH_REGEX.find(itemText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                val padding = ITEM_PADDING_REGEX.find(itemText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                if (motionLength == null) {
+                    if (semantic == "MotionPhoto" && length > 0L) {
+                        motionLength = length
+                    }
+                } else {
+                    trailingBytes += length + padding
+                }
+            }
+            if (motionLength != null) {
+                return XmpMotionPhotoSlice(motionLength = motionLength, trailingBytes = trailingBytes)
+            }
+        }
+        val lengthMatch = MOTION_PHOTO_XMP_LENGTH_REGEX.find(headerText)
+        val xmpLength = lengthMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toLongOrNull()
+            ?: return null
+        return XmpMotionPhotoSlice(motionLength = xmpLength, trailingBytes = 0L)
+    }
     private val SAMSUNG_MARKER = "MotionPhoto_Data".toByteArray(Charsets.US_ASCII)
     private const val HEADER_SCAN_BYTES = 256 * 1024
     private const val SCAN_CHUNK_BYTES = 64 * 1024
@@ -66,12 +110,14 @@ object MotionPhotoDetector {
         val timestampUs = TIMESTAMP_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
 
         if (MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)) {
-            val lengthMatch = MOTION_PHOTO_XMP_LENGTH_REGEX.find(headerText)
-            val xmpLength = lengthMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toLongOrNull()
-            if (xmpLength != null && xmpLength in 1024L until totalLen) {
-                val offset = totalLen - xmpLength
+            val xmpSlice = parseContainerDirectoryMotionPhoto(headerText)
+            if (xmpSlice != null &&
+                xmpSlice.motionLength in 1024L until totalLen &&
+                xmpSlice.trailingBytes in 0L until (totalLen - xmpSlice.motionLength)
+            ) {
+                val offset = totalLen - (xmpSlice.motionLength + xmpSlice.trailingBytes)
                 if (isValidMp4BoxAt(fileBytes, offset.toInt())) {
-                    return MotionPhotoInfo(offset, xmpLength, timestampUs)
+                    return MotionPhotoInfo(offset, xmpSlice.motionLength, timestampUs)
                 }
             }
 
@@ -157,12 +203,14 @@ object MotionPhotoDetector {
         val timestampUs = TIMESTAMP_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
 
         if (MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)) {
-            val lengthMatch = MOTION_PHOTO_XMP_LENGTH_REGEX.find(headerText)
-            val xmpLength = lengthMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toLongOrNull()
-            if (xmpLength != null && xmpLength in 1024L until effectiveTotalLen) {
-                val offset = effectiveTotalLen - xmpLength
+            val xmpSlice = parseContainerDirectoryMotionPhoto(headerText)
+            if (xmpSlice != null &&
+                xmpSlice.motionLength in 1024L until effectiveTotalLen &&
+                xmpSlice.trailingBytes in 0L until (effectiveTotalLen - xmpSlice.motionLength)
+            ) {
+                val offset = effectiveTotalLen - (xmpSlice.motionLength + xmpSlice.trailingBytes)
                 if (isValidMp4BoxAtOffset(openStream, offset)) {
-                    return MotionPhotoInfo(offset, xmpLength, timestampUs)
+                    return MotionPhotoInfo(offset, xmpSlice.motionLength, timestampUs)
                 }
             }
 

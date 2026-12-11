@@ -68,6 +68,7 @@ class SettingsPendingThemeTest {
     private class GatedPrefsRepo : PreferencesRepository {
         val settingsFlow = MutableStateFlow(UserGallerySettings())
         val themeGate = CompletableDeferred<Unit>()
+        val persistedThemes = mutableListOf<QingThemeConfig>()
 
         override val settings: Flow<UserGallerySettings> = settingsFlow
         override val themeConfig: Flow<QingThemeConfig> = settingsFlow.map { it.themeConfig }
@@ -82,6 +83,7 @@ class SettingsPendingThemeTest {
 
         override suspend fun setThemeConfig(config: QingThemeConfig) {
             themeGate.await()
+            persistedThemes += config
             settingsFlow.value = settingsFlow.value.copy(themeConfig = config)
         }
 
@@ -129,5 +131,42 @@ class SettingsPendingThemeTest {
         assertEquals(QingThemeMode.DARK, prefsRepo.settingsFlow.value.themeConfig.themeMode)
         assertEquals(QingThemeMode.DARK, viewModel.uiState.value.settings.themeConfig.themeMode)
         assertFalse(viewModel.uiState.value.settings.stripExifOnShare)
+    }
+
+    @Test
+    fun `rapid theme changes serialize writes and skip stale intermediate targets`() = runTest(testDispatcher) {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val prefsRepo = GatedPrefsRepo()
+        val viewModel = SettingsViewModel(
+            appContext = context,
+            mediaRepository = fakeMediaRepository(),
+            preferencesRepository = prefsRepo,
+            securityStore = SecurityPreferencesStore(context),
+            dispatchers = testDispatchers(),
+        )
+        runCurrent()
+
+        // First write enters DataStore and blocks on themeGate.
+        viewModel.onIntent(SettingsIntent.ThemeModeChanged(QingThemeMode.DARK))
+        runCurrent()
+        assertEquals(QingThemeMode.DARK, viewModel.uiState.value.settings.themeConfig.themeMode)
+
+        // Rapid follow-up toggles while the first write is still in flight.
+        viewModel.onIntent(SettingsIntent.AmoledChanged(true))
+        viewModel.onIntent(SettingsIntent.ThemeModeChanged(QingThemeMode.LIGHT))
+        runCurrent()
+        assertEquals(QingThemeMode.LIGHT, viewModel.uiState.value.settings.themeConfig.themeMode)
+        assertTrue(viewModel.uiState.value.settings.themeConfig.amoledPureBlack)
+
+        // Releasing the gate finishes the in-flight write, skips the superseded intermediate
+        // target, and persists the final state last without rolling back the UI.
+        prefsRepo.themeGate.complete(Unit)
+        runCurrent()
+        assertEquals(2, prefsRepo.persistedThemes.size)
+        assertEquals(QingThemeMode.DARK, prefsRepo.persistedThemes[0].themeMode)
+        assertEquals(QingThemeMode.LIGHT, prefsRepo.persistedThemes[1].themeMode)
+        assertTrue(prefsRepo.persistedThemes[1].amoledPureBlack)
+        assertEquals(QingThemeMode.LIGHT, viewModel.uiState.value.settings.themeConfig.themeMode)
+        assertTrue(viewModel.uiState.value.settings.themeConfig.amoledPureBlack)
     }
 }

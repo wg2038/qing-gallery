@@ -19,7 +19,6 @@ object TrashCleanupUseCase {
         return items.filter { item ->
             if (!item.isTrashed) return@filter false
             val trashedAt = item.trashedAtMillis?.takeIf { it > 0L }
-                ?: item.dateModifiedSeconds.takeIf { it > 0L }?.times(1000L)
                 ?: return@filter false
             (nowMillis - trashedAt) >= cutoffMillis
         }

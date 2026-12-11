@@ -609,7 +609,11 @@ fun ZoomableMediaPage(
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
                             val centroid = event.calculateCentroid(useCurrent = true)
-                            if (zoom != 1f || pan != Offset.Zero) {
+                            if ((zoom != 1f || pan != Offset.Zero) &&
+                                centroid.isSpecified &&
+                                centroid.x.isFinite() &&
+                                centroid.y.isFinite()
+                            ) {
                                 val next = ViewerGestureMath.onPinchZoom(
                                     current = transform,
                                     zoomFactor = zoom,
@@ -779,6 +783,12 @@ fun ZoomableMediaPage(
                                 latestOpenExif()
                             }
                             springBackDismiss(finalOffset)
+                        }
+
+                        else -> {
+                            if (!isDismissCommitted && animDismiss.value != Offset.Zero) {
+                                springBackDismiss(animDismiss.value)
+                            }
                         }
                     }
                 }

@@ -259,11 +259,14 @@ fun PhotosScreen(
                 is PhotosEffect.OpenMediaViewer -> onOpenMediaViewer(effect.mediaId)
 
                 is PhotosEffect.LaunchShareChooser -> {
-                    SystemMediaRequests.createShareChooserIntent(
+                    val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
                         chooserTitle = resources.getString(R.string.share_chooser_title),
                         overrideUris = effect.uris,
-                    )?.let { context.startActivity(it) }
+                    )
+                    if (shareIntent == null || !SystemMediaRequests.launchShareChooserSafely(context, shareIntent)) {
+                        onShowMessage(resources.getString(R.string.share_prepare_failed))
+                    }
                 }
                 is PhotosEffect.LaunchSystemIntentSender -> {
                     pendingAction = PendingSystemAction(effect.action, effect.targetIds)

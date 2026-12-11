@@ -4,10 +4,14 @@ import android.os.SystemClock
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.usecase.AppLockPolicy
+import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -15,7 +19,7 @@ import kotlinx.coroutines.launch
  */
 class AppLockManager(
     private val securityStore: SecurityPreferencesStore,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val _isAppLocked = MutableStateFlow(false)
     val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
@@ -46,6 +50,26 @@ class AppLockManager(
                 if (!settings.appLockEnabled || !settings.hasPin) {
                     _isAppLocked.value = false
                 }
+            }
+        }
+        scope.launch {
+            _isLockStateReady.first { it }
+            securityStore.pinAttemptState.collectLatest { attemptState ->
+                if (!PinAttemptPolicy.hasLockoutMetadata(attemptState)) return@collectLatest
+                val nowWall = System.currentTimeMillis()
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsed)) {
+                    return@collectLatest
+                }
+                val remaining = PinAttemptPolicy.remainingLockoutMillis(
+                    state = attemptState,
+                    nowMillis = nowWall,
+                    nowElapsedMillis = nowElapsed,
+                )
+                if (remaining > 0L) {
+                    delay(remaining)
+                }
+                securityStore.clearExpiredLockout()
             }
         }
     }
@@ -82,5 +106,8 @@ class AppLockManager(
 
     fun unlockAppViaBiometric() {
         _isAppLocked.value = false
+        scope.launch {
+            securityStore.resetPinAttempts()
+        }
     }
 }

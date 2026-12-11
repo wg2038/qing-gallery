@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.data.mediastore
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -7,6 +8,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import android.os.Bundle
+import android.os.TransactionTooLargeException
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import io.github.wg2038.qinggallery.domain.model.MediaItem
@@ -18,6 +20,18 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
  * seamless fallback to OS confirmation `IntentSender` prompts when ungranted or denied.
  */
 object SystemMediaRequests {
+
+    /**
+     * Maximum URI count passed to a single `MediaStore.create*Request` call so the
+     * resulting Binder transaction stays well below Android's 1 MB IPC buffer limit.
+     */
+    const val MAX_SYSTEM_WRITE_BATCH_SIZE: Int = 400
+
+    /**
+     * Maximum URI count packed into a single share chooser (`EXTRA_STREAM` + `ClipData`)
+     * so `startActivity` cannot fail with `TransactionTooLargeException`.
+     */
+    const val MAX_SHARE_BATCH_SIZE: Int = 200
 
     fun canManageMedia(context: Context): Boolean =
         runCatching { MediaStore.canManageMedia(context) }.getOrDefault(false)
@@ -237,4 +251,21 @@ object SystemMediaRequests {
 
         return Intent.createChooser(shareIntent, chooserTitle)
     }
+
+    /**
+     * Launches a share chooser [Intent] defensively, catching missing target handlers and
+     * Binder IPC overflows (`TransactionTooLargeException` or wrapped `RuntimeException`).
+     * Returns `true` if `startActivity` succeeded, or `false` on failure.
+     */
+    fun launchShareChooserSafely(context: Context, chooserIntent: Intent): Boolean =
+        try {
+            context.startActivity(chooserIntent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: TransactionTooLargeException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
 }

@@ -3,6 +3,13 @@
 package io.github.wg2038.qinggallery.ui.map
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,6 +62,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
+
+private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,10 +77,50 @@ fun PlacesMapScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val layoutDirection = LocalLayoutDirection.current
 
+    var isMediaLocationPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
+    var lastPermissionRequestElapsedMs by remember { mutableLongStateOf(0L) }
+
+    val openAppSettings: () -> Unit = {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        ).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
     val mediaLocationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) { _ ->
+    ) { granted ->
+        if (granted) {
+            isMediaLocationPermanentlyDenied = false
+        } else {
+            val activity = context.findActivity()
+            val canShowRationale = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
+            )
+            if (!canShowRationale) {
+                isMediaLocationPermanentlyDenied = true
+                // If Android returned false immediately without showing a dialog (already
+                // permanently denied in a prior session), route directly to App Settings so the
+                // first tap is actionable instead of appearing dead.
+                val elapsedMs = SystemClock.elapsedRealtime() - lastPermissionRequestElapsedMs
+                if (lastPermissionRequestElapsedMs > 0L && elapsedMs < INSTANT_DENIAL_THRESHOLD_MS) {
+                    openAppSettings()
+                }
+            }
+        }
         viewModel.onIntent(PlacesMapIntent.RefreshLocationPermission)
+    }
+
+    LaunchedEffect(uiState.hasMediaLocationPermission) {
+        if (uiState.hasMediaLocationPermission) {
+            isMediaLocationPermanentlyDenied = false
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -164,7 +219,12 @@ fun PlacesMapScreen(
             if (!uiState.hasMediaLocationPermission) {
                 MediaLocationPermissionBanner(
                     onGrantClick = {
-                        mediaLocationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                        if (isMediaLocationPermanentlyDenied) {
+                            openAppSettings()
+                        } else {
+                            lastPermissionRequestElapsedMs = SystemClock.elapsedRealtime()
+                            mediaLocationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                        }
                     },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
@@ -192,6 +252,12 @@ fun PlacesMapScreen(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

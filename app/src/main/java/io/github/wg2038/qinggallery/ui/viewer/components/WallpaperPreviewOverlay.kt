@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
@@ -91,7 +93,10 @@ fun WallpaperPreviewOverlay(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val (screenW, screenH) = remember(context) { WallpaperSetter.resolveDisplayPixelSize(context) }
+    val configuration = LocalConfiguration.current
+    val (screenW, screenH) = remember(context, configuration) {
+        WallpaperSetter.resolveDisplayPixelSize(context)
+    }
     val screenAspect = screenW.toFloat() / screenH.toFloat()
 
     val backState = rememberQingPredictiveBackState(
@@ -116,6 +121,21 @@ fun WallpaperPreviewOverlay(
     }
     var frameSize by remember { mutableStateOf(IntSize.Zero) }
     var transform by remember(media.id) { mutableStateOf(WallpaperTransformState()) }
+
+    LaunchedEffect(frameSize, screenAspect) {
+        if (frameSize.width > 0 && frameSize.height > 0) {
+            transform = WallpaperCropMath.applyGesture(
+                current = transform,
+                zoomFactor = 1f,
+                panDx = 0f,
+                panDy = 0f,
+                imageWidth = imageW,
+                imageHeight = imageH,
+                frameWidth = frameSize.width.toFloat(),
+                frameHeight = frameSize.height.toFloat(),
+            )
+        }
+    }
 
     val frameW = frameSize.width.toFloat()
     val frameH = frameSize.height.toFloat()
@@ -277,44 +297,48 @@ fun WallpaperPreviewOverlay(
                         .clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val baseScale = WallpaperCropMath.baseCoverScale(imageW, imageH, frameW, frameH)
-                    val baseWidthDp = with(density) { (imageW * baseScale).coerceAtLeast(1f).toDp() }
-                    val baseHeightDp = with(density) { (imageH * baseScale).coerceAtLeast(1f).toDp() }
+                    if (frameSize.width > 0 && frameSize.height > 0) {
+                        val baseScale = WallpaperCropMath.baseCoverScale(imageW, imageH, frameW, frameH)
+                        val baseWidthDp = with(density) { (imageW * baseScale).coerceAtLeast(1f).toDp() }
+                        val baseHeightDp = with(density) { (imageH * baseScale).coerceAtLeast(1f).toDp() }
 
-                    AsyncImage(
-                        model = remember(media.id, media.contentUri) {
-                            ImageRequest.Builder(context)
-                                .data(media.contentUri)
-                                .build()
-                        },
-                        contentDescription = media.displayName,
-                        contentScale = ContentScale.FillBounds,
-                        onSuccess = { state ->
-                            val intrinsic = state.painter.intrinsicSize
-                            if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                                imageW = intrinsic.width
-                                imageH = intrinsic.height
-                                transform = WallpaperCropMath.applyGesture(
-                                    current = transform,
-                                    zoomFactor = 1f,
-                                    panDx = 0f,
-                                    panDy = 0f,
-                                    imageWidth = intrinsic.width,
-                                    imageHeight = intrinsic.height,
-                                    frameWidth = frameW,
-                                    frameHeight = frameH,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .requiredSize(width = baseWidthDp, height = baseHeightDp)
-                            .graphicsLayer {
-                                scaleX = transform.scale
-                                scaleY = transform.scale
-                                translationX = transform.offsetX
-                                translationY = transform.offsetY
+                        AsyncImage(
+                            model = remember(media.id, media.contentUri) {
+                                ImageRequest.Builder(context)
+                                    .data(media.contentUri)
+                                    .size(2048, 2048)
+                                    .precision(Precision.INEXACT)
+                                    .build()
                             },
-                    )
+                            contentDescription = media.displayName,
+                            contentScale = ContentScale.FillBounds,
+                            onSuccess = { state ->
+                                val intrinsic = state.painter.intrinsicSize
+                                if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                                    imageW = intrinsic.width
+                                    imageH = intrinsic.height
+                                    transform = WallpaperCropMath.applyGesture(
+                                        current = transform,
+                                        zoomFactor = 1f,
+                                        panDx = 0f,
+                                        panDy = 0f,
+                                        imageWidth = intrinsic.width,
+                                        imageHeight = intrinsic.height,
+                                        frameWidth = frameW,
+                                        frameHeight = frameH,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .requiredSize(width = baseWidthDp, height = baseHeightDp)
+                                .graphicsLayer {
+                                    scaleX = transform.scale
+                                    scaleY = transform.scale
+                                    translationX = transform.offsetX
+                                    translationY = transform.offsetY
+                                },
+                        )
+                    }
                 }
 
                 // Subtle gesture-pill indicator mirroring system phone screen bottom cue

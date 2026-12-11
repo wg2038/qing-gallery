@@ -324,6 +324,7 @@ fun ViewerVideoPlayer(
                         exoPlayer = player,
                         isPlaying = isPlaying,
                         isMuted = isMuted,
+                        controlsVisible = controlsVisible,
                         onToggleMute = onToggleMute,
                     )
                 }
@@ -389,19 +390,29 @@ private fun ViewerVideoControlsOverlay(
     exoPlayer: ExoPlayer,
     isPlaying: Boolean,
     isMuted: Boolean,
+    controlsVisible: Boolean,
     onToggleMute: () -> Unit,
 ) {
+    val mediaIdKey = mediaId.toString()
+    fun isOwningPlayer(): Boolean =
+        controlsVisible && exoPlayer.currentMediaItem?.mediaId == mediaIdKey
+
     var durationMs by remember(mediaId) { mutableLongStateOf(fallbackDurationMillis.coerceAtLeast(1L)) }
     var positionMs by remember(mediaId) { mutableLongStateOf(0L) }
     var isScrubbing by remember(mediaId) { mutableStateOf(false) }
     var scrubPositionMs by remember(mediaId) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(exoPlayer, isPlaying, isScrubbing) {
+    LaunchedEffect(exoPlayer, isPlaying, isScrubbing, controlsVisible, mediaIdKey) {
+        if (!controlsVisible) return@LaunchedEffect
         while (true) {
             // Once the shared player has been handed to the next page it is
-            // IDLE with no media: freeze the last position/duration instead
-            // of snapping the thumb to zero during the exit animation.
-            if (!isScrubbing && exoPlayer.playbackState != Player.STATE_IDLE) {
+            // IDLE or bound to another mediaId: freeze the last position/duration
+            // instead of snapping the thumb to zero or reading another item's
+            // timeline during the exit animation.
+            if (!isScrubbing &&
+                exoPlayer.playbackState != Player.STATE_IDLE &&
+                exoPlayer.currentMediaItem?.mediaId == mediaIdKey
+            ) {
                 positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val dur = exoPlayer.duration
                 if (dur > 0L) durationMs = dur
@@ -427,6 +438,7 @@ private fun ViewerVideoControlsOverlay(
         ) {
             FilledTonalIconButton(
                 onClick = {
+                    if (!isOwningPlayer()) return@FilledTonalIconButton
                     if (exoPlayer.isPlaying) {
                         exoPlayer.pause()
                     } else {
@@ -469,13 +481,16 @@ private fun ViewerVideoControlsOverlay(
             Slider(
                 value = if (isScrubbing) scrubFraction else currentFraction,
                 onValueChange = { fraction ->
+                    if (!isOwningPlayer()) return@Slider
                     isScrubbing = true
                     scrubFraction = fraction
                     scrubPositionMs = (fraction * safeDur).toLong()
                 },
                 onValueChangeFinished = {
-                    exoPlayer.seekTo(scrubPositionMs)
-                    positionMs = scrubPositionMs
+                    if (isScrubbing && isOwningPlayer()) {
+                        exoPlayer.seekTo(scrubPositionMs)
+                        positionMs = scrubPositionMs
+                    }
                     isScrubbing = false
                 },
                 modifier = Modifier.weight(1f),
@@ -499,7 +514,10 @@ private fun ViewerVideoControlsOverlay(
             Spacer(modifier = Modifier.width(8.dp))
 
             FilledTonalIconButton(
-                onClick = onToggleMute,
+                onClick = {
+                    if (!isOwningPlayer()) return@FilledTonalIconButton
+                    onToggleMute()
+                },
                 modifier = Modifier.size(44.dp),
                 shape = QingShapeTokens.Pill,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(

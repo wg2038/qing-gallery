@@ -1,12 +1,16 @@
 package io.github.wg2038.qinggallery.data.mediastore
 
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.TransactionTooLargeException
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
@@ -352,5 +356,47 @@ class SystemMediaRequestsTest {
 
         assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
         assertEquals(MediaStore.MATCH_INCLUDE, deleteMatchArg)
+    }
+
+    @Test
+    fun `batch size constants stay safely below Binder transaction limits`() {
+        assertEquals(400, SystemMediaRequests.MAX_SYSTEM_WRITE_BATCH_SIZE)
+        assertEquals(200, SystemMediaRequests.MAX_SHARE_BATCH_SIZE)
+    }
+
+    @Test
+    fun `launchShareChooserSafely returns true on success and false on launch exceptions`() {
+        val baseContext = ApplicationProvider.getApplicationContext<Application>()
+        val chooserIntent = Intent(Intent.ACTION_CHOOSER)
+        var capturedIntent: Intent? = null
+
+        val okContext = object : ContextWrapper(baseContext) {
+            override fun startActivity(intent: Intent?) {
+                capturedIntent = intent
+            }
+        }
+        assertTrue(SystemMediaRequests.launchShareChooserSafely(okContext, chooserIntent))
+        assertEquals(chooserIntent, capturedIntent)
+
+        val notFoundContext = object : ContextWrapper(baseContext) {
+            override fun startActivity(intent: Intent?) {
+                throw ActivityNotFoundException("no share target")
+            }
+        }
+        assertFalse(SystemMediaRequests.launchShareChooserSafely(notFoundContext, chooserIntent))
+
+        val tooLargeContext = object : ContextWrapper(baseContext) {
+            override fun startActivity(intent: Intent?) {
+                throw TransactionTooLargeException("binder buffer overflow")
+            }
+        }
+        assertFalse(SystemMediaRequests.launchShareChooserSafely(tooLargeContext, chooserIntent))
+
+        val wrappedRuntimeContext = object : ContextWrapper(baseContext) {
+            override fun startActivity(intent: Intent?) {
+                throw RuntimeException(TransactionTooLargeException("wrapped overflow"))
+            }
+        }
+        assertFalse(SystemMediaRequests.launchShareChooserSafely(wrappedRuntimeContext, chooserIntent))
     }
 }

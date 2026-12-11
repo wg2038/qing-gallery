@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * MVI ViewModel aggregating smart collections, device folders, and album grid column state.
@@ -26,6 +28,8 @@ class CollectionsViewModel(
     initialState = CollectionsUiState(),
 ) {
 
+    private val albumColumnsWriteMutex = Mutex()
+    private var lastPersistedColumns: AlbumGridColumns? = null
     private var pendingColumnsTarget: AlbumGridColumns? = null
     private var latestColumnsRequestId: Long = 0L
     private var hasStartedObservingCollections: Boolean = false
@@ -84,6 +88,7 @@ class CollectionsViewModel(
             preferencesRepository.albumGridColumns
                 .distinctUntilChanged()
                 .collect { persisted ->
+                    lastPersistedColumns = persisted
                     val pending = pendingColumnsTarget
                     if (pending != null) {
                         if (persisted == pending) {
@@ -127,11 +132,18 @@ class CollectionsViewModel(
         pendingColumnsTarget = columns
         setState { copy(albumGridColumns = columns) }
         viewModelScope.launch {
-            try {
-                preferencesRepository.setAlbumGridColumns(columns)
-            } finally {
-                if (latestColumnsRequestId == requestId) {
-                    pendingColumnsTarget = null
+            albumColumnsWriteMutex.withLock {
+                if (requestId != latestColumnsRequestId) return@withLock
+                try {
+                    preferencesRepository.setAlbumGridColumns(columns)
+                    if (latestColumnsRequestId == requestId && lastPersistedColumns == columns) {
+                        pendingColumnsTarget = null
+                    }
+                } catch (t: Throwable) {
+                    if (latestColumnsRequestId == requestId) {
+                        pendingColumnsTarget = null
+                    }
+                    throw t
                 }
             }
         }

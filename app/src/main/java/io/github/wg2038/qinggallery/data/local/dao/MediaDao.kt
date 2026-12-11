@@ -364,7 +364,8 @@ interface MediaDao {
                 val resolvedTrashedAt = when {
                     !item.isTrashed -> null
                     prev?.trashedAtMillis != null -> prev.trashedAtMillis
-                    item.dateModifiedSeconds > 0L -> item.dateModifiedSeconds * 1000L
+                    item.trashedAtMillis != null && item.trashedAtMillis > 0L ->
+                        item.trashedAtMillis.coerceAtMost(nowMillis)
                     else -> nowMillis
                 }
                 MediaEntity.fromDomain(

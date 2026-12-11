@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -240,5 +241,50 @@ class SearchViewModelTest {
         assertFalse(state.suggestions.any { it == "视频" || it == "截图" || it == "收藏" })
         assertTrue(state.quickDateChips.isNotEmpty())
         assertTrue(state.quickDateChips.all { it.matches(Regex("""\d{4}-\d{2}""")) })
+    }
+
+    @Test
+    fun `selecting a folder chip named after a search keyword filters strictly by bucketId until query is edited`() = runTest(testDispatcher) {
+        val photoInVideosFolder = testItem(
+            id = 1L,
+            bucketId = 42L,
+            bucketName = "Videos",
+            displayName = "cover.jpg",
+            mediaType = MediaType.IMAGE,
+        )
+        val videoInCameraFolder = testItem(
+            id = 2L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            displayName = "clip.mp4",
+            mediaType = MediaType.VIDEO,
+        )
+        val mediaRepo = FakeMediaRepo(listOf(photoInVideosFolder, videoInCameraFolder))
+        val prefsRepo = FakePrefsRepo(initialHidden = emptySet())
+
+        val vm = SearchViewModel(
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = object : DispatcherProvider {
+                override val io: CoroutineDispatcher = testDispatcher
+                override val main: CoroutineDispatcher = testDispatcher
+                override val default: CoroutineDispatcher = testDispatcher
+            },
+        )
+        advanceUntilIdle()
+
+        // Selecting the "Videos" folder chip must match only bucket 42, not global MediaType.VIDEO
+        vm.onIntent(SearchIntent.SelectBucketFilter(bucketId = 42L, bucketName = "Videos"))
+        advanceTimeBy(150L)
+        advanceUntilIdle()
+        assertEquals(42L, vm.uiState.value.selectedBucketId)
+        assertEquals(listOf(1L), vm.uiState.value.results.map { it.id })
+
+        // Editing the query clears the bucket filter and falls back to normal keyword parsing
+        vm.onIntent(SearchIntent.QueryChanged("Videos"))
+        advanceTimeBy(150L)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.selectedBucketId)
+        assertEquals(listOf(2L), vm.uiState.value.results.map { it.id })
     }
 }

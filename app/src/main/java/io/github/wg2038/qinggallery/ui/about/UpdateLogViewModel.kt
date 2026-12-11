@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class UpdateLogViewModel(
@@ -12,6 +13,8 @@ class UpdateLogViewModel(
 ) : MviViewModel<UpdateLogUiState, UpdateLogIntent, UpdateLogEffect>(
     initialState = UpdateLogUiState(),
 ) {
+
+    private var refreshJob: Job? = null
 
     init {
         refreshAll()
@@ -25,26 +28,29 @@ class UpdateLogViewModel(
     }
 
     private fun refreshAll() {
+        refreshJob?.cancel()
         setState { copy(isLoadingCommits = true, isLoadingReleases = true) }
-        viewModelScope.launch {
-            authorAvatarStore.forceRefresh()
-        }
-        viewModelScope.launch {
-            val commitsRes = updateChecker.fetchCommits(forceNetwork = true)
-            setState {
-                copy(
-                    isLoadingCommits = false,
-                    commits = commitsRes.commits,
-                )
+        refreshJob = viewModelScope.launch {
+            launch {
+                authorAvatarStore.forceRefresh()
             }
-        }
-        viewModelScope.launch {
-            val releasesRes = updateChecker.fetchReleases()
-            setState {
-                copy(
-                    isLoadingReleases = false,
-                    releases = releasesRes.releases,
-                )
+            launch {
+                val commitsRes = updateChecker.fetchCommits(forceNetwork = true)
+                setState {
+                    copy(
+                        isLoadingCommits = false,
+                        commits = commitsRes.commits,
+                    )
+                }
+            }
+            launch {
+                val releasesRes = updateChecker.fetchReleases()
+                setState {
+                    copy(
+                        isLoadingReleases = false,
+                        releases = releasesRes.releases,
+                    )
+                }
             }
         }
     }

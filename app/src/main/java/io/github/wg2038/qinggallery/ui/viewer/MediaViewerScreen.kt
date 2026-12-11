@@ -101,8 +101,11 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private data class PendingViewerWrite(
     val action: ViewerWriteAction,
@@ -203,6 +206,8 @@ fun MediaViewerScreen(
         heroState.enterReady = true
     }
 
+    val latestState by rememberUpdatedState(state)
+    val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val activeTargetMediaId = currentDisplayedMediaId ?: state.currentMedia?.id
 
     fun requestHeroDismiss(trigger: HeroDismissTrigger? = null) {
@@ -211,14 +216,15 @@ fun MediaViewerScreen(
 
         val vw = viewportSize.width.toFloat()
         val vh = viewportSize.height.toFloat()
-        val currentId = activeTargetMediaId
-        if (state.items.isEmpty() || vw <= 1f || vh <= 1f || currentId == null) {
+        val snapshotState = latestState
+        val currentId = currentDisplayedMediaId ?: snapshotState.currentMedia?.id
+        if (snapshotState.items.isEmpty() || vw <= 1f || vh <= 1f || currentId == null) {
             boundsRegistry?.hiddenMediaId = null
-            onNavigateBack()
+            latestOnNavigateBack()
             return
         }
 
-        val currentMedia = state.items.firstOrNull { it.id == currentId } ?: state.currentMedia
+        val currentMedia = snapshotState.items.firstOrNull { it.id == currentId } ?: snapshotState.currentMedia
         val fallbackW = currentMedia?.width?.takeIf { it > 0 }?.toFloat() ?: 0f
         val fallbackH = currentMedia?.height?.takeIf { it > 0 }?.toFloat() ?: 0f
 
@@ -480,7 +486,7 @@ fun MediaViewerScreen(
             } finally {
                 if (isActive) {
                     boundsRegistry?.hiddenMediaId = null
-                    onNavigateBack()
+                    latestOnNavigateBack()
                 }
             }
         }
@@ -637,9 +643,20 @@ fun MediaViewerScreen(
                 MediaViewerEffect.CloseViewer -> requestHeroDismiss(trigger = null)
 
                 is MediaViewerEffect.ScrollToPage -> {
+                    withTimeoutOrNull(500L) {
+                        snapshotFlow {
+                            val p = pagerStateRef
+                            Triple(latestState.items.size, p?.pageCount ?: 0, p)
+                        }.first { (size, count, p) ->
+                            p != null && size > effect.pageIndex && count > effect.pageIndex && count == size
+                        }
+                    }
                     val pager = pagerStateRef
-                    if (pager != null && state.items.isNotEmpty()) {
-                        pager.scrollToPage(effect.pageIndex.coerceIn(0, state.items.lastIndex))
+                    if (pager != null && pager.pageCount > 0) {
+                        val targetPage = effect.pageIndex.coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))
+                        if (pager.currentPage != targetPage) {
+                            pager.scrollToPage(targetPage)
+                        }
                     }
                 }
 
@@ -649,7 +666,12 @@ fun MediaViewerScreen(
                         chooserTitle = resources.getString(R.string.share_chooser_title),
                         overrideUris = listOf(effect.shareUri),
                     )
-                    if (shareIntent != null) context.startActivity(shareIntent)
+                    if (shareIntent == null || !SystemMediaRequests.launchShareChooserSafely(context, shareIntent)) {
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(resources.getString(R.string.share_prepare_failed))
+                        }
+                    }
                 }
 
                 is MediaViewerEffect.LaunchSystemIntentSender -> {
@@ -753,6 +775,7 @@ fun MediaViewerScreen(
             // flows must emit (index, id) pairs to rebind instead of going stale
             // on the state captured when this effect first ran.
             val latestItems by rememberUpdatedState(state.items)
+            val latestIsCoveredByEditor by rememberUpdatedState(isCoveredByEditor)
 
             LaunchedEffect(pagerState) {
                 launch {
@@ -770,11 +793,31 @@ fun MediaViewerScreen(
                         pagerState.settledPage to latestItems.getOrNull(pagerState.settledPage)?.id
                     }.collect { (settled, _) ->
                         viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                    }
+                }
+                launch {
+                    snapshotFlow {
+                        val settled = pagerState.settledPage
+                        Triple(
+                            settled,
+                            latestItems.getOrNull(settled)?.id,
+                            pagerState.isScrollInProgress || heroState.isClosing || latestIsCoveredByEditor,
+                        )
+                    }.collectLatest { (settled, _, blocked) ->
+                        if (blocked) return@collectLatest
                         // Player preparation stays off the direct composition path: the page keeps
                         // rendering its cached thumbnail until the shared player is ready.
                         val settledItem = latestItems.getOrNull(settled)
                         if (settledItem?.mediaType == MediaType.VIDEO) {
                             withFrameNanos {}
+                            if (pagerState.settledPage != settled ||
+                                latestItems.getOrNull(settled)?.id != settledItem.id ||
+                                pagerState.isScrollInProgress ||
+                                heroState.isClosing ||
+                                latestIsCoveredByEditor
+                            ) {
+                                return@collectLatest
+                            }
                             val player = sharedPlayerHolder.obtain()
                             // Handing the shared player to a new page: when it
                             // still carries a different item, tear its decode
@@ -801,6 +844,9 @@ fun MediaViewerScreen(
                 launch {
                     snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
                         if (scrolling) {
+                            if (latestState.isMotionPlaying) {
+                                viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
+                            }
                             // Only pause on drag start; the surface is unbound once the page settles,
                             // so the gesture never tears down the AndroidView mid-swipe.
                             resumeVideoPage = if (sharedPlayerHolder.player?.isPlaying == true) {
@@ -834,10 +880,10 @@ fun MediaViewerScreen(
                 state = pagerState,
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !heroState.isClosing,
-                key = { page -> state.items[page].id },
+                key = { page -> state.items.getOrNull(page)?.id ?: (-page.toLong() - 1L) },
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                val item = state.items[page]
+                val item = state.items.getOrNull(page) ?: return@HorizontalPager
                 val isCurrent = page == currentPageState.value
                 // Playback ownership follows the prepared page, not currentPage:
                 // currentPage flips mid-drag past the halfway point, which used
@@ -848,6 +894,7 @@ fun MediaViewerScreen(
                 val pageExoPlayer = if (isPreparedVideoPage) preparedVideoPlayer else null
                 val isVideoPlayerPending = isPreparedVideoPage && pageExoPlayer == null
                 val isCurrentVideoPage = isPreparedVideoPage
+                val isMotionOwner = isCurrent && item.id == state.currentMotionMediaId
                 ZoomableMediaPage(
                     media = item,
                     isActivePage = isCurrent,
@@ -872,9 +919,9 @@ fun MediaViewerScreen(
                         }
                     },
                     onOpenExifSheet = { viewModel.onIntent(MediaViewerIntent.OpenExifSheet) },
-                    isMotionPhoto = isCurrent && state.isCurrentMotionPhoto,
-                    motionPreviewFile = if (isCurrent) state.motionPreviewFile else null,
-                    isMotionPlaying = isCurrent && state.isMotionPlaying,
+                    isMotionPhoto = isMotionOwner && state.isCurrentMotionPhoto,
+                    motionPreviewFile = if (isMotionOwner) state.motionPreviewFile else null,
+                    isMotionPlaying = isMotionOwner && state.isMotionPlaying,
                     motionLoop = state.isMotionLoop,
                     onMotionLongPressStart = {
                         viewModel.onIntent(MediaViewerIntent.StartMotionHoldPlayback)

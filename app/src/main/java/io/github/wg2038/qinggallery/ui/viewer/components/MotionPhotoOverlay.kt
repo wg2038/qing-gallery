@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.view.TextureView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -121,47 +123,52 @@ fun MotionPhotoVideoOverlay(
     }
 
     val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
-    AndroidView(
-        factory = { ctx ->
-            MotionTextureView(ctx).apply {
-                unappliedRotation = unappliedRotationDegrees
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-                exoPlayer.setVideoTextureView(this)
-                tag = exoPlayer
-            }
-        },
-        update = { view ->
-            view.unappliedRotation = unappliedRotationDegrees
-            if (view.tag !== exoPlayer) {
-                (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
-                exoPlayer.setVideoTextureView(view)
-                view.tag = exoPlayer
-            }
-        },
-        onRelease = { view ->
-            (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
-            view.tag = null
-        },
-        modifier = modifier
-            .fillMaxSize()
-            .layout { measurable, constraints ->
-                val maxW = constraints.maxWidth.coerceAtLeast(1).toFloat()
-                val maxH = constraints.maxHeight.coerceAtLeast(1).toFloat()
-                val boxAspect = maxW / maxH
-                val (fitW, fitH) = if (aspect > boxAspect) {
-                    maxW.roundToInt() to (maxW / aspect).roundToInt().coerceAtLeast(1)
-                } else {
-                    (maxH * aspect).roundToInt().coerceAtLeast(1) to maxH.roundToInt()
-                }
-                val placeable = measurable.measure(Constraints.fixed(fitW, fitH))
-                layout(fitW, fitH) {
-                    placeable.place(0, 0)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                MotionTextureView(ctx).apply {
+                    unappliedRotation = unappliedRotationDegrees
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    exoPlayer.setVideoTextureView(this)
+                    tag = exoPlayer
                 }
             },
-    )
+            update = { view ->
+                view.unappliedRotation = unappliedRotationDegrees
+                if (view.tag !== exoPlayer) {
+                    (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
+                    exoPlayer.setVideoTextureView(view)
+                    view.tag = exoPlayer
+                }
+            },
+            onRelease = { view ->
+                (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
+                view.tag = null
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val maxW = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                    val maxH = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                    val boxAspect = maxW / maxH
+                    val (fitW, fitH) = if (aspect > boxAspect) {
+                        maxW.roundToInt() to (maxW / aspect).roundToInt().coerceAtLeast(1)
+                    } else {
+                        (maxH * aspect).roundToInt().coerceAtLeast(1) to maxH.roundToInt()
+                    }
+                    val placeable = measurable.measure(Constraints.fixed(fitW, fitH))
+                    layout(fitW, fitH) {
+                        placeable.place(0, 0)
+                    }
+                },
+        )
+    }
 }
 
 /**

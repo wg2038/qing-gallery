@@ -32,6 +32,47 @@ class MotionPhotoDetectorTest {
     }
 
     @Test
+    fun `detects Camera prefix motion photo flag and presentation timestamp`() {
+        val xmp = """<x:xmpmeta><rdf:RDF><rdf:Description Camera:MotionPhoto="1" Camera:MotionPhotoPresentationTimestampUs="345000"><Container:Directory><rdf:Seq><rdf:li Container:Item:Semantic="Primary" Container:Item:Mime="image/jpeg"/><rdf:li Container:Item:Semantic="MotionPhoto" Container:Item:Mime="video/mp4" Container:Item:Length="2048"/></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"""
+        val jpegPrefix = buildFakeJpeg(xmp)
+        val mp4Tail = buildFakeMp4Box(totalLen = 2048, brand = "mp42")
+        val combined = jpegPrefix + mp4Tail
+
+        val detected = MotionPhotoDetector.detect(combined)
+        assertNotNull(detected)
+        assertEquals(jpegPrefix.size.toLong(), detected!!.videoOffsetBytes)
+        assertEquals(2048L, detected.videoLengthBytes)
+        assertEquals(345000L, detected.presentationTimestampUs)
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertEquals(detected, streamed)
+    }
+
+    @Test
+    fun `detects multi-item Container Directory with trailing GainMap length and padding`() {
+        val xmp = """<x:xmpmeta><rdf:RDF><rdf:Description Camera:MotionPhoto="1" Camera:MotionPhotoPresentationTimestampUs="500000"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="Primary" Item:Mime="image/jpeg"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="MotionPhoto" Item:Mime="video/mp4" Item:Length="2048" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="GainMap" Item:Mime="image/jpeg" Item:Length="512" Item:Padding="16"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"""
+        val jpegPrefix = buildFakeJpeg(xmp)
+        val mp4Segment = buildFakeMp4Box(totalLen = 2048, brand = "mp42")
+        val trailingGainMapAndPadding = ByteArray(512 + 16) { 0x5A }
+        val combined = jpegPrefix + mp4Segment + trailingGainMapAndPadding
+
+        val detected = MotionPhotoDetector.detect(combined)
+        assertNotNull(detected)
+        assertEquals(jpegPrefix.size.toLong(), detected!!.videoOffsetBytes)
+        assertEquals(2048L, detected.videoLengthBytes)
+        assertEquals(500000L, detected.presentationTimestampUs)
+
+        val streamed = MotionPhotoDetector.detectStreaming(
+            { ByteArrayInputStream(combined) },
+            combined.size.toLong(),
+        )
+        assertEquals(detected, streamed)
+    }
+
+    @Test
     fun `detects generic jpeg eoi followed by ftyp mp4 without xmp`() {
         val jpegPrefix = buildFakeJpeg(extraText = "")
         val mp4Tail = buildFakeMp4Box(totalLen = 1500, brand = "isom")

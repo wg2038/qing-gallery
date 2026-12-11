@@ -154,12 +154,7 @@ class CollectionsViewModelTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(
-            listOf(
-                AlbumGridColumns.THREE,
-                AlbumGridColumns.FOUR,
-                AlbumGridColumns.TWO,
-                AlbumGridColumns.FOUR,
-            ),
+            listOf(AlbumGridColumns.FOUR),
             prefsRepo.savedColumns,
         )
         assertEquals(AlbumGridColumns.FOUR, vm.uiState.value.albumGridColumns)

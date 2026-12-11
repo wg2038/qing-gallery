@@ -4,7 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
-import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
+import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.usecase.SearchMediaMatcher
 import io.github.wg2038.qinggallery.domain.usecase.SearchQueryParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,7 +36,6 @@ class SearchViewModel(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
-    private val aggregationUseCase: AlbumAggregationUseCase = AlbumAggregationUseCase(),
     /** Application-level locale so quick date chips follow the in-app language, not the OS default. */
     private val appLocaleProvider: () -> Locale = { Locale.getDefault() },
     /** Localized quick-search keywords supplied from string resources by the UI layer. */
@@ -44,7 +44,12 @@ class SearchViewModel(
     initialState = SearchUiState(),
 ) {
 
-    private val rawQueryFlow = MutableStateFlow("")
+    private data class SearchFilter(
+        val rawQuery: String = "",
+        val bucketId: Long? = null,
+    )
+
+    private val searchFilterFlow = MutableStateFlow(SearchFilter())
 
     init {
         observeDiscoveryMetadata()
@@ -59,8 +64,9 @@ class SearchViewModel(
             delay(DISCOVERY_SETTLE_DELAY_MS)
             combine(
                 mediaRepository.observeActiveMedia(),
+                mediaRepository.observeAlbumBucketSummaries(),
                 preferencesRepository.hiddenBucketIds,
-            ) { activeItems, hiddenBucketIds ->
+            ) { activeItems, bucketSummaries, hiddenBucketIds ->
                 val visibleActive = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                 // Group by canonical city key (see LocationClusterUseCase): labels that differ only
                 // in province suffix or Chinese script ("东莞市 · 广东省" vs "东莞市") merge into one
@@ -77,26 +83,70 @@ class SearchViewModel(
                             coverUri = group.coverItem.contentUri,
                         )
                     }
-                val categories = listOf(
-                    QuickCollectionType.SCREENSHOTS,
-                    QuickCollectionType.VIDEOS,
-                    QuickCollectionType.GIFS,
-                    QuickCollectionType.FAVORITES,
-                ).map { type ->
-                    val matched = aggregationUseCase.filterForQuickCollection(visibleActive, type)
-                    QuickCollectionSummary(
-                        type = type,
-                        count = matched.size,
-                        coverUri = matched.firstOrNull()?.contentUri,
-                    )
+
+                // Compute the 4 quick category counts + quick date chips in a single pass over
+                // visibleActive instead of running separate full-library scans per category.
+                val zone = ZoneId.systemDefault()
+                var screenshotCount = 0
+                var screenshotCover: String? = null
+                var videoCount = 0
+                var videoCover: String? = null
+                var gifCount = 0
+                var gifCover: String? = null
+                var favoriteCount = 0
+                var favoriteCover: String? = null
+                val yearMonths = HashSet<YearMonth>()
+
+                for (item in visibleActive) {
+                    if (AlbumAggregationUseCase.isScreenshot(item)) {
+                        screenshotCount++
+                        if (screenshotCover == null) screenshotCover = item.contentUri
+                    }
+                    if (item.mediaType == MediaType.VIDEO) {
+                        videoCount++
+                        if (videoCover == null) videoCover = item.contentUri
+                    }
+                    if (item.isAnimatedOrGif) {
+                        gifCount++
+                        if (gifCover == null) gifCover = item.contentUri
+                    }
+                    if (item.isFavorite) {
+                        favoriteCount++
+                        if (favoriteCover == null) favoriteCover = item.contentUri
+                    }
+                    yearMonths.add(YearMonth.from(Instant.ofEpochMilli(item.effectiveDateMillis).atZone(zone)))
                 }
-                val dateChips = buildQuickDateChips(visibleActive)
-                val albums = aggregationUseCase.aggregate(
-                    allItems = visibleActive,
-                    pinnedBucketIds = emptySet(),
-                    hiddenBucketIds = hiddenBucketIds,
-                ).visibleAlbums
-                    .sortedByDescending { it.itemCount }
+
+                val categories = listOf(
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.SCREENSHOTS,
+                        count = screenshotCount,
+                        coverUri = screenshotCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.VIDEOS,
+                        count = videoCount,
+                        coverUri = videoCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.GIFS,
+                        count = gifCount,
+                        coverUri = gifCover,
+                    ),
+                    QuickCollectionSummary(
+                        type = QuickCollectionType.FAVORITES,
+                        count = favoriteCount,
+                        coverUri = favoriteCover,
+                    ),
+                )
+                val dateChips = formatQuickDateChips(yearMonths)
+                val albums = bucketSummaries
+                    .filter { it.bucketId !in hiddenBucketIds }
+                    .sortedWith(
+                        compareByDescending<AlbumBucket> { it.itemCount }
+                            .thenByDescending { it.latestDateMillis }
+                            .thenBy { it.bucketName.lowercase() },
+                    )
                     .take(10)
                 DiscoveryMetadataBundle(
                     locations = locations,
@@ -143,28 +193,51 @@ class SearchViewModel(
 
     private fun observeLiveSearchResults() {
         viewModelScope.launch {
-            val debouncedQuery = rawQueryFlow.debounce(120L)
-            debouncedQuery.flatMapLatest { q ->
-                val parsed = SearchQueryParser.parse(q)
-                if (parsed.isEmpty) {
-                    flowOf(emptyList())
-                } else if (parsed.textTerms.isNotEmpty()) {
-                    val term = parsed.textTerms.joinToString(" ")
+            val debouncedFilter = searchFilterFlow.debounce(120L)
+            debouncedFilter.flatMapLatest { filter ->
+                val bucketId = filter.bucketId
+                if (bucketId != null) {
                     combine(
-                        mediaRepository.searchFtsText(term),
+                        mediaRepository.observeMediaByBucket(bucketId),
                         preferencesRepository.hiddenBucketIds,
-                    ) { ftsResults, hiddenBucketIds ->
-                        val visibleCandidates = ftsResults.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
-                        SearchMediaMatcher.filter(visibleCandidates, parsed)
-                            .sortedByDescending { it.effectiveDateMillis }
+                    ) { bucketItems, hiddenBucketIds ->
+                        if (bucketId in hiddenBucketIds) {
+                            emptyList()
+                        } else {
+                            bucketItems
+                                .filter { !it.isTrashed && it.bucketId == bucketId }
+                                .sortedByDescending { it.effectiveDateMillis }
+                        }
                     }
                 } else {
-                    combine(
-                        mediaRepository.observeActiveMedia(),
-                        preferencesRepository.hiddenBucketIds,
-                    ) { activeItems, hiddenBucketIds ->
-                        val visibleItems = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
-                        SearchMediaMatcher.filter(visibleItems, parsed)
+                    val parsed = SearchQueryParser.parse(filter.rawQuery)
+                    if (parsed.isEmpty) {
+                        flowOf(emptyList())
+                    } else if (
+                        parsed.textTerms.isNotEmpty() &&
+                        parsed.textTerms.none { LocationNormalizer.hasHanCharacters(it) }
+                    ) {
+                        val term = parsed.textTerms.joinToString(" ")
+                        combine(
+                            mediaRepository.searchFtsText(term),
+                            preferencesRepository.hiddenBucketIds,
+                        ) { ftsResults, hiddenBucketIds ->
+                            val visibleCandidates = ftsResults.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
+                            SearchMediaMatcher.filter(visibleCandidates, parsed)
+                                .sortedByDescending { it.effectiveDateMillis }
+                        }
+                    } else {
+                        // Structured-only queries and queries with Han characters (which need
+                        // Traditional/Simplified Chinese script equivalence across place labels)
+                        // match over active media directly so FTS script differences never drop hits.
+                        combine(
+                            mediaRepository.observeActiveMedia(),
+                            preferencesRepository.hiddenBucketIds,
+                        ) { activeItems, hiddenBucketIds ->
+                            val visibleItems = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
+                            SearchMediaMatcher.filter(visibleItems, parsed)
+                                .sortedByDescending { it.effectiveDateMillis }
+                        }
                     }
                 }
             }
@@ -189,14 +262,35 @@ class SearchViewModel(
                 updateQuery(intent.query)
                 setState { copy(isSearchActive = false) }
             }
+
+            is SearchIntent.SelectBucketFilter -> {
+                searchFilterFlow.value = SearchFilter(
+                    rawQuery = intent.bucketName,
+                    bucketId = intent.bucketId,
+                )
+                setState {
+                    copy(
+                        query = intent.bucketName,
+                        selectedBucketId = intent.bucketId,
+                        isSearchActive = false,
+                        suggestions = computeSuggestions(
+                            query = intent.bucketName,
+                            locationNames = locations.map { it.label },
+                            albumNames = folderChips.map { it.bucketName },
+                            dateChips = quickDateChips,
+                        ),
+                    )
+                }
+            }
         }
     }
 
     private fun updateQuery(newQuery: String) {
-        rawQueryFlow.value = newQuery
+        searchFilterFlow.value = SearchFilter(rawQuery = newQuery, bucketId = null)
         setState {
             copy(
                 query = newQuery,
+                selectedBucketId = null,
                 suggestions = computeSuggestions(
                     query = newQuery,
                     locationNames = locations.map { it.label },
@@ -207,22 +301,18 @@ class SearchViewModel(
         }
     }
 
-    private fun buildQuickDateChips(items: List<MediaItem>): List<String> {
-        val zone = ZoneId.systemDefault()
+    private fun formatQuickDateChips(yearMonths: Set<YearMonth>): List<String> {
+        if (yearMonths.isEmpty()) return emptyList()
         val locale = appLocaleProvider()
         val isChinese = locale.language.startsWith("zh", ignoreCase = true)
         val formatter = DateTimeFormatter.ofPattern(
             if (isChinese) "yyyy年M月" else "yyyy-MM",
             locale,
         )
-        return items
-            .asSequence()
-            .map { YearMonth.from(Instant.ofEpochMilli(it.effectiveDateMillis).atZone(zone)) }
-            .distinct()
+        return yearMonths
             .sortedDescending()
             .take(6)
             .map { it.format(formatter) }
-            .toList()
     }
 
     private fun computeSuggestions(

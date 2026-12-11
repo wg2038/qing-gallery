@@ -161,6 +161,15 @@ class MediaStoreScanner(
         val displayWidth = if (swapDimensions) rawHeight else rawWidth
         val displayHeight = if (swapDimensions) rawWidth else rawHeight
 
+        val isTrashed = safeInt(idx.isTrashed) == 1
+        val dateExpiresSeconds = safeLong(idx.dateExpires)
+        val trashedAtMillis = if (isTrashed && dateExpiresSeconds > 0L) {
+            (dateExpiresSeconds * 1000L - MEDIASTORE_TRASH_RETENTION_MILLIS)
+                .takeIf { it > 0L }
+        } else {
+            null
+        }
+
         return MediaItem(
             id = id,
             contentUri = contentUri,
@@ -178,7 +187,8 @@ class MediaStoreScanner(
             bucketName = safeString(idx.bucketName).ifBlank { "Device" },
             relativePath = safeString(idx.relativePath),
             isFavorite = safeInt(idx.isFavorite) == 1,
-            isTrashed = safeInt(idx.isTrashed) == 1,
+            isTrashed = isTrashed,
+            trashedAtMillis = trashedAtMillis,
         )
     }
 
@@ -209,10 +219,12 @@ class MediaStoreScanner(
         val relativePath = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
         val isFavorite = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
         val isTrashed = cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+        val dateExpires = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
     }
 
     companion object {
         internal const val ID_CHUNK_SIZE = 400
+        internal const val MEDIASTORE_TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
         internal val STAMP_PROJECTION = arrayOf(
             MediaStore.MediaColumns._ID,
@@ -239,6 +251,7 @@ class MediaStoreScanner(
             MediaStore.MediaColumns.RELATIVE_PATH,
             MediaStore.MediaColumns.IS_FAVORITE,
             MediaStore.MediaColumns.IS_TRASHED,
+            MediaStore.MediaColumns.DATE_EXPIRES,
         )
     }
 }

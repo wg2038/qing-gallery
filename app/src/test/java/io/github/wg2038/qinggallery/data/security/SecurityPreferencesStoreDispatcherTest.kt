@@ -10,7 +10,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import io.github.wg2038.qinggallery.domain.model.PinAttemptState
+import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -171,6 +174,49 @@ class SecurityPreferencesStoreDispatcherTest {
                     nowElapsedMillis = postRebootElapsed + 10_001L,
                 )
                 assertTrue(unlocked is PinVerificationResult.Success)
+            }
+        } finally {
+            hashDispatcher.shutdown()
+        }
+    }
+
+    @Test
+    fun `clearing expired lockout and resetting on biometric unlock prevent reboot resurrection`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val hashDispatcher = CountingDispatcher()
+        try {
+            val store = SecurityPreferencesStore(context, hashDispatcher)
+            runBlocking {
+                assertTrue(store.saveNewPin("1234"))
+
+                val wall = 1_000_000L
+                val elapsed = 36_000_000L
+                repeat(5) {
+                    store.verifyPin("9999", wall, elapsed)
+                }
+
+                // Cooldown expires within the same boot; clearing expired lockout wipes metadata.
+                val cleaned = store.clearExpiredLockout(
+                    nowMillis = wall + 15_000L,
+                    nowElapsedMillis = elapsed + 15_000L,
+                )
+                assertFalse(PinAttemptPolicy.hasLockoutMetadata(cleaned))
+                assertEquals(5, cleaned.failedAttempts)
+
+                // Subsequent reboot (elapsed resets to 2_000L) must not resurrect the lockout.
+                val afterReboot = store.reanchorLockoutIfFromPreviousBoot(
+                    nowMillis = wall + 60_000L,
+                    nowElapsedMillis = 2_000L,
+                )
+                assertFalse(PinAttemptPolicy.hasLockoutMetadata(afterReboot))
+                assertEquals(
+                    0L,
+                    PinAttemptPolicy.remainingLockoutMillis(afterReboot, wall + 60_000L, 2_000L),
+                )
+
+                // Biometric unlock resets the entire PinAttemptState.
+                store.resetPinAttempts()
+                assertEquals(PinAttemptState(), store.pinAttemptState.first())
             }
         } finally {
             hashDispatcher.shutdown()

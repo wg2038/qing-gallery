@@ -64,6 +64,67 @@ class StartupReadinessAndAppLockTest {
     }
 
     @Test
+    fun `activity window security and recents screenshot fail closed until lock state is ready`() {
+        // Before readiness, FLAG_SECURE stays enabled and Recents screenshots stay disabled.
+        assertTrue(shouldSecureActivityWindow(isLockReady = false, isAppLocked = false))
+        assertTrue(shouldSecureActivityWindow(isLockReady = false, isAppLocked = true))
+        assertFalse(shouldEnableRecentsScreenshot(isLockReady = false, appLockEnabled = false))
+        assertFalse(shouldEnableRecentsScreenshot(isLockReady = false, appLockEnabled = true))
+
+        // Once ready and locked, FLAG_SECURE remains on and Recents stays disabled.
+        assertTrue(shouldSecureActivityWindow(isLockReady = true, isAppLocked = true))
+        assertFalse(shouldEnableRecentsScreenshot(isLockReady = true, appLockEnabled = true))
+
+        // Once ready and unlocked, FLAG_SECURE clears; Recents only enables when App Lock is off.
+        assertFalse(shouldSecureActivityWindow(isLockReady = true, isAppLocked = false))
+        assertTrue(shouldEnableRecentsScreenshot(isLockReady = true, appLockEnabled = false))
+    }
+
+    @Test
+    fun `nav graph defers on locked cold start and stays mounted on background relock`() {
+        // Cold start while locked: do not mount NavGraph until unlocked once.
+        assertFalse(
+            shouldMountNavGraph(
+                isThemeLoaded = true,
+                isLockReady = true,
+                timeoutReached = false,
+                isAppLocked = true,
+                hasUnlockedSinceLaunch = false,
+            ),
+        )
+        // Unlocked after cold start: mount NavGraph.
+        assertTrue(
+            shouldMountNavGraph(
+                isThemeLoaded = true,
+                isLockReady = true,
+                timeoutReached = false,
+                isAppLocked = false,
+                hasUnlockedSinceLaunch = false,
+            ),
+        )
+        // Re-locked after backgrounding: keep NavGraph mounted behind the opaque Activity mask.
+        assertTrue(
+            shouldMountNavGraph(
+                isThemeLoaded = true,
+                isLockReady = true,
+                timeoutReached = false,
+                isAppLocked = true,
+                hasUnlockedSinceLaunch = true,
+            ),
+        )
+        // Never mount before lock readiness even if timed out.
+        assertFalse(
+            shouldMountNavGraph(
+                isThemeLoaded = true,
+                isLockReady = false,
+                timeoutReached = true,
+                isAppLocked = false,
+                hasUnlockedSinceLaunch = true,
+            ),
+        )
+    }
+
+    @Test
     fun `appLockManager marks ready and locks atomically when pin and lock are enabled`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val store = SecurityPreferencesStore(context)

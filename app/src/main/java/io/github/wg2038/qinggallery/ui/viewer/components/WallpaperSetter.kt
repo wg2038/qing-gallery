@@ -156,11 +156,12 @@ object WallpaperSetter {
         }
 
         // Fallback for formats not supported directly by ImageDecoder (e.g. proprietary camera RAW)
-        val rotationDegrees = runCatching {
+        val (rotationDegrees, isFlipped) = runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                ExifInterface(stream).rotationDegrees
-            } ?: 0
-        }.getOrDefault(0)
+                val exif = ExifInterface(stream)
+                exif.rotationDegrees to exif.isFlipped
+            } ?: (0 to false)
+        }.getOrDefault(0 to false)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -168,10 +169,14 @@ object WallpaperSetter {
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
+        val swapAxes = rotationDegrees == 90 || rotationDegrees == 270
+        val orientedWidth = if (swapAxes) bounds.outHeight else bounds.outWidth
+        val orientedHeight = if (swapAxes) bounds.outWidth else bounds.outHeight
+
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = WallpaperCropMath.calculateSampleSize(
-                srcWidth = bounds.outWidth,
-                srcHeight = bounds.outHeight,
+                srcWidth = orientedWidth,
+                srcHeight = orientedHeight,
                 reqWidth = reqWidth,
                 reqHeight = reqHeight,
             )
@@ -181,10 +186,13 @@ object WallpaperSetter {
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: return null
 
-        if (rotationDegrees == 0) return rawBitmap
-        val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-        val rotated = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
-        if (rotated !== rawBitmap) rawBitmap.recycle()
-        return rotated
+        if (!isFlipped && rotationDegrees == 0) return rawBitmap
+        val matrix = Matrix().apply {
+            if (isFlipped) postScale(-1f, 1f)
+            if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+        }
+        val oriented = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+        if (oriented !== rawBitmap) rawBitmap.recycle()
+        return oriented
     }
 }

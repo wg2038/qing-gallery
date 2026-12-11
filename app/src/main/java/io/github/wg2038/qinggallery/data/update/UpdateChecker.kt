@@ -12,6 +12,8 @@ import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.domain.update.SemanticVersion
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -71,6 +73,7 @@ open class UpdateChecker(
     private val latestReleaseCache = File(metaCacheDir, "latest_release.json")
     private val releasesCache = File(metaCacheDir, "releases.json")
     private val commitsCache = File(metaCacheDir, "commits.json")
+    private val cacheWriteMutex = Mutex()
 
     open suspend fun checkLatestRelease(
         currentVersion: String = BuildConfig.VERSION_NAME,
@@ -159,8 +162,10 @@ open class UpdateChecker(
     private fun readCachedCommits(): List<GitHubCommitEntry> =
         readCachedText(commitsCache)?.let { GitHubJsonParser.parseCommitsList(it) }.orEmpty()
 
-    private fun writeCachedText(file: File, text: String) {
-        runCatching { writeTextAtomically(file, text) }
+    private suspend fun writeCachedText(file: File, text: String) {
+        cacheWriteMutex.withLock {
+            runCatching { writeTextAtomically(file, text) }
+        }
     }
 
     private fun readCachedText(file: File): String? = runCatching {
@@ -285,7 +290,7 @@ internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
 internal fun writeTextAtomically(file: File, text: String) {
     val directory = file.parentFile ?: error("Cache file has no parent directory: $file")
     directory.mkdirs()
-    val tempFile = File(directory, "${file.name}.tmp")
+    val tempFile = File.createTempFile("${file.name}.", ".tmp", directory)
     try {
         FileOutputStream(tempFile).use { out ->
             out.write(text.toByteArray(Charsets.UTF_8))
@@ -307,7 +312,7 @@ internal fun writeTextAtomically(file: File, text: String) {
             )
         }
     } catch (t: Throwable) {
-        tempFile.delete()
+        runCatching { tempFile.delete() }
         throw t
     }
 }

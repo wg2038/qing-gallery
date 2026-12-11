@@ -280,7 +280,7 @@ data class EditorTransformState(
     }
 
     fun rotated90Clockwise(currentImageAspect: Float): EditorTransformState {
-        val nextTurns = (rotationQuarterTurns + 1) % 4
+        val nextTurns = (rotationQuarterTurns + if (flipHorizontal) 3 else 1) % 4
         val nextImageAspect = if (currentImageAspect > 0f) 1f / currentImageAspect else 1f
         val nextPreset = cropPreset.swapped()
         val nextCropRect = if (nextPreset == CropAspectPreset.FREE) {
@@ -293,6 +293,24 @@ data class EditorTransformState(
             rotationQuarterTurns = nextTurns,
             cropPreset = nextPreset,
             cropRect = nextCropRect,
+        )
+    }
+
+    fun toggledFlipHorizontal(): EditorTransformState {
+        val mirroredCrop = if (cropRect.isFullFrame) {
+            cropRect
+        } else {
+            NormalizedCropRect(
+                left = (1f - cropRect.right).coerceIn(0f, 1f),
+                top = cropRect.top,
+                right = (1f - cropRect.left).coerceIn(0f, 1f),
+                bottom = cropRect.bottom,
+            )
+        }
+        return copy(
+            flipHorizontal = !flipHorizontal,
+            straightenDegrees = if (abs(straightenDegrees) > 0.01f) -straightenDegrees else 0f,
+            cropRect = mirroredCrop,
         )
     }
 }
@@ -555,13 +573,101 @@ object ImageEditorMath {
 
     fun computeStraightenCoverScale(width: Int, height: Int, degrees: Float): Float {
         if (width <= 0 || height <= 0 || abs(degrees) < 0.05f) return 1f
+        return computeStraightenCoverScaleForAspect(width.toFloat() / height.toFloat(), degrees)
+    }
+
+    fun computeStraightenCoverScaleForAspect(aspect: Float, degrees: Float): Float {
+        if (aspect <= 0f || abs(degrees) < 0.05f) return 1f
         val rad = abs(degrees.toDouble()) * PI / 180.0
         val sinA = sin(rad)
         val cosA = cos(rad)
-        val aspect = width.toDouble() / height.toDouble()
-        val scaleW = cosA + sinA / aspect
-        val scaleH = cosA + sinA * aspect
+        val a = aspect.toDouble()
+        val scaleW = cosA + sinA / a
+        val scaleH = cosA + sinA * a
         return max(scaleW, scaleH).toFloat().coerceAtLeast(1f)
+    }
+
+    fun remapStrokesRotate90Clockwise(strokes: List<MarkupStroke>): List<MarkupStroke> {
+        if (strokes.isEmpty()) return strokes
+        return strokes.map { stroke ->
+            stroke.copy(
+                points = stroke.points.map { p -> NormalizedPoint(x = 1f - p.y, y = p.x) },
+            )
+        }
+    }
+
+    fun remapStrokesFlipHorizontal(strokes: List<MarkupStroke>): List<MarkupStroke> {
+        if (strokes.isEmpty()) return strokes
+        return strokes.map { stroke ->
+            stroke.copy(
+                points = stroke.points.map { p -> NormalizedPoint(x = 1f - p.x, y = p.y) },
+            )
+        }
+    }
+
+    fun remapStrokesForCropChange(
+        strokes: List<MarkupStroke>,
+        oldCrop: NormalizedCropRect,
+        newCrop: NormalizedCropRect,
+    ): List<MarkupStroke> {
+        if (strokes.isEmpty() || oldCrop == newCrop) return strokes
+        val oldW = oldCrop.width
+        val oldH = oldCrop.height
+        val newW = newCrop.width
+        val newH = newCrop.height
+        return strokes.map { stroke ->
+            if (stroke.points.isEmpty()) return@map stroke
+            val remapped = stroke.points.map { p ->
+                val srcX = oldCrop.left + p.x * oldW
+                val srcY = oldCrop.top + p.y * oldH
+                NormalizedPoint(
+                    x = (srcX - newCrop.left) / newW,
+                    y = (srcY - newCrop.top) / newH,
+                )
+            }
+            stroke.copy(points = remapped)
+        }
+    }
+
+    fun remapStrokesForStraightenChange(
+        strokes: List<MarkupStroke>,
+        oldDegrees: Float,
+        newDegrees: Float,
+        stageAspect: Float,
+        cropRect: NormalizedCropRect = NormalizedCropRect(),
+    ): List<MarkupStroke> {
+        if (strokes.isEmpty()) return strokes
+        val effOld = if (abs(oldDegrees) > 0.1f) oldDegrees else 0f
+        val effNew = if (abs(newDegrees) > 0.1f) newDegrees else 0f
+        if (abs(effNew - effOld) < 0.0001f) return strokes
+        val aspect = if (stageAspect > 0f) stageAspect else 1f
+        val sOld = if (effOld != 0f) computeStraightenCoverScaleForAspect(aspect, effOld) else 1f
+        val sNew = if (effNew != 0f) computeStraightenCoverScaleForAspect(aspect, effNew) else 1f
+        val scaleRatio = (sNew / sOld).toDouble()
+        val deltaRad = (effNew - effOld).toDouble() * PI / 180.0
+        val cosD = cos(deltaRad)
+        val sinD = sin(deltaRad)
+        val cropW = cropRect.width
+        val cropH = cropRect.height
+        val aspectD = aspect.toDouble()
+        return strokes.map { stroke ->
+            if (stroke.points.isEmpty()) return@map stroke
+            val remapped = stroke.points.map { p ->
+                val stageX = cropRect.left + p.x * cropW
+                val stageY = cropRect.top + p.y * cropH
+                val cx = (stageX - 0.5) * aspectD
+                val cy = stageY - 0.5
+                val nx = scaleRatio * (cx * cosD - cy * sinD)
+                val ny = scaleRatio * (cx * sinD + cy * cosD)
+                val newStageX = (nx / aspectD + 0.5).toFloat()
+                val newStageY = (ny + 0.5).toFloat()
+                NormalizedPoint(
+                    x = (newStageX - cropRect.left) / cropW,
+                    y = (newStageY - cropRect.top) / cropH,
+                )
+            }
+            stroke.copy(points = remapped)
+        }
     }
 
     /**

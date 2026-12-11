@@ -20,6 +20,7 @@ class SearchQueryParserTest {
 
         assertEquals(2025, parsed.year)
         assertEquals(10, parsed.month)
+        assertNull(parsed.day)
         assertEquals(MediaType.VIDEO, parsed.requiredMediaType)
         assertEquals("mp4", parsed.requiredMimeExtension)
         assertEquals(listOf("杭州"), parsed.textTerms)
@@ -30,15 +31,18 @@ class SearchQueryParserTest {
         val ym = SearchQueryParser.parse("2026-04")
         assertEquals(2026, ym.year)
         assertEquals(4, ym.month)
+        assertNull(ym.day)
         assertTrue(ym.textTerms.isEmpty())
 
         val yOnly = SearchQueryParser.parse("2024年")
         assertEquals(2024, yOnly.year)
         assertNull(yOnly.month)
+        assertNull(yOnly.day)
 
         val mOnly = SearchQueryParser.parse("12月")
         assertNull(mOnly.year)
         assertEquals(12, mOnly.month)
+        assertNull(mOnly.day)
     }
 
     @Test
@@ -47,6 +51,110 @@ class SearchQueryParserTest {
         assertTrue(SearchQueryParser.parse("截圖").onlyScreenshots)
         assertTrue(SearchQueryParser.parse("動圖").onlyGifs)
         assertTrue(SearchQueryParser.parse("我的最愛").onlyFavorites)
+    }
+
+    @Test
+    fun `parses raw query and matches all RAW image formats`() {
+        val parsed = SearchQueryParser.parse("raw")
+        assertTrue(parsed.onlyRaw)
+        assertEquals(MediaType.IMAGE, parsed.requiredMediaType)
+        assertNull(parsed.requiredMimeExtension)
+        assertFalse(parsed.isEmpty)
+
+        val baseTime = LocalDate.of(2025, 10, 15).atTime(12, 0).toInstant(zone).toEpochMilli()
+        val dngPhoto = MediaItem(
+            id = 10L,
+            contentUri = "content://media/external/images/media/10",
+            displayName = "IMG_001.dng",
+            mimeType = "image/x-adobe-dng",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = baseTime,
+            dateAddedSeconds = 100L,
+            dateModifiedSeconds = 100L,
+            sizeBytes = 24_000_000L,
+            width = 4000,
+            height = 3000,
+            durationMillis = 0L,
+            bucketId = 1L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+        )
+        val cr2Photo = dngPhoto.copy(
+            id = 11L,
+            displayName = "EOS_002.CR2",
+            mimeType = "image/x-canon-cr2",
+        )
+        val jpegPhoto = dngPhoto.copy(
+            id = 12L,
+            displayName = "IMG_003.jpg",
+            mimeType = "image/jpeg",
+        )
+        val videoItem = dngPhoto.copy(
+            id = 13L,
+            displayName = "VID_004.mp4",
+            mimeType = "video/mp4",
+            mediaType = MediaType.VIDEO,
+        )
+
+        val matches = SearchMediaMatcher.filter(
+            items = listOf(dngPhoto, cr2Photo, jpegPhoto, videoItem),
+            parsed = parsed,
+            zoneId = zone,
+        )
+        assertEquals(listOf(10L, 11L), matches.map { it.id })
+    }
+
+    @Test
+    fun `parses full-date queries in iso slash dot and chinese formats and filters by day`() {
+        for (input in listOf("2025-10-15", "2025/10/15", "2025.10.15", "2025年10月15日", "2025年10月15号")) {
+            val parsed = SearchQueryParser.parse(input)
+            assertEquals("year for $input", 2025, parsed.year)
+            assertEquals("month for $input", 10, parsed.month)
+            assertEquals("day for $input", 15, parsed.day)
+            assertTrue("textTerms empty for $input", parsed.textTerms.isEmpty())
+            assertFalse("not empty for $input", parsed.isEmpty)
+        }
+
+        val withPlace = SearchQueryParser.parse("2025年10月15日 杭州")
+        assertEquals(2025, withPlace.year)
+        assertEquals(10, withPlace.month)
+        assertEquals(15, withPlace.day)
+        assertEquals(listOf("杭州"), withPlace.textTerms)
+
+        val oct14 = MediaItem(
+            id = 20L,
+            contentUri = "content://media/external/images/media/20",
+            displayName = "IMG_14.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = LocalDate.of(2025, 10, 14).atTime(10, 0).toInstant(zone).toEpochMilli(),
+            dateAddedSeconds = 100L,
+            dateModifiedSeconds = 100L,
+            sizeBytes = 5000L,
+            width = 1920,
+            height = 1080,
+            durationMillis = 0L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+            locationLabel = "杭州市",
+        )
+        val oct15 = oct14.copy(
+            id = 21L,
+            displayName = "IMG_15.jpg",
+            dateTakenMillis = LocalDate.of(2025, 10, 15).atTime(16, 30).toInstant(zone).toEpochMilli(),
+        )
+
+        val matches = SearchMediaMatcher.filter(
+            items = listOf(oct14, oct15),
+            parsed = SearchQueryParser.parse("2025-10-15"),
+            zoneId = zone,
+        )
+        assertEquals(listOf(21L), matches.map { it.id })
     }
 
     @Test

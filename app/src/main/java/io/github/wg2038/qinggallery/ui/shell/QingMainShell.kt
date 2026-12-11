@@ -135,6 +135,11 @@ fun QingMainShell(
     /** Called when the latest permission snapshot shows no media access left. */
     onPermissionRevoked: () -> Unit = {},
     /**
+     * Incremented whenever onboarding completes (including mid-session permission revoke &
+     * re-grant) so the reused Activity-scoped [PhotosViewModel] immediately resyncs MediaStore.
+     */
+    permissionResyncToken: Long = 0L,
+    /**
      * Reads whether a secondary page covers the shell. A provider instead of a plain value so the
      * shell body is not recomposed when it flips: only the leaf that needs it (the photos
      * selection back handler) re-reads it.
@@ -241,12 +246,27 @@ fun QingMainShell(
                 MediaPermissionChecker.readSnapshot(context)
             }
             permissionSnapshot = refreshed
-            photosViewModel.onIntent(PhotosIntent.SyncRequested)
+            if (refreshed.canBrowseLibrary) {
+                photosViewModel.onIntent(PhotosIntent.SyncRequested)
+            }
         }
     }
 
     var hasSkippedInitialResume by remember { mutableStateOf(false) }
     var lastResumeSyncElapsedMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(permissionResyncToken) {
+        if (permissionResyncToken > 0L) {
+            val refreshed = withContext(Dispatchers.IO) {
+                MediaPermissionChecker.readSnapshot(context)
+            }
+            permissionSnapshot = refreshed
+            if (refreshed.canBrowseLibrary) {
+                lastResumeSyncElapsedMs = SystemClock.elapsedRealtime()
+                photosViewModel.onIntent(PhotosIntent.SyncRequested)
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         var permissionProbeJob: Job? = null
@@ -268,8 +288,11 @@ fun QingMainShell(
                 }
                 permissionSnapshot = refreshed
                 val now = SystemClock.elapsedRealtime()
-                if (refreshed.accessLevel != previousLevel ||
-                    now - lastResumeSyncElapsedMs >= MIN_RESUME_SYNC_COOLDOWN_MS
+                if (refreshed.canBrowseLibrary &&
+                    (
+                        refreshed.accessLevel != previousLevel ||
+                            now - lastResumeSyncElapsedMs >= MIN_RESUME_SYNC_COOLDOWN_MS
+                        )
                 ) {
                     lastResumeSyncElapsedMs = now
                     photosViewModel.onIntent(PhotosIntent.SyncRequested)

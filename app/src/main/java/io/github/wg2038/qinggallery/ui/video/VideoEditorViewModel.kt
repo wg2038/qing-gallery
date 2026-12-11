@@ -86,6 +86,7 @@ class VideoEditorViewModel(
     private var pickerObserverJob: Job? = null
     private var thumbnailsLoadedForMediaId: Long = -1L
     private var activeTransformer: Transformer? = null
+    private var activeExportToken: Long = 0L
 
     init {
         if (initialMediaId > 0L) {
@@ -175,7 +176,7 @@ class VideoEditorViewModel(
                 setState { copy(rotationQuarterTurns = rotationQuarterTurns + 1) }
             }
             VideoEditorIntent.ToggleFlipHorizontal -> {
-                setState { copy(flipHorizontal = !flipHorizontal) }
+                setState { applyVideoFlipHorizontal(this) }
             }
             is VideoEditorIntent.SelectTab -> setState { copy(activeTab = intent.tab) }
             is VideoEditorIntent.SetComparingOriginal -> {
@@ -235,6 +236,7 @@ class VideoEditorViewModel(
             VideoEditorIntent.ExtractCurrentFrame -> extractCurrentFrame()
             VideoEditorIntent.ExportTrimmedVideo -> startTransformerExport()
             VideoEditorIntent.CancelExport -> {
+                activeExportToken++
                 exportJob?.cancel()
                 try {
                     activeTransformer?.cancel()
@@ -472,6 +474,7 @@ class VideoEditorViewModel(
     private fun startTransformerExport() {
         val media = currentState.selectedMedia ?: return
         if (currentState.isExportingVideo) return
+        val token = ++activeExportToken
         val startMs = currentState.trimStartMs
         val endMs = currentState.trimEndMs
         val mute = currentState.muteAudio
@@ -530,7 +533,9 @@ class VideoEditorViewModel(
                     hasVisualEdits = hasVisualEdits,
                 )
                 if (!success) {
-                    sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
+                    if (activeExportToken == token) {
+                        sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
+                    }
                     return@launch
                 }
                 val savedUri = withContext(dispatchers.io) {
@@ -542,15 +547,20 @@ class VideoEditorViewModel(
                 }
                 if (savedUri != null) {
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    sendEffect(VideoEditorEffect.VideoExportedExit)
-                } else {
+                    if (activeExportToken == token) {
+                        sendEffect(VideoEditorEffect.VideoExportedExit)
+                    }
+                } else if (activeExportToken == token) {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
                 }
             } catch (ce: CancellationException) {
                 // User cancelled: keep propagating cancellation after the finally cleanup.
                 throw ce
+            } catch (_: Throwable) {
+                if (activeExportToken == token) {
+                    sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
+                }
             } finally {
-                activeTransformer = null
                 val staleOutput = tempOut
                 if (staleOutput != null) {
                     withContext(NonCancellable + dispatchers.io) {
@@ -559,7 +569,10 @@ class VideoEditorViewModel(
                         }
                     }
                 }
-                setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
+                if (activeExportToken == token) {
+                    activeTransformer = null
+                    setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
+                }
             }
         }
     }
@@ -741,6 +754,7 @@ class VideoEditorViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        activeExportToken++
         thumbnailJob?.cancel()
         pickerObserverJob?.cancel()
         exportJob?.cancel()
@@ -755,6 +769,25 @@ class VideoEditorViewModel(
     private companion object {
         const val FILMSTRIP_FRAME_COUNT = 8
     }
+}
+
+/**
+ * Applies a screen-space horizontal flip to [state]. Because preview and export
+ * evaluate scale-then-rotate (`R_theta * F_x`), flipping horizontally after an
+ * odd quarter-turn (90° or 270°) requires `F_x * R_90 = R_270 * F_x` — i.e.,
+ * adding 2 quarter-turns keeps `rotationQuarterTurns` non-negative and coherent
+ * with `animatedRotation` and `% 4` semantics.
+ */
+internal fun applyVideoFlipHorizontal(state: VideoEditorUiState): VideoEditorUiState {
+    val adjustedTurns = if ((state.rotationQuarterTurns % 2) != 0) {
+        state.rotationQuarterTurns + 2
+    } else {
+        state.rotationQuarterTurns
+    }
+    return state.copy(
+        flipHorizontal = !state.flipHorizontal,
+        rotationQuarterTurns = adjustedTurns,
+    )
 }
 
 /**

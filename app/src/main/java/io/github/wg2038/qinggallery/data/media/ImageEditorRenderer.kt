@@ -40,66 +40,91 @@ object ImageEditorRenderer {
         source: Bitmap,
         transform: EditorTransformState,
         applyCrop: Boolean,
+        recycleSource: Boolean = false,
     ): Bitmap {
         val quarterTurns = ((transform.rotationQuarterTurns % 4) + 4) % 4
         var current = source
-        var ownedTemp: Bitmap? = null
+        var ownedTemp: Bitmap? = if (recycleSource) source else null
 
-        if (quarterTurns != 0 || transform.flipHorizontal) {
-            val matrix = Matrix().apply {
-                if (quarterTurns != 0) postRotate(quarterTurns * 90f)
-                if (transform.flipHorizontal) postScale(-1f, 1f)
+        try {
+            if (quarterTurns != 0 || transform.flipHorizontal) {
+                val matrix = Matrix().apply {
+                    if (quarterTurns != 0) postRotate(quarterTurns * 90f)
+                    if (transform.flipHorizontal) postScale(-1f, 1f)
+                }
+                val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+                if (rotated !== current) {
+                    if (ownedTemp != null && !ownedTemp.isRecycled) {
+                        ownedTemp.recycle()
+                    }
+                    current = rotated
+                    ownedTemp = rotated
+                }
             }
-            val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
-            if (rotated !== current) {
-                current = rotated
-                ownedTemp = rotated
-            }
-        }
 
-        if (abs(transform.straightenDegrees) > 0.1f) {
-            val w = current.width
-            val h = current.height
-            val scale = ImageEditorMath.computeStraightenCoverScale(w, h, transform.straightenDegrees)
-            val straightened = createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(straightened)
-            val matrix = Matrix().apply {
-                postTranslate(-w / 2f, -h / 2f)
-                postScale(scale, scale)
-                postRotate(transform.straightenDegrees)
-                postTranslate(w / 2f, h / 2f)
+            if (abs(transform.straightenDegrees) > 0.1f) {
+                val w = current.width
+                val h = current.height
+                val scale = ImageEditorMath.computeStraightenCoverScale(w, h, transform.straightenDegrees)
+                val straightened = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(straightened)
+                val matrix = Matrix().apply {
+                    postTranslate(-w / 2f, -h / 2f)
+                    postScale(scale, scale)
+                    postRotate(transform.straightenDegrees)
+                    postTranslate(w / 2f, h / 2f)
+                }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(current, matrix, paint)
+                if (ownedTemp != null && !ownedTemp.isRecycled) {
+                    ownedTemp.recycle()
+                }
+                current = straightened
+                ownedTemp = straightened
             }
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(current, matrix, paint)
-            ownedTemp?.recycle()
-            current = straightened
-            ownedTemp = straightened
-        }
 
-        // Width/height below 2 would make the coerceIn ranges below inverted
-        // (max < min) and throw; a 1px stage has nothing meaningful to crop.
-        if (applyCrop && !transform.cropRect.isFullFrame && current.width >= 2 && current.height >= 2) {
-            val rect = transform.cropRect
-            val leftPx = (rect.left * current.width).roundToInt().coerceIn(0, current.width - 2)
-            val topPx = (rect.top * current.height).roundToInt().coerceIn(0, current.height - 2)
-            val rightPx = (rect.right * current.width).roundToInt().coerceIn(leftPx + 1, current.width)
-            val bottomPx = (rect.bottom * current.height).roundToInt().coerceIn(topPx + 1, current.height)
-            val cropped = Bitmap.createBitmap(current, leftPx, topPx, rightPx - leftPx, bottomPx - topPx)
-            if (cropped !== current) {
-                ownedTemp?.recycle()
-                current = cropped
-                ownedTemp = cropped
+            // Width/height below 2 would make the coerceIn ranges below inverted
+            // (max < min) and throw; a 1px stage has nothing meaningful to crop.
+            if (applyCrop && !transform.cropRect.isFullFrame && current.width >= 2 && current.height >= 2) {
+                val rect = transform.cropRect
+                val leftPx = (rect.left * current.width).roundToInt().coerceIn(0, current.width - 2)
+                val topPx = (rect.top * current.height).roundToInt().coerceIn(0, current.height - 2)
+                val rightPx = (rect.right * current.width).roundToInt().coerceIn(leftPx + 1, current.width)
+                val bottomPx = (rect.bottom * current.height).roundToInt().coerceIn(topPx + 1, current.height)
+                val cropped = Bitmap.createBitmap(current, leftPx, topPx, rightPx - leftPx, bottomPx - topPx)
+                if (cropped !== current) {
+                    if (ownedTemp != null && !ownedTemp.isRecycled) {
+                        ownedTemp.recycle()
+                    }
+                    current = cropped
+                    ownedTemp = cropped
+                }
             }
-        }
 
-        return if (current === source) {
-            source.copy(Bitmap.Config.ARGB_8888, true)
-        } else if (!current.isMutable) {
-            val copy = current.copy(Bitmap.Config.ARGB_8888, true)
-            ownedTemp?.recycle()
-            copy
-        } else {
-            current
+            return if (current === source) {
+                if (recycleSource && source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
+                    source
+                } else {
+                    val copy = source.copy(Bitmap.Config.ARGB_8888, true)
+                    if (recycleSource && copy !== source && !source.isRecycled) {
+                        source.recycle()
+                    }
+                    copy
+                }
+            } else if (!current.isMutable) {
+                val copy = current.copy(Bitmap.Config.ARGB_8888, true)
+                if (copy !== current && ownedTemp != null && !ownedTemp.isRecycled) {
+                    ownedTemp.recycle()
+                }
+                copy
+            } else {
+                current
+            }
+        } catch (t: Throwable) {
+            if (ownedTemp != null && !ownedTemp.isRecycled && (recycleSource || ownedTemp !== source)) {
+                ownedTemp.recycle()
+            }
+            throw t
         }
     }
 
@@ -110,33 +135,60 @@ object ImageEditorRenderer {
         preset: EditorFilterPreset,
         strokes: List<MarkupStroke>,
         filterIntensity: Float = 1f,
+        recycleSource: Boolean = false,
     ): Bitmap {
-        val stage = buildTransformedStageBitmap(source, transform, applyCrop = true)
-        // Optical shader order: vignette multiplies RGB before the colour
-        // matrix, tone rolloff and grain apply after it.
-        val opticalSpec = ImageEditorMath.effectiveOpticalSpec(preset, filterIntensity)
-        if (opticalSpec != null) {
-            applyVignetteInPlace(stage, opticalSpec)
+        val stage = buildTransformedStageBitmap(
+            source = source,
+            transform = transform,
+            applyCrop = true,
+            recycleSource = recycleSource,
+        )
+        var out: Bitmap? = null
+        try {
+            val (mosaicStrokes, overlayStrokes) = strokes.partition { it.tool == MarkupTool.MOSAIC_BLUR }
+            // Align with preview (rebuildStagePreview + ImageEditorCanvas): mosaic strokes
+            // bake onto the stage before the colour/optical pass, while non-mosaic markup
+            // strokes render unfiltered on top after tone rolloff and grain.
+            if (mosaicStrokes.isNotEmpty()) {
+                drawMarkupStrokes(Canvas(stage), stage, mosaicStrokes)
+            }
+            // Optical shader order: vignette multiplies RGB before the colour
+            // matrix, unsharp mask runs before tone rolloff and grain so film
+            // grain isn't artificially sharpened, and overlay strokes render last.
+            val opticalSpec = ImageEditorMath.effectiveOpticalSpec(preset, filterIntensity)
+            if (opticalSpec != null) {
+                applyVignetteInPlace(stage, opticalSpec)
+            }
+            val result = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
+            out = result
+            val canvas = Canvas(result)
+            val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset, filterIntensity)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+            }
+            canvas.drawBitmap(stage, 0f, 0f, paint)
+            if (stage !== result && !stage.isRecycled) {
+                stage.recycle()
+            }
+            if (adjustments.sharpness > 0.02f) {
+                applyUnsharpMaskInPlace(result, adjustments.sharpness)
+            }
+            if (opticalSpec != null) {
+                applyToneRolloffAndGrainInPlace(result, opticalSpec)
+            }
+            if (overlayStrokes.isNotEmpty()) {
+                drawMarkupStrokes(canvas, result, overlayStrokes)
+            }
+            return result
+        } catch (t: Throwable) {
+            if (!stage.isRecycled && (recycleSource || stage !== source)) {
+                stage.recycle()
+            }
+            if (out != null && out !== stage && !out.isRecycled) {
+                out.recycle()
+            }
+            throw t
         }
-        val out = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset, filterIntensity)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
-        }
-        canvas.drawBitmap(stage, 0f, 0f, paint)
-        if (stage !== out) stage.recycle()
-        if (opticalSpec != null) {
-            applyToneRolloffAndGrainInPlace(out, opticalSpec)
-        }
-
-        if (adjustments.sharpness > 0.02f) {
-            applyUnsharpMaskInPlace(out, adjustments.sharpness)
-        }
-        if (strokes.isNotEmpty()) {
-            drawMarkupStrokes(canvas, out, strokes)
-        }
-        return out
     }
 
     /**

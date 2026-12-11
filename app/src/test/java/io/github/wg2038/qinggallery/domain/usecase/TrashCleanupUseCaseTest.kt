@@ -30,18 +30,17 @@ class TrashCleanupUseCaseTest {
     }
 
     @Test
-    fun `zero or negative trashed timestamps do not expire immediately`() {
+    fun `null, zero, or negative trashed timestamps do not expire based on ancient dateModifiedSeconds`() {
         val now = 100L * dayMs
         val items = listOf(
-            // Bogus trashedAt values are ignored (with a fresh modification time
-            // the mtime fallback likewise keeps them unexpired).
-            sample(id = 1L, trashed = true, trashedAt = 0L)
-                .copy(dateModifiedSeconds = now / 1000L),
-            sample(id = 2L, trashed = true, trashedAt = -dayMs)
-                .copy(dateModifiedSeconds = now / 1000L),
-            sample(id = 3L, trashed = true, trashedAt = 0L)
+            // Unknown or invalid trashedAt values must NOT fall back to ancient
+            // dateModifiedSeconds (sample() uses 1_000L, well past retention).
+            sample(id = 1L, trashed = true, trashedAt = null),
+            sample(id = 2L, trashed = true, trashedAt = 0L),
+            sample(id = 3L, trashed = true, trashedAt = -dayMs),
+            sample(id = 4L, trashed = true, trashedAt = 0L)
                 .copy(dateModifiedSeconds = 0L),
-            sample(id = 4L, trashed = true, trashedAt = now - 35L * dayMs),
+            sample(id = 5L, trashed = true, trashedAt = now - 35L * dayMs),
         )
 
         val expired = TrashCleanupUseCase.findExpiredTrashedItems(
@@ -50,7 +49,7 @@ class TrashCleanupUseCaseTest {
             nowMillis = now,
         )
 
-        assertEquals(listOf(4L), expired.map { it.id })
+        assertEquals(listOf(5L), expired.map { it.id })
     }
 
     @Test

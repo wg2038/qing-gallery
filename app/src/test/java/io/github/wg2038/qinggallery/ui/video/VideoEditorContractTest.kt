@@ -275,4 +275,30 @@ class VideoEditorContractTest {
             resolveVideoExportSize(displayW, displayH, 1, VideoExportResolution.FULL_HD_1080P),
         )
     }
+
+    @Test
+    fun `applyVideoFlipHorizontal adjusts odd quarter-turns by 2 to stay horizontal in screen space`() {
+        // Even turns (0° and 180°) keep rotationQuarterTurns unchanged.
+        val at0 = applyVideoFlipHorizontal(VideoEditorUiState(rotationQuarterTurns = 0, flipHorizontal = false))
+        assertTrue(at0.flipHorizontal)
+        assertEquals(0, at0.rotationQuarterTurns)
+        assertEquals(0, at0.rotationDegrees)
+
+        val at180 = applyVideoFlipHorizontal(VideoEditorUiState(rotationQuarterTurns = 2, flipHorizontal = false))
+        assertTrue(at180.flipHorizontal)
+        assertEquals(2, at180.rotationQuarterTurns)
+        assertEquals(180, at180.rotationDegrees)
+
+        // Odd turns (90° and 270°) add 2 quarter-turns: 90° -> 270°, 270° -> 90° (non-negative).
+        val at90 = applyVideoFlipHorizontal(VideoEditorUiState(rotationQuarterTurns = 1, flipHorizontal = false))
+        assertTrue(at90.flipHorizontal)
+        assertEquals(3, at90.rotationQuarterTurns)
+        assertEquals(270, at90.rotationDegrees)
+
+        // Flipping a second time restores visual 90° unflipped state with non-negative turns.
+        val unflipped90 = applyVideoFlipHorizontal(at90)
+        assertFalse(unflipped90.flipHorizontal)
+        assertEquals(5, unflipped90.rotationQuarterTurns)
+        assertEquals(90, unflipped90.rotationDegrees)
+    }
 }

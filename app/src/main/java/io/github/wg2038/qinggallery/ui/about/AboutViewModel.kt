@@ -10,6 +10,7 @@ import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 class AboutViewModel(
@@ -127,9 +128,19 @@ class AboutViewModel(
         }
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
-            updateManager.downloadAndVerifyApk(avail.release, asset).collect { next ->
-                setState { copy(installState = next) }
-            }
+            updateManager.downloadAndVerifyApk(avail.release, asset)
+                .catch { error ->
+                    setState {
+                        copy(
+                            installState = UpdateInstallState.Error(
+                                error.message ?: "Download failed",
+                            ),
+                        )
+                    }
+                }
+                .collect { next ->
+                    setState { copy(installState = next) }
+                }
         }
     }
 

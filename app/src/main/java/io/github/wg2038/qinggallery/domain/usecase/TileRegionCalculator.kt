@@ -23,6 +23,8 @@ data class RegionRequestSpec(
  */
 object TileRegionCalculator {
 
+    const val MAX_TILE_EDGE_PX = 4096
+
     fun calculateSampleSize(
         regionWidth: Int,
         regionHeight: Int,
@@ -32,9 +34,13 @@ object TileRegionCalculator {
         if (regionWidth <= 0 || regionHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) {
             return 1
         }
+        val maxEdge = max(regionWidth, regionHeight)
         var sample = 1
-        while ((regionWidth / (sample * 2)) >= viewportWidth &&
-            (regionHeight / (sample * 2)) >= viewportHeight
+        while (sample <= Int.MAX_VALUE / 2 &&
+            sample < maxEdge &&
+            (((regionWidth / (sample * 2)) >= viewportWidth &&
+                (regionHeight / (sample * 2)) >= viewportHeight) ||
+                (maxEdge / sample) > MAX_TILE_EDGE_PX)
         ) {
             sample *= 2
         }

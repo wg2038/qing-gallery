@@ -162,4 +162,74 @@ class RawImageDecoderTest {
         val decoded = decoder.decode()
         assertTrue(decoded == null || decoded.isSampled)
     }
+
+    @Test
+    fun `decode always closes image source on success and on null return`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val streamOnlyFs = object : ForwardingFileSystem(FileSystem.SYSTEM) {}
+
+        val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val validBytes = ByteArrayOutputStream().apply {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 90, this)
+        }.toByteArray()
+        bmp.recycle()
+
+        val validSource = ImageSource(source = Buffer().write(validBytes), fileSystem = streamOnlyFs)
+        val validResult = RawImageDecoder(
+            result = SourceFetchResult(
+                source = validSource,
+                mimeType = "image/x-adobe-dng",
+                dataSource = DataSource.DISK,
+            ),
+            options = Options(context = context, size = Size(128, 128)),
+        ).decode()
+        assertNotNull(validResult)
+        val validClosed = runCatching { validSource.source() }.exceptionOrNull() is IllegalStateException
+        assertTrue("ImageSource must be closed after successful decode", validClosed)
+
+        val emptySource = ImageSource(source = Buffer(), fileSystem = streamOnlyFs)
+        val emptyResult = RawImageDecoder(
+            result = SourceFetchResult(
+                source = emptySource,
+                mimeType = "image/x-adobe-dng",
+                dataSource = DataSource.DISK,
+            ),
+            options = Options(context = context, size = Size(128, 128)),
+        ).decode()
+        assertNull(emptyResult)
+        val emptyClosed = runCatching { emptySource.source() }.exceptionOrNull() is IllegalStateException
+        assertTrue("ImageSource must be closed after null decode", emptyClosed)
+    }
+
+    @Test
+    fun `factory matches proprietary raw mime types without local file path`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val streamOnlyFs = object : ForwardingFileSystem(FileSystem.SYSTEM) {}
+        val options = Options(context = context, size = Size(256, 256))
+        val loader = ImageLoader(context)
+        val factory = RawImageDecoder.Factory()
+
+        val rawMimeTypes = listOf(
+            "image/x-canon-cr3",
+            "image/x-olympus-orf",
+            "image/x-fuji-raf",
+            "image/x-panasonic-rw2",
+            "image/x-pentax-pef",
+        )
+        for (mime in rawMimeTypes) {
+            val result = SourceFetchResult(
+                source = ImageSource(source = Buffer(), fileSystem = streamOnlyFs),
+                mimeType = mime,
+                dataSource = DataSource.DISK,
+            )
+            assertNotNull("Expected RawImageDecoder for mime=$mime", factory.create(result, options, loader))
+        }
+
+        val jpegResult = SourceFetchResult(
+            source = ImageSource(source = Buffer(), fileSystem = streamOnlyFs),
+            mimeType = "image/jpeg",
+            dataSource = DataSource.DISK,
+        )
+        assertNull(factory.create(jpegResult, options, loader))
+    }
 }

@@ -16,6 +16,7 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationCluster
 @Immutable
 data class SearchUiState(
     val query: String = "",
+    val selectedBucketId: Long? = null,
     val isSearchActive: Boolean = false,
     val results: List<MediaItem> = emptyList(),
     val suggestions: List<String> = emptyList(),
@@ -25,7 +26,7 @@ data class SearchUiState(
     val folderChips: List<AlbumBucket> = emptyList(),
 ) : UiState {
     val hasQuery: Boolean
-        get() = query.isNotBlank()
+        get() = query.isNotBlank() || selectedBucketId != null
 }
 
 sealed interface SearchIntent : UiIntent {
@@ -34,6 +35,7 @@ sealed interface SearchIntent : UiIntent {
     data class ActiveChanged(val active: Boolean) : SearchIntent
     data object ClearQuery : SearchIntent
     data class ApplyPresetQuery(val query: String) : SearchIntent
+    data class SelectBucketFilter(val bucketId: Long, val bucketName: String) : SearchIntent
 }
 
 sealed interface SearchEffect : UiEffect
