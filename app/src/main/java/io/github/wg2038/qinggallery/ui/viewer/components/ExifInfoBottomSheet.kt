@@ -161,6 +161,15 @@ fun ExifInfoBottomSheet(
                     coordinates
                 }
             }
+            val dimensionSubtitle = remember(metadata) {
+                if (metadata.isVideo) {
+                    metadata.colorSpaceLabel
+                } else {
+                    listOfNotNull(metadata.colorSpaceLabel, metadata.software)
+                        .joinToString(" · ")
+                        .takeIf { it.isNotEmpty() }
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -209,8 +218,7 @@ fun ExifInfoBottomSheet(
                         }
                         if (metadata.isUltraHdr) {
                             HeaderToneBadge(
-                                text = metadata.ultraHdrGainFormatted?.let { "Ultra HDR · $it" }
-                                    ?: stringResource(R.string.badge_ultra_hdr),
+                                text = stringResource(R.string.badge_ultra_hdr),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -244,16 +252,12 @@ fun ExifInfoBottomSheet(
                                 )
                             }
                         }
-                    } else if (metadata.cameraName != null ||
-                        metadata.software != null ||
-                        cameraSpecs.isNotEmpty()
-                    ) {
+                    } else if (metadata.cameraName != null || cameraSpecs.isNotEmpty()) {
                         item { shape ->
                             CameraSpecsSegmentedCard(
                                 shape = shape,
                                 cameraName = metadata.cameraName ?: stringResource(R.string.exif_camera_section),
                                 cameraSpecs = cameraSpecs,
-                                subtitle = metadata.software,
                             )
                         }
                     }
@@ -263,7 +267,7 @@ fun ExifInfoBottomSheet(
                             shape = shape,
                             icon = if (metadata.isVideo) QingIcons.AspectRatio else QingIcons.Photos,
                             title = dimensionLine,
-                            subtitle = metadata.colorSpaceLabel,
+                            subtitle = dimensionSubtitle,
                             titleTabular = true,
                             singleLineTitle = true,
                             histogram = metadata.histogram,
