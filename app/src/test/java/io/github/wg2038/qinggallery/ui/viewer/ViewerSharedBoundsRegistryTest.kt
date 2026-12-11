@@ -115,14 +115,13 @@ class ViewerSharedBoundsRegistryTest {
         assertNull(registry.boundsFor(42L))
 
         registry.register(7L, rect1)
-        registry.hiddenMediaId = 7L
-        assertEquals(7L, registry.hiddenMediaId)
+        assertEquals(rect1, registry.boundsFor(7L))
         registry.unregister(7L)
         assertNull(registry.boundsFor(7L))
     }
 
     @Test
-    fun `registerViewerThumbnailBounds tracks positioned rect, hides tile, and clears on disposal`() {
+    fun `registerViewerThumbnailBounds tracks positioned rect and clears on disposal`() {
         val registry = ViewerSharedBoundsRegistry()
         var showTile by mutableStateOf(true)
 
@@ -150,7 +149,6 @@ class ViewerSharedBoundsRegistryTest {
             val bounds = registry.boundsFor(99L)
             assertNotNull(bounds)
             assertTrue(bounds!!.width > 0f && bounds.height > 0f)
-            assertFalse(registry.isViewerActive)
 
             showTile = false
             advanceFrame()
@@ -195,7 +193,7 @@ class ViewerSharedBoundsRegistryTest {
     }
 
     @Test
-    fun `hiding the active media does not unregister its slot`() {
+    fun `thumbnail slot stays registered while the viewer is open`() {
         val registry = ViewerSharedBoundsRegistry()
 
         runComposeTest(visible = true) { activity, composeView, advanceFrame ->
@@ -217,22 +215,21 @@ class ViewerSharedBoundsRegistryTest {
             decor.layout(0, 0, 1080, 1920)
             advanceFrame()
 
-            registry.isViewerActive = true
-            registry.hiddenMediaId = 8L
-            advanceFrame()
+            val boundsBefore = registry.boundsFor(8L)
+            assertNotNull(boundsBefore)
 
-            // The tile keeps its slot so the viewer can still fly back to it while it is hidden.
-            assertNotNull(registry.boundsFor(8L))
-
-            registry.hiddenMediaId = null
+            // While the viewer is open the tile keeps drawing and keeps its slot, so the fly-back
+            // target never becomes an empty hole in the grid.
             advanceFrame()
-            assertNotNull(registry.boundsFor(8L))
+            assertEquals(boundsBefore, registry.boundsFor(8L))
+
+            advanceFrame()
+            assertEquals(boundsBefore, registry.boundsFor(8L))
         }
     }
 
     @Test
-    fun `overlay ViewModelStore clears ViewModel and resets hiddenMediaId on session close`() {
-        val registry = ViewerSharedBoundsRegistry()
+    fun `overlay ViewModelStore clears ViewModel on session close`() {
         var sessionId by mutableStateOf<Long?>(1L)
         var capturedVm: OverlayScopedVm? = null
 
@@ -248,12 +245,10 @@ class ViewerSharedBoundsRegistryTest {
                         DisposableEffect(storeOwner) {
                             onDispose {
                                 storeOwner.viewModelStore.clear()
-                                registry.hiddenMediaId = null
                             }
                         }
                         CompositionLocalProvider(LocalViewModelStoreOwner provides storeOwner) {
                             capturedVm = qingViewModel(key = "overlay_$id") { OverlayScopedVm() }
-                            registry.hiddenMediaId = 55L
                         }
                     }
                 }
@@ -263,27 +258,23 @@ class ViewerSharedBoundsRegistryTest {
             val vm = requireNotNull(capturedVm)
             assertTrue(vm.viewModelScope.isActive)
             assertFalse(vm.cleared)
-            assertEquals(55L, registry.hiddenMediaId)
 
             sessionId = null
             advanceFrame()
 
             assertTrue(vm.cleared)
             assertFalse(vm.viewModelScope.isActive)
-            assertNull(registry.hiddenMediaId)
         }
     }
 
     @Test
-    fun `replacing active viewer session mid-close preserves new hiddenMediaId and disposes old store`() {
-        val registry = ViewerSharedBoundsRegistry()
+    fun `replacing active viewer session mid-close disposes the old store and keeps the new one`() {
         data class Session(val sessionId: Long, val mediaId: Long)
         var session by mutableStateOf<Session?>(Session(1L, 10L))
         val createdVms = mutableListOf<OverlayScopedVm>()
 
         runComposeTest { _, composeView, advanceFrame ->
             composeView.setContent {
-                registry.isViewerActive = session != null
                 session?.let { current ->
                     key(current.sessionId) {
                         val storeOwner = remember {
@@ -294,28 +285,22 @@ class ViewerSharedBoundsRegistryTest {
                         DisposableEffect(storeOwner, current.sessionId) {
                             onDispose {
                                 storeOwner.viewModelStore.clear()
-                                if (session == null || session?.sessionId == current.sessionId) {
-                                    registry.hiddenMediaId = null
-                                }
                             }
                         }
                         CompositionLocalProvider(LocalViewModelStoreOwner provides storeOwner) {
                             val vm = qingViewModel(key = "overlay_${current.sessionId}") { OverlayScopedVm() }
                             if (vm !in createdVms) createdVms.add(vm)
-                            registry.hiddenMediaId = current.mediaId
                         }
                     }
                 }
             }
             advanceFrame()
 
-            assertEquals(10L, registry.hiddenMediaId)
             assertEquals(1, createdVms.size)
             val firstVm = createdVms[0]
             assertTrue(firstVm.viewModelScope.isActive)
 
             // User taps another thumbnail immediately while first session was closing
-            registry.hiddenMediaId = 20L
             session = Session(2L, 20L)
             advanceFrame()
 
@@ -324,17 +309,13 @@ class ViewerSharedBoundsRegistryTest {
             assertEquals(2, createdVms.size)
             val secondVm = createdVms[1]
             assertTrue(secondVm.viewModelScope.isActive)
-            // Old session disposal must NOT clear the new session's hiddenMediaId
-            assertEquals(20L, registry.hiddenMediaId)
-            assertTrue(registry.isViewerActive)
 
-            // Closing second session cleanly clears everything
+            // Closing the second session cleanly clears its store as well
             session = null
             advanceFrame()
 
             assertTrue(secondVm.cleared)
-            assertNull(registry.hiddenMediaId)
-            assertFalse(registry.isViewerActive)
+            assertFalse(secondVm.viewModelScope.isActive)
         }
     }
 }

@@ -208,7 +208,6 @@ fun MediaViewerScreen(
 
     val latestState by rememberUpdatedState(state)
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
-    val activeTargetMediaId = currentDisplayedMediaId ?: state.currentMedia?.id
 
     fun requestHeroDismiss(trigger: HeroDismissTrigger? = null) {
         if (heroState.isClosing) return
@@ -219,7 +218,6 @@ fun MediaViewerScreen(
         val snapshotState = latestState
         val currentId = currentDisplayedMediaId ?: snapshotState.currentMedia?.id
         if (snapshotState.items.isEmpty() || vw <= 1f || vh <= 1f || currentId == null) {
-            boundsRegistry?.hiddenMediaId = null
             latestOnNavigateBack()
             return
         }
@@ -361,7 +359,6 @@ fun MediaViewerScreen(
             ?.takeIf { it.width >= 4f && it.height >= 4f }
 
         heroState.isFadingOutWithoutBounds = targetLocalRect == null
-        boundsRegistry?.hiddenMediaId = if (targetLocalRect != null) currentId else null
 
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             heroState.closingTx.snapTo(startTx)
@@ -485,7 +482,6 @@ fun MediaViewerScreen(
                 }
             } finally {
                 if (isActive) {
-                    boundsRegistry?.hiddenMediaId = null
                     latestOnNavigateBack()
                 }
             }
@@ -528,20 +524,6 @@ fun MediaViewerScreen(
                 } finally {
                     heroState.isEnterAnimating = false
                 }
-            }
-        }
-    }
-
-    LaunchedEffect(activeTargetMediaId, heroState.enterReady) {
-        if (heroState.enterReady && !heroState.isClosing) {
-            boundsRegistry?.hiddenMediaId = activeTargetMediaId
-        }
-    }
-
-    DisposableEffect(boundsRegistry) {
-        onDispose {
-            if (boundsRegistry?.isViewerActive != true) {
-                boundsRegistry?.hiddenMediaId = null
             }
         }
     }

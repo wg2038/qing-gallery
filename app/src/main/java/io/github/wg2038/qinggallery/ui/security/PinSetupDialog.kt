@@ -116,6 +116,10 @@ fun PinSetupDialog(
                 insetsController.isAppearanceLightNavigationBars = !isDarkTheme
             }
             DisposableEffect(dialogWindow) {
+                dialogWindow?.let { window ->
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    configureFullscreenDialogWindow(window)
+                }
                 onDispose {
                     dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }

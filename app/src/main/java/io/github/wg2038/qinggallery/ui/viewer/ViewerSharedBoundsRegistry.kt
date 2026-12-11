@@ -2,16 +2,11 @@ package io.github.wg2038.qinggallery.ui.viewer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 
@@ -24,12 +19,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 class ViewerSharedBoundsRegistry {
     private val boundsMap = HashMap<Long, Rect>()
     private val ownersMap = HashMap<Long, Any>()
-
-    /** Currently viewed media ID whose underlying grid thumbnail is hidden to prevent double-ghosting. */
-    var hiddenMediaId by mutableStateOf<Long?>(null)
-
-    /** Whether the top-level media viewer overlay session is currently mounted. */
-    var isViewerActive by mutableStateOf(false)
 
     fun register(mediaId: Long, rect: Rect) {
         ownersMap.remove(mediaId)
@@ -60,13 +49,14 @@ val LocalViewerBoundsRegistry = staticCompositionLocalOf<ViewerSharedBoundsRegis
 
 /**
  * Records this thumbnail's visible root-space bounds into [LocalViewerBoundsRegistry] while it is
- * placed and hides it while the viewer shows the same media.
+ * placed. The tile always draws normally: the slot the viewer expands from (and flies back to)
+ * stays visible underneath the viewer instead of being punched out as a black hole, and the
+ * viewer's own hero surface covers it while the photo is fully open.
  *
  * Implemented as a modifier node instead of `Modifier.composed`: the old version created a child
  * composition, a `DisposableEffect` and a dedicated `graphicsLayer` (a RenderNode) for every visible
  * tile, which is a large fixed cost on 20-40 tile grids and during the viewer's shared-bounds
- * transition. The node writes bounds only when they actually change and hides the tile by skipping
- * its draw, so no layer is allocated.
+ * transition. The node writes bounds only when they actually change, so no layer is allocated.
  */
 @Composable
 fun Modifier.registerViewerThumbnailBounds(mediaId: Long): Modifier {
@@ -101,7 +91,7 @@ private data class ViewerThumbnailBoundsElement(
 private class ViewerThumbnailBoundsNode(
     var registry: ViewerSharedBoundsRegistry,
     var mediaId: Long,
-) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
+) : Modifier.Node(), LayoutAwareModifierNode {
 
     private var lastCoordinates: LayoutCoordinates? = null
     private var lastBounds: Rect? = null
@@ -145,12 +135,5 @@ private class ViewerThumbnailBoundsNode(
         if (rect == lastBounds) return
         lastBounds = rect
         registry.register(mediaId, rect, this)
-    }
-
-    override fun ContentDrawScope.draw() {
-        // Snapshot read in the draw phase: flipping the hidden id only invalidates draw on the tiles,
-        // never their composition.
-        if (registry.hiddenMediaId == mediaId) return
-        drawContent()
     }
 }

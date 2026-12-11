@@ -213,7 +213,6 @@ class PhotoPagerSwipeTest {
             register(1L, Rect(40f, 300f, 360f, 620f))
             register(2L, Rect(380f, 300f, 700f, 620f))
             register(3L, Rect(720f, 300f, 1040f, 620f))
-            isViewerActive = true
         }
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -365,7 +364,6 @@ class PhotoPagerSwipeTest {
         val vm = createViewModel(app, items)
         val boundsRegistry = ViewerSharedBoundsRegistry().apply {
             register(1L, Rect(40f, 300f, 360f, 620f))
-            isViewerActive = true
         }
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -413,7 +411,6 @@ class PhotoPagerSwipeTest {
         val vm = createViewModel(app, items)
         val boundsRegistry = ViewerSharedBoundsRegistry().apply {
             register(1L, Rect(40f, 300f, 360f, 620f))
-            isViewerActive = true
         }
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -470,7 +467,6 @@ class PhotoPagerSwipeTest {
         val vm = createViewModel(app, items, timelineFlow = timeline)
         val boundsRegistry = ViewerSharedBoundsRegistry().apply {
             register(1L, Rect(40f, 300f, 360f, 620f))
-            isViewerActive = true
         }
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

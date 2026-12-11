@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,9 +32,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
@@ -58,6 +61,7 @@ fun AppLockOverlay(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val isDarkTheme = LocalQingIsDarkTheme.current
     val activity = context as? FragmentActivity
     val coroutineScope = rememberCoroutineScope()
     val canBiometric = remember(biometricEnabled, context) {
@@ -207,12 +211,14 @@ fun AppLockOverlay(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
         DisposableEffect(dialogWindow) {
             dialogWindow?.let { window ->
                 // FLAG_SECURE for the Dialog window itself; SecureWindowEffect()
                 // above keeps the main Activity window protected as well.
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                configureFullscreenDialogWindow(window)
                 window.setDimAmount(0f)
                 window.attributes = window.attributes.apply {
                     width = WindowManager.LayoutParams.MATCH_PARENT
@@ -222,6 +228,14 @@ fun AppLockOverlay(
             }
             onDispose {
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        if (!dialogView.isInEditMode) {
+            SideEffect {
+                val window = dialogWindow ?: return@SideEffect
+                val insetsController = WindowCompat.getInsetsController(window, dialogView)
+                insetsController.isAppearanceLightStatusBars = !isDarkTheme
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme
             }
         }
 

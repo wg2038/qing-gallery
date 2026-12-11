@@ -32,6 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.ViewModelStore
@@ -117,16 +118,10 @@ fun QingNavGraph(
     // chain (that invalidated the whole grid layout on every push and pop).
     val overlayActiveState = remember { mutableStateOf(false) }
 
-    LaunchedEffect(boundsRegistry) {
-        snapshotFlow { viewerSessionState.value != null }
-            .distinctUntilChanged()
-            .collect { active -> boundsRegistry.isViewerActive = active }
-    }
-
     val openViewer: (Long, String) -> Unit = { mediaId, scope ->
-        // The tapped tile stays visible until the viewer has rendered its first hero frame (the
-        // viewer hides it then). Hiding it here left a blank slot on screen for as long as the
-        // library query took, which made the expansion look like an abrupt cut.
+        // The tapped tile stays visible underneath the viewer for the whole session: the hero
+        // expands over it and flies back onto the still-drawn slot, so no black hole opens in
+        // the grid while dragging out.
         viewerSessionState.value = ViewerOverlaySession(
             sessionId = nextSessionId++,
             mediaId = mediaId,
@@ -349,11 +344,19 @@ fun QingNavGraph(
 
             // Reading the session inside this host keeps opening or closing the viewer out of the
             // graph's recompose scope, so the secondary `NavHost` is never rebuilt for it.
+            // The viewer (and the editor layer above it) must stay strictly above the shell's
+            // floating bottom bar: explicit zIndex keeps the whole viewer surface on top of the
+            // shell's own graphics layers mid drag-out, so the bar can never paint over the photo.
+            // No elevation here — a shadowElevation on a fullscreen layer casts a visible shadow
+            // band around the screen edges.
             ViewerSessionHost(
                 sessionState = viewerSessionState,
                 editorNavController = editorNavController,
                 appContainer = appContainer,
                 boundsRegistry = boundsRegistry,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(2f),
             )
 
             // Editor-only layer above the viewer. Its transparent start route lets the viewer show
@@ -363,7 +366,9 @@ fun QingNavGraph(
             NavHost(
                 navController = editorNavController,
                 startDestination = QingRoute.OVERLAY_EMPTY,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(3f),
                 enterTransition = { fadeIn(motionScheme.defaultEffectsSpec()) },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = {
@@ -403,6 +408,7 @@ private fun ViewerSessionHost(
     editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
+    modifier: Modifier = Modifier,
 ) {
     val session = sessionState.value ?: return
     ViewerSessionOverlay(
@@ -410,17 +416,10 @@ private fun ViewerSessionHost(
         editorNavController = editorNavController,
         appContainer = appContainer,
         boundsRegistry = boundsRegistry,
+        modifier = modifier,
         onClose = { closedSessionId ->
             if (sessionState.value?.sessionId == closedSessionId) {
                 sessionState.value = null
-            }
-        },
-        onDisposed = { disposedSessionId ->
-            // A newer session may already be showing the same grid: only the last one closing
-            // decides when the hidden thumbnail comes back.
-            val current = sessionState.value
-            if (current == null || current.sessionId == disposedSessionId) {
-                boundsRegistry.hiddenMediaId = null
             }
         },
     )
@@ -466,8 +465,8 @@ private fun ViewerSessionOverlay(
     editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
+    modifier: Modifier = Modifier,
     onClose: (Long) -> Unit,
-    onDisposed: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val editorRoute = editorNavController.currentBackStackEntryAsState().value?.destination?.route
@@ -482,7 +481,6 @@ private fun ViewerSessionOverlay(
         DisposableEffect(viewerStoreOwner, session.sessionId) {
             onDispose {
                 viewerStoreOwner.viewModelStore.clear()
-                onDisposed(session.sessionId)
             }
         }
         CompositionLocalProvider(LocalViewModelStoreOwner provides viewerStoreOwner) {
@@ -508,7 +506,7 @@ private fun ViewerSessionOverlay(
             // `isCoveredByEditor` in MediaViewerScreen) and it leaves the semantics tree, exactly
             // like the shell gate does under a secondary page.
             Box(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxSize()
                     .then(if (isEditorOnTop) Modifier.clearAndSetSemantics { } else Modifier),
             ) {
