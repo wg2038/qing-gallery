@@ -22,6 +22,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledTonalIconButton
@@ -179,6 +182,7 @@ internal fun computeFloatingNavMetrics(
 fun QingMainTopBar(
     activeTab: QingMainTab,
     onSettingsClick: () -> Unit,
+    hasUpdateBadge: Boolean = false,
 ) {
     val titleShiftPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     // Top-level tab switches are decisive: the title slides on a non-overshooting spring so it lands
@@ -221,11 +225,24 @@ fun QingMainTopBar(
             )
         }
 
-        FilledTonalIconButton(onClick = onSettingsClick) {
-            Icon(
-                imageVector = QingIcons.Settings,
-                contentDescription = stringResource(R.string.action_settings),
-            )
+        Box {
+            FilledTonalIconButton(onClick = onSettingsClick) {
+                Icon(
+                    imageVector = QingIcons.Settings,
+                    contentDescription = stringResource(R.string.action_settings),
+                )
+            }
+            if (hasUpdateBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 5.dp, end = 5.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error)
+                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                )
+            }
         }
     }
 }

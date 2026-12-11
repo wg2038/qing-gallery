@@ -214,6 +214,10 @@ class UpdateManager(
                             }
                         }
                     }
+                    val reportedLength = activeConn.contentLengthLong
+                    if (reportedLength > 0L && downloaded != reportedLength) {
+                        throw IOException("Truncated APK download ($downloaded / $reportedLength bytes)")
+                    }
                     return
                 }
             }
@@ -259,12 +263,18 @@ class UpdateManager(
             .orEmpty()
         if (archiveSigners.isEmpty()) return false
 
-        val installedSigners = runCatching {
+        val installedInfo = runCatching {
             packageManager.getPackageInfo(
                 appContext.packageName,
                 PackageManager.GET_SIGNING_CERTIFICATES,
-            ).signingInfo?.apkContentsSigners?.map(::signerSha256)?.toSet().orEmpty()
-        }.getOrDefault(emptySet())
+            )
+        }.getOrNull() ?: return false
+
+        val installedSigners = installedInfo.signingInfo
+            ?.apkContentsSigners
+            ?.map(::signerSha256)
+            ?.toSet()
+            .orEmpty()
 
         return installedSigners.isNotEmpty() && installedSigners == archiveSigners
     }

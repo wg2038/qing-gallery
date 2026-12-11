@@ -17,12 +17,7 @@ object PinCredentialHelper {
     private const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
     const val MIN_PIN_LENGTH = 4
-
-    /**
-     * Longest PIN accepted by [verifyPin] / [isValidPinFormat] for legacy 5–6 digit credentials.
-     * The UI always renders and captures exactly [REQUIRED_SETUP_PIN_LENGTH] digits.
-     */
-    const val MAX_PIN_LENGTH = 6
+    const val MAX_PIN_LENGTH = 4
     const val REQUIRED_SETUP_PIN_LENGTH = 4
 
     data class HashedPin(
@@ -31,14 +26,13 @@ object PinCredentialHelper {
     )
 
     fun isValidPinFormat(pin: String): Boolean =
-        pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }
-
-    /** Every PIN written by the current UI is exactly 4 digits. */
-    fun isValidSetupPinFormat(pin: String): Boolean =
         pin.length == REQUIRED_SETUP_PIN_LENGTH && pin.all { it.isDigit() }
 
+    /** Every PIN written by the UI is strictly 4 digits. */
+    fun isValidSetupPinFormat(pin: String): Boolean = isValidPinFormat(pin)
+
     fun hashPin(pin: String, saltBytes: ByteArray = randomSalt()): HashedPin {
-        require(isValidPinFormat(pin)) { "PIN must be $MIN_PIN_LENGTH..$MAX_PIN_LENGTH digits" }
+        require(isValidPinFormat(pin)) { "PIN must be $REQUIRED_SETUP_PIN_LENGTH digits" }
         val derived = deriveKey(pin, saltBytes)
         val encoder = Base64.getEncoder().withoutPadding()
         return HashedPin(
@@ -59,13 +53,11 @@ object PinCredentialHelper {
     }
 
     private fun deriveKey(pin: String, salt: ByteArray): ByteArray {
-        val chars = pin.toCharArray()
-        val spec = PBEKeySpec(chars, salt, ITERATIONS, KEY_LENGTH_BITS)
+        val spec = PBEKeySpec(pin.toCharArray(), salt, ITERATIONS, KEY_LENGTH_BITS)
         return try {
             SecretKeyFactory.getInstance(ALGORITHM).generateSecret(spec).encoded
         } finally {
             spec.clearPassword()
-            chars.fill('\u0000')
         }
     }
 

@@ -49,6 +49,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenAbout: () -> Unit = {},
+    hasUpdateBadge: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -185,6 +186,7 @@ fun SettingsScreen(
                     item(key = "about_entry") { shape ->
                         AboutQingCard(
                             shape = shape,
+                            showUpdateBadge = hasUpdateBadge,
                             onClick = onOpenAbout,
                         )
                     }

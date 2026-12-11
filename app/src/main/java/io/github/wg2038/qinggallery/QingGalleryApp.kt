@@ -35,6 +35,8 @@ import io.github.wg2038.qinggallery.data.repository.PreferencesRepositoryImpl
 import io.github.wg2038.qinggallery.data.security.AppLockManager
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
+import io.github.wg2038.qinggallery.data.update.UpdateCheckOutcome
+import io.github.wg2038.qinggallery.data.update.UpdateCheckResult
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
@@ -119,6 +121,20 @@ class QingAppContainer(
     private val _isThemeConfigLoaded = MutableStateFlow(false)
     val isThemeConfigLoaded: StateFlow<Boolean> = _isThemeConfigLoaded.asStateFlow()
 
+    private val _availableUpdate = MutableStateFlow<UpdateCheckResult?>(null)
+    val availableUpdate: StateFlow<UpdateCheckResult?> = _availableUpdate.asStateFlow()
+
+    private val _hasUpdateBadge = MutableStateFlow(false)
+    val hasUpdateBadge: StateFlow<Boolean> = _hasUpdateBadge.asStateFlow()
+
+    fun publishUpdateCheckResult(result: UpdateCheckResult) {
+        val available = result.takeIf {
+            it.outcome == UpdateCheckOutcome.UPDATE_AVAILABLE && it.release != null
+        }
+        _availableUpdate.value = available
+        _hasUpdateBadge.value = available != null
+    }
+
     init {
         appScope.launch {
             preferencesRepository.settings.collect { settings ->
@@ -157,6 +173,14 @@ class QingAppContainer(
             runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
             runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
             runLegacyArtifactMigrationOnce()
+            try {
+                val dailyResult = updateChecker.checkLatestReleaseIfDailyDue(BuildConfig.VERSION_NAME)
+                publishUpdateCheckResult(dailyResult)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Silent daily update probe must never disrupt app startup.
+            }
         }
     }
 

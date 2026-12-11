@@ -1,5 +1,8 @@
 package io.github.wg2038.qinggallery.ui.navigation
 
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.Context
 import android.content.res.Resources
 import androidx.navigation.NavGraphBuilder
@@ -78,11 +81,13 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 initialPrivacySettings = appContainer.appLockManager.privacySettings.value,
             )
         }
+        val hasUpdateBadge by appContainer.hasUpdateBadge.collectAsStateWithLifecycle()
         QingPredictiveBackRouteContainer {
             SettingsScreen(
                 viewModel = settingsViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
+                hasUpdateBadge = hasUpdateBadge,
             )
         }
     }
@@ -93,6 +98,8 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 updateChecker = appContainer.updateChecker,
                 updateManager = appContainer.updateManager,
                 authorAvatarStore = appContainer.authorAvatarStore,
+                initialAvailableUpdate = appContainer.availableUpdate.value,
+                onUpdateCheckResult = appContainer::publishUpdateCheckResult,
             )
         }
         QingPredictiveBackRouteContainer {

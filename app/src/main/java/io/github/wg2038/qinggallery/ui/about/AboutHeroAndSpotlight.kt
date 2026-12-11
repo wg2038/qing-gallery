@@ -3,6 +3,7 @@
 package io.github.wg2038.qinggallery.ui.about
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -230,6 +231,7 @@ internal fun AboutSegmentedActionRow(
     // Reserves the subtitle line even while it is blank, so status text appearing/disappearing
     // (update checking) never changes the row height and shoves the cards below it.
     reserveSubtitleSpace: Boolean = false,
+    showTitleBadge: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -264,13 +266,27 @@ internal fun AboutSegmentedActionRow(
                     .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.emphasized(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showTitleBadge) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error),
+                        )
+                    }
+                }
                 if (!subtitle.isNullOrBlank() || reserveSubtitleSpace) {
                     // An empty string still measures one bodySmall line (font metrics scale with
                     // the system font size), holding the row height steady while no status shows.

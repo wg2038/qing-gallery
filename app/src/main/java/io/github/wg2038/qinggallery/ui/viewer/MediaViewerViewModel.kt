@@ -584,14 +584,17 @@ class MediaViewerViewModel(
             if (currentState.currentMedia?.id == item.id &&
                 currentState.currentExif?.mediaId != item.id
             ) {
-                setState { copy(currentExif = resolved) }
+                setState { copy(isLoadingExif = false, currentExif = resolved) }
             }
         }
     }
 
     private fun loadExifForCurrent() {
         val item = currentState.currentMedia ?: return
-        if (currentState.currentExif?.mediaId == item.id) return
+        if (currentState.currentExif?.mediaId == item.id) {
+            if (currentState.isLoadingExif) setState { copy(isLoadingExif = false) }
+            return
+        }
 
         // The user asked for the sheet now: drop the pending preload instead of racing it.
         exifPreloadJob?.cancel()

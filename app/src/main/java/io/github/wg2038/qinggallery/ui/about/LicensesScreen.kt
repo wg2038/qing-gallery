@@ -3,7 +3,12 @@ package io.github.wg2038.qinggallery.ui.about
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
+import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
@@ -224,6 +230,7 @@ fun LicensesScreen(
                             LicenseAttributionRow(
                                 item = appItem,
                                 shape = shape,
+                                showBrandEmblem = true,
                                 onClick = { openUrlExternal(context, QingRepoConfig.LICENSE_URL) },
                             )
                         }
@@ -280,45 +287,70 @@ fun LicensesScreen(
 private fun LicenseAttributionRow(
     item: LicenseAttributionItem,
     shape: RoundedCornerShape,
+    showBrandEmblem: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     SettingsSegmentedCard(shape = shape) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = 68.dp)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // SPDX badge rides the title line's right edge; the one-line note below owns the
-            // full row width, so neither wraps at large font scales.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                LicenseBadgePill(licenseSpdx = item.licenseSpdx)
+            if (showBrandEmblem) {
+                val emblemShape = rememberQingBrandEmblemShape()
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = emblemShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = QingIcons.brandMarkPainter(),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
             }
-            val descriptionRes = item.descriptionRes
-            if (descriptionRes != null) {
-                Text(
-                    text = stringResource(descriptionRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                // SPDX badge rides the title line's right edge; the one-line note below owns the
+                // full row width, so neither wraps at large font scales.
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall.emphasized(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LicenseBadgePill(licenseSpdx = item.licenseSpdx)
+                }
+                val descriptionRes = item.descriptionRes
+                if (descriptionRes != null) {
+                    Text(
+                        text = stringResource(descriptionRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

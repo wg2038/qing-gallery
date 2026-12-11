@@ -6,6 +6,7 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.update.UpdateCheckOutcome
+import io.github.wg2038.qinggallery.data.update.UpdateCheckResult
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
@@ -17,8 +18,19 @@ class AboutViewModel(
     private val updateChecker: UpdateChecker,
     private val updateManager: UpdateManager,
     private val authorAvatarStore: AuthorAvatarStore,
+    initialAvailableUpdate: UpdateCheckResult? = null,
+    private val onUpdateCheckResult: (UpdateCheckResult) -> Unit = {},
 ) : MviViewModel<AboutUiState, AboutIntent, AboutEffect>(
     initialState = AboutUiState(
+        installState = initialAvailableUpdate
+            ?.takeIf { it.outcome == UpdateCheckOutcome.UPDATE_AVAILABLE && it.release != null }
+            ?.let { result ->
+                UpdateInstallState.UpdateAvailable(
+                    release = checkNotNull(result.release),
+                    apkAsset = result.matchingAsset,
+                )
+            }
+            ?: UpdateInstallState.Idle,
         authorAvatarFile = authorAvatarStore.state.value.file,
         authorAvatarVersion = authorAvatarStore.state.value.version,
     ),
@@ -62,6 +74,14 @@ class AboutViewModel(
             AboutIntent.RequestInstallPermissionSettings -> {
                 sendEffect(AboutEffect.LaunchIntent(updateManager.createInstallPermissionSettingsIntent()))
             }
+            AboutIntent.ResumePendingInstallIfPermitted -> {
+                if (currentState.installState is UpdateInstallState.ReadyToInstall &&
+                    currentState.needsInstallPermissionGuidance &&
+                    updateManager.canInstallUnknownPackages()
+                ) {
+                    installDownloadedApk()
+                }
+            }
         }
     }
 
@@ -84,6 +104,7 @@ class AboutViewModel(
         }
         viewModelScope.launch {
             val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+            onUpdateCheckResult(result)
             // Every manual check ends in one of four visible outcomes: the update dialog for a new
             // release, a persistent inline status for the rest, plus a snackbar so the result of
             // this tap is never silently swallowed when the spinner stops.

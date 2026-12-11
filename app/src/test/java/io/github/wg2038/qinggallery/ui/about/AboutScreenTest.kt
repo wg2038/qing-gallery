@@ -126,4 +126,25 @@ class AboutScreenTest {
         assertFalse(isAllowedExternalUrl("https://github.com\\@evil.example.com/release"))
         assertFalse(isAllowedExternalUrl("https://github.com:8443/wg2038/qing-gallery"))
     }
+
+    @Test
+    fun `hasUpdateBadge is true only when update is available or ready to install`() {
+        val asset = GitHubReleaseAsset(name = "app.apk", downloadUrl = "", sizeBytes = 100L)
+        val release = GitHubReleaseInfo(
+            tagName = "v1.1.0",
+            name = "v1.1.0",
+            body = "",
+            htmlUrl = "",
+            publishedAtIso = "",
+            prerelease = false,
+            assets = listOf(asset),
+        )
+        assertFalse(AboutUiState(installState = UpdateInstallState.Idle).hasUpdateBadge)
+        assertFalse(AboutUiState(installState = UpdateInstallState.Checking).hasUpdateBadge)
+        assertFalse(AboutUiState(installState = UpdateInstallState.UpToDate("1.0.0")).hasUpdateBadge)
+        assertFalse(AboutUiState(installState = UpdateInstallState.NoReleases).hasUpdateBadge)
+        assertFalse(AboutUiState(installState = UpdateInstallState.CheckFailed).hasUpdateBadge)
+        assertTrue(AboutUiState(installState = UpdateInstallState.UpdateAvailable(release, asset)).hasUpdateBadge)
+        assertTrue(AboutUiState(installState = UpdateInstallState.ReadyToInstall(release, File("app.apk"))).hasUpdateBadge)
+    }
 }

@@ -2,35 +2,55 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,12 +60,21 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
@@ -70,35 +99,199 @@ private val CompactIconBadgeShape = RoundedCornerShape(10.dp)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExifInfoBottomSheet(
+    visible: Boolean,
     metadata: ExifMetadata?,
     isLoading: Boolean,
     onCopyPath: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // The app-wide Expressive motion scheme overshoots and trails on sheet enter/exit, which makes
-    // the drawer bounce and leaves gestures unresponsive until the spring settles. Sheet transitions
-    // use the standard (critically damped) scheme instead so the drawer lands in one quick, bounce
-    // free motion and can be dismissed again immediately, even while it is still opening.
-    MaterialExpressiveTheme(motionScheme = MotionScheme.standard()) {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = QingShapeTokens.SheetTop,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            if (isLoading || metadata == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .navigationBarsPadding(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    QingMorphingIndicator(modifier = Modifier.size(36.dp))
-                }
-                return@ModalBottomSheet
+    val visibilityState = remember { MutableTransitionState(false) }
+    visibilityState.targetState = visible
+
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdCapPx = with(density) { 108.dp.toPx() }
+    val flingVelocityThresholdPx = with(density) { 650.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+
+    // Reset offset cleanly when the sheet becomes visible or finishes exiting.
+    LaunchedEffect(visible, visibilityState.currentState, visibilityState.targetState) {
+        if (visible && dragOffsetY.value != 0f) {
+            dragOffsetY.snapTo(0f)
+        } else if (!visible && !visibilityState.currentState && !visibilityState.targetState) {
+            dragOffsetY.snapTo(0f)
+        }
+    }
+
+    // Intercept system back only while visible == true. The instant a downward fling or scrim tap
+    // invokes onDismiss(), visible flips to false on the same frame and MediaViewerScreen's
+    // PredictiveBackHandler takes over immediately — no lingering Dialog window swallowing back.
+    BackHandler(enabled = visible) {
+        latestOnDismiss()
+    }
+
+    if (!visible && !visibilityState.currentState && !visibilityState.targetState) {
+        return
+    }
+
+    val settleOrDismiss: (Float) -> Unit = { velocityY ->
+        val threshold = if (sheetHeightPx > 0f) {
+            minOf(sheetHeightPx * 0.25f, dismissThresholdCapPx)
+        } else {
+            dismissThresholdCapPx
+        }
+        if (velocityY > flingVelocityThresholdPx || dragOffsetY.value > threshold) {
+            latestOnDismiss()
+        } else {
+            coroutineScope.launch {
+                dragOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                )
             }
+        }
+    }
+
+    val nestedScrollConnection = remember(dismissThresholdCapPx, flingVelocityThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val deltaY = available.y
+                if (deltaY < 0f && dragOffsetY.value > 0f) {
+                    val consumed = maxOf(deltaY, -dragOffsetY.value)
+                    coroutineScope.launch {
+                        dragOffsetY.snapTo((dragOffsetY.value + consumed).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val deltaY = available.y
+                if (deltaY > 0f && source == NestedScrollSource.UserInput) {
+                    coroutineScope.launch {
+                        dragOffsetY.snapTo((dragOffsetY.value + deltaY).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, deltaY)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffsetY.value > 0f) {
+                    settleOrDismiss(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Dim scrim; taps only dismiss while visible so exit animation never blocks viewer touches.
+        AnimatedVisibility(
+            visibleState = visibilityState,
+            enter = fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val dragFade = if (sheetHeightPx > 0f) {
+                (1f - (dragOffsetY.value / sheetHeightPx)).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f * dragFade))
+                    .then(
+                        if (visible) {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures { latestOnDismiss() }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visibleState = visibilityState,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                initialOffsetY = { it },
+            ),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                targetOffsetY = { it },
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .statusBarsPadding()
+                .padding(top = 48.dp),
+        ) {
+            Surface(
+                shape = QingShapeTokens.SheetTop,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 2.dp,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .graphicsLayer { translationY = dragOffsetY.value.coerceAtLeast(0f) }
+                    .nestedScroll(nestedScrollConnection)
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { delta ->
+                            coroutineScope.launch {
+                                dragOffsetY.snapTo((dragOffsetY.value + delta).coerceAtLeast(0f))
+                            }
+                        },
+                        onDragStopped = { velocity -> settleOrDismiss(velocity) },
+                    ),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BottomSheetDefaults.DragHandle()
+                    }
+                    if (isLoading || metadata == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .navigationBarsPadding(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            QingMorphingIndicator(modifier = Modifier.size(36.dp))
+                        }
+                    } else {
+                        ExifInfoSheetContent(
+                            metadata = metadata,
+                            onCopyPath = onCopyPath,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExifInfoSheetContent(
+    metadata: ExifMetadata,
+    onCopyPath: (String) -> Unit,
+) {
 
             val formatBadge = remember(metadata.mimeType, metadata.displayName) {
                 ExifFormatter.formatMediaBadge(metadata.mimeType, metadata.displayName)
@@ -303,8 +496,6 @@ fun ExifInfoBottomSheet(
                     }
                 }
             }
-        }
-    }
 }
 
 @Composable

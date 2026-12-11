@@ -1111,6 +1111,18 @@ fun MediaViewerScreen(
                 )
             }
         }
+
+        // In-window EXIF sheet so rapid fling-down immediately hands back gesture ownership
+        // back to MediaViewerScreen's PredictiveBackHandler without a lingering Dialog window.
+        ExifInfoBottomSheet(
+            visible = state.showExifSheet,
+            metadata = state.currentExif,
+            isLoading = state.isLoadingExif,
+            onCopyPath = { text ->
+                viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
+            },
+            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
+        )
     }
 
     if (state.showShareSheet) {
@@ -1121,17 +1133,6 @@ fun MediaViewerScreen(
             },
             onConfirmShare = { viewModel.onIntent(MediaViewerIntent.ConfirmShareClicked) },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseShareSheet) },
-        )
-    }
-
-    if (state.showExifSheet) {
-        ExifInfoBottomSheet(
-            metadata = state.currentExif,
-            isLoading = state.isLoadingExif,
-            onCopyPath = { text ->
-                viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
-            },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
         )
     }
 

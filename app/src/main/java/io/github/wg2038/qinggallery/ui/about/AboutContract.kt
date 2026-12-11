@@ -14,7 +14,11 @@ data class AboutUiState(
     val needsInstallPermissionGuidance: Boolean = false,
     val authorAvatarFile: File? = null,
     val authorAvatarVersion: Long = 0L,
-) : UiState
+) : UiState {
+    val hasUpdateBadge: Boolean
+        get() = installState is UpdateInstallState.UpdateAvailable ||
+            installState is UpdateInstallState.ReadyToInstall
+}
 
 sealed interface AboutIntent : UiIntent {
     data object CheckUpdateClicked : AboutIntent
@@ -25,6 +29,7 @@ sealed interface AboutIntent : UiIntent {
     data object EnsureAvatarLoaded : AboutIntent
     data object RefreshAvatarClicked : AboutIntent
     data object RequestInstallPermissionSettings : AboutIntent
+    data object ResumePendingInstallIfPermitted : AboutIntent
 }
 
 sealed interface AboutEffect : UiEffect {

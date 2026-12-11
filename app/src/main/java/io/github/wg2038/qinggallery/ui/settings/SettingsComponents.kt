@@ -2,6 +2,8 @@
 
 package io.github.wg2038.qinggallery.ui.settings
 
+import androidx.compose.foundation.background
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -476,6 +478,7 @@ fun SettingsPaletteSwatch(
 @Composable
 fun AboutQingCard(
     shape: RoundedCornerShape = QingShapeTokens.AlbumCard,
+    showUpdateBadge: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     // Built once: the polygon outline is a generated path, not something to rebuild per recompose.
@@ -510,12 +513,25 @@ fun AboutQingCard(
                 }
             }
             Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
-            Text(
-                text = stringResource(R.string.brand_name_en),
-                style = MaterialTheme.typography.titleSmall.emphasized(),
-                color = MaterialTheme.colorScheme.onSurface,
+            Row(
                 modifier = Modifier.weight(1f),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.brand_name_en),
+                    style = MaterialTheme.typography.titleSmall.emphasized(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (showUpdateBadge) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error),
+                    )
+                }
+            }
         }
     }
 }

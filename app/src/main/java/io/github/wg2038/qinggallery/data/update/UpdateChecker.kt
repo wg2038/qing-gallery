@@ -73,7 +73,62 @@ open class UpdateChecker(
     private val latestReleaseCache = File(metaCacheDir, "latest_release.json")
     private val releasesCache = File(metaCacheDir, "releases.json")
     private val commitsCache = File(metaCacheDir, "commits.json")
+    private val lastAutoCheckFile = File(metaCacheDir, "last_auto_check_ms.txt")
     private val cacheWriteMutex = Mutex()
+
+    /**
+     * Evaluates only locally cached release metadata without issuing any network request.
+     * Returns null when no valid cached release exists.
+     */
+    open suspend fun checkLatestReleaseCachedOnly(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+    ): UpdateCheckResult? = withContext(dispatchers.io) {
+        readCachedText(latestReleaseCache)?.let { cached ->
+            GitHubJsonParser.parseRelease(cached)?.let { release ->
+                return@withContext evaluateRelease(release, currentVersion, fromCache = true)
+            }
+        }
+        readCachedText(releasesCache)?.let { cachedList ->
+            val first = GitHubJsonParser.parseReleasesList(cachedList).firstOrNull { !it.prerelease }
+            if (first != null) {
+                return@withContext evaluateRelease(first, currentVersion, fromCache = true)
+            }
+        }
+        null
+    }
+
+    /**
+     * Silent daily update check (24h throttle):
+     * - Within [minIntervalMillis] since the last successful check: skips network and re-evaluates
+     *   local cache against [currentVersion] so the badge clears immediately after an upgrade.
+     * - Once due: queries GitHub silently and persists the timestamp only on a definitive result
+     *   (network/parse failures do not burn the daily window so the next launch can retry).
+     */
+    open suspend fun checkLatestReleaseIfDailyDue(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        nowEpochMillis: Long = System.currentTimeMillis(),
+        minIntervalMillis: Long = AUTO_UPDATE_CHECK_INTERVAL_MS,
+    ): UpdateCheckResult = withContext(dispatchers.io) {
+        val lastCheckMs = readCachedText(lastAutoCheckFile)?.trim()?.toLongOrNull() ?: 0L
+        val isDue = lastCheckMs <= 0L ||
+            nowEpochMillis < lastCheckMs ||
+            (nowEpochMillis - lastCheckMs) >= minIntervalMillis
+
+        if (!isDue) {
+            return@withContext checkLatestReleaseCachedOnly(currentVersion)
+                ?: noReleasesResult(fromCache = true)
+        }
+
+        val result = checkLatestRelease(currentVersion)
+        if (!result.fromCache && result.outcome != UpdateCheckOutcome.CHECK_FAILED) {
+            writeCachedText(lastAutoCheckFile, nowEpochMillis.toString())
+        }
+        result
+    }
+
+    companion object {
+        const val AUTO_UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    }
 
     open suspend fun checkLatestRelease(
         currentVersion: String = BuildConfig.VERSION_NAME,
@@ -90,25 +145,28 @@ open class UpdateChecker(
                 }
                 .getOrNull()
             if (rawJson != null) {
-                writeCachedText(latestReleaseCache, rawJson)
                 val release = GitHubJsonParser.parseRelease(rawJson)
                 if (release != null) {
+                    writeCachedText(latestReleaseCache, rawJson)
                     return@withContext evaluateRelease(release, currentVersion, fromCache = false)
                 }
-                // A 200 that does not parse is a broken payload: try the list endpoint below.
+                // A 200 that does not parse is a broken payload: do not clobber valid cache.
             }
 
             // Fallback to the releases list endpoint while `/releases/latest` is not published yet.
             val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (listRaw != null) {
-                writeCachedText(releasesCache, listRaw)
-                val releases = GitHubJsonParser.parseReleasesList(listRaw)
-                val first = releases.firstOrNull { !it.prerelease }
-                if (first != null) {
-                    return@withContext evaluateRelease(first, currentVersion, fromCache = false)
+                val trimmedList = listRaw.trim()
+                if (trimmedList.startsWith("[") && trimmedList.endsWith("]")) {
+                    val releases = GitHubJsonParser.parseReleasesList(listRaw)
+                    writeCachedText(releasesCache, listRaw)
+                    val first = releases.firstOrNull { !it.prerelease }
+                    if (first != null) {
+                        return@withContext evaluateRelease(first, currentVersion, fromCache = false)
+                    }
+                    // The server answered with a valid JSON array and published nothing.
+                    return@withContext noReleasesResult(fromCache = false)
                 }
-                // The server answered and published nothing: authoritative, ignore stale caches.
-                return@withContext noReleasesResult(fromCache = false)
             }
             if (latestEndpointMissing) {
                 return@withContext noReleasesResult(fromCache = false)

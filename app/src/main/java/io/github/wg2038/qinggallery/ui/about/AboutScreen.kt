@@ -48,6 +48,7 @@ import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedGroup
 import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
+import kotlinx.coroutines.launch
 import java.net.URI
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -82,6 +83,7 @@ fun AboutScreen(
                 return@LifecycleEventObserver
             }
             viewModel.onIntent(AboutIntent.EnsureAvatarLoaded)
+            viewModel.onIntent(AboutIntent.ResumePendingInstallIfPermitted)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -98,7 +100,10 @@ fun AboutScreen(
                     } else {
                         resources.getString(effect.messageRes)
                     }
-                    snackbarHostState.showSnackbar(message)
+                    launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(message)
+                    }
                 }
             }
         }
@@ -163,15 +168,13 @@ fun AboutScreen(
             item(key = "group_releases_open_source") {
                 val isUpdating = state.installState is UpdateInstallState.Checking ||
                     state.installState is UpdateInstallState.Downloading
-                val updateStatusText = resolveUpdateStatusText(state.installState)
                 SettingsSegmentedGroup {
                     item { shape ->
                         AboutSegmentedActionRow(
                             shape = shape,
                             icon = QingIcons.Update,
                             title = stringResource(R.string.about_check_updates),
-                            subtitle = updateStatusText,
-                            reserveSubtitleSpace = true,
+                            showTitleBadge = state.hasUpdateBadge,
                             trailing = if (isUpdating) {
                                 { QingMorphingIndicator(modifier = Modifier.size(22.dp)) }
                             } else {
@@ -256,12 +259,6 @@ internal fun resolveUpdateStatusTextSpec(state: UpdateInstallState): UpdateStatu
     )
     UpdateInstallState.NoReleases -> UpdateStatusTextSpec(R.string.about_update_none_available)
     UpdateInstallState.CheckFailed -> UpdateStatusTextSpec(R.string.about_update_check_failed)
-}
-
-@Composable
-private fun resolveUpdateStatusText(state: UpdateInstallState): String? {
-    val spec = resolveUpdateStatusTextSpec(state) ?: return null
-    return stringResource(spec.resId, *spec.formatArgs.toTypedArray())
 }
 
 internal val DEFAULT_ALLOWED_EXTERNAL_HOSTS = setOf("github.com")

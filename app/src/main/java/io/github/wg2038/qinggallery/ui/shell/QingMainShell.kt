@@ -132,6 +132,7 @@ fun QingMainShell(
     onOpenPlacesMap: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    hasUpdateBadge: Boolean = false,
     /** Called when the latest permission snapshot shows no media access left. */
     onPermissionRevoked: () -> Unit = {},
     /**
@@ -340,6 +341,7 @@ fun QingMainShell(
                     QingMainTopBar(
                         activeTab = selectedTab,
                         onSettingsClick = onOpenSettings,
+                        hasUpdateBadge = hasUpdateBadge,
                     )
                 }
             }

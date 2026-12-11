@@ -157,4 +157,59 @@ class UpdateCheckerTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `daily silent check throttles network calls within 24 hours and re-evaluates cache`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val metaDir = File(context.cacheDir, "github_meta").apply { mkdirs() }
+        val latestCache = File(metaDir, "latest_release.json")
+        val lastAutoCheck = File(metaDir, "last_auto_check_ms.txt")
+        var networkCalls = 0
+        try {
+            latestCache.writeText(releaseJson("v1.2.0"), Charsets.UTF_8)
+            lastAutoCheck.delete()
+            val checker = object : UpdateChecker(context, testDispatchers()) {
+                override suspend fun checkLatestRelease(currentVersion: String): UpdateCheckResult {
+                    networkCalls++
+                    return UpdateCheckResult(
+                        release = io.github.wg2038.qinggallery.domain.update.GitHubJsonParser.parseRelease(
+                            releaseJson("v1.2.0"),
+                        ),
+                        matchingAsset = null,
+                        isUpdateAvailable = currentVersion == "1.0.0",
+                        fromCache = false,
+                        outcome = if (currentVersion == "1.0.0") {
+                            UpdateCheckOutcome.UPDATE_AVAILABLE
+                        } else {
+                            UpdateCheckOutcome.UP_TO_DATE
+                        },
+                    )
+                }
+            }
+
+            val day1 = 1_700_000_000_000L
+            val first = checker.checkLatestReleaseIfDailyDue(currentVersion = "1.0.0", nowEpochMillis = day1)
+            assertEquals(1, networkCalls)
+            assertEquals(UpdateCheckOutcome.UPDATE_AVAILABLE, first.outcome)
+
+            // 12 hours later: throttled, zero network calls, re-evaluates cache against upgraded version.
+            val withinDay = checker.checkLatestReleaseIfDailyDue(
+                currentVersion = "1.2.0",
+                nowEpochMillis = day1 + 12L * 60L * 60L * 1000L,
+            )
+            assertEquals(1, networkCalls)
+            assertTrue(withinDay.fromCache)
+            assertEquals(UpdateCheckOutcome.UP_TO_DATE, withinDay.outcome)
+
+            // 24 hours later: due again, hits network once more.
+            checker.checkLatestReleaseIfDailyDue(
+                currentVersion = "1.0.0",
+                nowEpochMillis = day1 + UpdateChecker.AUTO_UPDATE_CHECK_INTERVAL_MS,
+            )
+            assertEquals(2, networkCalls)
+        } finally {
+            latestCache.delete()
+            lastAutoCheck.delete()
+        }
+    }
 }

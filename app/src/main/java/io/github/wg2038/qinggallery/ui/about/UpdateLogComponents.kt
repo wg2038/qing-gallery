@@ -39,7 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -95,16 +98,29 @@ internal fun resolveUpdateLogTabTargetCorners(
     }
 }
 
+internal fun resolveUpdateLogHeaderGradientColors(colorScheme: ColorScheme): List<Color> {
+    val isDark = colorScheme.surface.luminance() < 0.5f
+    val startColor = colorScheme.primaryContainer
+    val midColor = lerp(
+        startColor,
+        colorScheme.secondaryContainer,
+        if (isDark) 0.35f else 0.40f,
+    )
+    val endColor = lerp(
+        startColor,
+        colorScheme.tertiaryContainer,
+        if (isDark) 0.24f else 0.42f,
+    )
+    return listOf(startColor, midColor, endColor)
+}
+
 @Composable
 internal fun UpdateLogGradientHeaderCard(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
 ) {
     val brush = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.tertiaryContainer,
-        ),
+        colors = resolveUpdateLogHeaderGradientColors(MaterialTheme.colorScheme),
     )
     Surface(
         shape = QingShapeTokens.HeroMemoryCard,

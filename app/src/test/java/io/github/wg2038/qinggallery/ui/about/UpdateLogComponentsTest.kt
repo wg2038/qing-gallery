@@ -1,6 +1,11 @@
 package io.github.wg2038.qinggallery.ui.about
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.buildColorScheme
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -38,5 +43,28 @@ class UpdateLogComponentsTest {
         )
         assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 0, count = 2, selected = true))
         assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 1, count = 2, selected = true))
+    }
+
+    @Test
+    fun `header gradient preserves hue shift while softening dark-mode highlight across all palettes`() {
+        for (palette in QingSeedPalette.entries) {
+            for (isDark in listOf(false, true)) {
+                val scheme = palette.buildColorScheme(isDark = isDark)
+                val colors = resolveUpdateLogHeaderGradientColors(scheme)
+                assertEquals(3, colors.size)
+                assertEquals(scheme.primaryContainer, colors.first())
+                assertNotEquals(
+                    "Gradient should stay visible for $palette (dark=$isDark)",
+                    colors.first(),
+                    colors.last(),
+                )
+                if (isDark && scheme.tertiaryContainer.luminance() > scheme.primaryContainer.luminance() + 0.1f) {
+                    assertTrue(
+                        "Dark-mode right stop should be softer than raw tertiaryContainer for $palette",
+                        colors.last().luminance() < scheme.tertiaryContainer.luminance() * 0.65f,
+                    )
+                }
+            }
+        }
     }
 }

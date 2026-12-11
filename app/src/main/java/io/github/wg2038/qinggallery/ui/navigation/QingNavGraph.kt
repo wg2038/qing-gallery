@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -93,6 +94,7 @@ fun QingNavGraph(
     onAtRootDestinationChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val hasUpdateBadge by appContainer.hasUpdateBadge.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val navController = rememberNavController()
     // Editors live in their own `NavHost` above the viewer overlay (see the graph KDoc): a single
@@ -211,6 +213,7 @@ fun QingNavGraph(
                             onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
                             onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
                             onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
+                            hasUpdateBadge = hasUpdateBadge,
                             onPermissionRevoked = {
                                 viewerSessionState.value = null
                                 if (isOverlayRoute(editorNavController.currentDestination?.route)) {
