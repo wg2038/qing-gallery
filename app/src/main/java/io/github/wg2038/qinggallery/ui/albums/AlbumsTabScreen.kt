@@ -193,7 +193,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_videos),
                             count = quickCountOf(state.quickCards, QuickCollectionType.VIDEOS),
                             icon = QingIcons.VideoCam,
-                            iconTint = MaterialTheme.colorScheme.secondary,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.VIDEOS) },
                             modifier = Modifier.weight(1f),
                         )
@@ -207,7 +207,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_screenshots),
                             count = quickCountOf(state.quickCards, QuickCollectionType.SCREENSHOTS),
                             icon = QingIcons.Screenshot,
-                            iconTint = MaterialTheme.colorScheme.tertiary,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.SCREENSHOTS) },
                             modifier = Modifier.weight(1f),
                         )
@@ -215,7 +215,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.map_places_title),
                             count = state.placesCount,
                             icon = QingIcons.Location,
-                            iconTint = MaterialTheme.colorScheme.tertiary,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             onClick = onOpenPlaces,
                             modifier = Modifier.weight(1f),
                         )
@@ -229,7 +229,7 @@ fun AlbumsTabScreen(
                             title = stringResource(R.string.collection_downloads),
                             count = quickCountOf(state.quickCards, QuickCollectionType.DOWNLOADS),
                             icon = QingIcons.Download,
-                            iconTint = MaterialTheme.colorScheme.secondary,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             onClick = { onOpenQuickCollection(QuickCollectionType.DOWNLOADS) },
                             modifier = Modifier.weight(1f),
                         )

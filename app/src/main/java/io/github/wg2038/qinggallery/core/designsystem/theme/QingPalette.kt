@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamicColorScheme
+import com.materialkolor.dynamiccolor.ColorSpec
 import io.github.wg2038.qinggallery.R
 
 /**
@@ -15,35 +17,59 @@ enum class QingSeedPalette(
     @param:StringRes val labelRes: Int,
 ) {
     SakuraCloud(
-        seedColor = Color(0xFFC24D78),
-        paletteStyle = PaletteStyle.Vibrant,
+        seedColor = Color(0xFFC94B7C),
+        paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_sakura_cloud,
     ),
     WarmSun(
-        seedColor = Color(0xFFD97706),
+        seedColor = Color(0xFFD95F2B),
         paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_warm_sun,
     ),
     MonochromeInk(
-        seedColor = Color(0xFF525866),
-        paletteStyle = PaletteStyle.Monochrome,
+        seedColor = Color(0xFF4A5568),
+        paletteStyle = PaletteStyle.Neutral,
         labelRes = R.string.palette_monochrome_ink,
     ),
     TealLagoon(
-        seedColor = Color(0xFF00838F),
-        paletteStyle = PaletteStyle.Vibrant,
+        seedColor = Color(0xFF007B8A),
+        paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_teal_lagoon,
     ),
     MatchaMoss(
-        seedColor = Color(0xFF5D8A3C),
+        seedColor = Color(0xFF3D8043),
         paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_matcha_moss,
     ),
     PlumDusk(
-        seedColor = Color(0xFF8E44AD),
-        paletteStyle = PaletteStyle.Vibrant,
+        seedColor = Color(0xFF6D54C8),
+        paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_plum_dusk,
     ),
+}
+
+/**
+ * Single source of truth for building a curated M3E (2025 spec) [ColorScheme]
+ * from a [QingSeedPalette], shared by runtime theming and settings swatch previews.
+ */
+fun QingSeedPalette.buildColorScheme(
+    isDark: Boolean,
+    amoledPureBlack: Boolean = false,
+): ColorScheme {
+    val effectiveAmoled = isDark && amoledPureBlack
+    val baseScheme = dynamicColorScheme(
+        seedColor = seedColor,
+        isDark = isDark,
+        isAmoled = effectiveAmoled,
+        style = paletteStyle,
+        contrastLevel = 0.0,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025,
+    )
+    return if (effectiveAmoled) {
+        QingAmoledPalette.apply(baseScheme)
+    } else {
+        baseScheme
+    }
 }
 
 /**

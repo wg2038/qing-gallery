@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.core.findHostActivity
-import com.materialkolor.rememberDynamicColorScheme
 
 val LocalQingThemeConfig = staticCompositionLocalOf { QingThemeConfig() }
 val LocalQingIsDarkTheme = staticCompositionLocalOf { false }
@@ -126,20 +125,23 @@ private fun resolveQingColorScheme(
     isDark: Boolean,
 ): ColorScheme {
     val context = LocalContext.current
-    val baseScheme = if (config.useDynamicColor) {
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    return if (config.useDynamicColor) {
+        val dynamicScheme = if (isDark) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+        if (isDark && config.amoledPureBlack) {
+            QingAmoledPalette.apply(dynamicScheme)
+        } else {
+            dynamicScheme
+        }
     } else {
-        rememberDynamicColorScheme(
-            seedColor = config.palette.seedColor,
-            isDark = isDark,
-            isAmoled = config.amoledPureBlack && isDark,
-            style = config.palette.paletteStyle,
-        )
-    }
-
-    return if (isDark && config.amoledPureBlack) {
-        QingAmoledPalette.apply(baseScheme)
-    } else {
-        baseScheme
+        remember(config.palette, isDark, config.amoledPureBlack) {
+            config.palette.buildColorScheme(
+                isDark = isDark,
+                amoledPureBlack = config.amoledPureBlack,
+            )
+        }
     }
 }

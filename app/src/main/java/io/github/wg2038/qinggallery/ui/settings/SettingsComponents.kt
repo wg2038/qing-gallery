@@ -58,15 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
-import com.materialkolor.dynamicColorScheme
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.MorphPolygonShape
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.buildColorScheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.rememberQingBrandEmblemShape
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -288,17 +287,10 @@ internal object PaletteSwatchColorCache {
     ): PaletteSwatchColors {
         val effectiveAmoled = amoled && isDark
         return cache.computeIfAbsent(key(palette, isDark, amoled)) {
-            val baseScheme = dynamicColorScheme(
-                seedColor = palette.seedColor,
+            val scheme = palette.buildColorScheme(
                 isDark = isDark,
-                isAmoled = effectiveAmoled,
-                style = palette.paletteStyle,
+                amoledPureBlack = effectiveAmoled,
             )
-            val scheme = if (effectiveAmoled) {
-                QingAmoledPalette.apply(baseScheme)
-            } else {
-                baseScheme
-            }
             PaletteSwatchColors(
                 primary = scheme.primary,
                 primaryContainer = scheme.primaryContainer,

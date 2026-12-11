@@ -2,8 +2,11 @@ package io.github.wg2038.qinggallery.core.designsystem
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.buildColorScheme
+import io.github.wg2038.qinggallery.ui.settings.PaletteSwatchColorCache
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import org.junit.Assert.assertEquals
@@ -58,5 +61,93 @@ class QingPaletteTest {
         assertEquals(QingAmoledPalette.ContainerHighest, amoled.surfaceContainerHighest)
         assertEquals(accent, amoled.primary)
         assertEquals(base.onBackground, amoled.onBackground)
+    }
+
+    @Test
+    fun `light container hierarchy decreases monotonically with a clear lowest-to-highest gap`() {
+        for (palette in QingSeedPalette.entries) {
+            val scheme = palette.buildColorScheme(isDark = false)
+            val lowest = scheme.surfaceContainerLowest.luminance()
+            val low = scheme.surfaceContainerLow.luminance()
+            val container = scheme.surfaceContainer.luminance()
+            val high = scheme.surfaceContainerHigh.luminance()
+            val highest = scheme.surfaceContainerHighest.luminance()
+            assertTrue(
+                "$palette light containers must not brighten with elevation: " +
+                    "$lowest >= $low >= $container >= $high >= $highest",
+                lowest >= low && low >= container && container >= high && high >= highest,
+            )
+            assertTrue(
+                "$palette light container hierarchy is too flat: ${lowest - highest}",
+                lowest - highest >= 0.05f,
+            )
+        }
+    }
+
+    @Test
+    fun `light primary and surface pairs meet WCAG AA contrast`() {
+        fun contrastRatio(first: Color, second: Color): Double {
+            val firstLuminance = first.luminance().toDouble()
+            val secondLuminance = second.luminance().toDouble()
+            val lighter = maxOf(firstLuminance, secondLuminance)
+            val darker = minOf(firstLuminance, secondLuminance)
+            return (lighter + 0.05) / (darker + 0.05)
+        }
+        for (palette in QingSeedPalette.entries) {
+            val scheme = palette.buildColorScheme(isDark = false)
+            assertTrue(
+                "$palette primary/onPrimary contrast below AA: " +
+                    contrastRatio(scheme.primary, scheme.onPrimary),
+                contrastRatio(scheme.primary, scheme.onPrimary) >= 4.5,
+            )
+            assertTrue(
+                "$palette primaryContainer/onPrimaryContainer contrast below AA: " +
+                    contrastRatio(scheme.primaryContainer, scheme.onPrimaryContainer),
+                contrastRatio(scheme.primaryContainer, scheme.onPrimaryContainer) >= 4.5,
+            )
+            assertTrue(
+                "$palette surface/onSurface contrast below AA: " +
+                    contrastRatio(scheme.surface, scheme.onSurface),
+                contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+            )
+        }
+    }
+
+    @Test
+    fun `settings swatch preview matches runtime buildColorScheme for every palette and mode`() {
+        PaletteSwatchColorCache.clearForTest()
+        for (palette in QingSeedPalette.entries) {
+            for ((isDark, amoled) in listOf(false to false, true to false, true to true)) {
+                val scheme = palette.buildColorScheme(
+                    isDark = isDark,
+                    amoledPureBlack = amoled,
+                )
+                val swatch = PaletteSwatchColorCache.get(
+                    palette = palette,
+                    isDark = isDark,
+                    amoled = amoled,
+                )
+                assertEquals(
+                    "$palette dark=$isDark amoled=$amoled primary",
+                    scheme.primary,
+                    swatch.primary,
+                )
+                assertEquals(
+                    "$palette dark=$isDark amoled=$amoled primaryContainer",
+                    scheme.primaryContainer,
+                    swatch.primaryContainer,
+                )
+                assertEquals(
+                    "$palette dark=$isDark amoled=$amoled surfaceContainerHighest",
+                    scheme.surfaceContainerHighest,
+                    swatch.surfaceContainerHighest,
+                )
+                assertEquals(
+                    "$palette dark=$isDark amoled=$amoled onPrimary",
+                    scheme.onPrimary,
+                    swatch.onPrimary,
+                )
+            }
+        }
     }
 }

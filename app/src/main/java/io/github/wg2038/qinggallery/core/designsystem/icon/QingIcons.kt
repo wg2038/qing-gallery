@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropLandscape
 import androidx.compose.material.icons.rounded.CropPortrait
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -113,7 +113,7 @@ object QingIcons {
     val Share: ImageVector get() = Icons.Rounded.Share
     val Favorite: ImageVector get() = Icons.Rounded.Favorite
     val FavoriteBorder: ImageVector get() = Icons.Rounded.FavoriteBorder
-    val Delete: ImageVector get() = Icons.Rounded.DeleteOutline
+    val Delete: ImageVector get() = Icons.Rounded.Delete
     val DeleteForever: ImageVector get() = Icons.Rounded.DeleteForever
     val Restore: ImageVector get() = Icons.Rounded.RestoreFromTrash
     val Play: ImageVector get() = Icons.Rounded.PlayArrow
