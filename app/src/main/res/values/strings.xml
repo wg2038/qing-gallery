@@ -63,6 +63,10 @@
     <string name="viewer_mute">Mute</string>
     <string name="viewer_unmute">Unmute</string>
     <string name="exif_camera_section">Camera</string>
+    <string name="exif_video_section">Video</string>
+    <string name="exif_flash_fired">Flash fired</string>
+    <string name="exif_wb_auto">AWB</string>
+    <string name="exif_wb_manual">MWB</string>
     <string name="exif_location_section">Location</string>
     <string name="exif_path_section">Device folder</string>
     <string name="exif_copy_info">Copy details</string>

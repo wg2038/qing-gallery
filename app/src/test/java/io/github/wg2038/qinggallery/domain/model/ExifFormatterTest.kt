@@ -91,4 +91,137 @@ class ExifFormatterTest {
         assertEquals("sRGB", ExifFormatter.formatColorSpaceLabel("sRGB IEC61966-2.1"))
         assertEquals("BT.2020", ExifFormatter.formatColorSpaceLabel("BT2020"))
     }
+
+    @Test
+    fun `formats exposure bias with sign and filters negligible or invalid values`() {
+        assertEquals("+0.3 EV", ExifFormatter.formatExposureBias(0.3))
+        assertEquals("-0.7 EV", ExifFormatter.formatExposureBias(-0.7))
+        assertEquals("-1.0 EV", ExifFormatter.formatExposureBias(-1.0))
+        assertNull(ExifFormatter.formatExposureBias(0.0))
+        assertNull(ExifFormatter.formatExposureBias(0.04))
+        assertNull(ExifFormatter.formatExposureBias(-0.049))
+        assertNull(ExifFormatter.formatExposureBias(null))
+        assertNull(ExifFormatter.formatExposureBias(Double.NaN))
+        assertNull(ExifFormatter.formatExposureBias(Double.POSITIVE_INFINITY))
+        assertNull(ExifFormatter.formatExposureBias(Double.NEGATIVE_INFINITY))
+    }
+
+    @Test
+    fun `formats altitude and filters out-of-range values`() {
+        assertEquals("38 m", ExifFormatter.formatAltitude(38.4))
+        assertEquals("-12 m", ExifFormatter.formatAltitude(-12.4))
+        assertEquals("-500 m", ExifFormatter.formatAltitude(-500.0))
+        assertEquals("15000 m", ExifFormatter.formatAltitude(15000.0))
+        assertNull(ExifFormatter.formatAltitude(-500.1))
+        assertNull(ExifFormatter.formatAltitude(15000.1))
+        assertNull(ExifFormatter.formatAltitude(null))
+        assertNull(ExifFormatter.formatAltitude(Double.NaN))
+    }
+
+    @Test
+    fun `formats ultra hdr gain stops and filters negligible ratios`() {
+        assertEquals("+2.0 EV", ExifFormatter.formatUltraHdrGainStops(4.0f))
+        assertEquals("+2.3 EV", ExifFormatter.formatUltraHdrGainStops(5.0f))
+        assertEquals("+1.0 EV", ExifFormatter.formatUltraHdrGainStops(2.0f))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(1.05f))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(1.04f))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(1.0f))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(null))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(Float.NaN))
+        assertNull(ExifFormatter.formatUltraHdrGainStops(Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `formats video durations below and above one hour`() {
+        assertEquals("00:42", ExifFormatter.formatDuration(42_000L))
+        assertEquals("00:59", ExifFormatter.formatDuration(59_999L))
+        assertEquals("01:00", ExifFormatter.formatDuration(60_000L))
+        assertEquals("59:59", ExifFormatter.formatDuration(3_599_000L))
+        assertEquals("1:00:00", ExifFormatter.formatDuration(3_600_000L))
+        assertEquals("1:05:12", ExifFormatter.formatDuration(3_912_000L))
+        assertNull(ExifFormatter.formatDuration(0L))
+        assertNull(ExifFormatter.formatDuration(-5L))
+    }
+
+    @Test
+    fun `formats frame rates snapping near integers and keeping fractional rates`() {
+        assertEquals("60 fps", ExifFormatter.formatFrameRate(60.0))
+        assertEquals("24 fps", ExifFormatter.formatFrameRate(24.02))
+        // 29.97 is within 0.05 of 30, so the near-integer rule snaps it to 30.
+        assertEquals("30 fps", ExifFormatter.formatFrameRate(29.97))
+        assertEquals("59.94 fps", ExifFormatter.formatFrameRate(59.94))
+        assertNull(ExifFormatter.formatFrameRate(null))
+        assertNull(ExifFormatter.formatFrameRate(0.0))
+        assertNull(ExifFormatter.formatFrameRate(-30.0))
+        assertNull(ExifFormatter.formatFrameRate(Double.NaN))
+        assertNull(ExifFormatter.formatFrameRate(Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `formats bitrates in kbps and Mbps`() {
+        assertEquals("850 kbps", ExifFormatter.formatBitrate(850_000L))
+        assertEquals("1 kbps", ExifFormatter.formatBitrate(1_000L))
+        assertEquals("1.0 Mbps", ExifFormatter.formatBitrate(1_000_000L))
+        assertEquals("24.5 Mbps", ExifFormatter.formatBitrate(24_500_000L))
+        assertNull(ExifFormatter.formatBitrate(null))
+        assertNull(ExifFormatter.formatBitrate(0L))
+        assertNull(ExifFormatter.formatBitrate(-100L))
+    }
+
+    @Test
+    fun `maps video codec mimes to compact labels`() {
+        assertEquals("HEVC", ExifFormatter.formatVideoCodec("video/hevc"))
+        assertEquals("HEVC", ExifFormatter.formatVideoCodec("video/H265"))
+        assertEquals("H.264", ExifFormatter.formatVideoCodec("video/avc"))
+        assertEquals("H.264", ExifFormatter.formatVideoCodec("video/h264"))
+        assertEquals("AV1", ExifFormatter.formatVideoCodec("video/av01"))
+        assertEquals("AV1", ExifFormatter.formatVideoCodec("video/av1"))
+        assertEquals("VP9", ExifFormatter.formatVideoCodec("video/x-vnd.on2.vp9"))
+        assertEquals("VP8", ExifFormatter.formatVideoCodec("video/x-vnd.on2.vp8"))
+        assertEquals("MPEG-4", ExifFormatter.formatVideoCodec("video/mp4v-es"))
+        assertNull(ExifFormatter.formatVideoCodec(null))
+        assertNull(ExifFormatter.formatVideoCodec(""))
+        assertNull(ExifFormatter.formatVideoCodec("video/unknown"))
+    }
+
+    @Test
+    fun `formats audio specs with codec channels and sample rate`() {
+        assertEquals(
+            "AAC · Stereo · 48 kHz",
+            ExifFormatter.formatAudioSpec("audio/mp4a-latm", 2, 48_000),
+        )
+        assertEquals(
+            "Opus · Mono · 44.1 kHz",
+            ExifFormatter.formatAudioSpec("audio/opus", 1, 44_100),
+        )
+        assertEquals("6ch", ExifFormatter.formatAudioSpec(null, 6, null))
+        assertEquals("AAC", ExifFormatter.formatAudioSpec("audio/mp4a-latm", null, null))
+        assertEquals("E-AC-3 · 6ch", ExifFormatter.formatAudioSpec("audio/eac3", 6, null))
+        assertNull(ExifFormatter.formatAudioSpec(null, null, null))
+        assertNull(ExifFormatter.formatAudioSpec("audio/unknown", 0, 0))
+    }
+
+    @Test
+    fun `parses iso6709 locations with and without altitude`() {
+        assertEquals(
+            Triple(23.0274, 113.9470, null),
+            ExifFormatter.parseIso6709Location("+23.0274+113.9470/"),
+        )
+        assertEquals(
+            Triple(23.0274, 113.9470, 38.5),
+            ExifFormatter.parseIso6709Location("+23.0274+113.9470+038.5/"),
+        )
+        assertEquals(
+            Triple(-33.8688, 151.2093, null),
+            ExifFormatter.parseIso6709Location("-33.8688+151.2093/"),
+        )
+        assertEquals(
+            Triple(-33.4489, -70.6693, -12.0),
+            ExifFormatter.parseIso6709Location("-33.4489-70.6693-012.0/"),
+        )
+        assertNull(ExifFormatter.parseIso6709Location(null))
+        assertNull(ExifFormatter.parseIso6709Location(""))
+        assertNull(ExifFormatter.parseIso6709Location("not-a-location"))
+        assertNull(ExifFormatter.parseIso6709Location("23.0274+113.9470"))
+    }
 }

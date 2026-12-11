@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
@@ -126,6 +127,7 @@ object QingIcons {
     val Camera: ImageVector get() = Icons.Rounded.CameraAlt
     val Folder: ImageVector get() = Icons.Rounded.FolderOpen
     val VideoCam: ImageVector get() = Icons.Rounded.Videocam
+    val AspectRatio: ImageVector get() = Icons.Rounded.AspectRatio
     val Screenshot: ImageVector get() = Icons.Rounded.Screenshot
     val Gif: ImageVector get() = Icons.Rounded.GifBox
     val History: ImageVector get() = Icons.Rounded.History

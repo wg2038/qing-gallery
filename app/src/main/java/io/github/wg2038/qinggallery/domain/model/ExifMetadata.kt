@@ -5,7 +5,20 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
+
+/**
+ * Minimal 64-bin RGB/luma histogram extracted from the 64x64 probe bitmap.
+ * Lists stay [Float] based (never `FloatArray`) so equality and Compose
+ * skipping stability behave like a plain immutable value.
+ */
+data class ImageHistogram(
+    val luma: List<Float>,
+    val red: List<Float>,
+    val green: List<Float>,
+    val blue: List<Float>,
+)
 
 /**
  * Rich local metadata extracted from MediaStore + AndroidX ExifInterface + local Geocoder.
@@ -31,6 +44,20 @@ data class ExifMetadata(
     val isUltraHdr: Boolean = false,
     val isRaw: Boolean = false,
     val colorSpaceLabel: String? = null,
+    val isVideo: Boolean = false,
+    val software: String? = null,
+    val exposureBiasFormatted: String? = null,
+    val flashFired: Boolean? = null,
+    val whiteBalanceManual: Boolean? = null,
+    val altitudeFormatted: String? = null,
+    val ultraHdrGainFormatted: String? = null,
+    val histogram: ImageHistogram? = null,
+    val durationFormatted: String? = null,
+    val videoCodecLabel: String? = null,
+    val videoFrameRateFormatted: String? = null,
+    val videoBitrateFormatted: String? = null,
+    val videoHdrLabel: String? = null,
+    val audioSpecFormatted: String? = null,
 )
 
 /**
@@ -222,6 +249,111 @@ object ExifFormatter {
             else -> clean
         }
     }
+
+    fun formatExposureBias(ev: Double?): String? {
+        if (ev == null || !ev.isFinite() || abs(ev) < 0.05) return null
+        return String.format(Locale.US, "%+.1f EV", ev)
+    }
+
+    fun formatAltitude(meters: Double?): String? {
+        if (meters == null || !meters.isFinite() || meters !in -500.0..15000.0) return null
+        return "${meters.roundToInt()} m"
+    }
+
+    fun formatUltraHdrGainStops(maxLinearRatio: Float?): String? {
+        if (maxLinearRatio == null || !maxLinearRatio.isFinite() || maxLinearRatio <= 1.05f) return null
+        val stops = ln(maxLinearRatio.toDouble()) / ln(2.0)
+        return String.format(Locale.US, "+%.1f EV", stops)
+    }
+
+    fun formatDuration(durationMs: Long): String? {
+        if (durationMs <= 0L) return null
+        val totalSeconds = durationMs / 1000L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    fun formatFrameRate(fps: Double?): String? {
+        if (fps == null || !fps.isFinite() || fps <= 0.0) return null
+        val rounded = fps.roundToInt()
+        return if (abs(fps - rounded) < 0.05) {
+            "$rounded fps"
+        } else {
+            String.format(Locale.US, "%.2f fps", fps)
+        }
+    }
+
+    fun formatBitrate(bps: Long?): String? {
+        if (bps == null || bps <= 0L) return null
+        return if (bps < 1_000_000L) {
+            "${(bps / 1000.0).roundToInt()} kbps"
+        } else {
+            String.format(Locale.US, "%.1f Mbps", bps / 1_000_000.0)
+        }
+    }
+
+    fun formatVideoCodec(mime: String?): String? {
+        val clean = mime?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            clean.contains("hevc") || clean.contains("h265") -> "HEVC"
+            clean.contains("avc") || clean.contains("h264") -> "H.264"
+            clean.contains("av01") || clean.contains("av1") -> "AV1"
+            clean.contains("vp9") -> "VP9"
+            clean.contains("vp8") -> "VP8"
+            clean.contains("mp4v") -> "MPEG-4"
+            else -> null
+        }
+    }
+
+    fun formatAudioSpec(mime: String?, channelCount: Int?, sampleRateHz: Int?): String? {
+        val parts = mutableListOf<String>()
+        val cleanMime = mime?.trim()?.lowercase(Locale.US)
+        val codecLabel = when {
+            cleanMime.isNullOrEmpty() -> null
+            cleanMime.contains("mp4a") -> "AAC"
+            cleanMime.contains("eac3") || cleanMime.contains("ec-3") -> "E-AC-3"
+            cleanMime.contains("ac3") || cleanMime.contains("ac-3") -> "AC-3"
+            cleanMime.contains("opus") -> "Opus"
+            cleanMime.contains("vorbis") -> "Vorbis"
+            cleanMime.contains("flac") -> "FLAC"
+            cleanMime.contains("mp3") || cleanMime.contains("mpeg") -> "MP3"
+            else -> null
+        }
+        codecLabel?.let { parts.add(it) }
+        when {
+            channelCount == null || channelCount <= 0 -> Unit
+            channelCount == 1 -> parts.add("Mono")
+            channelCount == 2 -> parts.add("Stereo")
+            else -> parts.add("${channelCount}ch")
+        }
+        if (sampleRateHz != null && sampleRateHz > 0) {
+            val khz = sampleRateHz / 1000.0
+            val khzText = if (sampleRateHz % 1000 == 0) {
+                (sampleRateHz / 1000).toString()
+            } else {
+                String.format(Locale.US, "%.1f", khz).removeSuffix(".0")
+            }
+            parts.add("$khzText kHz")
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    fun parseIso6709Location(raw: String?): Triple<Double, Double, Double?>? {
+        if (raw.isNullOrBlank()) return null
+        val match = ISO6709_REGEX.find(raw) ?: return null
+        val lat = match.groupValues.getOrNull(1)?.toDoubleOrNull() ?: return null
+        val lon = match.groupValues.getOrNull(2)?.toDoubleOrNull() ?: return null
+        val altitude = match.groupValues.getOrNull(3)?.toDoubleOrNull()
+        return Triple(lat, lon, altitude)
+    }
+
+    private val ISO6709_REGEX = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?""")
 
     private val RAW_KEYWORDS = setOf("dng", "raw", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef")
     private val RAW_EXTENSIONS = RAW_KEYWORDS

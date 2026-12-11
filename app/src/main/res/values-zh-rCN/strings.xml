@@ -59,6 +59,10 @@
     <string name="viewer_mute">静音</string>
     <string name="viewer_unmute">取消静音</string>
     <string name="exif_camera_section">拍摄设备与参数</string>
+    <string name="exif_video_section">视频参数</string>
+    <string name="exif_flash_fired">闪光灯已触发</string>
+    <string name="exif_wb_auto">AWB</string>
+    <string name="exif_wb_manual">MWB</string>
     <string name="exif_location_section">拍摄地点</string>
     <string name="exif_path_section">本机存储路径</string>
     <string name="exif_copy_info">复制信息</string>

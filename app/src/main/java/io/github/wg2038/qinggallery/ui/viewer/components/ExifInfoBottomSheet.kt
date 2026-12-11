@@ -2,6 +2,9 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +34,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -46,6 +54,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
+import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
@@ -94,12 +103,33 @@ fun ExifInfoBottomSheet(
             val formatBadge = remember(metadata.mimeType, metadata.displayName) {
                 ExifFormatter.formatMediaBadge(metadata.mimeType, metadata.displayName)
             }
-            val cameraSpecs = remember(metadata) {
+            val flashLabel = if (metadata.flashFired == true) {
+                stringResource(R.string.exif_flash_fired)
+            } else {
+                null
+            }
+            val whiteBalanceLabel = when (metadata.whiteBalanceManual) {
+                true -> stringResource(R.string.exif_wb_manual)
+                false -> stringResource(R.string.exif_wb_auto)
+                null -> null
+            }
+            val cameraSpecs = remember(metadata, flashLabel, whiteBalanceLabel) {
                 listOfNotNull(
                     metadata.apertureFormatted,
                     metadata.shutterSpeedFormatted?.replace(" s", "s"),
                     metadata.isoFormatted,
                     metadata.focalLengthFormatted,
+                    metadata.exposureBiasFormatted,
+                    flashLabel,
+                    whiteBalanceLabel,
+                )
+            }
+            val videoSpecs = remember(metadata) {
+                // Duration already headlines the resolution card below, so the
+                // chips here only carry frame rate and bitrate.
+                listOfNotNull(
+                    metadata.videoFrameRateFormatted,
+                    metadata.videoBitrateFormatted,
                 )
             }
             val locationLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
@@ -107,11 +137,29 @@ fun ExifInfoBottomSheet(
                 LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
             }
             val dimensionLine = remember(metadata) {
-                listOfNotNull(
-                    metadata.megapixelsText,
-                    metadata.resolutionText.takeIf { it.isNotBlank() && it != "—" },
-                    metadata.fileSizeFormatted.takeIf { it.isNotBlank() },
-                ).joinToString(" · ").ifEmpty { metadata.resolutionText }
+                val resolutionPart = metadata.resolutionText.takeIf { it.isNotBlank() && it != "—" }
+                val parts = if (metadata.isVideo) {
+                    listOfNotNull(
+                        metadata.durationFormatted,
+                        resolutionPart,
+                        metadata.fileSizeFormatted.takeIf { it.isNotBlank() },
+                    )
+                } else {
+                    listOfNotNull(
+                        metadata.megapixelsText,
+                        resolutionPart,
+                        metadata.fileSizeFormatted.takeIf { it.isNotBlank() },
+                    )
+                }
+                parts.joinToString(" · ").ifEmpty { metadata.resolutionText }
+            }
+            val locationSubtitle = remember(metadata) {
+                val coordinates = metadata.coordinatesFormatted
+                if (coordinates != null && metadata.altitudeFormatted != null) {
+                    "$coordinates · ${metadata.altitudeFormatted}"
+                } else {
+                    coordinates
+                }
             }
 
             Column(
@@ -161,7 +209,15 @@ fun ExifInfoBottomSheet(
                         }
                         if (metadata.isUltraHdr) {
                             HeaderToneBadge(
-                                text = stringResource(R.string.badge_ultra_hdr),
+                                text = metadata.ultraHdrGainFormatted?.let { "Ultra HDR · $it" }
+                                    ?: stringResource(R.string.badge_ultra_hdr),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        metadata.videoHdrLabel?.let { hdrLabel ->
+                            HeaderToneBadge(
+                                text = hdrLabel,
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -172,12 +228,32 @@ fun ExifInfoBottomSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 SettingsSegmentedGroup {
-                    if (metadata.cameraName != null || cameraSpecs.isNotEmpty()) {
+                    if (metadata.isVideo) {
+                        if (metadata.videoCodecLabel != null ||
+                            metadata.audioSpecFormatted != null ||
+                            videoSpecs.isNotEmpty()
+                        ) {
+                            item { shape ->
+                                CameraSpecsSegmentedCard(
+                                    shape = shape,
+                                    cameraName = metadata.videoCodecLabel
+                                        ?: stringResource(R.string.exif_video_section),
+                                    cameraSpecs = videoSpecs,
+                                    subtitle = metadata.audioSpecFormatted,
+                                    icon = QingIcons.VideoCam,
+                                )
+                            }
+                        }
+                    } else if (metadata.cameraName != null ||
+                        metadata.software != null ||
+                        cameraSpecs.isNotEmpty()
+                    ) {
                         item { shape ->
                             CameraSpecsSegmentedCard(
                                 shape = shape,
                                 cameraName = metadata.cameraName ?: stringResource(R.string.exif_camera_section),
                                 cameraSpecs = cameraSpecs,
+                                subtitle = metadata.software,
                             )
                         }
                     }
@@ -185,10 +261,12 @@ fun ExifInfoBottomSheet(
                     item { shape ->
                         CompactMetadataRowCard(
                             shape = shape,
-                            icon = QingIcons.Photos,
+                            icon = if (metadata.isVideo) QingIcons.AspectRatio else QingIcons.Photos,
                             title = dimensionLine,
+                            subtitle = metadata.colorSpaceLabel,
                             titleTabular = true,
                             singleLineTitle = true,
+                            histogram = metadata.histogram,
                         )
                     }
 
@@ -200,7 +278,7 @@ fun ExifInfoBottomSheet(
                                 icon = QingIcons.Location,
                                 title = displayLocation
                                     ?: stringResource(R.string.exif_location_section),
-                                subtitle = metadata.coordinatesFormatted,
+                                subtitle = locationSubtitle,
                                 subtitleTabular = true,
                                 copyContentDescription = stringResource(R.string.exif_copy_info),
                                 onCopyClick = { onCopyPath(metadata.coordinatesFormatted) },
@@ -250,6 +328,8 @@ private fun CameraSpecsSegmentedCard(
     shape: RoundedCornerShape,
     cameraName: String,
     cameraSpecs: List<String>,
+    subtitle: String? = null,
+    icon: ImageVector = QingIcons.Camera,
 ) {
     SettingsSegmentedCard(shape = shape) {
         Column(
@@ -260,21 +340,41 @@ private fun CameraSpecsSegmentedCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = QingIcons.Camera,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = cameraName,
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Surface(
+                    modifier = Modifier.size(32.dp),
+                    shape = CompactIconBadgeShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = cameraName,
+                        style = MaterialTheme.typography.titleSmall.emphasized(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
             }
             if (cameraSpecs.isNotEmpty()) {
                 Row(
@@ -317,12 +417,16 @@ private fun CompactMetadataRowCard(
     subtitleMaxLines: Int = 1,
     copyContentDescription: String? = null,
     onCopyClick: (() -> Unit)? = null,
+    histogram: ImageHistogram? = null,
 ) {
     SettingsSegmentedCard(shape = shape) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
@@ -383,5 +487,111 @@ private fun CompactMetadataRowCard(
                 }
             }
         }
+        if (histogram != null) {
+            HistogramSparkline(
+                histogram = histogram,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun HistogramSparkline(
+    histogram: ImageHistogram,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+    // A fixed deep-neutral plot background keeps the red channel readable
+    // under pale or pink dynamic color schemes.
+    val containerColor = Color(0xFF181A1F)
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(containerColor)
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp)),
+    ) {
+        val topPadding = 6.dp.toPx()
+        val usableHeight = size.height - topPadding
+        fun pointsOf(values: List<Float>): List<Offset> {
+            if (values.isEmpty()) return emptyList()
+            val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
+            return values.mapIndexed { index, value ->
+                Offset(
+                    x = index * stepX,
+                    y = size.height - value.coerceIn(0f, 1f) * usableHeight,
+                )
+            }
+        }
+        fun smoothPath(values: List<Float>, closeToBottom: Boolean): Path {
+            val path = Path()
+            val points = pointsOf(values)
+            if (points.isEmpty()) return path
+            path.moveTo(points.first().x, points.first().y)
+            if (points.size == 2) {
+                path.lineTo(points[1].x, points[1].y)
+            } else {
+                for (index in 1 until points.lastIndex) {
+                    val current = points[index]
+                    val next = points[index + 1]
+                    val midX = (current.x + next.x) / 2f
+                    val midY = (current.y + next.y) / 2f
+                    path.quadraticTo(current.x, current.y, midX, midY)
+                }
+                path.lineTo(points.last().x, points.last().y)
+            }
+            if (closeToBottom) {
+                path.lineTo(size.width, size.height)
+                path.lineTo(0f, size.height)
+                path.close()
+            }
+            return path
+        }
+        val referenceColor = Color.White.copy(alpha = 0.10f)
+        listOf(0.25f, 0.50f, 0.75f).forEach { fraction ->
+            val x = size.width * fraction
+            drawLine(
+                color = referenceColor,
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+        }
+        val channelStroke = Stroke(
+            width = 1.1.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        fun drawChannel(
+            values: List<Float>,
+            fillColor: Color,
+            strokeColor: Color,
+        ) {
+            drawPath(smoothPath(values, closeToBottom = true), fillColor)
+            drawPath(smoothPath(values, closeToBottom = false), strokeColor, style = channelStroke)
+        }
+        drawChannel(
+            histogram.red,
+            Color(0xFFFF5252).copy(alpha = 0.34f),
+            Color(0xFFFF6E6E).copy(alpha = 0.82f),
+        )
+        drawChannel(
+            histogram.green,
+            Color(0xFF4CAF50).copy(alpha = 0.32f),
+            Color(0xFF69F0AE).copy(alpha = 0.78f),
+        )
+        drawChannel(
+            histogram.blue,
+            Color(0xFF448AFF).copy(alpha = 0.34f),
+            Color(0xFF82B1FF).copy(alpha = 0.82f),
+        )
+        drawPath(
+            smoothPath(histogram.luma, closeToBottom = false),
+            Color.White.copy(alpha = 0.72f),
+            style = channelStroke,
+        )
     }
 }

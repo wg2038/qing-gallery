@@ -2,9 +2,13 @@ package io.github.wg2038.qinggallery.data.exif
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.location.Address
 import android.location.Geocoder
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -12,6 +16,7 @@ import androidx.exifinterface.media.ExifInterface
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
+import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
@@ -21,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /**
  * Extracts local EXIF parameters using `androidx.exifinterface` and resolves local
@@ -45,6 +51,19 @@ class LocalExifResolver(
         val isRaw = item.isRaw || ExifFormatter.isRawFormat(item.mimeType, item.displayName)
         var isUltraHdr = false
         var colorSpaceLabel: String? = null
+        var software: String? = null
+        var exposureBias: Double? = null
+        var flashFired: Boolean? = null
+        var whiteBalanceManual: Boolean? = null
+        var altitudeMeters: Double? = null
+        var ultraHdrGainFormatted: String? = null
+        var histogram: ImageHistogram? = null
+        var videoDurationMs = item.durationMillis.takeIf { it > 0L } ?: 0L
+        var videoCodecLabel: String? = null
+        var videoFrameRateValue: Double? = null
+        var videoBitrateValue: Long? = null
+        var videoHdrLabel: String? = null
+        var audioSpecFormatted: String? = null
 
         if (item.mediaType == MediaType.IMAGE) {
             runCatching {
@@ -71,6 +90,25 @@ class LocalExifResolver(
                     @Suppress("DEPRECATION")
                     iso = exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
                         ?: exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)
+                    software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)
+                        ?.trim()?.takeIf { it.isNotEmpty() }
+                    exposureBias = exif.getAttributeDouble(
+                        ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
+                        Double.NaN,
+                    ).takeIf { it.isFinite() }
+                    // Bit 0 is the flashed flag; higher bits describe the mode.
+                    val flashAttr = exif.getAttributeInt(ExifInterface.TAG_FLASH, -1)
+                    flashFired = if (flashAttr >= 0) (flashAttr and 1) != 0 else null
+                    val wbAttr = exif.getAttributeInt(ExifInterface.TAG_WHITE_BALANCE, -1)
+                    whiteBalanceManual = when (wbAttr.toShort()) {
+                        ExifInterface.WHITE_BALANCE_MANUAL -> true
+                        ExifInterface.WHITE_BALANCE_AUTO -> false
+                        else -> null
+                    }
+                    if (exif.getAttribute(ExifInterface.TAG_GPS_ALTITUDE) != null) {
+                        val alt = exif.getAltitude(Double.NaN)
+                        if (alt.isFinite()) altitudeMeters = alt
+                    }
                     focalMm = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, -1.0)
                         .takeIf { it > 0.0 }
                         ?: exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)
@@ -108,7 +146,12 @@ class LocalExifResolver(
                     decodedSuccessfully = true
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         isUltraHdr = probeBitmap.hasGainmap()
+                        if (isUltraHdr) {
+                            val ratioMax = probeBitmap.gainmap?.ratioMax?.maxOrNull()
+                            ultraHdrGainFormatted = ExifFormatter.formatUltraHdrGainStops(ratioMax)
+                        }
                     }
+                    histogram = computeHistogram(probeBitmap, bins = 64)
                 } catch (_: Throwable) {
                     decodedSuccessfully = false
                 } finally {
@@ -120,6 +163,142 @@ class LocalExifResolver(
                 ) {
                     isUltraHdr = ExifFormatter.hasUltraHdrXmp(xmpData)
                 }
+            }
+        } else if (item.mediaType == MediaType.VIDEO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                val retrieverReady = runCatching {
+                    retriever.setDataSource(context, item.contentUri.toUri())
+                }.isSuccess
+                if (retrieverReady) {
+                    if (videoDurationMs <= 0L) {
+                        videoDurationMs = retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_DURATION,
+                        )?.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+                    }
+                    videoBitrateValue = retriever.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_BITRATE,
+                    )?.toLongOrNull()?.takeIf { it > 0L }
+                    videoFrameRateValue = retriever.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE,
+                    )?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                    if (videoFrameRateValue == null && videoDurationMs > 0L) {
+                        val frameCount = retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
+                        )?.toDoubleOrNull()
+                        if (frameCount != null && frameCount > 0.0) {
+                            videoFrameRateValue = frameCount / (videoDurationMs / 1000.0)
+                        }
+                    }
+                    ExifFormatter.parseIso6709Location(
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION),
+                    )?.let { (metaLat, metaLon, metaAltitude) ->
+                        if (lat == null && lon == null) {
+                            lat = metaLat
+                            lon = metaLon
+                        }
+                        if (altitudeMeters == null && metaAltitude != null && metaAltitude.isFinite()) {
+                            altitudeMeters = metaAltitude
+                        }
+                    }
+                    if (exifWidth <= 0 || exifHeight <= 0) {
+                        val metaWidth = retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH,
+                        )?.toIntOrNull() ?: 0
+                        val metaHeight = retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+                        )?.toIntOrNull() ?: 0
+                        if (metaWidth > 0 && metaHeight > 0) {
+                            val rotation = retriever.extractMetadata(
+                                MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION,
+                            )?.toIntOrNull() ?: 0
+                            if (rotation == 90 || rotation == 270) {
+                                exifWidth = metaHeight
+                                exifHeight = metaWidth
+                            } else {
+                                exifWidth = metaWidth
+                                exifHeight = metaHeight
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Metadata extraction is best effort; indexed values still apply.
+            } finally {
+                runCatching { retriever.release() }
+            }
+
+            val extractor = MediaExtractor()
+            try {
+                val extractorReady = runCatching {
+                    extractor.setDataSource(context, item.contentUri.toUri(), null)
+                }.isSuccess
+                if (extractorReady) {
+                    var videoTrackHandled = false
+                    var audioTrackHandled = false
+                    for (index in 0 until extractor.trackCount) {
+                        val format = extractor.getTrackFormat(index)
+                        val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                        when {
+                            !videoTrackHandled && mime.startsWith("video/") -> {
+                                videoTrackHandled = true
+                                videoCodecLabel = ExifFormatter.formatVideoCodec(mime)
+                                if (videoFrameRateValue == null &&
+                                    format.containsKey(MediaFormat.KEY_FRAME_RATE)
+                                ) {
+                                    videoFrameRateValue =
+                                        format.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble()
+                                }
+                                val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+                                    format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
+                                } else {
+                                    -1
+                                }
+                                videoHdrLabel = when {
+                                    mime.equals("video/dolby-vision", ignoreCase = true) -> "Dolby Vision"
+                                    transfer == MediaFormat.COLOR_TRANSFER_ST2084 -> "HDR10"
+                                    transfer == MediaFormat.COLOR_TRANSFER_HLG -> "HLG"
+                                    else -> null
+                                }
+                                if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                                    colorSpaceLabel = when (
+                                        format.getInteger(MediaFormat.KEY_COLOR_STANDARD)
+                                    ) {
+                                        MediaFormat.COLOR_STANDARD_BT2020 -> "BT.2020"
+                                        MediaFormat.COLOR_STANDARD_BT709 -> "BT.709"
+                                        else -> colorSpaceLabel
+                                    }
+                                }
+                            }
+                            !audioTrackHandled && mime.startsWith("audio/") -> {
+                                audioTrackHandled = true
+                                val channelCount = if (
+                                    format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                                ) {
+                                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                                } else {
+                                    null
+                                }
+                                val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                                } else {
+                                    null
+                                }
+                                audioSpecFormatted = ExifFormatter.formatAudioSpec(
+                                    mime,
+                                    channelCount,
+                                    sampleRate,
+                                )
+                            }
+                            else -> Unit
+                        }
+                        if (videoTrackHandled && audioTrackHandled) break
+                    }
+                }
+            } catch (_: Exception) {
+                // Track probing is best effort; indexed values still apply.
+            } finally {
+                runCatching { extractor.release() }
             }
         }
 
@@ -170,6 +349,94 @@ class LocalExifResolver(
             isUltraHdr = isUltraHdr,
             isRaw = isRaw,
             colorSpaceLabel = colorSpaceLabel,
+            isVideo = item.mediaType == MediaType.VIDEO,
+            software = software,
+            exposureBiasFormatted = ExifFormatter.formatExposureBias(exposureBias),
+            flashFired = flashFired,
+            whiteBalanceManual = whiteBalanceManual,
+            altitudeFormatted = ExifFormatter.formatAltitude(altitudeMeters),
+            ultraHdrGainFormatted = ultraHdrGainFormatted,
+            histogram = histogram,
+            durationFormatted = if (item.mediaType == MediaType.VIDEO) {
+                ExifFormatter.formatDuration(videoDurationMs)
+            } else {
+                null
+            },
+            videoCodecLabel = videoCodecLabel,
+            videoFrameRateFormatted = ExifFormatter.formatFrameRate(videoFrameRateValue),
+            videoBitrateFormatted = ExifFormatter.formatBitrate(videoBitrateValue),
+            videoHdrLabel = videoHdrLabel,
+            audioSpecFormatted = audioSpecFormatted,
+        )
+    }
+
+    private fun computeHistogram(bitmap: Bitmap, bins: Int = 64): ImageHistogram {
+        val width = bitmap.width
+        val height = bitmap.height
+        val colors = IntArray(width * height)
+        bitmap.getPixels(colors, 0, width, 0, 0, width, height)
+        val lumaCounts = IntArray(bins)
+        val redCounts = IntArray(bins)
+        val greenCounts = IntArray(bins)
+        val blueCounts = IntArray(bins)
+        for (color in colors) {
+            val red = Color.red(color)
+            val green = Color.green(color)
+            val blue = Color.blue(color)
+            redCounts[(red * bins) / 256]++
+            greenCounts[(green * bins) / 256]++
+            blueCounts[(blue * bins) / 256]++
+            val luma = (0.2126f * red + 0.7152f * green + 0.0722f * blue)
+                .roundToInt().coerceIn(0, 255)
+            lumaCounts[(luma * bins) / 256]++
+        }
+        fun smoothedCounts(counts: IntArray): FloatArray {
+            if (counts.isEmpty()) return FloatArray(0)
+            if (counts.size == 1) return floatArrayOf(counts[0].toFloat())
+            return FloatArray(counts.size) { index ->
+                when (index) {
+                    0 -> (0.5f * counts[0] + 0.25f * counts[1]) / 0.75f
+                    counts.lastIndex ->
+                        (0.25f * counts[counts.lastIndex - 1] + 0.5f * counts[counts.lastIndex]) / 0.75f
+                    else -> 0.25f * counts[index - 1] + 0.5f * counts[index] + 0.25f * counts[index + 1]
+                }
+            }
+        }
+        fun innerPeak(values: FloatArray): Float =
+            if (values.size > 2) {
+                (1 until values.lastIndex).maxOf { values[it] }
+            } else {
+                values.maxOrNull() ?: 0f
+            }
+        fun normalized(values: FloatArray, peak: Float): List<Float> =
+            if (peak <= 0f) {
+                List(bins) { 0f }
+            } else {
+                values.map { (it / peak).coerceIn(0f, 1f) }
+            }
+        val smoothedLuma = smoothedCounts(lumaCounts)
+        val smoothedRed = smoothedCounts(redCounts)
+        val smoothedGreen = smoothedCounts(greenCounts)
+        val smoothedBlue = smoothedCounts(blueCounts)
+        // R/G/B share one peak so cast information survives; the outermost bins
+        // are excluded so a clipped pure-black/pure-white spike cannot flatten
+        // the rest of the waveform.
+        val rgbPeak = maxOf(
+            innerPeak(smoothedRed),
+            innerPeak(smoothedGreen),
+            innerPeak(smoothedBlue),
+        ).takeIf { it > 0f } ?: maxOf(
+            smoothedRed.maxOrNull() ?: 0f,
+            smoothedGreen.maxOrNull() ?: 0f,
+            smoothedBlue.maxOrNull() ?: 0f,
+        )
+        val lumaPeak = innerPeak(smoothedLuma)
+            .takeIf { it > 0f } ?: (smoothedLuma.maxOrNull() ?: 0f)
+        return ImageHistogram(
+            luma = normalized(smoothedLuma, lumaPeak),
+            red = normalized(smoothedRed, rgbPeak),
+            green = normalized(smoothedGreen, rgbPeak),
+            blue = normalized(smoothedBlue, rgbPeak),
         )
     }
 
