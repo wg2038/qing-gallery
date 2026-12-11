@@ -112,11 +112,33 @@ object LocationNormalizer {
         text?.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } == true
 
     /**
-     * True when [locationLabel] was produced for [locale] — same language family and, for Chinese,
-     * the same script — so a language switch can tell which stored names still need re-resolving.
+     * Canonical language/script tag persisted alongside a resolved place label so
+     * language matching does not rely solely on script heuristics (e.g. overseas
+     * Latin place names resolved under a Chinese locale).
      */
-    fun matchesLanguage(locationLabel: String?, locale: Locale): Boolean {
+    fun localeTag(locale: Locale): String {
+        val lang = locale.language.lowercase(Locale.ROOT)
+        return if (lang == "zh") {
+            if (LocationLabelScript.isTraditional(locale)) "zh-Hant" else "zh-Hans"
+        } else {
+            lang
+        }
+    }
+
+    /**
+     * True when [locationLabel] was produced for [locale] — using the persisted
+     * [locationLocale] tag when available, and falling back to script heuristics
+     * for legacy rows written before [locationLocale] existed.
+     */
+    fun matchesLanguage(
+        locationLabel: String?,
+        locale: Locale,
+        locationLocale: String? = null,
+    ): Boolean {
         if (locationLabel == null) return false
+        if (!locationLocale.isNullOrBlank()) {
+            return locationLocale.equals(localeTag(locale), ignoreCase = true)
+        }
         val isJapanese = locale.language.equals("ja", ignoreCase = true)
         // Japanese place names legitimately contain kanji (Han) characters, so
         // a Han label under a Japanese locale is a language match, not a

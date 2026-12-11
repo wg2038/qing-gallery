@@ -37,6 +37,7 @@ class AppLockManager(
                 _privacySettings.value = settings
                 if (!initializedInitialLock) {
                     initializedInitialLock = true
+                    securityStore.reanchorLockoutIfFromPreviousBoot()
                     if (settings.appLockEnabled && settings.hasPin) {
                         _isAppLocked.value = true
                     }

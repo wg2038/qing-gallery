@@ -102,11 +102,22 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v7 persists the resolved locale tag (`locationLocale`) alongside `locationLabel` so
+     * overseas Latin place names resolved under a Chinese locale are not endlessly re-geocoded.
+     */
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `media_items` ADD COLUMN `locationLocale` TEXT DEFAULT NULL")
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_5,
         MIGRATION_4_5,
         MIGRATION_5_6,
+        MIGRATION_6_7,
     )
 }

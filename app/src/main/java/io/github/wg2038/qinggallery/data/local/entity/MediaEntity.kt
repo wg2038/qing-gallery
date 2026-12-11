@@ -38,6 +38,7 @@ data class MediaEntity(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationLabel: String? = null,
+    val locationLocale: String? = null,
     val trashedAtMillis: Long? = null,
     /** Legacy perceptual hash column retained for schema compatibility. */
     @Deprecated("Column retained for schema compatibility; no production code reads it.")
@@ -65,6 +66,7 @@ data class MediaEntity(
         latitude = latitude,
         longitude = longitude,
         locationLabel = locationLabel,
+        locationLocale = locationLocale,
         trashedAtMillis = trashedAtMillis,
         geocodeStatus = geocodeStatus,
     )
@@ -92,6 +94,7 @@ data class MediaEntity(
             latitude = item.latitude,
             longitude = item.longitude,
             locationLabel = item.locationLabel,
+            locationLocale = item.locationLocale,
             trashedAtMillis = item.trashedAtMillis,
             geocodeStatus = item.geocodeStatus,
         )
@@ -119,6 +122,7 @@ data class MediaPreservedLocalFields(
     val latitude: Double?,
     val longitude: Double?,
     val locationLabel: String?,
+    val locationLocale: String?,
     val trashedAtMillis: Long?,
     val geocodeStatus: Int,
 ) {

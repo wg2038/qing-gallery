@@ -75,6 +75,7 @@ private data class DecodedTileState(
 
 private data class OpenedRegionDecoder(
     val rotationDegrees: Int,
+    val isFlipped: Boolean,
     val width: Int,
     val height: Int,
 )
@@ -98,6 +99,9 @@ private class SerialRegionDecoder(private val context: Context) {
     private var rotationDegrees = 0
 
     @Volatile
+    private var isFlipped = false
+
+    @Volatile
     private var decoder: BitmapRegionDecoder? = null
 
     val isOpen: Boolean get() = decoder != null
@@ -105,17 +109,23 @@ private class SerialRegionDecoder(private val context: Context) {
     suspend fun open(uri: Uri): OpenedRegionDecoder? = mutex.withLock {
         if (released) return@withLock null
         decoder?.let { existing ->
-            return@withLock OpenedRegionDecoder(rotationDegrees, existing.width, existing.height)
+            return@withLock OpenedRegionDecoder(
+                rotationDegrees = rotationDegrees,
+                isFlipped = isFlipped,
+                width = existing.width,
+                height = existing.height,
+            )
         }
 
         val resolver = context.contentResolver
         // One stream for the EXIF orientation, one for the decoder. The probe pass with
         // `inJustDecodeBounds` is gone: the region decoder already reports the full image size.
-        val rotation = runCatching {
+        val (rotation, flipped) = runCatching {
             resolver.openInputStream(uri)?.use { stream ->
-                ExifInterface(stream).rotationDegrees
-            } ?: 0
-        }.getOrDefault(0)
+                val exif = ExifInterface(stream)
+                exif.rotationDegrees to exif.isFlipped
+            } ?: (0 to false)
+        }.getOrDefault(0 to false)
 
         val created = runCatching {
             resolver.openInputStream(uri)?.use { stream ->
@@ -130,9 +140,11 @@ private class SerialRegionDecoder(private val context: Context) {
         if (created == null) return@withLock null
 
         rotationDegrees = rotation
+        isFlipped = flipped
         decoder = created
         OpenedRegionDecoder(
             rotationDegrees = rotation,
+            isFlipped = flipped,
             width = created.width,
             height = created.height,
         )
@@ -143,6 +155,7 @@ private class SerialRegionDecoder(private val context: Context) {
         rawWidth: Int,
         rawHeight: Int,
         rotationDegrees: Int,
+        isFlipped: Boolean,
     ): DecodedTileState? = mutex.withLock {
         currentCoroutineContext().ensureActive()
         if (released) return@withLock null
@@ -153,6 +166,7 @@ private class SerialRegionDecoder(private val context: Context) {
             rawWidth = rawWidth,
             rawHeight = rawHeight,
             rotationDegrees = rotationDegrees,
+            isFlipped = isFlipped,
         )
         if (!rawSpec.isValid) return@withLock null
 
@@ -169,9 +183,12 @@ private class SerialRegionDecoder(private val context: Context) {
             return@withLock null
         }
 
-        val orientedBmp = if (rotationDegrees != 0) {
-            val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-            val rotated = Bitmap.createBitmap(
+        val orientedBmp = if (isFlipped || rotationDegrees != 0) {
+            val matrix = Matrix().apply {
+                if (isFlipped) postScale(-1f, 1f)
+                if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+            }
+            val transformed = Bitmap.createBitmap(
                 rawBmp,
                 0,
                 0,
@@ -180,8 +197,8 @@ private class SerialRegionDecoder(private val context: Context) {
                 matrix,
                 true,
             )
-            if (rotated !== rawBmp) rawBmp.recycle()
-            rotated
+            if (transformed !== rawBmp) rawBmp.recycle()
+            transformed
         } else {
             rawBmp
         }
@@ -238,6 +255,7 @@ fun TiledRegionImageLayer(
     var rawWidth by remember(media.id) { mutableIntStateOf(0) }
     var rawHeight by remember(media.id) { mutableIntStateOf(0) }
     var rotationDegrees by remember(media.id) { mutableIntStateOf(0) }
+    var isFlipped by remember(media.id) { mutableStateOf(false) }
     var isDecoderReady by remember(media.id) { mutableStateOf(false) }
     var activeTile by remember(media.id) { mutableStateOf<DecodedTileState?>(null) }
     var isTileZoomActive by remember(media.id) { mutableStateOf(false) }
@@ -264,6 +282,7 @@ fun TiledRegionImageLayer(
             decoderSession.open(media.contentUri.toUri())
         } ?: return@LaunchedEffect
         rotationDegrees = opened.rotationDegrees
+        isFlipped = opened.isFlipped
         rawWidth = opened.width
         rawHeight = opened.height
         isDecoderReady = true
@@ -320,6 +339,7 @@ fun TiledRegionImageLayer(
                         rawWidth = rawWidth,
                         rawHeight = rawHeight,
                         rotationDegrees = rotationDegrees,
+                        isFlipped = isFlipped,
                     )
                 } ?: return@collectLatest
 

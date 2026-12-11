@@ -215,7 +215,7 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, trashedAtMillis, geocodeStatus
+               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus
         FROM media_items
         """,
     )
@@ -224,7 +224,7 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, trashedAtMillis, geocodeStatus
+               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus
         FROM media_items
         WHERE id IN (:ids)
         """,
@@ -256,7 +256,8 @@ interface MediaDao {
     @Query(
         """
         UPDATE media_items
-        SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel, geocodeStatus = :geocodeStatus
+        SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel,
+            locationLocale = :locationLocale, geocodeStatus = :geocodeStatus
         WHERE id = :id
         """,
     )
@@ -266,6 +267,7 @@ interface MediaDao {
         longitude: Double?,
         locationLabel: String?,
         geocodeStatus: Int,
+        locationLocale: String? = null,
     )
 
     /**
@@ -281,6 +283,7 @@ interface MediaDao {
                 longitude = update.longitude,
                 locationLabel = update.locationLabel,
                 geocodeStatus = update.geocodeStatus,
+                locationLocale = update.locationLocale,
             )
         }
     }
@@ -306,12 +309,19 @@ interface MediaDao {
     @Query("UPDATE media_items SET isTrashed = :isTrashed, trashedAtMillis = :trashedAtMillis WHERE id IN (:ids)")
     suspend fun updateTrashedByIds(ids: List<Long>, isTrashed: Boolean, trashedAtMillis: Long?)
 
-    @Query("UPDATE media_items SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel WHERE id = :id")
+    @Query(
+        """
+        UPDATE media_items
+        SET latitude = :latitude, longitude = :longitude, locationLabel = :locationLabel, locationLocale = :locationLocale
+        WHERE id = :id
+        """,
+    )
     suspend fun updateLocationMetadata(
         id: Long,
         latitude: Double?,
         longitude: Double?,
         locationLabel: String?,
+        locationLocale: String? = null,
     )
 
     @Transaction
@@ -362,6 +372,7 @@ interface MediaDao {
                         latitude = if (fileModified) null else item.latitude ?: prev?.latitude,
                         longitude = if (fileModified) null else item.longitude ?: prev?.longitude,
                         locationLabel = if (fileModified) null else item.locationLabel ?: prev?.locationLabel,
+                        locationLocale = if (fileModified) null else item.locationLocale ?: prev?.locationLocale,
                         trashedAtMillis = resolvedTrashedAt,
                         geocodeStatus = if (fileModified) {
                             MediaItem.GEOCODE_UNCHECKED

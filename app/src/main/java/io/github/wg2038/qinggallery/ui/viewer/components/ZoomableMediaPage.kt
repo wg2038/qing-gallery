@@ -475,12 +475,19 @@ fun ZoomableMediaPage(
             .pointerInput(media.id, media.mediaType) {
                 detectTapGestures(
                     onPress = {
+                        var released = false
                         try {
-                            tryAwaitRelease()
+                            released = tryAwaitRelease()
                         } finally {
                             if (motionHoldActive) {
                                 motionHoldActive = false
                                 latestMotionEnd()
+                            }
+                            // If the hold turned into a drag or was cancelled, detectTapGestures
+                            // will not invoke onTap; clear the suppression flag now so the next
+                            // single tap is not swallowed.
+                            if (!released) {
+                                suppressTapAfterHold = false
                             }
                         }
                     },

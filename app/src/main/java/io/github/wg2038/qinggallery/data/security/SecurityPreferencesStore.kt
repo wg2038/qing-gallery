@@ -99,6 +99,30 @@ class SecurityPreferencesStore(
     }
 
     /**
+     * If the persisted lockout belongs to a previous boot, re-anchors it to the
+     * current boot's monotonic clock and persists the updated deadlines so the
+     * UI countdown and subsequent [verifyPin] calls share one cooldown instead
+     * of restarting the full lockout a second time when the user submits a PIN
+     * after waiting out the countdown.
+     */
+    suspend fun reanchorLockoutIfFromPreviousBoot(
+        nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
+    ): PinAttemptState = pinMutex.withLock {
+        val attemptState = dataStore.data.first().toAttemptState()
+        if (!PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
+            return@withLock attemptState
+        }
+        val reanchored = PinAttemptPolicy.reanchorAfterReboot(
+            state = attemptState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        )
+        persistAttemptState(reanchored)
+        reanchored
+    }
+
+    /**
      * Verifies [pin] against the stored credential while enforcing the failure throttle.
      */
     suspend fun verifyPin(

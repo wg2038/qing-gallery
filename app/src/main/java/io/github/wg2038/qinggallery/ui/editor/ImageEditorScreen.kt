@@ -202,7 +202,9 @@ fun ImageEditorScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitConfirm by remember { mutableStateOf(false) }
     val requestExit: () -> Unit = {
-        if (state.hasAnyEdits) showExitConfirm = true else onNavigateBack()
+        if (!state.isSaving) {
+            if (state.hasAnyEdits) showExitConfirm = true else onNavigateBack()
+        }
     }
 
     // System back and the toolbar arrow share the same gate so an edit is never dropped silently.
@@ -236,15 +238,16 @@ fun ImageEditorScreen(
                             state.strokes.isNotEmpty() ||
                             state.redoStrokes.isNotEmpty(),
                         showUndoRedo = state.strokes.isNotEmpty() || state.redoStrokes.isNotEmpty(),
-                        undoEnabled = state.strokes.isNotEmpty(),
-                        redoEnabled = state.redoStrokes.isNotEmpty(),
-                        onUndo = { viewModel.onIntent(ImageEditorIntent.UndoStroke) },
-                        onRedo = { viewModel.onIntent(ImageEditorIntent.RedoStroke) },
-                        onReset = { viewModel.onIntent(ImageEditorIntent.ResetAllEdits) },
+                        undoEnabled = state.strokes.isNotEmpty() && !state.isSaving,
+                        redoEnabled = state.redoStrokes.isNotEmpty() && !state.isSaving,
+                        onUndo = { if (!state.isSaving) viewModel.onIntent(ImageEditorIntent.UndoStroke) },
+                        onRedo = { if (!state.isSaving) viewModel.onIntent(ImageEditorIntent.RedoStroke) },
+                        onReset = { if (!state.isSaving) viewModel.onIntent(ImageEditorIntent.ResetAllEdits) },
                     )
                 },
                 navigationIcon = {
                     FilledTonalIconButton(
+                        enabled = !state.isSaving,
                         onClick = requestExit,
                         modifier = Modifier.size(44.dp),
                     ) {
@@ -281,8 +284,9 @@ fun ImageEditorScreen(
             // Reserved from the first frame: mounting the panel only after the decode finished used
             // to shrink the canvas and shove the photo upward, which read as a hard jump.
             if (state.selectedMedia != null || initialPreviewUri != null) {
+                val controlsBlocked = state.isLoading || state.isSaving
                 val panelAlpha by animateFloatAsState(
-                    targetValue = if (state.isLoading) 0.45f else 1f,
+                    targetValue = if (controlsBlocked) 0.45f else 1f,
                     animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "editor_panel_alpha",
                 )
@@ -291,7 +295,7 @@ fun ImageEditorScreen(
                     onIntent = viewModel::onIntent,
                     modifier = Modifier
                         .alpha(panelAlpha)
-                        .then(if (state.isLoading) Modifier.editorInputBlocker() else Modifier),
+                        .then(if (controlsBlocked) Modifier.editorInputBlocker() else Modifier),
                 )
             }
         },
@@ -299,7 +303,8 @@ fun ImageEditorScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .then(if (state.isSaving) Modifier.editorInputBlocker() else Modifier),
         ) {
             when {
                 state.isLoading -> {

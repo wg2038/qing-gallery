@@ -117,15 +117,20 @@ object TileRegionCalculator {
     /**
      * Maps a displayed-orientation region back into raw unrotated decoder coordinates
      * for `BitmapRegionDecoder.decodeRegion`.
+     *
+     * Android EXIF orientation decomposes into horizontal flip (when [isFlipped] is true)
+     * followed by clockwise rotation by [rotationDegrees], so the inverse undoes rotation
+     * first and horizontal flip second.
      */
     fun mapDisplayedRectToRaw(
         displayed: RegionRequestSpec,
         rawWidth: Int,
         rawHeight: Int,
         rotationDegrees: Int,
+        isFlipped: Boolean = false,
     ): RegionRequestSpec {
         val normRot = ((rotationDegrees % 360) + 360) % 360
-        return when (normRot) {
+        val unrotated = when (normRot) {
             90 -> RegionRequestSpec(
                 left = displayed.top.coerceIn(0, rawWidth),
                 top = (rawHeight - displayed.right).coerceIn(0, rawHeight),
@@ -152,5 +157,13 @@ object TileRegionCalculator {
 
             else -> displayed
         }
+        if (!isFlipped) return unrotated
+        return RegionRequestSpec(
+            left = (rawWidth - unrotated.right).coerceIn(0, rawWidth),
+            top = unrotated.top,
+            right = (rawWidth - unrotated.left).coerceIn(0, rawWidth),
+            bottom = unrotated.bottom,
+            sampleSize = unrotated.sampleSize,
+        )
     }
 }

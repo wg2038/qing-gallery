@@ -79,4 +79,59 @@ class TileRegionCalculatorTest {
         assertEquals(3900, raw180.right)
         assertEquals(2800, raw180.bottom)
     }
+
+    @Test
+    fun `inverse mapping handles EXIF mirrored orientations accurately`() {
+        // ORIENTATION_FLIP_HORIZONTAL (rot=0, flipped=true) on 4000x3000
+        val flipH = TileRegionCalculator.mapDisplayedRectToRaw(
+            displayed = RegionRequestSpec(left = 100, top = 200, right = 600, bottom = 700, sampleSize = 1),
+            rawWidth = 4000,
+            rawHeight = 3000,
+            rotationDegrees = 0,
+            isFlipped = true,
+        )
+        assertEquals(3400, flipH.left)
+        assertEquals(200, flipH.top)
+        assertEquals(3900, flipH.right)
+        assertEquals(700, flipH.bottom)
+
+        // ORIENTATION_FLIP_VERTICAL (rot=180, flipped=true) on 4000x3000
+        val flipV = TileRegionCalculator.mapDisplayedRectToRaw(
+            displayed = RegionRequestSpec(left = 100, top = 200, right = 600, bottom = 700, sampleSize = 1),
+            rawWidth = 4000,
+            rawHeight = 3000,
+            rotationDegrees = 180,
+            isFlipped = true,
+        )
+        assertEquals(100, flipV.left)
+        assertEquals(2300, flipV.top)
+        assertEquals(600, flipV.right)
+        assertEquals(2800, flipV.bottom)
+
+        // ORIENTATION_TRANSPOSE (rot=270, flipped=true) on 4000x3000 -> displayed 3000x4000
+        val transpose = TileRegionCalculator.mapDisplayedRectToRaw(
+            displayed = RegionRequestSpec(left = 0, top = 0, right = 500, bottom = 1000, sampleSize = 1),
+            rawWidth = 4000,
+            rawHeight = 3000,
+            rotationDegrees = 270,
+            isFlipped = true,
+        )
+        assertEquals(0, transpose.left)
+        assertEquals(0, transpose.top)
+        assertEquals(1000, transpose.right)
+        assertEquals(500, transpose.bottom)
+
+        // ORIENTATION_TRANSVERSE (rot=90, flipped=true) on 4000x3000 -> displayed 3000x4000
+        val transverse = TileRegionCalculator.mapDisplayedRectToRaw(
+            displayed = RegionRequestSpec(left = 0, top = 0, right = 500, bottom = 1000, sampleSize = 1),
+            rawWidth = 4000,
+            rawHeight = 3000,
+            rotationDegrees = 90,
+            isFlipped = true,
+        )
+        assertEquals(3000, transverse.left)
+        assertEquals(2500, transverse.top)
+        assertEquals(4000, transverse.right)
+        assertEquals(3000, transverse.bottom)
+    }
 }

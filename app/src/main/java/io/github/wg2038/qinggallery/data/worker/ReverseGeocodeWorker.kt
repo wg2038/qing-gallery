@@ -76,12 +76,15 @@ class ReverseGeocodeWorker(
             mediaRepo.updateLocationScanResults(chunk)
         }
 
+        val appLocaleTag = LocationNormalizer.localeTag(appLocale)
+
         fun queueLocationWrite(
             id: Long,
             latitude: Double?,
             longitude: Double?,
             locationLabel: String?,
             geocodeStatus: Int,
+            locationLocale: String? = null,
         ) {
             pendingWrites += MediaLocationUpdate(
                 id = id,
@@ -89,6 +92,7 @@ class ReverseGeocodeWorker(
                 longitude = longitude,
                 locationLabel = locationLabel,
                 geocodeStatus = geocodeStatus,
+                locationLocale = locationLocale,
             )
         }
 
@@ -106,6 +110,7 @@ class ReverseGeocodeWorker(
                     longitude = null,
                     locationLabel = null,
                     geocodeStatus = MediaItem.GEOCODE_NO_GPS,
+                    locationLocale = null,
                 )
                 if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()
                 continue
@@ -114,7 +119,7 @@ class ReverseGeocodeWorker(
             val (lat, lon) = coords
             val existingLabel = item.locationLabel?.takeIf { it.isNotBlank() }
             val existingMatchesLanguage = existingLabel != null &&
-                LocationNormalizer.matchesLanguage(existingLabel, appLocale)
+                LocationNormalizer.matchesLanguage(existingLabel, appLocale, item.locationLocale)
             if (existingLabel != null && existingMatchesLanguage) {
                 queueLocationWrite(
                     id = item.id,
@@ -122,6 +127,7 @@ class ReverseGeocodeWorker(
                     longitude = lon,
                     locationLabel = existingLabel,
                     geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                    locationLocale = item.locationLocale ?: appLocaleTag,
                 )
                 resolvedInBatch++
                 if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()
@@ -146,6 +152,7 @@ class ReverseGeocodeWorker(
                     longitude = lon,
                     locationLabel = localizedLabel,
                     geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                    locationLocale = appLocaleTag,
                 )
                 resolvedInBatch++
             } else if (existingLabel != null) {
@@ -157,6 +164,7 @@ class ReverseGeocodeWorker(
                     longitude = lon,
                     locationLabel = existingLabel,
                     geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+                    locationLocale = item.locationLocale,
                 )
             } else {
                 stillNeedsReverse = true
@@ -166,6 +174,7 @@ class ReverseGeocodeWorker(
                     longitude = lon,
                     locationLabel = null,
                     geocodeStatus = MediaItem.GEOCODE_NEEDS_REVERSE,
+                    locationLocale = null,
                 )
             }
             if (pendingWrites.size >= LOCATION_WRITE_BATCH_SIZE) flushLocationWrites()

@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -55,7 +54,7 @@ fun AppLockOverlay(
     pinAttemptState: Flow<PinAttemptState>,
     onVerifyPin: suspend (String) -> PinVerificationResult,
     onBiometricUnlocked: () -> Unit,
-    isAtRootDestination: State<Boolean>,
+    onReanchorLockout: suspend () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -102,16 +101,20 @@ fun AppLockOverlay(
     // deadline only ever extends the locally shown countdown, never shortens it.
     LaunchedEffect(pinAttemptState) {
         pinAttemptState.collect { state ->
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (PinAttemptPolicy.isFromPreviousBoot(state, nowElapsed)) {
+                onReanchorLockout()
+            }
             val remaining = PinAttemptPolicy.remainingLockoutMillis(
                 state = state,
                 nowMillis = System.currentTimeMillis(),
-                nowElapsedMillis = SystemClock.elapsedRealtime(),
+                nowElapsedMillis = nowElapsed,
             )
             if (remaining > 0L) {
-                val untilElapsed = SystemClock.elapsedRealtime() + remaining
+                val untilElapsed = nowElapsed + remaining
                 if (untilElapsed > lockoutUntilElapsedMillis) {
                     lockoutUntilElapsedMillis = untilElapsed
-                    nowElapsedMillis = SystemClock.elapsedRealtime()
+                    nowElapsedMillis = nowElapsed
                 }
             }
         }
@@ -222,14 +225,14 @@ fun AppLockOverlay(
             }
         }
 
-        // Allow Android 14+ predictive Back-to-Home when at a root destination;
-        // only intercept when deeper routes sit underneath so backstack isn't mutated while locked.
-        // Inside the Dialog this BackHandler intercepts Back without dismissing
-        // the Dialog or mutating the underlying route stack.
-        RootDestinationBackHandler(
-            isAtRootDestination = isAtRootDestination,
-            onBack = { activity?.moveTaskToBack(true) },
-        )
+        // Inside a non-dismissible Dialog, DialogWrapper owns its own back dispatcher
+        // and swallows Back when no enabled BackHandler is registered. Keep BackHandler
+        // unconditionally enabled so pressing Back at any destination (including root)
+        // backgrounds the app cleanly without dismissing the lock shield or mutating
+        // the underlying navigation back stack.
+        BackHandler(enabled = true) {
+            activity?.moveTaskToBack(true)
+        }
 
         Box(
             modifier = Modifier
@@ -271,17 +274,4 @@ fun AppLockOverlay(
             )
         }
     }
-}
-
-/**
- * Reads the root-destination flag in its own tiny scope so a navigation change only recomposes this
- * back handler instead of the whole lock overlay (and the activity content above it).
- */
-@Composable
-private fun RootDestinationBackHandler(
-    isAtRootDestination: State<Boolean>,
-    onBack: () -> Unit,
-) {
-    val atRoot = isAtRootDestination.value
-    BackHandler(enabled = !atRoot, onBack = onBack)
 }

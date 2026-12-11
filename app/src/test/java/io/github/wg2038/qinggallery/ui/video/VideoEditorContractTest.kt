@@ -248,4 +248,31 @@ class VideoEditorContractTest {
         assertEquals(0, odd.first % 2)
         assertEquals(0, odd.second % 2)
     }
+
+    @Test
+    fun `resolveDisplayedVideoSize swaps axes for 90 and 270 degree container rotation`() {
+        assertEquals(3840 to 2160, resolveDisplayedVideoSize(3840, 2160, 0))
+        assertEquals(2160 to 3840, resolveDisplayedVideoSize(3840, 2160, 90))
+        assertEquals(3840 to 2160, resolveDisplayedVideoSize(3840, 2160, 180))
+        assertEquals(2160 to 3840, resolveDisplayedVideoSize(3840, 2160, 270))
+        assertEquals(2160 to 3840, resolveDisplayedVideoSize(3840, 2160, -90))
+        assertEquals(0 to 0, resolveDisplayedVideoSize(0, 0, 90))
+
+        // End-to-end: a portrait 4K video encoded as 3840x2160 with 90° rotation
+        // must resize to 1080x1920 (portrait), never 1920x1080 (landscape).
+        val (displayW, displayH) = resolveDisplayedVideoSize(3840, 2160, 90)
+        assertEquals(
+            1080 to 1920,
+            resolveVideoExportSize(displayW, displayH, 0, VideoExportResolution.FULL_HD_1080P),
+        )
+        assertEquals(
+            720 to 1280,
+            resolveVideoExportSize(displayW, displayH, 0, VideoExportResolution.HD_720P),
+        )
+        // Rotating that portrait video by 90° in the editor yields landscape 1920x1080.
+        assertEquals(
+            1920 to 1080,
+            resolveVideoExportSize(displayW, displayH, 1, VideoExportResolution.FULL_HD_1080P),
+        )
+    }
 }

@@ -154,6 +154,13 @@ class MediaStoreScanner(
             if (mediaType == MediaType.VIDEO) "video/*" else "image/*"
         }
 
+        val rawWidth = safeInt(idx.width)
+        val rawHeight = safeInt(idx.height)
+        val orientation = safeInt(idx.orientation)
+        val swapDimensions = ((orientation % 180) + 180) % 180 != 0
+        val displayWidth = if (swapDimensions) rawHeight else rawWidth
+        val displayHeight = if (swapDimensions) rawWidth else rawHeight
+
         return MediaItem(
             id = id,
             contentUri = contentUri,
@@ -164,8 +171,8 @@ class MediaStoreScanner(
             dateAddedSeconds = safeLong(idx.dateAdded),
             dateModifiedSeconds = safeLong(idx.dateModified),
             sizeBytes = safeLong(idx.size),
-            width = safeInt(idx.width),
-            height = safeInt(idx.height),
+            width = displayWidth,
+            height = displayHeight,
             durationMillis = safeLong(idx.duration),
             bucketId = safeLong(idx.bucketId),
             bucketName = safeString(idx.bucketName).ifBlank { "Device" },
@@ -195,6 +202,7 @@ class MediaStoreScanner(
         val size = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
         val width = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
         val height = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
+        val orientation = cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION)
         val duration = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
         val bucketId = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_ID)
         val bucketName = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
@@ -224,6 +232,7 @@ class MediaStoreScanner(
             MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.WIDTH,
             MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.ORIENTATION,
             MediaStore.MediaColumns.DURATION,
             MediaStore.MediaColumns.BUCKET_ID,
             MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,

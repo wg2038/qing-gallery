@@ -12,7 +12,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
     entities = [
         MediaEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class QingDatabase : RoomDatabase() {

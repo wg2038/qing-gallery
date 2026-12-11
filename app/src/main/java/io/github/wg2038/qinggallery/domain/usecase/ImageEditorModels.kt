@@ -204,65 +204,37 @@ data class NormalizedCropRect(
                 CropHandle.TOP_EDGE, CropHandle.BOTTOM_EDGE -> {
                     // Base size comes from the original rect: the free-mode pass above already
                     // moved the dragged edge, so deriving from the mutated vars would double-count.
-                    val maxH = if (handle == CropHandle.TOP_EDGE) b else 1f - t
+                    val maxH = (if (handle == CropHandle.TOP_EDGE) b else 1f - t).coerceIn(MIN_SPAN, 1f)
                     val centreX = (l + r) / 2f
-                    val maxW = minOf(centreX * 2f, (1f - centreX) * 2f).coerceAtLeast(MIN_SPAN)
-                    val minW = minOf(maxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
-                    val minH = minOf(maxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
-                    var targetH = ((bottom - top) + if (handle == CropHandle.TOP_EDGE) -dyFraction else dyFraction)
-                        .coerceIn(minH, maxH)
-                    var targetW = targetH * normRatio
-                    if (targetW > maxW) {
-                        targetW = maxW
-                        targetH = targetW / normRatio
-                    }
-                    targetW = targetW.coerceIn(minW, maxW)
-                    targetH = targetW / normRatio
-                    if (targetH > maxH) {
-                        targetH = maxH
-                        targetW = targetH * normRatio
-                    }
-                    if (targetH < minH) {
-                        targetH = minH
-                        targetW = targetH * normRatio
-                    }
-                    l = (centreX - targetW / 2f).coerceIn(0f, 1f - minW)
-                    r = l + targetW
+                    val maxW = minOf(centreX * 2f, (1f - centreX) * 2f).coerceIn(MIN_SPAN, 1f)
+                    val effectiveMaxH = minOf(maxH, maxW / normRatio)
+                    val effectiveMinH = minOf(effectiveMaxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
+                    val targetH = ((bottom - top) + if (handle == CropHandle.TOP_EDGE) -dyFraction else dyFraction)
+                        .coerceIn(effectiveMinH, effectiveMaxH)
+                    val targetW = (targetH * normRatio).coerceAtMost(maxW).coerceAtMost(1f)
+                    l = (centreX - targetW / 2f).coerceIn(0f, (1f - targetW).coerceAtLeast(0f))
+                    r = (l + targetW).coerceAtMost(1f)
                     if (handle == CropHandle.TOP_EDGE) {
-                        t = (b - targetH).coerceIn(0f, b - minH)
+                        t = (b - targetH).coerceIn(0f, (b - effectiveMinH).coerceAtLeast(0f))
                     } else {
-                        b = (t + targetH).coerceIn(t + minH, 1f)
+                        b = (t + targetH).coerceIn((t + effectiveMinH).coerceAtMost(1f), 1f)
                     }
                 }
                 CropHandle.LEFT_EDGE, CropHandle.RIGHT_EDGE -> {
-                    val maxW = if (handle == CropHandle.LEFT_EDGE) r else 1f - l
+                    val maxW = (if (handle == CropHandle.LEFT_EDGE) r else 1f - l).coerceIn(MIN_SPAN, 1f)
                     val centreY = (t + b) / 2f
-                    val maxH = minOf(centreY * 2f, (1f - centreY) * 2f).coerceAtLeast(MIN_SPAN)
-                    val minW = minOf(maxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
-                    val minH = minOf(maxH, maxOf(MIN_SPAN, MIN_SPAN / normRatio))
-                    var targetW = ((right - left) + if (handle == CropHandle.LEFT_EDGE) -dxFraction else dxFraction)
-                        .coerceIn(minW, maxW)
-                    var targetH = targetW / normRatio
-                    if (targetH > maxH) {
-                        targetH = maxH
-                        targetW = targetH * normRatio
-                    }
-                    targetH = targetH.coerceIn(minH, maxH)
-                    targetW = targetH * normRatio
-                    if (targetW > maxW) {
-                        targetW = maxW
-                        targetH = targetW / normRatio
-                    }
-                    if (targetW < minW) {
-                        targetW = minW
-                        targetH = targetW / normRatio
-                    }
-                    t = (centreY - targetH / 2f).coerceIn(0f, 1f - minH)
-                    b = t + targetH
+                    val maxH = minOf(centreY * 2f, (1f - centreY) * 2f).coerceIn(MIN_SPAN, 1f)
+                    val effectiveMaxW = minOf(maxW, maxH * normRatio)
+                    val effectiveMinW = minOf(effectiveMaxW, maxOf(MIN_SPAN, MIN_SPAN * normRatio))
+                    val targetW = ((right - left) + if (handle == CropHandle.LEFT_EDGE) -dxFraction else dxFraction)
+                        .coerceIn(effectiveMinW, effectiveMaxW)
+                    val targetH = (targetW / normRatio).coerceAtMost(maxH).coerceAtMost(1f)
+                    t = (centreY - targetH / 2f).coerceIn(0f, (1f - targetH).coerceAtLeast(0f))
+                    b = (t + targetH).coerceAtMost(1f)
                     if (handle == CropHandle.LEFT_EDGE) {
-                        l = (r - targetW).coerceIn(0f, r - minW)
+                        l = (r - targetW).coerceIn(0f, (r - effectiveMinW).coerceAtLeast(0f))
                     } else {
-                        r = (l + targetW).coerceIn(l + minW, 1f)
+                        r = (l + targetW).coerceIn((l + effectiveMinW).coerceAtMost(1f), 1f)
                     }
                 }
                 CropHandle.MOVE -> Unit

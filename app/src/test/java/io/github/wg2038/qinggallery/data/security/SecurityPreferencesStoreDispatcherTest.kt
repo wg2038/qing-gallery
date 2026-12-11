@@ -124,4 +124,56 @@ class SecurityPreferencesStoreDispatcherTest {
             hashDispatcher.shutdown()
         }
     }
+
+    @Test
+    fun `reanchoring after reboot avoids a second full lockout when the cooldown expires`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val hashDispatcher = CountingDispatcher()
+        try {
+            val store = SecurityPreferencesStore(context, hashDispatcher)
+            runBlocking {
+                assertTrue(store.saveNewPin("1234"))
+
+                // Exhaust the 5 free attempts at high uptime (10 hours) to start a 10s lockout.
+                val preRebootWall = 1_000_000L
+                val preRebootElapsed = 36_000_000L
+                repeat(4) {
+                    val res = store.verifyPin("9999", preRebootWall, preRebootElapsed)
+                    assertTrue(res is PinVerificationResult.WrongPin)
+                }
+                val lockoutResult = store.verifyPin("9999", preRebootWall, preRebootElapsed)
+                assertTrue(lockoutResult is PinVerificationResult.LockedOut)
+
+                // Device reboots: elapsedRealtime resets to 5_000L.
+                // AppLockManager / AppLockOverlay re-anchors once on startup.
+                val postRebootWall = preRebootWall + 60_000L
+                val postRebootElapsed = 5_000L
+                val reanchored = store.reanchorLockoutIfFromPreviousBoot(
+                    nowMillis = postRebootWall,
+                    nowElapsedMillis = postRebootElapsed,
+                )
+                assertEquals(postRebootElapsed, reanchored.lockoutStartedElapsedMillis)
+                assertEquals(postRebootElapsed + 10_000L, reanchored.lockoutUntilElapsedMillis)
+
+                // Submitting the correct PIN while still inside the re-anchored 10s window is blocked.
+                val stillLocked = store.verifyPin(
+                    pin = "1234",
+                    nowMillis = postRebootWall + 5_000L,
+                    nowElapsedMillis = postRebootElapsed + 5_000L,
+                )
+                assertTrue(stillLocked is PinVerificationResult.LockedOut)
+
+                // Once the single 10s cooldown finishes, submitting the correct PIN unlocks
+                // immediately instead of triggering a second 10s lockout.
+                val unlocked = store.verifyPin(
+                    pin = "1234",
+                    nowMillis = postRebootWall + 10_001L,
+                    nowElapsedMillis = postRebootElapsed + 10_001L,
+                )
+                assertTrue(unlocked is PinVerificationResult.Success)
+            }
+        } finally {
+            hashDispatcher.shutdown()
+        }
+    }
 }

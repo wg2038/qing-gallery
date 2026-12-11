@@ -92,4 +92,34 @@ class StartupReadinessAndAppLockTest {
         assertFalse(manager.isAppLocked.value)
         assertEquals(false, manager.privacySettings.value.appLockEnabled)
     }
+
+    @Test
+    fun `appLockManager reanchors previous-boot lockout on startup readiness`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = SecurityPreferencesStore(context)
+        assertTrue(store.saveNewPin("1234"))
+        store.setAppLockEnabled(true)
+
+        // Simulate a lockout recorded at an uptime far higher than current Robolectric elapsedRealtime.
+        repeat(5) {
+            store.verifyPin(
+                pin = "9999",
+                nowMillis = 1_000_000L,
+                nowElapsedMillis = 36_000_000L,
+            )
+        }
+        val beforeInit = store.pinAttemptState.first()
+        assertEquals(36_000_000L, beforeInit.lockoutStartedElapsedMillis)
+
+        val manager = AppLockManager(store, backgroundScope)
+        assertTrue(manager.isLockStateReady.first { it })
+        assertTrue(manager.isAppLocked.value)
+
+        val afterInit = store.pinAttemptState.first()
+        assertTrue(afterInit.lockoutStartedElapsedMillis < 36_000_000L)
+        assertEquals(
+            afterInit.lockoutStartedElapsedMillis + afterInit.lockoutDurationMillis,
+            afterInit.lockoutUntilElapsedMillis,
+        )
+    }
 }

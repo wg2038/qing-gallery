@@ -54,6 +54,7 @@ data class MediaItem(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationLabel: String? = null,
+    val locationLocale: String? = null,
     val trashedAtMillis: Long? = null,
     val geocodeStatus: Int = GEOCODE_UNCHECKED,
 ) {
@@ -99,6 +100,7 @@ data class MediaLocationUpdate(
     val longitude: Double?,
     val locationLabel: String?,
     val geocodeStatus: Int,
+    val locationLocale: String? = null,
 )
 
 /**

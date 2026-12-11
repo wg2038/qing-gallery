@@ -171,22 +171,30 @@ fun TimelineFastScroller(
         }
     }
 
+    val latestSections by rememberUpdatedState(sections)
+    val latestTotalEntriesCount by rememberUpdatedState(totalEntriesCount)
+    val latestGridIndexOffset by rememberUpdatedState(gridIndexOffset)
+    val latestMaxScrollIndexState by rememberUpdatedState(maxScrollIndexState)
+    val latestUsableHeightProvider by rememberUpdatedState(usableHeightProvider)
+    val latestThumbOffsetYProvider by rememberUpdatedState(thumbOffsetYProvider)
+
     fun updateDragFraction(pointerY: Float) {
-        val f = ((pointerY - topPaddingPx - thumbHeightPx / 2f) / usableHeightProvider())
+        val f = ((pointerY - topPaddingPx - thumbHeightPx / 2f) / latestUsableHeightProvider())
             .coerceIn(0f, 1f)
         dragFractionState.floatValue = f
-        val maxScrollIndex = maxScrollIndexState.value
+        val entryCount = latestTotalEntriesCount
+        val maxScrollIndex = latestMaxScrollIndexState.value
         val targetEntryIndex = if (f >= 0.995f) {
-            (totalEntriesCount - 1).coerceAtLeast(0)
+            (entryCount - 1).coerceAtLeast(0)
         } else {
-            (f * maxScrollIndex).roundToInt().coerceIn(0, (totalEntriesCount - 1).coerceAtLeast(0))
+            (f * maxScrollIndex).roundToInt().coerceIn(0, (entryCount - 1).coerceAtLeast(0))
         }
-        val sectionIdx = sections.indexOfLast { it.entryIndex <= targetEntryIndex }.coerceAtLeast(0)
+        val sectionIdx = latestSections.indexOfLast { it.entryIndex <= targetEntryIndex }.coerceAtLeast(0)
         if (sectionIdx != lastHapticSectionIndex) {
             lastHapticSectionIndex = sectionIdx
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
-        scrollTargetChannel.trySend(targetEntryIndex + gridIndexOffset)
+        scrollTargetChannel.trySend(targetEntryIndex + latestGridIndexOffset)
     }
 
     Box(
@@ -232,7 +240,7 @@ fun TimelineFastScroller(
                         .onGloballyPositioned { coords ->
                             thumbCoords = coords
                         }
-                        .pointerInput(sections, totalEntriesCount, gridIndexOffset) {
+                        .pointerInput(Unit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
@@ -247,7 +255,7 @@ fun TimelineFastScroller(
                                     return if (track != null && thumb != null && track.isAttached && thumb.isAttached) {
                                         track.localPositionOf(thumb, localPos).y
                                     } else {
-                                        thumbOffsetYProvider().toFloat() + localPos.y
+                                        latestThumbOffsetYProvider().toFloat() + localPos.y
                                     }
                                 }
 

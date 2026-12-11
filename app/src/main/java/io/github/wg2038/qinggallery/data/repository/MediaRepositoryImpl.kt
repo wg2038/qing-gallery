@@ -310,12 +310,18 @@ class MediaRepositoryImpl(
         longitude: Double?,
         locationLabel: String?,
     ) {
+        val resolvedLocale = if (!locationLabel.isNullOrBlank()) {
+            io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer.localeTag(java.util.Locale.getDefault())
+        } else {
+            null
+        }
         withContext(dispatchers.io) {
             mediaDao.updateLocationMetadata(
                 id = id,
                 latitude = latitude,
                 longitude = longitude,
                 locationLabel = locationLabel,
+                locationLocale = resolvedLocale,
             )
         }
     }

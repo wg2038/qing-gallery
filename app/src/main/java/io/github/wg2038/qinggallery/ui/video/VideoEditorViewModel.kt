@@ -485,18 +485,28 @@ class VideoEditorViewModel(
         )
         val hasVisualEdits = currentState.hasVisualEdits
         val trimOnly = currentState.isTrimOnlyExport
-        val exportSize = resolveVideoExportSize(
-            sourceWidth = media.width,
-            sourceHeight = media.height,
-            rotationQuarterTurns = currentState.rotationQuarterTurns,
-            resolution = currentState.exportResolution,
-        )
+        val rotationQuarterTurns = currentState.rotationQuarterTurns
+        val exportResolution = currentState.exportResolution
         setState { copy(isExportingVideo = true, exportProgressPercent = 0) }
         sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
         exportJob = viewModelScope.launch(dispatchers.main) {
             var tempOut: File? = null
             try {
+                val sourceUri = media.contentUri.toUri()
+                val (displayWidth, displayHeight) = withContext(dispatchers.io) {
+                    probeDisplayedVideoSize(
+                        sourceUri = sourceUri,
+                        fallbackWidth = media.width,
+                        fallbackHeight = media.height,
+                    )
+                }
+                val exportSize = resolveVideoExportSize(
+                    sourceWidth = displayWidth,
+                    sourceHeight = displayHeight,
+                    rotationQuarterTurns = rotationQuarterTurns,
+                    resolution = exportResolution,
+                )
                 val outputFile = withContext(dispatchers.io) {
                     val exportDir = File(appContext.cacheDir, "video_export").apply { mkdirs() }
                     File(exportDir, "trim_${System.currentTimeMillis()}.mp4").also { output ->
@@ -551,6 +561,41 @@ class VideoEditorViewModel(
                 }
                 setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
             }
+        }
+    }
+
+    /**
+     * Probes the video container for its encoded dimensions and rotation metadata
+     * so portrait videos (e.g. 3840x2160 with 90°/270° rotation) always resize
+     * against their display-oriented axes even when cached Room rows predate
+     * orientation normalization.
+     */
+    private fun probeDisplayedVideoSize(
+        sourceUri: Uri,
+        fallbackWidth: Int,
+        fallbackHeight: Int,
+    ): Pair<Int, Int> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(appContext, sourceUri)
+            val rawW = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH,
+            )?.toIntOrNull() ?: 0
+            val rawH = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+            )?.toIntOrNull() ?: 0
+            if (rawW > 0 && rawH > 0) {
+                val rotation = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION,
+                )?.toIntOrNull() ?: 0
+                resolveDisplayedVideoSize(rawW, rawH, rotation)
+            } else {
+                fallbackWidth to fallbackHeight
+            }
+        } catch (_: Exception) {
+            fallbackWidth to fallbackHeight
+        } finally {
+            runCatching { retriever.release() }
         }
     }
 
@@ -628,7 +673,7 @@ class VideoEditorViewModel(
             videoEffects += Presentation.createForWidthAndHeight(
                 targetWidth,
                 targetHeight,
-                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+                Presentation.LAYOUT_SCALE_TO_FIT,
             )
         }
 

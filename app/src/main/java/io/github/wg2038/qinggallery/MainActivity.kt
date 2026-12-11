@@ -135,12 +135,6 @@ class MainActivity : FragmentActivity() {
             }
 
             QingGalleryTheme(config = themeConfig) {
-                // Held as state and only read by the lock overlay's back handler: navigation inside
-                // the graph must not recompose the activity content (and the whole gallery with it).
-                val isAtRootDestination = remember { mutableStateOf(true) }
-                val onAtRootDestinationChanged = remember {
-                    { atRoot: Boolean -> isAtRootDestination.value = atRoot }
-                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -160,19 +154,20 @@ class MainActivity : FragmentActivity() {
                         ) {
                             QingNavGraph(
                                 appContainer = appContainer,
-                                onAtRootDestinationChanged = onAtRootDestinationChanged,
                             )
                         }
                         if (isAppLocked) {
                             AppLockOverlay(
                                 biometricEnabled = privacySettings.biometricEnabled,
                                 pinAttemptState = appContainer.securityPreferencesStore.pinAttemptState,
-                                isAtRootDestination = isAtRootDestination,
                                 onVerifyPin = { pin ->
                                     appContainer.appLockManager.verifyAndUnlockApp(pin)
                                 },
                                 onBiometricUnlocked = {
                                     appContainer.appLockManager.unlockAppViaBiometric()
+                                },
+                                onReanchorLockout = {
+                                    appContainer.securityPreferencesStore.reanchorLockoutIfFromPreviousBoot()
                                 },
                             )
                         }

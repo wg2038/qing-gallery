@@ -98,12 +98,21 @@ class MediaStoreScannerTest {
         assertEquals(MediaStore.MATCH_INCLUDE, matchArgs.single())
     }
 
-    private fun itemCursor(): MatrixCursor {
+    private fun itemCursor(
+        id: Long = 7L,
+        displayName: String = "IMG_7.jpg",
+        mimeType: String = "image/jpeg",
+        mediaType: Int = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
+        width: Int = 1_080,
+        height: Int = 1_920,
+        orientation: Int = 0,
+        duration: Long = 0L,
+    ): MatrixCursor {
         val cursor = MatrixCursor(MediaStoreScanner.PROJECTION)
         cursor.addRow(
             arrayOf<Any>(
-                7L, "IMG_7.jpg", "image/jpeg", MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE,
-                1_000L, 900L, 950L, 2_048L, 1_080, 1_920, 0L, 11L,
+                id, displayName, mimeType, mediaType,
+                1_000L, 900L, 950L, 2_048L, width, height, orientation, duration, 11L,
                 "Camera", "DCIM/Camera/", 0, 0,
             ),
         )
@@ -120,7 +129,46 @@ class MediaStoreScannerTest {
 
         assertNotNull(items)
         assertEquals(listOf(7L), items!!.map { it.id })
+        assertEquals(1_080, items[0].width)
+        assertEquals(1_920, items[0].height)
         assertEquals(1, queryCount.size)
+    }
+
+    @Test
+    fun `scanItems swaps width and height for 90 and 270 degree rotated media`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val queryCount = mutableListOf<Int>()
+        registerProvider(context, "media", queryCount) {
+            MatrixCursor(MediaStoreScanner.PROJECTION).apply {
+                addRow(
+                    arrayOf<Any>(
+                        10L, "VID_90.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
+                        1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 90, 5_000L, 11L,
+                        "Camera", "DCIM/Camera/", 0, 0,
+                    ),
+                )
+                addRow(
+                    arrayOf<Any>(
+                        11L, "VID_270.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
+                        1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 270, 5_000L, 11L,
+                        "Camera", "DCIM/Camera/", 0, 0,
+                    ),
+                )
+                addRow(
+                    arrayOf<Any>(
+                        12L, "VID_180.mp4", "video/mp4", MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO,
+                        1_000L, 900L, 950L, 4_096L, 3_840, 2_160, 180, 5_000L, 11L,
+                        "Camera", "DCIM/Camera/", 0, 0,
+                    ),
+                )
+            }
+        }
+
+        val items = MediaStoreScanner(context.contentResolver).scanItems(listOf(10L, 11L, 12L))!!
+        assertEquals(3, items.size)
+        assertEquals(2_160 to 3_840, items[0].width to items[0].height)
+        assertEquals(2_160 to 3_840, items[1].width to items[1].height)
+        assertEquals(3_840 to 2_160, items[2].width to items[2].height)
     }
 
     @Test

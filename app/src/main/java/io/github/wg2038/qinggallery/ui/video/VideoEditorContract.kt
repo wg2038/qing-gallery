@@ -82,6 +82,22 @@ enum class VideoExportResolution(val targetLongEdgePx: Int?) {
 }
 
 /**
+ * Converts encoded video pixel dimensions ([rawWidth] x [rawHeight]) and container
+ * rotation metadata ([rotationDegrees]) into display-oriented dimensions.
+ * Media3 Transformer applies container rotation before running `videoEffects`,
+ * so resize targets must be computed from display-oriented axes.
+ */
+fun resolveDisplayedVideoSize(
+    rawWidth: Int,
+    rawHeight: Int,
+    rotationDegrees: Int,
+): Pair<Int, Int> {
+    if (rawWidth <= 0 || rawHeight <= 0) return rawWidth to rawHeight
+    val swapAxes = ((rotationDegrees % 180) + 180) % 180 != 0
+    return if (swapAxes) rawHeight to rawWidth else rawWidth to rawHeight
+}
+
+/**
  * Resolves the post-rotation output size for [resolution], or null when no
  * `Presentation` resize is needed (original size, unknown source, or already
  * at/below the cap — never upscale). Dimensions are floored to even numbers

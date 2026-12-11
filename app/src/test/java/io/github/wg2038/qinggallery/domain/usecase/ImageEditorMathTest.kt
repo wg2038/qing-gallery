@@ -150,6 +150,49 @@ class ImageEditorMathTest {
     }
 
     @Test
+    fun `adjustedBy locked-aspect edge drags never exceed unit bounds near frame edges`() {
+        // Portrait 9:16 photo with 16:9 locked crop (normRatio ~= 3.16) placed near the right edge.
+        val nearRightEdge = NormalizedCropRect(left = 0.70f, top = 0.40f, right = 0.98f, bottom = 0.52f)
+        for (handle in listOf(CropHandle.TOP_EDGE, CropHandle.BOTTOM_EDGE)) {
+            for (dy in listOf(-0.5f, -0.1f, 0.1f, 0.5f)) {
+                val next = nearRightEdge.adjustedBy(
+                    handle = handle,
+                    dxFraction = 0f,
+                    dyFraction = dy,
+                    lockedAspect = 16f / 9f,
+                    imageAspect = 9f / 16f,
+                )
+                assertTrue("left out of bounds: $next", next.left in 0f..1f)
+                assertTrue("right out of bounds: $next", next.right in 0f..1f)
+                assertTrue("top out of bounds: $next", next.top in 0f..1f)
+                assertTrue("bottom out of bounds: $next", next.bottom in 0f..1f)
+                assertTrue("invalid width: $next", next.right > next.left)
+                assertTrue("invalid height: $next", next.bottom > next.top)
+            }
+        }
+
+        // Landscape 16:9 photo with 9:16 locked crop (normRatio ~= 0.316) placed near the bottom edge.
+        val nearBottomEdge = NormalizedCropRect(left = 0.40f, top = 0.70f, right = 0.52f, bottom = 0.98f)
+        for (handle in listOf(CropHandle.LEFT_EDGE, CropHandle.RIGHT_EDGE)) {
+            for (dx in listOf(-0.5f, -0.1f, 0.1f, 0.5f)) {
+                val next = nearBottomEdge.adjustedBy(
+                    handle = handle,
+                    dxFraction = dx,
+                    dyFraction = 0f,
+                    lockedAspect = 9f / 16f,
+                    imageAspect = 16f / 9f,
+                )
+                assertTrue("left out of bounds: $next", next.left in 0f..1f)
+                assertTrue("right out of bounds: $next", next.right in 0f..1f)
+                assertTrue("top out of bounds: $next", next.top in 0f..1f)
+                assertTrue("bottom out of bounds: $next", next.bottom in 0f..1f)
+                assertTrue("invalid width: $next", next.right > next.left)
+                assertTrue("invalid height: $next", next.bottom > next.top)
+            }
+        }
+    }
+
+    @Test
     fun `adjustedBy locked corner drag uses the larger axis and preserves ratio at minimum span`() {
         val initial = NormalizedCropRect(0.2f, 0.2f, 0.6f, 0.6f)
         // Vertical delta dominates (0.2 vs 0.02): height drives the scale, so

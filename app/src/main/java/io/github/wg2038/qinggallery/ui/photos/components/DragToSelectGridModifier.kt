@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -194,18 +195,12 @@ fun Modifier.dragToSelectTimeline(
                 updateSelectionAt(change.position)
 
                 val viewportHeight = gridState.layoutInfo.viewportSize.height.toFloat()
-                val edgeZone = 140f
-                autoScrollSpeed = when {
-                    change.position.y < edgeZone -> {
-                        -((edgeZone - change.position.y) / edgeZone) * 28f
-                    }
-
-                    change.position.y > viewportHeight - edgeZone -> {
-                        ((change.position.y - (viewportHeight - edgeZone)) / edgeZone) * 28f
-                    }
-
-                    else -> 0f
-                }
+                autoScrollSpeed = computeDragAutoScrollSpeed(
+                    pointerY = change.position.y,
+                    viewportHeight = viewportHeight,
+                    edgeZonePx = 56.dp.toPx(),
+                    maxSpeedPx = 10.dp.toPx(),
+                )
 
                 if (autoScrollSpeed != 0f && autoScrollJob == null) {
                     autoScrollJob = coroutineScope.launch {
@@ -239,6 +234,35 @@ fun Modifier.dragToSelectTimeline(
             autoScrollJob?.cancel()
             autoScrollJob = null
         }
+    }
+}
+
+/**
+ * Computes the per-frame auto-scroll delta when dragging near the top or bottom edge of the grid.
+ * Both the edge zone and maximum speed are passed in density-scaled pixels, and the speed is
+ * clamped to `[-maxSpeedPx, +maxSpeedPx]` so dragging outside the viewport never accelerates
+ * unboundedly.
+ */
+internal fun computeDragAutoScrollSpeed(
+    pointerY: Float,
+    viewportHeight: Float,
+    edgeZonePx: Float,
+    maxSpeedPx: Float,
+): Float {
+    if (viewportHeight <= 0f || edgeZonePx <= 0f || maxSpeedPx <= 0f) return 0f
+    val effectiveEdge = min(edgeZonePx, viewportHeight / 2f)
+    return when {
+        pointerY < effectiveEdge -> {
+            val intensity = ((effectiveEdge - pointerY) / effectiveEdge).coerceIn(0f, 1f)
+            -intensity * maxSpeedPx
+        }
+
+        pointerY > viewportHeight - effectiveEdge -> {
+            val intensity = ((pointerY - (viewportHeight - effectiveEdge)) / effectiveEdge).coerceIn(0f, 1f)
+            intensity * maxSpeedPx
+        }
+
+        else -> 0f
     }
 }
 

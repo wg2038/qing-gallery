@@ -113,6 +113,38 @@ class LocationClusterAndNormalizerTest {
     }
 
     @Test
+    fun `persisted locationLocale prevents endless re-geocoding of overseas latin names in chinese`() {
+        assertEquals("zh-Hans", LocationNormalizer.localeTag(Locale.SIMPLIFIED_CHINESE))
+        assertEquals("zh-Hant", LocationNormalizer.localeTag(Locale.TRADITIONAL_CHINESE))
+        assertEquals("en", LocationNormalizer.localeTag(Locale.US))
+        assertEquals("ja", LocationNormalizer.localeTag(Locale.JAPAN))
+
+        // Overseas Latin place name resolved under Simplified Chinese must match zh-Hans.
+        assertTrue(
+            LocationNormalizer.matchesLanguage(
+                locationLabel = "Champs-Élysées · Paris",
+                locale = Locale.SIMPLIFIED_CHINESE,
+                locationLocale = "zh-Hans",
+            ),
+        )
+        // Switching to English or Traditional Chinese invalidates the stored zh-Hans locale tag.
+        assertTrue(
+            !LocationNormalizer.matchesLanguage(
+                locationLabel = "Champs-Élysées · Paris",
+                locale = Locale.US,
+                locationLocale = "zh-Hans",
+            ),
+        )
+        assertTrue(
+            !LocationNormalizer.matchesLanguage(
+                locationLabel = "Champs-Élysées · Paris",
+                locale = Locale.TRADITIONAL_CHINESE,
+                locationLocale = "zh-Hans",
+            ),
+        )
+    }
+
+    @Test
     fun `han detection drives the chinese geocoder retry`() {
         assertTrue(LocationNormalizer.hasHanCharacters("东莞市"))
         assertTrue(LocationNormalizer.hasHanCharacters("Dongguan · 广东"))
