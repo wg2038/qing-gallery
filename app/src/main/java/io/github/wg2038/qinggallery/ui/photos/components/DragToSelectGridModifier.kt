@@ -18,7 +18,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
@@ -31,81 +35,129 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-private const val PINCH_STEP_COOLDOWN_MS = 280L
-private const val PINCH_POST_STEP_DEADZONE = 0.05f
+private const val PINCH_STEP_COOLDOWN_MS = 120L
+private const val PINCH_POST_STEP_DEADZONE = 0.025f
 
 /**
- * Conflict-free two-finger pinch detector that leaves single-finger vertical scrolling untouched.
- * [onZoomDelta] returns `true` when a discrete column transition occurred so the detector can apply
- * a brief cooldown and post-step deadzone, preventing accidental double-jumps or interrupting
- * the reverse-spring settle animation.
+ * Conflict-free two-finger pinch detector backed by [ModifierNodeElement] (zero `Modifier.composed`
+ * allocation overhead). Leaves single-finger vertical scrolling untouched and locks the pinch
+ * [TransformOrigin] when the second finger lands so the scaled grid never jitters mid-pinch.
  */
 fun Modifier.timelinePinchZoom(
     enabled: Boolean,
     onZoomDelta: (zoom: Float, pivot: TransformOrigin) -> Boolean,
     onPinchEnd: () -> Unit,
-): Modifier = composed {
-    val latestOnZoomDelta by rememberUpdatedState(onZoomDelta)
-    val latestOnPinchEnd by rememberUpdatedState(onPinchEnd)
+): Modifier = this.then(
+    TimelinePinchZoomElement(
+        enabled = enabled,
+        onZoomDelta = onZoomDelta,
+        onPinchEnd = onPinchEnd,
+    ),
+)
 
-    if (!enabled) return@composed this
+private data class TimelinePinchZoomElement(
+    val enabled: Boolean,
+    val onZoomDelta: (zoom: Float, pivot: TransformOrigin) -> Boolean,
+    val onPinchEnd: () -> Unit,
+) : ModifierNodeElement<TimelinePinchZoomNode>() {
+    override fun create(): TimelinePinchZoomNode = TimelinePinchZoomNode(
+        enabled = enabled,
+        onZoomDelta = onZoomDelta,
+        onPinchEnd = onPinchEnd,
+    )
 
-    pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            var isPinching = false
-            var cooldownUntilMs = 0L
-            var awaitingClearDeltaAfterStep = false
-            var postStepAccumulated = 1f
+    override fun update(node: TimelinePinchZoomNode) {
+        node.enabled = enabled
+        node.onZoomDelta = onZoomDelta
+        node.onPinchEnd = onPinchEnd
+    }
 
-            do {
-                // Initial pass: a second pointer is claimed before LazyVerticalGrid's own scroll
-                // detector (Main pass) can keep dragging the grid between the two fingers.
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val pressedChanges = event.changes.filter { it.pressed }
-                if (pressedChanges.size >= 2) {
-                    isPinching = true
-                    event.changes.forEach { it.consume() }
-                    val zoom = event.calculateZoom()
-                    if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
-                        val now = SystemClock.uptimeMillis()
-                        if (now < cooldownUntilMs) {
-                            // Consume events during post-step settle without cancelling the spring.
-                        } else if (awaitingClearDeltaAfterStep) {
-                            postStepAccumulated = (postStepAccumulated * zoom).coerceIn(0.75f, 1.35f)
-                            if (abs(postStepAccumulated - 1f) >= PINCH_POST_STEP_DEADZONE) {
+    override fun InspectorInfo.inspectableProperties() {
+        name = "timelinePinchZoom"
+        properties["enabled"] = enabled
+    }
+}
+
+private class TimelinePinchZoomNode(
+    var enabled: Boolean,
+    var onZoomDelta: (zoom: Float, pivot: TransformOrigin) -> Boolean,
+    var onPinchEnd: () -> Unit,
+) : DelegatingNode() {
+    init {
+        delegate(
+            SuspendingPointerInputModifierNode {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var isPinching = false
+                    var lockedPivot: TransformOrigin? = null
+                    var cooldownUntilMs = 0L
+                    var awaitingClearDeltaAfterStep = false
+                    var postStepAccumulated = 1f
+
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (!enabled) {
+                            if (isPinching) {
+                                isPinching = false
+                                lockedPivot = null
+                                cooldownUntilMs = 0L
                                 awaitingClearDeltaAfterStep = false
-                                val pivot = computePinchPivot(pressedChanges, size)
-                                val stepped = latestOnZoomDelta(postStepAccumulated, pivot)
                                 postStepAccumulated = 1f
-                                if (stepped) {
-                                    cooldownUntilMs = now + PINCH_STEP_COOLDOWN_MS
-                                    awaitingClearDeltaAfterStep = true
+                                onPinchEnd()
+                            }
+                            continue
+                        }
+                        val pressedChanges = event.changes.filter { it.pressed }
+                        if (pressedChanges.size >= 2) {
+                            if (!isPinching) {
+                                isPinching = true
+                                // Lock the pivot once when the second finger lands so small finger
+                                // drift does not shift TransformOrigin and make the grid jump.
+                                lockedPivot = computePinchPivot(pressedChanges, size)
+                            }
+                            val activePivot = lockedPivot ?: computePinchPivot(pressedChanges, size)
+                            event.changes.forEach { it.consume() }
+                            val zoom = event.calculateZoom()
+                            if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
+                                val now = SystemClock.uptimeMillis()
+                                if (now < cooldownUntilMs) {
+                                    // Brief settle window after a discrete column step.
+                                } else if (awaitingClearDeltaAfterStep) {
+                                    postStepAccumulated = (postStepAccumulated * zoom).coerceIn(0.75f, 1.35f)
+                                    if (abs(postStepAccumulated - 1f) >= PINCH_POST_STEP_DEADZONE) {
+                                        awaitingClearDeltaAfterStep = false
+                                        val stepped = onZoomDelta(postStepAccumulated, activePivot)
+                                        postStepAccumulated = 1f
+                                        if (stepped) {
+                                            cooldownUntilMs = now + PINCH_STEP_COOLDOWN_MS
+                                            awaitingClearDeltaAfterStep = true
+                                        }
+                                    }
+                                } else {
+                                    val stepped = onZoomDelta(zoom, activePivot)
+                                    if (stepped) {
+                                        cooldownUntilMs = now + PINCH_STEP_COOLDOWN_MS
+                                        awaitingClearDeltaAfterStep = true
+                                        postStepAccumulated = 1f
+                                    }
                                 }
                             }
-                        } else {
-                            val pivot = computePinchPivot(pressedChanges, size)
-                            val stepped = latestOnZoomDelta(zoom, pivot)
-                            if (stepped) {
-                                cooldownUntilMs = now + PINCH_STEP_COOLDOWN_MS
-                                awaitingClearDeltaAfterStep = true
-                                postStepAccumulated = 1f
-                            }
+                        } else if (isPinching) {
+                            isPinching = false
+                            lockedPivot = null
+                            cooldownUntilMs = 0L
+                            awaitingClearDeltaAfterStep = false
+                            postStepAccumulated = 1f
+                            onPinchEnd()
                         }
-                    }
-                } else if (isPinching) {
-                    isPinching = false
-                    cooldownUntilMs = 0L
-                    awaitingClearDeltaAfterStep = false
-                    postStepAccumulated = 1f
-                    latestOnPinchEnd()
-                }
-            } while (event.changes.any { it.pressed })
+                    } while (event.changes.any { it.pressed })
 
-            if (isPinching) {
-                latestOnPinchEnd()
-            }
-        }
+                    if (isPinching) {
+                        onPinchEnd()
+                    }
+                }
+            },
+        )
     }
 }
 

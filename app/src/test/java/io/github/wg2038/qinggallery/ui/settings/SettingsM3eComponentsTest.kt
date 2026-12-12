@@ -42,6 +42,22 @@ class SettingsM3eComponentsTest {
     }
 
     @Test
+    fun `appearance group hides amoled row in light mode and preserves segmented corners`() {
+        val lightKeys = appearanceGroupKeys(showAmoled = false)
+        assertEquals(5, lightKeys.size)
+        assertTrue("appearance_amoled" !in lightKeys)
+        assertEquals(
+            SegmentedItemPosition.FIRST,
+            resolveSegmentedPosition(appearancePosition("appearance_dynamic_color", lightKeys), lightKeys.size),
+        )
+        assertEquals(
+            SegmentedItemPosition.LAST,
+            resolveSegmentedPosition(appearancePosition("appearance_language", lightKeys), lightKeys.size),
+        )
+        assertEquals(AppearanceGroupKeys, appearanceGroupKeys(showAmoled = true))
+    }
+
+    @Test
     fun `trash retention options normalize legacy values into 15, 30, or 60 days`() {
         assertEquals(15, normalizeTrashRetentionOption(7))
         assertEquals(15, normalizeTrashRetentionOption(15))

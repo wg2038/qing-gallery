@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +84,7 @@ import kotlinx.coroutines.delay
  * Automatically pauses when swiped off-screen or backgrounded, with mute, speed, and fine scrubber controls.
  */
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ViewerVideoPlayer(
     media: MediaItem,
@@ -90,6 +94,7 @@ fun ViewerVideoPlayer(
     showControls: Boolean,
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
+    videoContentModifier: Modifier = Modifier,
     isClosing: Boolean = false,
     preferThumbnailSurface: Boolean = false,
     sharedPlayerPending: Boolean = false,
@@ -139,6 +144,7 @@ fun ViewerVideoPlayer(
     val controlsVisible = isActivePage && !awaitingSharedPlayer && !isClosing && (showControls || isEnded)
 
     Box(modifier = modifier.fillMaxSize()) {
+        Box(modifier = videoContentModifier.fillMaxSize()) {
         // The cover stays in this slot for the page's whole composition life;
         // the player surface mounting below it must never recreate it (that
         // recreation was the one-frame flash on every page switch). It only
@@ -294,6 +300,7 @@ fun ViewerVideoPlayer(
             }
 
         }
+        }
 
         // Always mounted at the root: entering the player branch must not be
         // the moment the capsule first appears (a first-composition visible
@@ -308,7 +315,7 @@ fun ViewerVideoPlayer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                 .padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
         ) {
             // During the exit animation the player branch may already be

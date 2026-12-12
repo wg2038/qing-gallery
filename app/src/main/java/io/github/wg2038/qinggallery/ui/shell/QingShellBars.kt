@@ -59,7 +59,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -291,29 +297,43 @@ fun QingFloatingNavBar(
         // The pill is driven by hand instead of `animateFloatAsState` so the first measurement after
         // the shell re-enters composition snaps into place: a restored ALBUMS selection must not
         // slide in from x = 0 every time the user comes back from Settings.
-        val pillOffsetX = remember { Animatable(0f) }
-        val pillWidthPx = remember { Animatable(0f) }
+        // Single progress Animatable drives both offset and width in lockstep so there is no
+        // dual-Animatable drift or per-frame multi-coroutine overhead at 120Hz.
+        val pillProgress = remember { Animatable(1f) }
+        var pillStartBounds by remember { mutableStateOf<TabBounds?>(null) }
+        var pillTargetBounds by remember { mutableStateOf<TabBounds?>(null) }
         var hasInitializedPill by remember { mutableStateOf(false) }
-        // Non-overshooting spring: a bouncing offset would overshoot the tray edge and get clamped,
-        // squeezing the pill against the border while the width kept springing.
         val pillSpec = remember {
             spring<Float>(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        }
+        val maxRightBoundPx = remember(rowWidthPx, tabBounds.size, tabBounds.values.toList()) {
+            max(
+                rowWidthPx,
+                tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
             )
         }
 
         LaunchedEffect(selectedBounds) {
             val bounds = selectedBounds ?: return@LaunchedEffect
             if (!hasInitializedPill) {
-                pillOffsetX.snapTo(bounds.leftPx)
-                pillWidthPx.snapTo(bounds.widthPx)
+                pillStartBounds = bounds
+                pillTargetBounds = bounds
+                pillProgress.snapTo(1f)
                 hasInitializedPill = true
-            } else {
-                coroutineScope {
-                    launch { pillOffsetX.animateTo(bounds.leftPx, pillSpec) }
-                    launch { pillWidthPx.animateTo(bounds.widthPx, pillSpec) }
-                }
+            } else if (pillTargetBounds != bounds) {
+                val prevStart = pillStartBounds ?: bounds
+                val prevTarget = pillTargetBounds ?: bounds
+                val t = pillProgress.value.coerceIn(0f, 1f)
+                pillStartBounds = TabBounds(
+                    leftPx = lerp(prevStart.leftPx, prevTarget.leftPx, t),
+                    widthPx = lerp(prevStart.widthPx, prevTarget.widthPx, t),
+                )
+                pillTargetBounds = bounds
+                pillProgress.snapTo(0f)
+                pillProgress.animateTo(1f, pillSpec)
             }
         }
 
@@ -327,14 +347,13 @@ fun QingFloatingNavBar(
                     .padding(NavTrayPadding)
                     .drawBehind {
                         if (!hasInitializedPill) return@drawBehind
-                        val rawOffsetX = pillOffsetX.value
-                        val rawWidthPx = pillWidthPx.value
+                        val start = pillStartBounds ?: return@drawBehind
+                        val target = pillTargetBounds ?: return@drawBehind
+                        val t = pillProgress.value.coerceIn(0f, 1f)
+                        val rawOffsetX = lerp(start.leftPx, target.leftPx, t)
+                        val rawWidthPx = lerp(start.widthPx, target.widthPx, t)
                         val safeWidthPx = rawWidthPx.coerceAtLeast(0f)
                         if (safeWidthPx <= 0.5f) return@drawBehind
-                        val maxRightBoundPx = max(
-                            rowWidthPx,
-                            tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
-                        )
                         val maxOffsetX = (maxRightBoundPx - safeWidthPx).coerceAtLeast(0f)
                         val safeOffsetX = rawOffsetX.coerceIn(0f, maxOffsetX)
                         val top = ((size.height - innerHeightPx) * 0.5f).coerceAtLeast(0f)
@@ -367,7 +386,7 @@ fun QingFloatingNavBar(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            animationSpec = MotionScheme.expressive().defaultEffectsSpec(),
+                            animationSpec = MotionScheme.expressive().fastEffectsSpec(),
                             label = "nav_content_color",
                         )
 
@@ -385,8 +404,9 @@ fun QingFloatingNavBar(
                                 }
                                 .clip(QingShapeTokens.Pill)
                                 .semantics { this.selected = selected }
-                                .qingSpringPress(
-                                    pressedScale = 0.94f,
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
                                     role = Role.Tab,
                                     onClick = { onTabSelected(tab) },
                                 )
@@ -494,24 +514,44 @@ fun QingFloatingSearchButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.90f else 1f,
         animationSpec = MotionScheme.expressive().fastSpatialSpec(),
         label = "search_fab_scale",
     )
-    val cornerRadius by animateDpAsState(
+    val cornerRadiusState = animateDpAsState(
         targetValue = if (isPressed) 20.dp else 32.dp,
         animationSpec = MotionScheme.expressive().fastSpatialSpec(),
         label = "search_fab_corner",
     )
-    val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
+    val shape = remember(cornerRadiusState) {
+        object : Shape {
+            override fun createOutline(
+                size: Size,
+                layoutDirection: LayoutDirection,
+                density: Density,
+            ): Outline {
+                val radiusPx = with(density) { cornerRadiusState.value.coerceAtLeast(0.dp).toPx() }
+                return Outline.Rounded(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = size.width,
+                        bottom = size.height,
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    ),
+                )
+            }
+        }
+    }
 
     Surface(
         modifier = modifier
             .size(SearchFabSize)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                val s = pressScaleState.value
+                scaleX = s
+                scaleY = s
             }
             .clip(shape)
             .clickable(

@@ -45,11 +45,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -534,31 +536,34 @@ private fun KeepAliveTabLayer(
     surfaceColor: androidx.compose.ui.graphics.Color,
     content: @Composable () -> Unit,
 ) {
+    val latestIsActive by rememberUpdatedState(isActive)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(if (isActive) 1f else 0f)
+            // Keep the modifier chain structurally identical across tab switches so flipping
+            // isActive never detaches/re-attaches a full-screen pointerInput node on frame 1.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (!latestIsActive) {
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+            .drawWithContent {
+                if (alphaProvider() > 0.004f) {
+                    drawContent()
+                }
+            }
             .graphicsLayer {
                 alpha = alphaProvider()
                 translationX = translationXProvider()
             }
             .background(surfaceColor)
-            .then(
-                if (!isActive) {
-                    // Hidden layers stay composed for keep-alive; swallow their
-                    // touches in the Initial pass so taps on the visible tab's
-                    // blank areas cannot leak through to the invisible grid.
-                    Modifier.pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                            }
-                        }
-                    }.clearAndSetSemantics {}
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (!isActive) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         content()
     }

@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import android.opengl.GLES20
 import androidx.annotation.OptIn
 import androidx.core.graphics.createBitmap
@@ -134,6 +135,19 @@ class VideoEditorViewModel(
                 setState { copy(showMediaPicker = true) }
             }
             VideoEditorIntent.DismissMediaPicker -> setState { copy(showMediaPicker = false) }
+            is VideoEditorIntent.UpdateVideoDimensions -> {
+                if (intent.width > 0 && intent.height > 0 &&
+                    (currentState.resolvedDisplayWidth != intent.width ||
+                        currentState.resolvedDisplayHeight != intent.height)
+                ) {
+                    setState {
+                        copy(
+                            resolvedDisplayWidth = intent.width,
+                            resolvedDisplayHeight = intent.height,
+                        )
+                    }
+                }
+            }
             is VideoEditorIntent.UpdateDurationIfUnknown -> {
                 if (intent.durationMs > 0L && currentState.durationMs <= 0L) {
                     setState {
@@ -299,6 +313,8 @@ class VideoEditorViewModel(
                 isComparingOriginal = false,
                 activeTab = VideoEditorTab.TRIM,
                 timelineThumbnails = emptyList(),
+                resolvedDisplayWidth = 0,
+                resolvedDisplayHeight = 0,
                 isLoadingThumbnails = dur > 0L,
                 isLoading = false,
             )
@@ -418,69 +434,75 @@ class VideoEditorViewModel(
         viewModelScope.launch {
             val saved = withContext(dispatchers.io) {
                 val retriever = MediaMetadataRetriever()
-                val ownedFrames = mutableListOf<Bitmap>()
+                var working: Bitmap? = null
+                fun swapWorking(next: Bitmap) {
+                    val prev = working
+                    working = next
+                    if (prev != null && prev !== next && !prev.isRecycled) {
+                        prev.recycle()
+                    }
+                }
                 try {
                     retriever.setDataSource(appContext, media.contentUri.toUri())
                     val rawFrame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
                         ?: retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: return@withContext null
-                    ownedFrames += rawFrame
-                    var working = rawFrame
+                    working = rawFrame
                     if (rotationDeg != 0 || flip) {
+                        val current = working
                         val matrix = Matrix().apply {
                             if (flip) postScale(-1f, 1f)
                             if (rotationDeg != 0) postRotate(rotationDeg.toFloat())
                         }
                         val oriented = Bitmap.createBitmap(
-                            rawFrame,
+                            current,
                             0,
                             0,
-                            rawFrame.width,
-                            rawFrame.height,
+                            current.width,
+                            current.height,
                             matrix,
                             true,
                         )
-                        if (oriented !== working) ownedFrames += oriented
-                        working = oriented
+                        swapWorking(oriented)
                     }
                     // Crop in display-oriented coordinates, after rotation/flip and before
                     // the colour passes, so the saved still matches the preview framing.
-                    if (!cropRect.isFullFrame && working.width > 0 && working.height > 0) {
-                        val cropX = (working.width * cropRect.left).roundToInt()
-                            .coerceIn(0, working.width - 1)
-                        val cropY = (working.height * cropRect.top).roundToInt()
-                            .coerceIn(0, working.height - 1)
-                        val cropW = (working.width * cropRect.width).roundToInt()
-                            .coerceIn(1, working.width - cropX)
-                        val cropH = (working.height * cropRect.height).roundToInt()
-                            .coerceIn(1, working.height - cropY)
-                        val cropped = Bitmap.createBitmap(working, cropX, cropY, cropW, cropH)
-                        if (cropped !== working) ownedFrames += cropped
-                        working = cropped
+                    val preCrop = working
+                    if (!cropRect.isFullFrame && preCrop.width > 0 && preCrop.height > 0) {
+                        val cropX = (preCrop.width * cropRect.left).roundToInt()
+                            .coerceIn(0, preCrop.width - 1)
+                        val cropY = (preCrop.height * cropRect.top).roundToInt()
+                            .coerceIn(0, preCrop.height - 1)
+                        val cropW = (preCrop.width * cropRect.width).roundToInt()
+                            .coerceIn(1, preCrop.width - cropX)
+                        val cropH = (preCrop.height * cropRect.height).roundToInt()
+                            .coerceIn(1, preCrop.height - cropY)
+                        val cropped = Bitmap.createBitmap(preCrop, cropX, cropY, cropW, cropH)
+                        swapWorking(cropped)
                     }
                     // Optical order, mirroring the preview shaders: vignette
                     // multiplies into RGB before the colour matrix, then tone
                     // rolloff and grain run on the filtered frame.
                     if (opticalSpec != null) {
-                        if (!working.isMutable) {
-                            val mutableCopy = working.copy(Bitmap.Config.ARGB_8888, true)
-                            ownedFrames += mutableCopy
-                            working = mutableCopy
+                        val current = working
+                        if (!current.isMutable) {
+                            val mutableCopy = current.copy(Bitmap.Config.ARGB_8888, true)
+                            swapWorking(mutableCopy)
                         }
                         ImageEditorRenderer.applyVignetteInPlace(working, opticalSpec)
                     }
                     if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix) || opticalSpec != null) {
+                        val current = working
                         val filtered = createBitmap(
-                            working.width,
-                            working.height,
+                            current.width,
+                            current.height,
                             Bitmap.Config.ARGB_8888,
                         )
                         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                             colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrix))
                         }
-                        Canvas(filtered).drawBitmap(working, 0f, 0f, paint)
-                        ownedFrames += filtered
-                        working = filtered
+                        Canvas(filtered).drawBitmap(current, 0f, 0f, paint)
+                        swapWorking(filtered)
                         if (opticalSpec != null) {
                             ImageEditorRenderer.applyToneRolloffAndGrainInPlace(working, opticalSpec)
                         }
@@ -496,8 +518,10 @@ class VideoEditorViewModel(
                     null
                 } catch (_: RuntimeException) {
                     null
+                } catch (_: OutOfMemoryError) {
+                    null
                 } finally {
-                    ownedFrames.forEach { if (!it.isRecycled) it.recycle() }
+                    working?.let { if (!it.isRecycled) it.recycle() }
                     try {
                         retriever.release()
                     } catch (_: RuntimeException) {
@@ -518,6 +542,7 @@ class VideoEditorViewModel(
         val media = currentState.selectedMedia ?: return
         if (currentState.isExportingVideo) return
         val token = ++activeExportToken
+        val durationMs = currentState.durationMs
         val startMs = currentState.trimStartMs
         val endMs = currentState.trimEndMs
         val mute = currentState.muteAudio
@@ -565,6 +590,7 @@ class VideoEditorViewModel(
                 val success = runTransformerAsync(
                     sourceUri = media.contentUri.toUri(),
                     outputFile = outputFile,
+                    durationMs = durationMs,
                     startMs = startMs,
                     endMs = endMs,
                     muteAudio = mute,
@@ -602,7 +628,8 @@ class VideoEditorViewModel(
             } catch (ce: CancellationException) {
                 // User cancelled: keep propagating cancellation after the finally cleanup.
                 throw ce
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                Log.e(TAG, "Video export failed", t)
                 if (activeExportToken == token) {
                     sendEffect(VideoEditorEffect.ShowMessage(R.string.video_export_failed))
                 }
@@ -661,6 +688,7 @@ class VideoEditorViewModel(
     private suspend fun runTransformerAsync(
         sourceUri: Uri,
         outputFile: File,
+        durationMs: Long,
         startMs: Long,
         endMs: Long,
         muteAudio: Boolean,
@@ -695,6 +723,7 @@ class VideoEditorViewModel(
                         exportResult: ExportResult,
                         exportException: ExportException,
                     ) {
+                        Log.e(TAG, "Transformer export error (code=${exportException.errorCode})", exportException)
                         pollJob?.cancel()
                         if (cont.isActive) cont.resume(false)
                     }
@@ -706,7 +735,8 @@ class VideoEditorViewModel(
         activeTransformer = transformer
 
         val mediaBuilder = Media3Item.Builder().setUri(sourceUri)
-        if (endMs > startMs) {
+        val hasTrimRange = startMs > 0L || (durationMs > 0L && endMs in (startMs + 1L) until durationMs)
+        if (hasTrimRange && endMs > startMs) {
             mediaBuilder.setClippingConfiguration(
                 Media3Item.ClippingConfiguration.Builder()
                     .setStartPositionMs(startMs)
@@ -787,7 +817,8 @@ class VideoEditorViewModel(
                 transformer.start(edited, outputFile.absolutePath)
             }
             true
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Transformer failed to start", e)
             false
         }
         if (!started) {
@@ -821,6 +852,7 @@ class VideoEditorViewModel(
     }
 
     private companion object {
+        const val TAG = "VideoEditorViewModel"
         const val FILMSTRIP_FRAME_COUNT = 8
     }
 }

@@ -245,6 +245,11 @@ class VideoEditorContractTest {
             720 to 1280,
             resolveVideoExportSize(3840, 2160, 1, VideoExportResolution.HD_720P),
         )
+        val rotatedState = VideoEditorUiState(
+            resolvedDisplayWidth = 1080,
+            resolvedDisplayHeight = 1920,
+        )
+        assertEquals(1080f / 1920f, rotatedState.displayAspect, 0.0001f)
         assertNull(resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P))
         assertNull(resolveVideoExportSize(0, 0, 0, VideoExportResolution.HD_720P))
         // Odd source dimensions floor to even encoder-friendly sizes.

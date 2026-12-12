@@ -23,7 +23,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -64,6 +68,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.wg2038.qinggallery.core.findHostActivity
@@ -117,6 +123,7 @@ private data class PendingViewerWrite(
  * shared-bounds enter, real-time drag-to-dismiss reveal over the live underlying grid,
  * predictive back tracking, and spring Hero Return to the active page's visible slot.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaViewerScreen(
     viewModel: MediaViewerViewModel,
@@ -160,6 +167,12 @@ fun MediaViewerScreen(
             fun pauseIfCreated() {
                 player?.pause()
             }
+            fun stopAndClearIfCreated() {
+                player?.let { p ->
+                    p.stop()
+                    p.clearMediaItems()
+                }
+            }
             fun release() {
                 player?.release()
                 player = null
@@ -181,7 +194,9 @@ fun MediaViewerScreen(
     LaunchedEffect(isCoveredByEditor) {
         if (isCoveredByEditor) {
             wasPlayingBeforeCover = sharedPlayerHolder.player?.isPlaying == true
-            sharedPlayerHolder.pauseIfCreated()
+            // Stop and clear media items while covered by the editor so the viewer's ExoPlayer
+            // releases hardware decoders and RAM buffers before VideoEditor / Transformer runs.
+            sharedPlayerHolder.stopAndClearIfCreated()
             if (state.isMotionPlaying) {
                 viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
             }
@@ -595,6 +610,18 @@ fun MediaViewerScreen(
         val showLightSystemBars = heroState.isClosing ||
             dragDismissProgress > 0.55f ||
             heroState.predictiveBackProgress.value > 0.55f
+        val hideSystemBars = !state.showChrome &&
+            !heroState.isClosing &&
+            !state.showExifSheet &&
+            !isCoveredByEditor &&
+            state.wallpaperPreviewItem == null &&
+            dragDismissProgress <= 0.05f &&
+            heroState.predictiveBackProgress.value <= 0.05f
+
+        LaunchedEffect(controller) {
+            controller?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
 
         LaunchedEffect(controller, showLightSystemBars, prevStatusLight, prevNavLight) {
             if (showLightSystemBars) {
@@ -606,8 +633,17 @@ fun MediaViewerScreen(
             }
         }
 
+        LaunchedEffect(controller, hideSystemBars) {
+            if (hideSystemBars) {
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
         DisposableEffect(controller) {
             onDispose {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
                 controller?.isAppearanceLightStatusBars = prevStatusLight
                 controller?.isAppearanceLightNavigationBars = prevNavLight
             }
@@ -875,7 +911,7 @@ fun MediaViewerScreen(
                 val isPreparedVideoPage = item.mediaType == MediaType.VIDEO && preparedVideoPage == page
                 val pageExoPlayer = if (isPreparedVideoPage) preparedVideoPlayer else null
                 val isVideoPlayerPending = isPreparedVideoPage && pageExoPlayer == null
-                val isCurrentVideoPage = isPreparedVideoPage
+                val isCurrentVideoPage = isPreparedVideoPage && !isCoveredByEditor
                 val isMotionOwner = isCurrent && item.id == state.currentMotionMediaId
                 ZoomableMediaPage(
                     media = item,
@@ -970,7 +1006,7 @@ fun MediaViewerScreen(
                 exit = viewerBottomOverlayExit(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 val current = state.currentMedia
@@ -1095,27 +1131,27 @@ fun MediaViewerScreen(
             }
         }
 
+        // Pre-warm the EXIF sheet once the enter hero animation settles so the first swipe-up
+        // runs without cold-composition jank.
+        var exifPrewarmReady by remember { mutableStateOf(false) }
+        LaunchedEffect(canRenderContent, heroState.isEnterAnimating) {
+            if (canRenderContent && !heroState.isEnterAnimating && !exifPrewarmReady) {
+                kotlinx.coroutines.delay(250L)
+                exifPrewarmReady = true
+            }
+        }
+
         // In-window EXIF sheet so rapid fling-down immediately hands back gesture ownership
         // back to MediaViewerScreen's PredictiveBackHandler without a lingering Dialog window.
         ExifInfoBottomSheet(
             visible = state.showExifSheet,
             metadata = state.currentExif,
             isLoading = state.isLoadingExif,
+            prewarm = exifPrewarmReady && !heroState.isClosing && !isCoveredByEditor,
             onCopyPath = { text ->
                 viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
             },
             onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseExifSheet) },
-        )
-    }
-
-    if (state.showShareSheet) {
-        SharePrivacyBottomSheet(
-            stripMetadata = state.stripExifOnShare,
-            onStripToggleChanged = { strip ->
-                viewModel.onIntent(MediaViewerIntent.StripExifShareChanged(strip))
-            },
-            onConfirmShare = { viewModel.onIntent(MediaViewerIntent.ConfirmShareClicked) },
-            onDismiss = { viewModel.onIntent(MediaViewerIntent.CloseShareSheet) },
         )
     }
 

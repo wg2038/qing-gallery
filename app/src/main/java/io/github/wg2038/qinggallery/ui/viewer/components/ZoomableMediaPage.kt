@@ -464,8 +464,18 @@ fun ZoomableMediaPage(
         }
     }
 
-    val doubleTapScaleSpec = MotionScheme.expressive().defaultSpatialSpec<Float>()
-    val doubleTapOffsetSpec = MotionScheme.expressive().defaultSpatialSpec<Offset>()
+    val doubleTapScaleSpec = remember {
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        )
+    }
+    val doubleTapOffsetSpec = remember {
+        spring<Offset>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        )
+    }
 
     val gestureModifier = if (!effectiveClosing) {
         Modifier
@@ -503,10 +513,6 @@ fun ZoomableMediaPage(
                     },
                     onDoubleTap = { tapOffset ->
                         finishEarlyEnterIfNeeded()
-                        if (media.mediaType == MediaType.VIDEO) {
-                            latestToggleChrome()
-                            return@detectTapGestures
-                        }
                         zoomAnimJob?.cancel()
                         val liveScale = animScale.value
                         val liveOffset = animOffset.value
@@ -589,7 +595,7 @@ fun ZoomableMediaPage(
                             heroTransition.isEnterAnimating &&
                             heroTransition.enterProgress.value < 0.85f
 
-                        if (pressed.size >= 2 && media.mediaType == MediaType.IMAGE && !enterBlocking) {
+                        if (pressed.size >= 2 && !enterBlocking) {
                             finishEarlyEnterIfNeeded()
                             if (zoomAnimJob?.isActive == true) {
                                 zoomAnimJob?.cancel()
@@ -640,7 +646,7 @@ fun ZoomableMediaPage(
 
                             val isCurrentlyZoomed = transform.isZoomed ||
                                 (zoomAnimJob?.isActive == true && animScale.value > 1.02f)
-                            if (isCurrentlyZoomed && media.mediaType == MediaType.IMAGE) {
+                            if (isCurrentlyZoomed) {
                                 if (zoomAnimJob?.isActive == true) {
                                     zoomAnimJob?.cancel()
                                     zoomAnimJob = null
@@ -984,7 +990,8 @@ fun ZoomableMediaPage(
                             resolvedMediaH = h
                         }
                     },
-                    modifier = pageModifier,
+                    modifier = Modifier.fillMaxSize(),
+                    videoContentModifier = pageModifier,
                 )
             } else {
                 Box(modifier = pageModifier) {

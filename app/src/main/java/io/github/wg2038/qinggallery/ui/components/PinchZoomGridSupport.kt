@@ -2,8 +2,9 @@
 
 package io.github.wg2038.qinggallery.ui.components
 
-import androidx.compose.material3.MotionScheme
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -61,7 +62,7 @@ internal class GridPinchScaleState(
     ) {
         if (previousColumns == nextColumns) return
         pivot = pivotOrigin
-        val startScale = if (nextColumns > previousColumns) 1.14f else 0.86f
+        val startScale = if (nextColumns > previousColumns) 1.09f else 0.91f
         isStepAnimationRunning = true
         springBack(fromScale = startScale, onFinished = { isStepAnimationRunning = false })
     }
@@ -84,7 +85,10 @@ internal class GridPinchScaleState(
             try {
                 Animatable(fromScale).animateTo(
                     targetValue = 1f,
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
                 ) {
                     scale = value
                 }

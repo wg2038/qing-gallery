@@ -94,7 +94,10 @@ internal val AppearanceGroupKeys = listOf(
     "appearance_language",
 )
 
-internal fun appearancePosition(key: String): Int = AppearanceGroupKeys.indexOf(key)
+internal fun appearanceGroupKeys(showAmoled: Boolean): List<String> =
+    if (showAmoled) AppearanceGroupKeys else AppearanceGroupKeys.filterNot { it == "appearance_amoled" }
+
+internal fun appearancePosition(key: String, keys: List<String> = AppearanceGroupKeys): Int = keys.indexOf(key)
 
 internal fun LazyListScope.settingsAppearanceGroupItems(
     theme: QingThemeConfig,
@@ -105,32 +108,38 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
     onAmoledChanged: (Boolean) -> Unit,
     onUseSystemFontChanged: (Boolean) -> Unit,
     onLanguageSelected: (QingAppLanguage) -> Unit,
+    showAmoledOption: Boolean = theme.themeMode != QingThemeMode.LIGHT,
 ) {
+    val visibleKeys = appearanceGroupKeys(showAmoled = showAmoledOption)
+
     item(key = "appearance_dynamic_color", contentType = "settings_switch") {
         SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_dynamic_color"), AppearanceGroupKeys.size)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_dynamic_color", visibleKeys), visibleKeys.size)),
             icon = QingIcons.Sparkle,
             title = stringResource(R.string.theme_dynamic_color),
             checked = theme.useDynamicColor,
             onCheckedChange = onDynamicColorChanged,
+            modifier = Modifier.animateItem(),
         )
     }
 
     item(key = "appearance_theme_mode", contentType = "settings_choice") {
         SettingsChoiceCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_theme_mode"), AppearanceGroupKeys.size)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_theme_mode", visibleKeys), visibleKeys.size)),
             icon = QingIcons.ThemeAuto,
             title = stringResource(R.string.settings_theme_mode),
             options = QingThemeMode.entries,
             selectedOption = theme.themeMode,
             onOptionSelected = onThemeModeChanged,
             labelOf = { mode -> stringResource(ThemeModeLabels.getValue(mode)) },
+            modifier = Modifier.animateItem(),
         )
     }
 
     item(key = "appearance_palette", contentType = "settings_palette") {
         SettingsSegmentedCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_palette"), AppearanceGroupKeys.size)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_palette", visibleKeys), visibleKeys.size)),
+            modifier = Modifier.animateItem(),
         ) {
             Column(
                 modifier = Modifier
@@ -164,38 +173,40 @@ internal fun LazyListScope.settingsAppearanceGroupItems(
         }
     }
 
-    item(key = "appearance_amoled", contentType = "settings_switch") {
-        SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_amoled"), AppearanceGroupKeys.size)),
-            icon = QingIcons.Amoled,
-            title = stringResource(R.string.theme_amoled_black),
-            checked = theme.amoledPureBlack,
-            onCheckedChange = onAmoledChanged,
-            // Pure-black surfaces only exist in the dark hierarchy: grey the switch out entirely
-            // in explicit light mode (no explanatory copy, matching the other inert rows).
-            enabled = theme.themeMode != QingThemeMode.LIGHT,
-        )
+    if (showAmoledOption) {
+        item(key = "appearance_amoled", contentType = "settings_switch") {
+            SettingsSwitchCard(
+                shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_amoled", visibleKeys), visibleKeys.size)),
+                icon = QingIcons.Amoled,
+                title = stringResource(R.string.theme_amoled_black),
+                checked = theme.amoledPureBlack,
+                onCheckedChange = onAmoledChanged,
+                modifier = Modifier.animateItem(),
+            )
+        }
     }
 
     item(key = "appearance_system_font", contentType = "settings_switch") {
         SettingsSwitchCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_system_font"), AppearanceGroupKeys.size)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_system_font", visibleKeys), visibleKeys.size)),
             icon = QingIcons.FontText,
             title = stringResource(R.string.theme_use_system_font),
             checked = theme.useSystemFont,
             onCheckedChange = onUseSystemFontChanged,
+            modifier = Modifier.animateItem(),
         )
     }
 
     item(key = "appearance_language", contentType = "settings_choice") {
         SettingsChoiceCard(
-            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_language"), AppearanceGroupKeys.size)),
+            shape = segmentedItemShape(resolveSegmentedPosition(appearancePosition("appearance_language", visibleKeys), visibleKeys.size)),
             icon = QingIcons.Globe,
             title = stringResource(R.string.settings_language),
             options = QingAppLanguage.entries,
             selectedOption = selectedLanguage,
             onOptionSelected = onLanguageSelected,
             labelOf = { language -> stringResource(language.labelRes) },
+            modifier = Modifier.animateItem(),
         )
     }
 }

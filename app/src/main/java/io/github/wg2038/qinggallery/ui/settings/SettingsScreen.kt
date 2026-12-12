@@ -1,6 +1,8 @@
 package io.github.wg2038.qinggallery.ui.settings
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 
@@ -89,6 +92,11 @@ fun SettingsScreen(
             )
         },
     ) { innerPadding ->
+        val isDarkThemeActive = when (state.settings.themeConfig.themeMode) {
+            QingThemeMode.DARK -> true
+            QingThemeMode.LIGHT -> false
+            QingThemeMode.SYSTEM -> isSystemInDarkTheme()
+        }
         LazyColumn(
             contentPadding = edgeToEdgeListPadding(innerPadding, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
@@ -106,6 +114,7 @@ fun SettingsScreen(
             settingsAppearanceGroupItems(
                 theme = state.settings.themeConfig,
                 selectedLanguage = currentLanguage,
+                showAmoledOption = isDarkThemeActive,
                 onDynamicColorChanged = { viewModel.onIntent(SettingsIntent.DynamicColorChanged(it)) },
                 onThemeModeChanged = { viewModel.onIntent(SettingsIntent.ThemeModeChanged(it)) },
                 onPaletteSelected = { viewModel.onIntent(SettingsIntent.PaletteSelected(it)) },
@@ -125,12 +134,12 @@ fun SettingsScreen(
             item(key = "section_playback") {
                 SettingsSectionHeader(
                     text = stringResource(R.string.settings_section_playback),
-                    modifier = SectionSpacingModifier,
+                    modifier = SectionSpacingModifier.animateItem(),
                 )
             }
 
             item(key = "group_playback") {
-                SettingsSegmentedGroup {
+                SettingsSegmentedGroup(modifier = Modifier.animateItem()) {
                     item(key = "playback_muted") { shape ->
                         SettingsSwitchCard(
                             shape = shape,
@@ -155,34 +164,36 @@ fun SettingsScreen(
             item(key = "section_privacy") {
                 SettingsSectionHeader(
                     text = stringResource(R.string.settings_section_privacy),
-                    modifier = SectionSpacingModifier,
+                    modifier = SectionSpacingModifier.animateItem(),
                 )
             }
 
             item(key = "group_privacy") {
-                SettingsPrivacyAndLibraryGroup(
-                    privacy = state.privacySettings,
-                    canUseBiometric = canBiometric,
-                    stripExifOnShare = state.settings.stripExifOnShare,
-                    trashRetentionDays = state.settings.trashRetentionDays,
-                    onStripExifOnShareChanged = { viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it)) },
-                    onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
-                    onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
-                    onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
-                    onManageHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
-                    onTrashRetentionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
-                )
+                Box(modifier = Modifier.animateItem()) {
+                    SettingsPrivacyAndLibraryGroup(
+                        privacy = state.privacySettings,
+                        canUseBiometric = canBiometric,
+                        stripExifOnShare = state.settings.stripExifOnShare,
+                        trashRetentionDays = state.settings.trashRetentionDays,
+                        onStripExifOnShareChanged = { viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it)) },
+                        onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
+                        onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
+                        onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
+                        onManageHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
+                        onTrashRetentionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
+                    )
+                }
             }
 
             item(key = "section_about") {
                 SettingsSectionHeader(
                     text = stringResource(R.string.about_title),
-                    modifier = SectionSpacingModifier,
+                    modifier = SectionSpacingModifier.animateItem(),
                 )
             }
 
             item(key = "group_about") {
-                SettingsSegmentedGroup {
+                SettingsSegmentedGroup(modifier = Modifier.animateItem()) {
                     item(key = "about_entry") { shape ->
                         AboutQingCard(
                             shape = shape,

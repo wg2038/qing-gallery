@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.IntOffset
@@ -122,6 +125,7 @@ internal fun shouldShowViewerOverflowMenu(
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
  * motion-photo badge toggle, and overflow actions.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ViewerTopOverlayBar(
     dateText: String,
@@ -158,7 +162,7 @@ fun ViewerTopOverlayBar(
                     1.0f to Color.Transparent,
                 ),
             )
-            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
         ViewerTopIconButton(

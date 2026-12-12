@@ -47,13 +47,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -105,6 +108,7 @@ fun ExifInfoBottomSheet(
     onCopyPath: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    prewarm: Boolean = false,
 ) {
     val visibilityState = remember { MutableTransitionState(false) }
     visibilityState.targetState = visible
@@ -133,7 +137,19 @@ fun ExifInfoBottomSheet(
         latestOnDismiss()
     }
 
-    if (!visible && !visibilityState.currentState && !visibilityState.targetState) {
+    // Pre-warm the sheet's composition slots and Skia glyph/surface pipeline once while idle so
+    // the very first swipe-up runs at 120Hz instead of paying cold-composition cost mid-animation.
+    var hasPrewarmed by remember { mutableStateOf(false) }
+    val isPrewarming = prewarm && !hasPrewarmed && !visible && !visibilityState.currentState && !visibilityState.targetState
+    if (isPrewarming) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            withFrameNanos { }
+            hasPrewarmed = true
+        }
+    }
+
+    if (!visible && !visibilityState.currentState && !visibilityState.targetState && !isPrewarming) {
         return
     }
 
@@ -194,7 +210,11 @@ fun ExifInfoBottomSheet(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(if (isPrewarming) Modifier.graphicsLayer { alpha = 0f } else Modifier),
+    ) {
         // Dim scrim; taps only dismiss while visible so exit animation never blocks viewer touches.
         AnimatedVisibility(
             visibleState = visibilityState,
@@ -202,15 +222,17 @@ fun ExifInfoBottomSheet(
             exit = fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            val dragFade = if (sheetHeightPx > 0f) {
-                (1f - (dragOffsetY.value / sheetHeightPx)).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f * dragFade))
+                    .drawBehind {
+                        val dragFade = if (sheetHeightPx > 0f) {
+                            (1f - (dragOffsetY.value / sheetHeightPx)).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        drawRect(Color.Black.copy(alpha = 0.32f * dragFade))
+                    }
                     .then(
                         if (visible) {
                             Modifier.pointerInput(Unit) {
@@ -223,8 +245,14 @@ fun ExifInfoBottomSheet(
             )
         }
 
+        val sheetVisibilityState = if (isPrewarming) {
+            remember { MutableTransitionState(true) }
+        } else {
+            visibilityState
+        }
+
         AnimatedVisibility(
-            visibleState = visibilityState,
+            visibleState = sheetVisibilityState,
             enter = slideInVertically(
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 initialOffsetY = { it },

@@ -24,4 +24,14 @@ HSPLio/github/wg2038/qinggallery/ui/about/UpdateLogScreenKt;->**(**)**
 HSPLio/github/wg2038/qinggallery/ui/collections/AlbumDetailScreenKt;->**(**)**
 HSPLio/github/wg2038/qinggallery/ui/viewer/MediaViewerScreenKt;->**(**)**
 HSPLio/github/wg2038/qinggallery/ui/viewer/components/ZoomableMediaPageKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/viewer/components/ExifInfoBottomSheetKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/viewer/components/ViewerVideoPlayerKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/viewer/components/ViewerOverlayBarsKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/components/PinchZoomGridSupportKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/photos/components/DragToSelectGridModifierKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/editor/ImageEditorScreenKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/editor/ImageEditorCanvasKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/video/VideoEditorScreenKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/settings/SettingsScreenKt;->**(**)**
+HSPLio/github/wg2038/qinggallery/ui/settings/SettingsAppearanceCardKt;->**(**)**
 Lio/github/wg2038/qinggallery/**;

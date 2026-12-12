@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -13,6 +14,7 @@ import kotlin.math.roundToInt
  * Lists stay [Float] based (never `FloatArray`) so equality and Compose
  * skipping stability behave like a plain immutable value.
  */
+@Immutable
 data class ImageHistogram(
     val luma: List<Float>,
     val red: List<Float>,
@@ -23,6 +25,7 @@ data class ImageHistogram(
 /**
  * Rich local metadata extracted from MediaStore + AndroidX ExifInterface + local Geocoder.
  */
+@Immutable
 data class ExifMetadata(
     val mediaId: Long,
     val displayName: String,

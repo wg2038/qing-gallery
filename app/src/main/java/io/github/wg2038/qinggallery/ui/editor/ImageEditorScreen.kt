@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.ContentUris
 import androidx.core.net.toUri
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -306,63 +309,65 @@ fun ImageEditorScreen(
                 .padding(innerPadding)
                 .then(if (state.isSaving) Modifier.editorInputBlocker() else Modifier),
         ) {
-            when {
-                state.isLoading -> {
-                    // The editor decode takes a beat, so paint the already cached thumbnail (or the
-                    // content uri handed in by the caller) instead of a spinner on an empty surface.
-                    // The grid/viewer thumbnail for this media is normally already in Coil's memory
-                    // cache: handing its key to the request as the placeholder paints that bitmap on
-                    // the very first frame, before either the full-size request or the editor's own
-                    // decode lands, so the canvas never flashes blank. Until the media row resolves
-                    // (and no thumbnail is cached yet) the still-mounted viewer underneath the
-                    // editor's entry fade shows the same photo through the loading canvas.
-                    val previewMedia = state.selectedMedia
-                    val preview = previewMedia?.contentUri ?: initialPreviewUri
-                    if (preview != null) {
-                        val placeholderKey = remember(previewMedia?.id, previewMedia?.dateModifiedSeconds) {
-                            val media = previewMedia ?: return@remember null
-                            val memoryCache = SingletonImageLoader.get(context).memoryCache
-                            listOf(320, 360, 240).firstOrNull { targetPx ->
-                                memoryCache?.get(
-                                    MemoryCache.Key(
-                                        mediaThumbnailCacheKey(
-                                            mediaId = media.id,
-                                            dateModifiedSeconds = media.dateModifiedSeconds,
-                                            targetPx = targetPx,
-                                            mediaType = MediaType.IMAGE,
-                                        ),
-                                    ),
-                                ) != null
-                            }?.let { targetPx ->
-                                mediaThumbnailCacheKey(
+            val previewMedia = state.selectedMedia
+            val preview = previewMedia?.contentUri ?: initialPreviewUri
+            val isCanvasReady = !state.isLoading && state.selectedMedia != null && state.stageBitmap != null
+            val canvasAlpha by animateFloatAsState(
+                targetValue = if (isCanvasReady) 1f else 0f,
+                animationSpec = tween(durationMillis = 120),
+                label = "image_editor_canvas_reveal",
+            )
+
+            // Keep the cached preview painted underneath while the editor bitmap decodes and
+            // crossfades in, resolving the viewer's full-res Coil MemoryCache key synchronously
+            // on frame 1 (even before Room returns selectedMedia) so there is zero blank flash.
+            if (preview != null && (!isCanvasReady || canvasAlpha < 0.99f)) {
+                val previewMediaId = remember(previewMedia?.id, initialPreviewUri) {
+                    previewMedia?.id ?: initialPreviewUri?.let {
+                        runCatching { ContentUris.parseId(it.toUri()) }.getOrNull()
+                    }
+                }
+                val placeholderKey = remember(previewMediaId, previewMedia?.dateModifiedSeconds) {
+                    val mediaId = previewMediaId ?: return@remember null
+                    val memoryCache = SingletonImageLoader.get(context).memoryCache ?: return@remember null
+                    val viewerPrefix = "viewer_${mediaId}_"
+                    memoryCache.keys.firstOrNull { it.key.startsWith(viewerPrefix) }?.key
+                        ?: previewMedia?.let { media ->
+                            listOf(320, 360, 240).firstNotNullOfOrNull { targetPx ->
+                                val key = mediaThumbnailCacheKey(
                                     mediaId = media.id,
                                     dateModifiedSeconds = media.dateModifiedSeconds,
                                     targetPx = targetPx,
                                     mediaType = MediaType.IMAGE,
                                 )
+                                key.takeIf { memoryCache[MemoryCache.Key(it)] != null }
                             }
                         }
-                        val previewRequest = remember(preview, placeholderKey) {
-                            ImageRequest.Builder(context)
-                                .data(preview.toUri())
-                                .crossfade(false)
-                                .apply {
-                                    if (placeholderKey != null) {
-                                        placeholderMemoryCacheKey(placeholderKey)
-                                    }
-                                }
-                                .build()
-                        }
-                        AsyncImage(
-                            model = previewRequest,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp),
-                        )
-                    }
+                        ?: memoryCache.keys.firstOrNull { it.key.contains("_${mediaId}_") }?.key
                 }
+                val previewRequest = remember(preview, placeholderKey) {
+                    ImageRequest.Builder(context)
+                        .data(preview.toUri())
+                        .crossfade(false)
+                        .apply {
+                            if (placeholderKey != null) {
+                                placeholderMemoryCacheKey(placeholderKey)
+                            }
+                        }
+                        .build()
+                }
+                AsyncImage(
+                    model = previewRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp),
+                )
+            }
+
+            when {
+                state.isLoading -> Unit
                 state.selectedMedia == null -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,7 +420,9 @@ fun ImageEditorScreen(
                             viewModel.onIntent(ImageEditorIntent.SetComparingOriginal(active))
                         },
                         strokes = state.strokes,
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .padding(14.dp)
+                            .graphicsLayer { alpha = canvasAlpha },
                     )
 
                 }

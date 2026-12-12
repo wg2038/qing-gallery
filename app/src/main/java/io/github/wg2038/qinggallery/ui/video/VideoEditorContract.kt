@@ -234,6 +234,8 @@ data class VideoEditorUiState(
     val adjustments: EditorAdjustments = EditorAdjustments(),
     val activeAdjustKind: VideoAdjustKind = VideoAdjustKind.BRIGHTNESS,
     val exportResolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
+    val resolvedDisplayWidth: Int = 0,
+    val resolvedDisplayHeight: Int = 0,
     // True only while the initial media row is resolving, so the stage can stay empty (the viewer
     // underneath shows through the entry fade) instead of flashing the pick-a-video prompt.
     val isLoading: Boolean = false,
@@ -244,8 +246,8 @@ data class VideoEditorUiState(
     /** Display-oriented source aspect after the user rotation, for crop preset fitting. */
     val displayAspect: Float
         get() = videoDisplayAspect(
-            sourceWidth = selectedMedia?.width ?: 0,
-            sourceHeight = selectedMedia?.height ?: 0,
+            sourceWidth = resolvedDisplayWidth.takeIf { it > 0 } ?: (selectedMedia?.width ?: 0),
+            sourceHeight = resolvedDisplayHeight.takeIf { it > 0 } ?: (selectedMedia?.height ?: 0),
             rotationQuarterTurns = rotationQuarterTurns,
         )
 
@@ -317,6 +319,7 @@ sealed interface VideoEditorIntent : UiIntent {
     data class UpdateTrimRange(val startMs: Long, val endMs: Long) : VideoEditorIntent
     data class UpdatePlaybackPosition(val positionMs: Long, val playing: Boolean) : VideoEditorIntent
     data class UpdateDurationIfUnknown(val durationMs: Long) : VideoEditorIntent
+    data class UpdateVideoDimensions(val width: Int, val height: Int) : VideoEditorIntent
     data class SetMuteAudio(val mute: Boolean) : VideoEditorIntent
     data class SetPlaybackSpeed(val speed: Float) : VideoEditorIntent
     data object CyclePlaybackSpeed : VideoEditorIntent

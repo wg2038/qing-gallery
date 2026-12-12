@@ -203,10 +203,28 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.ShareCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                if (ExifStripper.supportsMetadataStrip(item)) {
-                    setState { copy(showShareSheet = true) }
-                } else {
-                    sendEffect(MediaViewerEffect.LaunchShareChooser(item, item.contentUri.toUri()))
+                viewModelScope.launch {
+                    val strip = if (ExifStripper.supportsMetadataStrip(item)) {
+                        preferencesRepository.stripExifOnShare.first()
+                    } else {
+                        false
+                    }
+                    if (!strip) {
+                        sendEffect(MediaViewerEffect.LaunchShareChooser(item, item.contentUri.toUri()))
+                        return@launch
+                    }
+                    val uri = ExifStripper.createShareUri(
+                        context = appContext,
+                        item = item,
+                        stripMetadata = true,
+                        dispatchers = dispatchers,
+                    )
+                    if (uri != null) {
+                        val shareItem = ExifStripper.shareItemWithAdjustedMime(item, uri)
+                        sendEffect(MediaViewerEffect.LaunchShareChooser(shareItem, uri))
+                    } else {
+                        sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
+                    }
                 }
             }
 

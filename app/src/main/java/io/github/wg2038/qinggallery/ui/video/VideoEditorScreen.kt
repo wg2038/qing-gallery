@@ -198,9 +198,17 @@ fun VideoEditorScreen(
                     val correctedW = videoSize.width * videoSize.pixelWidthHeightRatio
                     val rawH = videoSize.height.toFloat()
                     val swapped = (videoSize.unappliedRotationDegrees % 180) != 0
-                    videoWidth = if (swapped) rawH else correctedW
-                    videoHeight = if (swapped) correctedW else rawH
+                    val resolvedW = if (swapped) rawH else correctedW
+                    val resolvedH = if (swapped) correctedW else rawH
+                    videoWidth = resolvedW
+                    videoHeight = resolvedH
                     unappliedRotationDegrees = videoSize.unappliedRotationDegrees
+                    viewModel.onIntent(
+                        VideoEditorIntent.UpdateVideoDimensions(
+                            width = resolvedW.roundToInt(),
+                            height = resolvedH.roundToInt(),
+                        ),
+                    )
                 }
             }
 
@@ -238,18 +246,34 @@ fun VideoEditorScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(state.selectedMedia?.contentUri) {
+    LaunchedEffect(state.selectedMedia?.contentUri, state.isExportingVideo) {
         val media = state.selectedMedia ?: return@LaunchedEffect
-        videoWidth = (media.width.takeIf { it > 0 } ?: 16).toFloat()
-        videoHeight = (media.height.takeIf { it > 0 } ?: 9).toFloat()
-        unappliedRotationDegrees = 0
-        exoPlayer.setMediaItem(
-            Media3Item.Builder()
-                .setMediaId(media.id.toString())
-                .setUri(media.contentUri.toUri())
-                .build(),
-        )
-        exoPlayer.prepare()
+        if (state.isExportingVideo) {
+            // Free the preview MediaCodec decoder and ExoPlayer buffers while Transformer
+            // runs so both pipelines never compete for RAM or hardware decoder instances.
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            return@LaunchedEffect
+        }
+        val alreadyLoaded = exoPlayer.currentMediaItem?.mediaId == media.id.toString() &&
+            exoPlayer.playbackState != Player.STATE_IDLE
+        if (!alreadyLoaded) {
+            if (videoWidth <= 0f || videoHeight <= 0f || exoPlayer.currentMediaItem == null) {
+                videoWidth = (media.width.takeIf { it > 0 } ?: 16).toFloat()
+                videoHeight = (media.height.takeIf { it > 0 } ?: 9).toFloat()
+                unappliedRotationDegrees = 0
+            }
+            exoPlayer.setMediaItem(
+                Media3Item.Builder()
+                    .setMediaId(media.id.toString())
+                    .setUri(media.contentUri.toUri())
+                    .build(),
+            )
+            exoPlayer.prepare()
+            if (state.currentPositionMs > 0L) {
+                exoPlayer.seekTo(state.currentPositionMs)
+            }
+        }
     }
 
     LaunchedEffect(state.muteAudio) {
@@ -604,7 +628,7 @@ private fun RotatedVideoStagePreview(
     BoxWithConstraints(
         modifier = modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
-            indication = LocalIndication.current,
+            indication = null,
             onClick = onTogglePlayPause,
         ),
         contentAlignment = Alignment.Center,
@@ -660,61 +684,65 @@ private fun RotatedVideoStagePreview(
         val viewportH = fitH * (previewCrop?.height ?: 1f)
 
         Box(
-            modifier = Modifier
-                .size(
-                    width = with(density) { viewportW.toDp() },
-                    height = with(density) { viewportH.toDp() },
-                )
-                .clip(QingShapeTokens.HeroMemoryCard)
-                .background(Color.Black),
+            modifier = Modifier.size(
+                width = with(density) { viewportW.toDp() },
+                height = with(density) { viewportH.toDp() },
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(
-                        width = with(density) { fitW.toDp() },
-                        height = with(density) { fitH.toDp() },
-                    )
-                    .then(
-                        if (previewCrop != null) {
-                            Modifier.graphicsLayer {
-                                translationX =
-                                    fitW * (1f - previewCrop.width) / 2f - fitW * previewCrop.left
-                                translationY =
-                                    fitH * (1f - previewCrop.height) / 2f - fitH * previewCrop.top
-                            }
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .matchParentSize()
                     .clip(QingShapeTokens.HeroMemoryCard)
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
-            AndroidView(
-                factory = { ctx ->
-                    textureView.also { tv ->
-                        tv.unappliedRotation = unappliedRotationDegrees
-                        exoPlayer.setVideoTextureView(tv)
-                    }
-                },
-                update = { tv ->
-                    tv.unappliedRotation = unappliedRotationDegrees
-                },
-                onRelease = { tv ->
-                    tv.setRenderEffect(null)
-                    exoPlayer.clearVideoTextureView(tv)
-                },
-                modifier = Modifier
-                    .requiredSize(
-                        width = with(density) { texW.toDp() },
-                        height = with(density) { texH.toDp() },
+                Box(
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fitW.toDp() },
+                            height = with(density) { fitH.toDp() },
+                        )
+                        .then(
+                            if (previewCrop != null) {
+                                Modifier.graphicsLayer {
+                                    translationX =
+                                        fitW * (1f - previewCrop.width) / 2f - fitW * previewCrop.left
+                                    translationY =
+                                        fitH * (1f - previewCrop.height) / 2f - fitH * previewCrop.top
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AndroidView(
+                        factory = { _ ->
+                            textureView.also { tv ->
+                                tv.unappliedRotation = unappliedRotationDegrees
+                                exoPlayer.setVideoTextureView(tv)
+                            }
+                        },
+                        update = { tv ->
+                            tv.unappliedRotation = unappliedRotationDegrees
+                        },
+                        onRelease = { tv ->
+                            tv.setRenderEffect(null)
+                            exoPlayer.clearVideoTextureView(tv)
+                        },
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { texW.toDp() },
+                                height = with(density) { texH.toDp() },
+                            )
+                            .graphicsLayer {
+                                rotationZ = animatedRotation
+                                scaleX = if (effectiveFlipHorizontal) -1f else 1f
+                            },
                     )
-                    .graphicsLayer {
-                        rotationZ = animatedRotation
-                        scaleX = if (effectiveFlipHorizontal) -1f else 1f
-                    },
-            )
+                }
+            }
 
             if (!isComparingOriginal && activeTab == VideoEditorTab.CROP) {
                 VideoCropOverlayCanvas(
@@ -723,7 +751,6 @@ private fun RotatedVideoStagePreview(
                     fitHeightPx = fitH,
                     onCropDrag = onCropDrag,
                 )
-            }
             }
         }
 

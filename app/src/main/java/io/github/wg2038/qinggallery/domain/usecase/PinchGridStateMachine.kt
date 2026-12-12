@@ -89,13 +89,13 @@ open class PinchStepStateMachine<T>(
         if (scale < 1f) {
             val span = (1f - pinchInThreshold).coerceAtLeast(0.01f)
             val progress = ((1f - scale) / span).coerceIn(0f, 1f)
-            val eased = progress * (1.35f - 0.35f * progress)
-            return 1f - 0.14f * eased
+            val eased = progress * (1.25f - 0.25f * progress)
+            return 1f - 0.18f * eased
         }
         val span = (pinchOutThreshold - 1f).coerceAtLeast(0.01f)
         val progress = ((scale - 1f) / span).coerceIn(0f, 1f)
-        val eased = progress * (1.35f - 0.35f * progress)
-        return 1f + 0.14f * eased
+        val eased = progress * (1.25f - 0.25f * progress)
+        return 1f + 0.18f * eased
     }
 }
 
