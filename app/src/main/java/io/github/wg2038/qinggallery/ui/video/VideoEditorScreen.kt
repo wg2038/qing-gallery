@@ -232,7 +232,7 @@ fun VideoEditorScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
+            if (event == Lifecycle.Event.ON_STOP) {
                 exoPlayer.pause()
                 viewModel.onIntent(
                     VideoEditorIntent.UpdatePlaybackPosition(

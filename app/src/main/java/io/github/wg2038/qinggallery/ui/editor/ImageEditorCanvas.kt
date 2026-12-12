@@ -66,12 +66,12 @@ fun ImageEditorCanvas(
     markupWidthFraction: Float,
     onCropDrag: (CropHandle, Float, Float) -> Unit,
     onStrokeCommitted: (List<NormalizedPoint>) -> Unit,
+    modifier: Modifier = Modifier,
     onCanvasInteraction: () -> Unit = {},
     isCropApplied: Boolean = false,
     comparePillVisible: Boolean = false,
     onCompareChanged: (Boolean) -> Unit = {},
     strokes: List<MarkupStroke> = emptyList(),
-    modifier: Modifier = Modifier,
 ) {
     val activeBitmap = if (isComparingOriginal) originalBitmap else stageBitmap
     if (activeBitmap == null) {

@@ -47,7 +47,6 @@ import io.github.wg2038.qinggallery.domain.usecase.AlbumPinchGridStateMachine
 import io.github.wg2038.qinggallery.ui.collections.AlbumBucketCard
 import io.github.wg2038.qinggallery.ui.collections.CollectionsIntent
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
-import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 
@@ -267,8 +266,6 @@ fun AlbumsTabScreen(
                         )
                         viewModel.onIntent(CollectionsIntent.CycleAlbumGridColumns)
                     },
-                    hiddenCount = state.hiddenAlbums.size,
-                    onOpenHiddenClick = { viewModel.onIntent(CollectionsIntent.OpenHiddenSheet) },
                 )
             }
 
@@ -300,15 +297,6 @@ fun AlbumsTabScreen(
         }
     }
 
-    if (state.showHiddenSheet) {
-        HiddenFoldersSheet(
-            hiddenAlbums = state.hiddenAlbums,
-            onUnhide = { bucketId ->
-                viewModel.onIntent(CollectionsIntent.ToggleHideBucket(bucketId, currentlyHidden = true))
-            },
-            onDismiss = { viewModel.onIntent(CollectionsIntent.CloseHiddenSheet) },
-        )
-    }
 }
 
 private fun captureAlbumScrollAnchor(

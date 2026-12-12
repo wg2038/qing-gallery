@@ -120,9 +120,6 @@ class CollectionsViewModel(
                     preferencesRepository.setBucketHidden(intent.bucketId, !intent.currentlyHidden)
                 }
             }
-
-            CollectionsIntent.OpenHiddenSheet -> setState { copy(showHiddenSheet = true) }
-            CollectionsIntent.CloseHiddenSheet -> setState { copy(showHiddenSheet = false) }
         }
     }
 

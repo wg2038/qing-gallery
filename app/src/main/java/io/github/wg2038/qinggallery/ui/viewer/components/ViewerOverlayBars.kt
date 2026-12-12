@@ -380,9 +380,6 @@ internal fun viewerBottomOverlayExit(): ExitTransition =
  * group deliberately has no surrounding capsule/toolbar container so the connected shapes read as a
  * single control instead of a group nested inside a second pill.
  */
-// The fixed four-segment group always fits its width, so the overflow-aware ButtonGroup
-// overload (and its clipping behaviour) is intentionally not adopted here.
-@Suppress("DEPRECATION")
 @Composable
 fun ViewerBottomActionCapsule(
     isFavorite: Boolean,
@@ -425,72 +422,131 @@ fun ViewerBottomActionCapsule(
         if (isFavorite) R.string.action_unfavorite else R.string.action_favorite,
     )
 
+    val shareLabel = stringResource(R.string.action_share)
+    val editLabel = stringResource(
+        if (isImage) R.string.action_edit else R.string.viewer_edit_video,
+    )
+    val trashLabel = stringResource(R.string.action_move_to_trash)
+
     ButtonGroup(
+        overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+        },
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        FilledIconButton(
-            onClick = onShareClick,
-            shapes = leadingShapes,
-            modifier = Modifier
-                .width(ConnectedButtonWidth)
-                .height(ConnectedButtonHeight),
-            colors = actionColors,
-        ) {
-            Icon(
-                imageVector = QingIcons.Share,
-                contentDescription = stringResource(R.string.action_share),
-                modifier = Modifier.size(ConnectedButtonIconSize),
-            )
-        }
-        FilledIconButton(
-            onClick = onEditClick,
-            shapes = middleShapes,
-            modifier = Modifier
-                .width(ConnectedButtonWidth)
-                .height(ConnectedButtonHeight),
-            colors = actionColors,
-        ) {
-            Icon(
-                imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
-                contentDescription = stringResource(
-                    if (isImage) R.string.action_edit else R.string.viewer_edit_video,
-                ),
-                modifier = Modifier.size(ConnectedButtonIconSize),
-            )
-        }
-        FilledIconToggleButton(
-            checked = isFavorite,
-            onCheckedChange = { onFavoriteClick() },
-            shapes = favoriteShapes,
-            modifier = Modifier
-                .width(ConnectedButtonWidth)
-                .height(ConnectedButtonHeight),
-            colors = favoriteColors,
-        ) {
-            Icon(
-                imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                contentDescription = favoriteLabel,
-                modifier = Modifier.size(ConnectedButtonIconSize),
-            )
-        }
-        FilledIconButton(
-            onClick = onTrashClick,
-            shapes = trailingShapes,
-            modifier = Modifier
-                .width(ConnectedButtonWidth)
-                .height(ConnectedButtonHeight),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.error,
-            ),
-        ) {
-            Icon(
-                imageVector = QingIcons.Delete,
-                contentDescription = stringResource(R.string.action_move_to_trash),
-                modifier = Modifier.size(ConnectedButtonIconSize),
-            )
-        }
+        customItem(
+            buttonGroupContent = {
+                FilledIconButton(
+                    onClick = onShareClick,
+                    shapes = leadingShapes,
+                    modifier = Modifier
+                        .width(ConnectedButtonWidth)
+                        .height(ConnectedButtonHeight),
+                    colors = actionColors,
+                ) {
+                    Icon(
+                        imageVector = QingIcons.Share,
+                        contentDescription = shareLabel,
+                        modifier = Modifier.size(ConnectedButtonIconSize),
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(shareLabel) },
+                    onClick = {
+                        menuState.dismiss()
+                        onShareClick()
+                    },
+                )
+            },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledIconButton(
+                    onClick = onEditClick,
+                    shapes = middleShapes,
+                    modifier = Modifier
+                        .width(ConnectedButtonWidth)
+                        .height(ConnectedButtonHeight),
+                    colors = actionColors,
+                ) {
+                    Icon(
+                        imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
+                        contentDescription = editLabel,
+                        modifier = Modifier.size(ConnectedButtonIconSize),
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(editLabel) },
+                    onClick = {
+                        menuState.dismiss()
+                        onEditClick()
+                    },
+                )
+            },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledIconToggleButton(
+                    checked = isFavorite,
+                    onCheckedChange = { onFavoriteClick() },
+                    shapes = favoriteShapes,
+                    modifier = Modifier
+                        .width(ConnectedButtonWidth)
+                        .height(ConnectedButtonHeight),
+                    colors = favoriteColors,
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                        contentDescription = favoriteLabel,
+                        modifier = Modifier.size(ConnectedButtonIconSize),
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(favoriteLabel) },
+                    onClick = {
+                        menuState.dismiss()
+                        onFavoriteClick()
+                    },
+                )
+            },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledIconButton(
+                    onClick = onTrashClick,
+                    shapes = trailingShapes,
+                    modifier = Modifier
+                        .width(ConnectedButtonWidth)
+                        .height(ConnectedButtonHeight),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.error,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = QingIcons.Delete,
+                        contentDescription = trashLabel,
+                        modifier = Modifier.size(ConnectedButtonIconSize),
+                    )
+                }
+            },
+            menuContent = { menuState ->
+                DropdownMenuItem(
+                    text = { Text(trashLabel) },
+                    onClick = {
+                        menuState.dismiss()
+                        onTrashClick()
+                    },
+                )
+            },
+        )
     }
 }
 

@@ -49,8 +49,6 @@ import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 internal fun DeviceFoldersSectionHeader(
     albumGridColumns: AlbumGridColumns,
     onCycleColumns: () -> Unit,
-    hiddenCount: Int,
-    onOpenHiddenClick: () -> Unit,
 ) {
     val toggleDescription = stringResource(R.string.album_grid_columns_cd, albumGridColumns.columns)
     Row(
@@ -69,37 +67,20 @@ internal fun DeviceFoldersSectionHeader(
             modifier = Modifier.weight(1f),
         )
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (hiddenCount > 0) {
-                QingExpressivePill(
-                    text = stringResource(R.string.collections_hidden_folders, hiddenCount),
-                    leadingIcon = QingIcons.VisibilityOff,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(QingShapeTokens.Pill)
-                        .qingSpringPress(role = Role.Button, onClick = onOpenHiddenClick),
-                )
-            }
-
-            QingExpressivePill(
-                text = pluralStringResource(
-                    R.plurals.album_grid_columns_label,
-                    albumGridColumns.columns,
-                    albumGridColumns.columns,
-                ),
-                leadingIcon = QingIcons.GridView,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .clip(QingShapeTokens.Pill)
-                    .semantics { contentDescription = toggleDescription }
-                    .qingSpringPress(role = Role.Button, onClick = onCycleColumns),
-            )
-        }
+        QingExpressivePill(
+            text = pluralStringResource(
+                R.plurals.album_grid_columns_label,
+                albumGridColumns.columns,
+                albumGridColumns.columns,
+            ),
+            leadingIcon = QingIcons.GridView,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .clip(QingShapeTokens.Pill)
+                .semantics { contentDescription = toggleDescription }
+                .qingSpringPress(role = Role.Button, onClick = onCycleColumns),
+        )
     }
 }
 

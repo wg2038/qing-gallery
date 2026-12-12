@@ -97,7 +97,6 @@
         <item quantity="other">%1$d 欄</item>
     </plurals>
     <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
-    <string name="collections_hidden_folders">已隱藏 (%1$d)</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
     <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在 Qing Gallery 內生效，不會建立 .nomedia 影響其他應用程式。</string>
     <string name="album_pin">置頂相簿</string>
@@ -234,7 +233,6 @@
     <string name="editor_load_failed">圖片解碼失敗</string>
     <string name="editor_pick_prompt">請選擇要編輯的照片</string>
     <string name="editor_hold_compare">長按對比原圖</string>
-    <string name="editor_original_badge">原圖</string>
     <string name="editor_tab_crop">裁切</string>
     <string name="editor_tab_adjust">調色</string>
     <string name="editor_tab_filters">濾鏡</string>
@@ -256,7 +254,6 @@
     <string name="editor_filter_category_optical">大師光學</string>
     <string name="editor_filter_category_film">膠片</string>
     <string name="editor_filter_category_classic">經典</string>
-    <string name="editor_filter_intensity">強度</string>
     <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·經典</string>
     <string name="editor_filter_l_vivid">L·生動</string>
@@ -296,10 +293,7 @@
     <string name="video_export_failed">影片匯出失敗</string>
     <string name="video_tab_trim">剪輯</string>
     <string name="video_flip_short">翻轉</string>
-    <string name="video_hold_compare">長按對比原片</string>
     <string name="video_export_resolution_original">原畫</string>
-    <string name="video_export_resolution_1080p" translatable="false">1080p</string>
-    <string name="video_export_resolution_720p" translatable="false">720p</string>
 
     <string name="theme_use_system_font">使用系統預設字型</string>
 
@@ -348,6 +342,12 @@
     <string name="update_dialog_download">立即下載 APK</string>
     <string name="update_dialog_downloading_fmt">下載中… %1$d%%</string>
     <string name="update_dialog_install">立即安裝更新</string>
+    <string name="update_dialog_retry">重試下載</string>
+    <string name="update_error_invalid_apk">安裝檔無效</string>
+    <string name="update_error_signature_mismatch">安裝檔簽章與目前應用程式不一致</string>
+    <string name="update_error_sha256_mismatch">安裝檔完整性驗證（SHA-256）失敗</string>
+    <string name="update_error_http_fmt">伺服器回傳異常（%1$s）</string>
+    <string name="update_error_download_failed">下載失敗，請檢查網路後重試</string>
     <string name="update_dialog_open_release">前往 Release 頁面</string>
     <string name="update_install_perm_hint">請在系統設定中允許 Qing Gallery 安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
     <string name="update_install_perm_action">前往授權安裝</string>

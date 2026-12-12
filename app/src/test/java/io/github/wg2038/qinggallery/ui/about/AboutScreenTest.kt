@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.about
 
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.data.update.UpdateErrorReason
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
@@ -146,5 +147,56 @@ class AboutScreenTest {
         assertFalse(AboutUiState(installState = UpdateInstallState.CheckFailed).hasUpdateBadge)
         assertTrue(AboutUiState(installState = UpdateInstallState.UpdateAvailable(release, asset)).hasUpdateBadge)
         assertTrue(AboutUiState(installState = UpdateInstallState.ReadyToInstall(release, File("app.apk"))).hasUpdateBadge)
+    }
+
+    @Test
+    fun `structured update error reasons map to localized string resources`() {
+        assertEquals(
+            UpdateStatusTextSpec(R.string.update_error_invalid_apk),
+            resolveUpdateErrorTextSpec(
+                UpdateInstallState.Error(
+                    message = "Invalid APK archive header",
+                    reason = UpdateErrorReason.INVALID_APK_HEADER,
+                ),
+            ),
+        )
+        assertEquals(
+            UpdateStatusTextSpec(R.string.update_error_signature_mismatch),
+            resolveUpdateErrorTextSpec(
+                UpdateInstallState.Error(
+                    message = "APK signature does not match the installed app",
+                    reason = UpdateErrorReason.SIGNATURE_MISMATCH,
+                ),
+            ),
+        )
+        assertEquals(
+            UpdateStatusTextSpec(R.string.update_error_sha256_mismatch),
+            resolveUpdateErrorTextSpec(
+                UpdateInstallState.Error(
+                    message = "APK SHA-256 verification failed",
+                    reason = UpdateErrorReason.SHA256_MISMATCH,
+                ),
+            ),
+        )
+        assertEquals(
+            UpdateStatusTextSpec(R.string.update_error_http_fmt, listOf("HTTP 503")),
+            resolveUpdateErrorTextSpec(
+                UpdateInstallState.Error(
+                    message = "HTTP 503",
+                    reason = UpdateErrorReason.HTTP_ERROR,
+                    detail = "HTTP 503",
+                ),
+            ),
+        )
+        assertEquals(
+            UpdateStatusTextSpec(R.string.update_error_download_failed),
+            resolveUpdateErrorTextSpec(
+                UpdateInstallState.Error(
+                    message = "Download failed",
+                    reason = UpdateErrorReason.DOWNLOAD_FAILED,
+                    detail = "SocketTimeoutException",
+                ),
+            ),
+        )
     }
 }

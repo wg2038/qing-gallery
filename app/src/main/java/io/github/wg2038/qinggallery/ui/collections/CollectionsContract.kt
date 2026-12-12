@@ -21,7 +21,6 @@ data class CollectionsUiState(
     val visibleAlbums: List<AlbumBucket> = emptyList(),
     val hiddenAlbums: List<AlbumBucket> = emptyList(),
     val placesCount: Int = 0,
-    val showHiddenSheet: Boolean = false,
 ) : UiState
 
 sealed interface CollectionsIntent : UiIntent {
@@ -29,8 +28,6 @@ sealed interface CollectionsIntent : UiIntent {
     data object CycleAlbumGridColumns : CollectionsIntent
     data class TogglePinBucket(val bucketId: Long, val currentlyPinned: Boolean) : CollectionsIntent
     data class ToggleHideBucket(val bucketId: Long, val currentlyHidden: Boolean) : CollectionsIntent
-    data object OpenHiddenSheet : CollectionsIntent
-    data object CloseHiddenSheet : CollectionsIntent
 }
 
 sealed interface CollectionsEffect : UiEffect

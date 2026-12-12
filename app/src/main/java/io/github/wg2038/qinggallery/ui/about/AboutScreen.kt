@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -43,6 +42,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
+import io.github.wg2038.qinggallery.data.update.UpdateErrorReason
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.ui.settings.SettingsSectionHeader
@@ -168,12 +168,20 @@ fun AboutScreen(
             item(key = "group_releases_open_source") {
                 val isUpdating = state.installState is UpdateInstallState.Checking ||
                     state.installState is UpdateInstallState.Downloading
+                val updateStatusText = resolveUpdateStatusTextSpec(state.installState)?.let { spec ->
+                    if (spec.formatArgs.isEmpty()) {
+                        stringResource(spec.resId)
+                    } else {
+                        stringResource(spec.resId, *spec.formatArgs.toTypedArray())
+                    }
+                }
                 SettingsSegmentedGroup {
                     item { shape ->
                         AboutSegmentedActionRow(
                             shape = shape,
                             icon = QingIcons.Update,
                             title = stringResource(R.string.about_check_updates),
+                            subtitle = updateStatusText,
                             showTitleBadge = state.hasUpdateBadge,
                             trailing = if (isUpdating) {
                                 { QingMorphingIndicator(modifier = Modifier.size(22.dp)) }
@@ -202,17 +210,6 @@ fun AboutScreen(
                 }
             }
 
-            item(key = "about_built_with") {
-                Text(
-                    text = stringResource(R.string.about_built_with),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 10.dp),
-                )
-            }
         }
     }
 
@@ -253,13 +250,31 @@ internal fun resolveUpdateStatusTextSpec(state: UpdateInstallState): UpdateStatu
         resId = R.string.about_update_status_ready,
         formatArgs = listOf(state.release.tagName),
     )
-    is UpdateInstallState.Error -> UpdateStatusTextSpec(
-        resId = R.string.about_update_status_error,
-        formatArgs = listOf(state.message),
-    )
+    is UpdateInstallState.Error -> resolveUpdateErrorTextSpec(state)
     UpdateInstallState.NoReleases -> UpdateStatusTextSpec(R.string.about_update_none_available)
     UpdateInstallState.CheckFailed -> UpdateStatusTextSpec(R.string.about_update_check_failed)
 }
+
+internal fun resolveUpdateErrorTextSpec(error: UpdateInstallState.Error): UpdateStatusTextSpec =
+    when (error.reason) {
+        UpdateErrorReason.INVALID_APK_HEADER -> UpdateStatusTextSpec(R.string.update_error_invalid_apk)
+        UpdateErrorReason.SIGNATURE_MISMATCH -> UpdateStatusTextSpec(R.string.update_error_signature_mismatch)
+        UpdateErrorReason.SHA256_MISMATCH -> UpdateStatusTextSpec(R.string.update_error_sha256_mismatch)
+        UpdateErrorReason.HTTP_ERROR -> UpdateStatusTextSpec(
+            resId = R.string.update_error_http_fmt,
+            formatArgs = listOf(error.detail ?: error.message),
+        )
+        UpdateErrorReason.DOWNLOAD_FAILED -> {
+            if (error.detail == null && error.message.isNotBlank() && error.message != "Download failed") {
+                UpdateStatusTextSpec(
+                    resId = R.string.about_update_status_error,
+                    formatArgs = listOf(error.message),
+                )
+            } else {
+                UpdateStatusTextSpec(R.string.update_error_download_failed)
+            }
+        }
+    }
 
 internal val DEFAULT_ALLOWED_EXTERNAL_HOSTS = setOf("github.com")
 internal val DEFAULT_ALLOWED_EXTERNAL_HOST_SUFFIXES = setOf(".githubusercontent.com")

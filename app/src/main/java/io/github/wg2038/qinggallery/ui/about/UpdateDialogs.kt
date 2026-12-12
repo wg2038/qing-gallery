@@ -51,11 +51,13 @@ internal fun UpdateAvailableDialog(
         is UpdateInstallState.UpdateAvailable -> installState.release
         is UpdateInstallState.Downloading -> installState.release
         is UpdateInstallState.ReadyToInstall -> installState.release
+        is UpdateInstallState.Error -> installState.release ?: return
         else -> return
     }
     val apkAsset = when (installState) {
         is UpdateInstallState.UpdateAvailable -> installState.apkAsset
         is UpdateInstallState.Downloading -> installState.asset
+        is UpdateInstallState.Error -> installState.apkAsset
         else -> null
     }
 
@@ -169,12 +171,32 @@ internal fun UpdateAvailableDialog(
                         }
                     }
 
+                    is UpdateInstallState.Error -> {
+                        val errorSpec = resolveUpdateErrorTextSpec(installState)
+                        val errorText = if (errorSpec.formatArgs.isEmpty()) {
+                            stringResource(errorSpec.resId)
+                        } else {
+                            stringResource(errorSpec.resId, *errorSpec.formatArgs.toTypedArray())
+                        }
+                        Surface(
+                            shape = QingShapeTokens.ThumbnailChip,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = errorText,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+
                     UpdateInstallState.Idle,
                     UpdateInstallState.Checking,
                     is UpdateInstallState.UpToDate,
                     UpdateInstallState.NoReleases,
-                    UpdateInstallState.CheckFailed,
-                    is UpdateInstallState.Error -> Unit
+                    UpdateInstallState.CheckFailed -> Unit
                 }
             }
         },
@@ -209,6 +231,24 @@ internal fun UpdateAvailableDialog(
                         }
                         Button(onClick = onInstallClick, shape = QingShapeTokens.Pill) {
                             Text(stringResource(R.string.update_dialog_install))
+                        }
+                    }
+                }
+
+                is UpdateInstallState.Error -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (release.htmlUrl.isNotBlank()) {
+                            FilledTonalButton(
+                                onClick = { onOpenReleasePage(release.htmlUrl) },
+                                shape = QingShapeTokens.Pill,
+                            ) {
+                                Text(stringResource(R.string.update_dialog_open_release))
+                            }
+                        }
+                        if (apkAsset != null) {
+                            Button(onClick = onDownloadClick, shape = QingShapeTokens.Pill) {
+                                Text(stringResource(R.string.update_dialog_retry))
+                            }
                         }
                     }
                 }

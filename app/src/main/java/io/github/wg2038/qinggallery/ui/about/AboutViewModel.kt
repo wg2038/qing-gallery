@@ -8,6 +8,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.update.UpdateCheckOutcome
 import io.github.wg2038.qinggallery.data.update.UpdateCheckResult
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
+import io.github.wg2038.qinggallery.data.update.UpdateErrorReason
 import io.github.wg2038.qinggallery.data.update.UpdateInstallState
 import io.github.wg2038.qinggallery.data.update.UpdateManager
 import kotlinx.coroutines.Job
@@ -142,25 +143,45 @@ class AboutViewModel(
     }
 
     private fun startDownload() {
-        val avail = currentState.installState as? UpdateInstallState.UpdateAvailable ?: return
-        val asset = avail.apkAsset ?: run {
-            sendEffect(AboutEffect.OpenUrl(avail.release.htmlUrl))
+        val (release, apkAsset) = when (val current = currentState.installState) {
+            is UpdateInstallState.UpdateAvailable -> current.release to current.apkAsset
+            is UpdateInstallState.Error -> {
+                val rel = current.release ?: return
+                rel to current.apkAsset
+            }
+            else -> return
+        }
+        val asset = apkAsset ?: run {
+            sendEffect(AboutEffect.OpenUrl(release.htmlUrl))
             return
         }
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
-            updateManager.downloadAndVerifyApk(avail.release, asset)
+            updateManager.downloadAndVerifyApk(release, asset)
                 .catch { error ->
                     setState {
                         copy(
                             installState = UpdateInstallState.Error(
-                                error.message ?: "Download failed",
+                                message = error.message ?: "Download failed",
+                                reason = UpdateErrorReason.DOWNLOAD_FAILED,
+                                detail = error.message?.takeIf { it.isNotBlank() },
+                                release = release,
+                                apkAsset = asset,
                             ),
                         )
                     }
                 }
                 .collect { next ->
-                    setState { copy(installState = next) }
+                    setState {
+                        copy(
+                            installState = next,
+                            showUpdateDialog = if (next is UpdateInstallState.Error && next.release == null) {
+                                false
+                            } else {
+                                showUpdateDialog
+                            },
+                        )
+                    }
                 }
         }
     }

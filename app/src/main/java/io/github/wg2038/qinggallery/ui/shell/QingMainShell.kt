@@ -134,6 +134,7 @@ fun QingMainShell(
     onOpenPlacesMap: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
     hasUpdateBadge: Boolean = false,
     /** Called when the latest permission snapshot shows no media access left. */
     onPermissionRevoked: () -> Unit = {},
@@ -148,7 +149,6 @@ fun QingMainShell(
      * selection back handler) re-reads it.
      */
     isForeground: () -> Boolean = { true },
-    modifier: Modifier = Modifier,
     photosGridState: LazyGridState = rememberLazyGridState(),
     albumsGridState: LazyGridState = rememberLazyGridState(),
 ) {

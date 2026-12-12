@@ -23,11 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TonalToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -205,46 +206,63 @@ fun <T> M3eConnectedButtonGroup(
     modifier: Modifier = Modifier,
 ) {
     ButtonGroup(
+        overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+        },
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
     ) {
         options.forEachIndexed { index, option ->
             val selected = option == selectedOption
-            val shapes = when {
-                options.size <= 1 -> ToggleButtonDefaults.shapes()
-                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-            TonalToggleButton(
-                checked = selected,
-                onCheckedChange = { isChecked ->
-                    if (isChecked) onOptionSelected(option)
+            val itemModifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+            customItem(
+                buttonGroupContent = {
+                    val shapes = when {
+                        options.size <= 1 -> ToggleButtonDefaults.shapes()
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    TonalToggleButton(
+                        checked = selected,
+                        onCheckedChange = { isChecked ->
+                            if (isChecked) onOptionSelected(option)
+                        },
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        modifier = itemModifier,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = labelOf(option),
+                            style = if (selected) {
+                                MaterialTheme.typography.labelLarge.emphasized()
+                            } else {
+                                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
-                shapes = shapes,
-                colors = ToggleButtonDefaults.tonalToggleButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            ) {
-                Text(
-                    text = labelOf(option),
-                    style = if (selected) {
-                        MaterialTheme.typography.labelLarge.emphasized()
-                    } else {
-                        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                menuContent = { menuState ->
+                    DropdownMenuItem(
+                        text = { Text(labelOf(option)) },
+                        onClick = {
+                            onOptionSelected(option)
+                            menuState.dismiss()
+                        },
+                    )
+                },
+            )
         }
     }
 }

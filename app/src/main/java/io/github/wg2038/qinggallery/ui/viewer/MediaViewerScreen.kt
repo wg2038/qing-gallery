@@ -71,6 +71,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.wg2038.qinggallery.core.findHostActivity
 import io.github.wg2038.qinggallery.R
@@ -118,6 +119,25 @@ private data class PendingViewerWrite(
     val targetId: Long,
 )
 
+internal fun shouldResumeVideoAfterSystemWrite(
+    action: ViewerWriteAction,
+    targetId: Long,
+    resumeTargetId: Long?,
+    currentMediaId: String?,
+    isClosing: Boolean,
+    isCoveredByEditor: Boolean,
+    playWhenReady: Boolean,
+    playbackState: Int,
+): Boolean =
+    (action == ViewerWriteAction.FAVORITE || action == ViewerWriteAction.UNFAVORITE) &&
+        resumeTargetId == targetId &&
+        currentMediaId == targetId.toString() &&
+        !isClosing &&
+        !isCoveredByEditor &&
+        !playWhenReady &&
+        playbackState != Player.STATE_ENDED &&
+        playbackState != Player.STATE_IDLE
+
 /**
  * Immersive fullscreen media viewer hosted as a top-level transparent overlay with M3E
  * shared-bounds enter, real-time drag-to-dismiss reveal over the live underlying grid,
@@ -159,6 +179,7 @@ fun MediaViewerScreen(
     var dragDismissProgress by remember { mutableFloatStateOf(0f) }
     var currentDisplayedMediaId by remember { mutableStateOf<Long?>(null) }
     var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
+    var resumeVideoIdAfterFavoriteWrite by remember { mutableStateOf<Long?>(null) }
     var isApplyingWallpaper by remember { mutableStateOf(false) }
     val sharedPlayerHolder = remember(context) {
         object {
@@ -590,7 +611,23 @@ fun MediaViewerScreen(
     ) { result ->
         val pending = pendingWrite
         pendingWrite = null
+        val resumeTargetId = resumeVideoIdAfterFavoriteWrite
+        resumeVideoIdAfterFavoriteWrite = null
         if (pending != null) {
+            val player = sharedPlayerHolder.player
+            if (player != null && shouldResumeVideoAfterSystemWrite(
+                    action = pending.action,
+                    targetId = pending.targetId,
+                    resumeTargetId = resumeTargetId,
+                    currentMediaId = player.currentMediaItem?.mediaId,
+                    isClosing = heroState.isClosing,
+                    isCoveredByEditor = isCoveredByEditor,
+                    playWhenReady = player.playWhenReady,
+                    playbackState = player.playbackState,
+                )
+            ) {
+                player.play()
+            }
             viewModel.onIntent(
                 MediaViewerIntent.SystemWriteCompleted(
                     action = pending.action,
@@ -695,6 +732,20 @@ fun MediaViewerScreen(
 
                 is MediaViewerEffect.LaunchSystemIntentSender -> {
                     pendingWrite = PendingViewerWrite(effect.action, effect.targetId)
+                    resumeVideoIdAfterFavoriteWrite = if (
+                        effect.action == ViewerWriteAction.FAVORITE ||
+                        effect.action == ViewerWriteAction.UNFAVORITE
+                    ) {
+                        val player = sharedPlayerHolder.player
+                        val wasPlaying = player != null &&
+                            player.currentMediaItem?.mediaId == effect.targetId.toString() &&
+                            player.playWhenReady &&
+                            player.playbackState != Player.STATE_ENDED &&
+                            player.playbackState != Player.STATE_IDLE
+                        if (wasPlaying) effect.targetId else null
+                    } else {
+                        null
+                    }
                     intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
                 }
                 is MediaViewerEffect.CopyToClipboard -> {

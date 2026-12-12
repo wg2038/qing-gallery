@@ -105,7 +105,6 @@
         <item quantity="other">%1$d cols</item>
     </plurals>
     <string name="album_grid_columns_cd">Switch album grid columns (current: %1$d)</string>
-    <string name="collections_hidden_folders">Hidden folders (%1$d)</string>
     <string name="collections_hidden_sheet_title">Hidden from timeline</string>
     <string name="collections_hidden_empty">No hidden folders. Hiding a folder only hides it inside Qing Gallery without creating .nomedia files.</string>
     <string name="album_pin">Pin to top</string>
@@ -249,7 +248,6 @@
     <string name="editor_load_failed">Unable to decode image</string>
     <string name="editor_pick_prompt">Select a photo to edit</string>
     <string name="editor_hold_compare">Hold to compare</string>
-    <string name="editor_original_badge">Original</string>
     <string name="editor_tab_crop">Crop</string>
     <string name="editor_tab_adjust">Adjust</string>
     <string name="editor_tab_filters">Filters</string>
@@ -278,7 +276,6 @@
     <string name="editor_filter_category_optical">Master Optics</string>
     <string name="editor_filter_category_film">Film</string>
     <string name="editor_filter_category_classic">Classic</string>
-    <string name="editor_filter_intensity">Intensity</string>
     <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·Classic</string>
     <string name="editor_filter_l_vivid">L·Vivid</string>
@@ -318,7 +315,6 @@
     <string name="video_export_failed">Failed to export video clip</string>
     <string name="video_tab_trim">Trim</string>
     <string name="video_flip_short">Mirror</string>
-    <string name="video_hold_compare">Hold to compare original</string>
     <string name="video_export_resolution_original">Original</string>
     <string name="video_export_resolution_1080p" translatable="false">1080p</string>
     <string name="video_export_resolution_720p" translatable="false">720p</string>
@@ -330,7 +326,6 @@
     <string name="about_version_pill">v%1$s</string>
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>
-    <string name="about_built_with" translatable="false">Built with Gemini 4 Hydrogen &amp; Antigravity</string>
     <string name="about_section_delivery">Releases &amp; Open Source</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_update_status_checking">Checking GitHub Releases…</string>
@@ -371,6 +366,12 @@
     <string name="update_dialog_download">Download APK</string>
     <string name="update_dialog_downloading_fmt">Downloading… %1$d%%</string>
     <string name="update_dialog_install">Install update</string>
+    <string name="update_dialog_retry">Retry</string>
+    <string name="update_error_invalid_apk">Invalid APK file</string>
+    <string name="update_error_signature_mismatch">APK signature does not match the installed app</string>
+    <string name="update_error_sha256_mismatch">APK integrity check (SHA-256) failed</string>
+    <string name="update_error_http_fmt">Server returned %1$s</string>
+    <string name="update_error_download_failed">Download failed. Please check your network and try again.</string>
     <string name="update_dialog_open_release">Open Release Page</string>
     <string name="update_install_perm_hint">Please grant permission to install apps from Qing Gallery in system settings, then tap Install again.</string>
     <string name="update_install_perm_action">Allow install</string>

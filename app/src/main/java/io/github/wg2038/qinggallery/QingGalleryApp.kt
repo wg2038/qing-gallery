@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -197,7 +198,7 @@ class QingAppContainer(
             }
         }
         cleanupLegacyAiArtifacts()
-        prefs.edit().putBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, true).commit()
+        prefs.edit { putBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, true) }
     }
 
     private fun cleanupLegacyAiArtifacts() {

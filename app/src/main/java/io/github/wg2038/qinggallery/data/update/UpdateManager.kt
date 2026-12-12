@@ -50,8 +50,24 @@ sealed interface UpdateInstallState {
         val release: GitHubReleaseInfo,
         val apkFile: File,
     ) : UpdateInstallState
-    data class Error(val message: String) : UpdateInstallState
+    data class Error(
+        val message: String,
+        val reason: UpdateErrorReason = UpdateErrorReason.DOWNLOAD_FAILED,
+        val detail: String? = null,
+        val release: GitHubReleaseInfo? = null,
+        val apkAsset: GitHubReleaseAsset? = null,
+    ) : UpdateInstallState
 }
+
+enum class UpdateErrorReason {
+    INVALID_APK_HEADER,
+    SIGNATURE_MISMATCH,
+    SHA256_MISMATCH,
+    HTTP_ERROR,
+    DOWNLOAD_FAILED,
+}
+
+private class UpdateHttpException(val statusCode: Int) : IOException("HTTP $statusCode")
 
 /**
  * Handles streaming APK downloads, ZIP/SHA-256 integrity checks, `REQUEST_INSTALL_PACKAGES`
@@ -116,18 +132,39 @@ class UpdateManager(
                 )
 
                 if (!verifyApkMagicHeader(activeTempFile)) {
-                    emit(UpdateInstallState.Error("Invalid APK archive header"))
+                    emit(
+                        UpdateInstallState.Error(
+                            message = "Invalid APK archive header",
+                            reason = UpdateErrorReason.INVALID_APK_HEADER,
+                            release = release,
+                            apkAsset = asset,
+                        ),
+                    )
                     return@withLock
                 }
                 if (!verifyApkSigner(activeTempFile)) {
-                    emit(UpdateInstallState.Error("APK signature does not match the installed app"))
+                    emit(
+                        UpdateInstallState.Error(
+                            message = "APK signature does not match the installed app",
+                            reason = UpdateErrorReason.SIGNATURE_MISMATCH,
+                            release = release,
+                            apkAsset = asset,
+                        ),
+                    )
                     return@withLock
                 }
                 val expectedSha = asset.sha256Digest
                 if (!expectedSha.isNullOrBlank()) {
                     val actualSha = computeSha256Hex(activeTempFile)
                     if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                        emit(UpdateInstallState.Error("APK SHA-256 verification failed"))
+                        emit(
+                            UpdateInstallState.Error(
+                                message = "APK SHA-256 verification failed",
+                                reason = UpdateErrorReason.SHA256_MISMATCH,
+                                release = release,
+                                apkAsset = asset,
+                            ),
+                        )
                         return@withLock
                     }
                 }
@@ -152,8 +189,26 @@ class UpdateManager(
                 // The caller walked away (screen closed, new check started): stay silent instead of
                 // reporting a bogus failure, but do keep cancellation propagating.
                 throw ce
+            } catch (http: UpdateHttpException) {
+                emit(
+                    UpdateInstallState.Error(
+                        message = http.message ?: "HTTP ${http.statusCode}",
+                        reason = UpdateErrorReason.HTTP_ERROR,
+                        detail = "HTTP ${http.statusCode}",
+                        release = release,
+                        apkAsset = asset,
+                    ),
+                )
             } catch (t: Throwable) {
-                emit(UpdateInstallState.Error(t.message ?: "Download failed"))
+                emit(
+                    UpdateInstallState.Error(
+                        message = t.message ?: "Download failed",
+                        reason = UpdateErrorReason.DOWNLOAD_FAILED,
+                        detail = t.message?.takeIf { it.isNotBlank() },
+                        release = release,
+                        apkAsset = asset,
+                    ),
+                )
             } finally {
                 tempFile?.let { file ->
                     runCatching { if (file.exists()) file.delete() }
@@ -190,7 +245,7 @@ class UpdateManager(
                     activeConn.disconnect()
                     conn = null
                 } else {
-                    if (code !in 200..299) error("HTTP $code")
+                    if (code !in 200..299) throw UpdateHttpException(code)
                     val total = activeConn.contentLengthLong.takeIf { it > 0L } ?: expectedSize
                     val buf = ByteArray(16 * 1024)
                     var downloaded = 0L

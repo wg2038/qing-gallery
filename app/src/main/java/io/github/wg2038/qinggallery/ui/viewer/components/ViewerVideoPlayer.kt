@@ -80,6 +80,14 @@ import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
 
 /**
+ * On API 33+, pause video playback only when the host activity actually stops (`ON_STOP`),
+ * not on transient `ON_PAUSE` transitions triggered by translucent system overlays such as
+ * `MediaStore.createFavoriteRequest` or multi-window focus shifts.
+ */
+internal fun shouldPauseVideoForLifecycleEvent(event: Lifecycle.Event): Boolean =
+    event == Lifecycle.Event.ON_STOP
+
+/**
  * Embedded Media3 ExoPlayer surface for video items inside the fullscreen viewer.
  * Automatically pauses when swiped off-screen or backgrounded, with mute, speed, and fine scrubber controls.
  */
@@ -280,9 +288,12 @@ fun ViewerVideoPlayer(
                 }
             }
 
+            // Pause on ON_STOP (not ON_PAUSE): on API 33+ translucent system activities such as
+            // MediaStore.createFavoriteRequest only pause the host activity while the video stays
+            // visible, whereas real backgrounding / screen-off transitions through ON_STOP.
             DisposableEffect(lifecycleOwner, exoPlayer) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_PAUSE) {
+                    if (shouldPauseVideoForLifecycleEvent(event)) {
                         exoPlayer.pause()
                     }
                 }
