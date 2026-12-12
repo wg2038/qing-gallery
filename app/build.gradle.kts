@@ -7,6 +7,58 @@ plugins {
     alias(libs.plugins.room)
 }
 
+// Release versions are derived from the git release tag instead of being hardcoded.
+// Priority for versionName: -PqingVersionName, QING_VERSION_NAME, latest vMAJOR.MINOR.PATCH tag,
+// then an untagged development fallback of 0.1.<commit-count>.
+// Priority for versionCode: -PqingVersionCode, QING_VERSION_CODE, then
+// MAJOR * 10000 + MINOR * 100 + PATCH derived from versionName (v1.0.0 -> 10000),
+// so every release automatically gets a higher versionCode than the previous one.
+fun runGitCommand(vararg arguments: String): String = try {
+    val process = ProcessBuilder("git", *arguments)
+        .directory(rootDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    process.waitFor()
+    if (process.exitValue() == 0) output else ""
+} catch (e: Exception) {
+    ""
+}
+
+fun versionCodeForVersionName(versionName: String): Int {
+    val core = versionName.removePrefix("v").substringBefore("-")
+    val parts = core.split(".")
+    require(parts.size == 3) { "versionName must use MAJOR.MINOR.PATCH, got: $versionName" }
+    val major = parts[0].toInt()
+    val minor = parts[1].toInt()
+    val patch = parts[2].toInt()
+    require(minor in 0..99 && patch in 0..99) {
+        "versionName minor and patch must be below 100 to derive versionCode, got: $versionName"
+    }
+    return major * 10_000 + minor * 100 + patch
+}
+
+val gitCommitCount = runGitCommand("rev-list", "--count", "HEAD").toIntOrNull()?.coerceAtLeast(1) ?: 1
+val gitReleaseTagVersion = runGitCommand(
+    "describe",
+    "--tags",
+    "--abbrev=0",
+    "--match",
+    "v[0-9]*.[0-9]*.[0-9]*",
+).removePrefix("v").takeIf { it.isNotBlank() }
+val explicitVersionName = providers.gradleProperty("qingVersionName").getOrNull()?.trim()?.removePrefix("v")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("QING_VERSION_NAME")?.trim()?.removePrefix("v")?.takeIf { it.isNotBlank() }
+val qingVersionName = explicitVersionName ?: gitReleaseTagVersion ?: "0.1.$gitCommitCount"
+val explicitVersionCode = providers.gradleProperty("qingVersionCode").getOrNull()?.toIntOrNull()
+    ?: System.getenv("QING_VERSION_CODE")?.toIntOrNull()
+val qingVersionCode = explicitVersionCode
+    ?: if (explicitVersionName != null || gitReleaseTagVersion != null) {
+        versionCodeForVersionName(qingVersionName)
+    } else {
+        gitCommitCount
+    }
+
 android {
     namespace = "io.github.wg2038.qinggallery"
     compileSdk = 36
@@ -15,8 +67,8 @@ android {
         applicationId = "io.github.wg2038.qinggallery"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = qingVersionCode
+        versionName = qingVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

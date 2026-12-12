@@ -1,0 +1,213 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump from the latest release tag (patch is the default)"
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      prerelease:
+        description: "Mark the GitHub release as a prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-36
+            build-tools;36.0.0
+
+      - name: Determine release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            latest_tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+            if [ -z "$latest_tag" ]; then
+              version="1.0.0"
+            else
+              core="${latest_tag#v}"
+              core="${core%%-*}"
+              IFS='.' read -r major minor patch <<< "$core"
+              case "${{ inputs.bump }}" in
+                major)
+                  major=$((major + 1))
+                  minor=0
+                  patch=0
+                  ;;
+                minor)
+                  minor=$((minor + 1))
+                  patch=0
+                  ;;
+                *)
+                  patch=$((patch + 1))
+                  ;;
+              esac
+              version="$major.$minor.$patch"
+            fi
+            tag="v$version"
+            if git rev-parse "$tag" >/dev/null 2>&1; then
+              echo "Release tag $tag already exists." >&2
+              exit 1
+            fi
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "Release $tag"
+            git push origin "$tag"
+          else
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Invalid release version: $version" >&2
+            exit 1
+          fi
+          core="${version%%-*}"
+          IFS='.' read -r major minor patch <<< "$core"
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then
+            echo "Minor and patch versions must be below 100 to derive versionCode: $version" >&2
+            exit 1
+          fi
+          version_code=$((major * 10000 + minor * 100 + patch))
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "version_code=$version_code"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $tag: versionName $version, versionCode $version_code"
+
+      - name: Prepare release signing
+        id: signing
+        shell: bash
+        env:
+          QING_KEYSTORE_BASE64: ${{ secrets.QING_KEYSTORE_BASE64 }}
+          QING_KEYSTORE_PASSWORD: ${{ secrets.QING_KEYSTORE_PASSWORD }}
+          QING_KEY_ALIAS: ${{ secrets.QING_KEY_ALIAS }}
+          QING_KEY_PASSWORD: ${{ secrets.QING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${QING_KEYSTORE_BASE64:-}" ] && [ -n "${QING_KEYSTORE_PASSWORD:-}" ] && [ -n "${QING_KEY_ALIAS:-}" ] && [ -n "${QING_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$QING_KEYSTORE_BASE64" | base64 --decode > qing-release.keystore
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing is configured."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing repository secrets are not configured (QING_KEYSTORE_BASE64, QING_KEYSTORE_PASSWORD, QING_KEY_ALIAS, QING_KEY_PASSWORD). The release APK will be unsigned."
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Assemble release APK
+        env:
+          QING_VERSION_NAME: ${{ steps.version.outputs.version }}
+          QING_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          QING_KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && 'qing-release.keystore' || '' }}
+          QING_KEYSTORE_PASSWORD: ${{ secrets.QING_KEYSTORE_PASSWORD }}
+          QING_KEY_ALIAS: ${{ secrets.QING_KEY_ALIAS }}
+          QING_KEY_PASSWORD: ${{ secrets.QING_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Prepare release assets
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          if [ "$RELEASE_SIGNED" = "true" ]; then
+            src="app/build/outputs/apk/release/app-release.apk"
+            dst="QingGallery-${RELEASE_TAG}-release.apk"
+          else
+            src="app/build/outputs/apk/release/app-release-unsigned.apk"
+            dst="QingGallery-${RELEASE_TAG}-release-unsigned.apk"
+          fi
+          cp "$src" "$dst"
+          sha256sum "$dst" > "$dst.sha256"
+          cat > release-notes.md << 'NOTES'
+          Qing Gallery __TAG__
+
+          Qing Gallery is an offline-first Android photo and video gallery for Android 13 and later.
+
+          Highlights:
+          - Fast local photo and video browsing with albums, favorites, places, and trash.
+          - Non-destructive image editing and video trimming with export.
+          - Material 3 Expressive interface with wallpaper based dynamic color from cold start.
+          - Local only media access. No cloud sync, analytics, or social features.
+
+          Installation:
+          Download the APK asset attached to this release, verify it with the attached SHA-256 file when present, and install it on Android 13 (API 33) or later.
+
+          Requirements:
+          - Android 13 (API 33) or later
+          - Version __VERSION__ (versionCode __VERSION_CODE__)
+          NOTES
+          sed -i "s/__TAG__/$RELEASE_TAG/g; s/__VERSION_CODE__/$RELEASE_VERSION_CODE/g; s/__VERSION__/$RELEASE_VERSION/g" release-notes.md
+          ls -lh "$dst" "$dst.sha256" release-notes.md
+          cat release-notes.md
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingGallery-${{ steps.version.outputs.tag }}
+          path: |
+            QingGallery-*-release*.apk
+            QingGallery-*-release*.apk.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+        run: |
+          set -euo pipefail
+          assets=(QingGallery-*-release*.apk QingGallery-*-release*.apk.sha256)
+          create_args=(--title "Qing Gallery $RELEASE_TAG" --notes-file release-notes.md)
+          if [ "$PRERELEASE" = "true" ]; then
+            create_args+=(--prerelease)
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${create_args[@]}" "${assets[@]}"
+          fi
