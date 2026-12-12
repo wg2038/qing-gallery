@@ -607,7 +607,8 @@ fun MediaViewerScreen(
         val prevStatusLight = remember(controller) { controller?.isAppearanceLightStatusBars ?: false }
         val prevNavLight = remember(controller) { controller?.isAppearanceLightNavigationBars ?: false }
 
-        val showLightSystemBars = heroState.isClosing ||
+        val showLightSystemBars = isCoveredByEditor ||
+            heroState.isClosing ||
             dragDismissProgress > 0.55f ||
             heroState.predictiveBackProgress.value > 0.55f
         val hideSystemBars = !state.showChrome &&

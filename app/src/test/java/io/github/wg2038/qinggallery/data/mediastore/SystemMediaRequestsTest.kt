@@ -14,9 +14,12 @@ import android.os.TransactionTooLargeException
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -398,5 +401,148 @@ class SystemMediaRequestsTest {
             }
         }
         assertFalse(SystemMediaRequests.launchShareChooserSafely(wrappedRuntimeContext, chooserIntent))
+    }
+
+    private fun shareMediaItem(
+        id: Long,
+        contentUri: String,
+        displayName: String,
+        mimeType: String,
+        mediaType: MediaType,
+    ): MediaItem = MediaItem(
+        id = id,
+        contentUri = contentUri,
+        displayName = displayName,
+        mimeType = mimeType,
+        mediaType = mediaType,
+        dateTakenMillis = 0L,
+        dateAddedSeconds = 0L,
+        dateModifiedSeconds = 0L,
+        sizeBytes = 0L,
+        width = 0,
+        height = 0,
+        durationMillis = 0L,
+        bucketId = 0L,
+        bucketName = "",
+        relativePath = "",
+        isFavorite = false,
+        isTrashed = false,
+    )
+
+    @Test
+    fun `share chooser is titleless and outer intent carries no preview clipdata`() {
+        val item = shareMediaItem(
+            id = 1L,
+            contentUri = "content://media/external/images/media/101",
+            displayName = "photo.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+        )
+
+        // Even with a title supplied, the slim chooser must drop it entirely.
+        val chooser = SystemMediaRequests.createShareChooserIntent(
+            items = listOf(item),
+            chooserTitle = "Share media",
+        )
+        assertNotNull(chooser)
+        chooser!!
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertFalse(chooser.hasExtra(Intent.EXTRA_TITLE))
+        assertNull(chooser.getCharSequenceExtra(Intent.EXTRA_TITLE))
+        // No preview ClipData is handed to the outer ACTION_CHOOSER wrapper.
+        assertNull(chooser.clipData)
+
+        val inner = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertNotNull(inner)
+        inner!!
+        assertEquals(Intent.ACTION_SEND, inner.action)
+        assertEquals("image/jpeg", inner.type)
+        assertEquals(item.contentUri.toUri(), inner.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        // The inner intent keeps the read grant (and its ClipData carrier), which
+        // is what lets the target app open the URI through the chooser at all.
+        assertTrue(inner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertNotNull(inner.clipData)
+        assertEquals(item.contentUri.toUri(), inner.clipData!!.getItemAt(0).uri)
+    }
+
+    @Test
+    fun `share chooser keeps grant and clipdata for fileprovider override uris`() {
+        val image = shareMediaItem(
+            id = 1L,
+            contentUri = "content://media/external/images/media/101",
+            displayName = "photo.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+        )
+        val video = shareMediaItem(
+            id = 2L,
+            contentUri = "content://media/external/video/media/202",
+            displayName = "clip.mp4",
+            mimeType = "video/mp4",
+            mediaType = MediaType.VIDEO,
+        )
+        // EXIF-stripped copies live behind the app-private FileProvider: the
+        // target app can only read them if the grant propagates through the
+        // chooser via the inner intent's ClipData + FLAG_GRANT_READ_URI_PERMISSION.
+        val strippedUris = listOf(
+            "content://io.github.wg2038.qinggallery.fileprovider/cache/share/photo.jpg".toUri(),
+            "content://io.github.wg2038.qinggallery.fileprovider/cache/share/clip.mp4".toUri(),
+        )
+
+        val chooser = SystemMediaRequests.createShareChooserIntent(
+            items = listOf(image, video),
+            chooserTitle = "Share media",
+            overrideUris = strippedUris,
+        )
+        assertNotNull(chooser)
+        chooser!!
+        assertFalse(chooser.hasExtra(Intent.EXTRA_TITLE))
+        assertNull(chooser.clipData)
+
+        val inner = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertNotNull(inner)
+        inner!!
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, inner.action)
+        assertEquals("*/*", inner.type)
+        assertEquals(
+            strippedUris,
+            inner.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java),
+        )
+        assertTrue(inner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertNotNull(inner.clipData)
+        assertEquals(strippedUris.size, inner.clipData!!.itemCount)
+        assertEquals(strippedUris[0], inner.clipData!!.getItemAt(0).uri)
+        assertEquals(strippedUris[1], inner.clipData!!.getItemAt(1).uri)
+    }
+
+    @Test
+    fun `share chooser returns null for empty items and ignores mismatched overrides`() {
+        assertNull(
+            SystemMediaRequests.createShareChooserIntent(
+                items = emptyList(),
+                chooserTitle = "Share media",
+            ),
+        )
+
+        val item = shareMediaItem(
+            id = 1L,
+            contentUri = "content://media/external/images/media/101",
+            displayName = "photo.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+        )
+        val chooser = SystemMediaRequests.createShareChooserIntent(
+            items = listOf(item),
+            chooserTitle = "Share media",
+            overrideUris = listOf(
+                "content://io.github.wg2038.qinggallery.fileprovider/cache/share/a.jpg".toUri(),
+                "content://io.github.wg2038.qinggallery.fileprovider/cache/share/b.jpg".toUri(),
+            ),
+        )
+        assertNotNull(chooser)
+        val inner = chooser!!.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertNotNull(inner)
+        // Size mismatch falls back to the item's own MediaStore URI.
+        assertEquals(item.contentUri.toUri(), inner!!.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
     }
 }

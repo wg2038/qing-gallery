@@ -211,6 +211,24 @@ object SystemMediaRequests {
         }.getOrNull()
     }
 
+    /**
+     * Builds the system share chooser for [items], or for [overrideUris] when given
+     * (EXIF-stripped `FileProvider` URIs from share preparation).
+     *
+     * The chooser is kept slim on purpose: a `null` title (no bulky header) and
+     * no `ClipData` on the outer `ACTION_CHOOSER` intent, so the sharesheet gets
+     * no preview payload from the wrapper. Note `createChooser` copies the
+     * target's `ClipData` (and grant flags) onto the wrapper, so the returned
+     * chooser's `ClipData` is cleared explicitly below. The inner share intent
+     * deliberately keeps its `ClipData` plus `FLAG_GRANT_READ_URI_PERMISSION`: URI grants are derived
+     * from `ClipData`, not `EXTRA_STREAM`, so dropping it would break read access
+     * for the target app — above all for app-private `FileProvider` URIs produced
+     * when "strip EXIF on share" is on (`SecurityException` in the target) — while
+     * plain MediaStore URIs stay readable either way.
+     *
+     * [chooserTitle] is retained for call-site compatibility but deliberately
+     * unused; the sharesheet is always created title-less.
+     */
     fun createShareChooserIntent(
         items: List<MediaItem>,
         chooserTitle: CharSequence,
@@ -249,7 +267,12 @@ object SystemMediaRequests {
             }
         }
 
-        return Intent.createChooser(shareIntent, chooserTitle)
+        // null title: no EXTRA_TITLE on the outer chooser. createChooser copies
+        // the target's ClipData onto the wrapper (to grant the resolver access),
+        // which is what feeds sharesheet previews — clear it so the outer
+        // ACTION_CHOOSER carries no preview payload. Only the inner shareIntent
+        // above keeps ClipData for URI-grant propagation to the target app.
+        return Intent.createChooser(shareIntent, null).apply { clipData = null }
     }
 
     /**
