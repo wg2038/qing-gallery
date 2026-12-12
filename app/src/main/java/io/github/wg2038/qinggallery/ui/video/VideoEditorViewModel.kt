@@ -25,6 +25,7 @@ import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size as Media3Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.Crop
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import androidx.media3.effect.Presentation
@@ -52,11 +53,14 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -173,7 +177,26 @@ class VideoEditorViewModel(
                 setState { copy(playbackSpeed = nextVideoPlaybackSpeed(playbackSpeed)) }
             }
             VideoEditorIntent.Rotate90Clockwise -> {
-                setState { copy(rotationQuarterTurns = rotationQuarterTurns + 1) }
+                setState { rotated90ClockwiseWithCrop() }
+            }
+            is VideoEditorIntent.SelectCropPreset -> {
+                setState { withCropPreset(intent.preset) }
+            }
+            VideoEditorIntent.SwapCropAspect -> {
+                setState { withSwappedCropAspect() }
+            }
+            is VideoEditorIntent.UpdateCropDrag -> {
+                setState {
+                    copy(
+                        cropRect = cropRect.adjustedBy(
+                            handle = intent.handle,
+                            dxFraction = intent.dxFraction,
+                            dyFraction = intent.dyFraction,
+                            lockedAspect = cropAspect.resolveRatio(displayAspect),
+                            imageAspect = displayAspect,
+                        ),
+                    )
+                }
             }
             VideoEditorIntent.ToggleFlipHorizontal -> {
                 setState { applyVideoFlipHorizontal(this) }
@@ -214,6 +237,8 @@ class VideoEditorViewModel(
                         muteAudio = false,
                         playbackSpeed = 1f,
                         rotationQuarterTurns = 0,
+                        cropRect = NormalizedCropRect(),
+                        cropAspect = CropAspectPreset.FREE,
                         flipHorizontal = false,
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
@@ -263,6 +288,8 @@ class VideoEditorViewModel(
                 muteAudio = false,
                 playbackSpeed = 1f,
                 rotationQuarterTurns = 0,
+                cropRect = NormalizedCropRect(),
+                cropAspect = CropAspectPreset.FREE,
                 flipHorizontal = false,
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
@@ -377,6 +404,7 @@ class VideoEditorViewModel(
         val positionUs = currentState.currentPositionMs.coerceAtLeast(0L) * 1000L
         val rotationDeg = currentState.rotationDegrees
         val flip = currentState.flipHorizontal
+        val cropRect = currentState.cropRect
         // Snapshot the WYSIWYG colour state (filter + adjustments) up front so
         // the extracted frame matches the preview even if the user keeps
         // dragging sliders while the retriever runs.
@@ -414,6 +442,21 @@ class VideoEditorViewModel(
                         )
                         if (oriented !== working) ownedFrames += oriented
                         working = oriented
+                    }
+                    // Crop in display-oriented coordinates, after rotation/flip and before
+                    // the colour passes, so the saved still matches the preview framing.
+                    if (!cropRect.isFullFrame && working.width > 0 && working.height > 0) {
+                        val cropX = (working.width * cropRect.left).roundToInt()
+                            .coerceIn(0, working.width - 1)
+                        val cropY = (working.height * cropRect.top).roundToInt()
+                            .coerceIn(0, working.height - 1)
+                        val cropW = (working.width * cropRect.width).roundToInt()
+                            .coerceIn(1, working.width - cropX)
+                        val cropH = (working.height * cropRect.height).roundToInt()
+                            .coerceIn(1, working.height - cropY)
+                        val cropped = Bitmap.createBitmap(working, cropX, cropY, cropW, cropH)
+                        if (cropped !== working) ownedFrames += cropped
+                        working = cropped
                     }
                     // Optical order, mirroring the preview shaders: vignette
                     // multiplies into RGB before the colour matrix, then tone
@@ -481,6 +524,7 @@ class VideoEditorViewModel(
         val speed = currentState.playbackSpeed
         val rotationDeg = currentState.rotationDegrees
         val flip = currentState.flipHorizontal
+        val cropRect = currentState.cropRect
         val colorMatrix = currentState.colorMatrix4x5.copyOf()
         val opticalSpec = ImageEditorMath.effectiveOpticalSpec(
             currentState.filterPreset,
@@ -509,6 +553,7 @@ class VideoEditorViewModel(
                     sourceHeight = displayHeight,
                     rotationQuarterTurns = rotationQuarterTurns,
                     resolution = exportResolution,
+                    cropRect = cropRect,
                 )
                 val outputFile = withContext(dispatchers.io) {
                     val exportDir = File(appContext.cacheDir, "video_export").apply { mkdirs() }
@@ -529,6 +574,7 @@ class VideoEditorViewModel(
                     colorMatrix4x5 = colorMatrix,
                     opticalSpec = opticalSpec,
                     exportSize = exportSize,
+                    cropRect = cropRect,
                     trimOnly = trimOnly,
                     hasVisualEdits = hasVisualEdits,
                 )
@@ -624,6 +670,7 @@ class VideoEditorViewModel(
         colorMatrix4x5: FloatArray,
         opticalSpec: EditorFilterSpec?,
         exportSize: Pair<Int, Int>?,
+        cropRect: NormalizedCropRect = NormalizedCropRect(),
         trimOnly: Boolean,
         hasVisualEdits: Boolean,
     ): Boolean = suspendCancellableCoroutine { cont ->
@@ -680,6 +727,13 @@ class VideoEditorViewModel(
                 .setScale(if (flipHorizontal) -1f else 1f, 1f)
                 .setRotationDegrees(ccwDegrees)
                 .build()
+        }
+
+        // Crop after scale/rotate so its coordinates live in the displayed frame the preview
+        // shows, and before Presentation so the cropped frame is sized to the export target.
+        if (!cropRect.isFullFrame) {
+            val ndc = videoCropRectToNdc(cropRect)
+            videoEffects += Crop(ndc.left, ndc.right, ndc.bottom, ndc.top)
         }
 
         exportSize?.let { (targetWidth, targetHeight) ->
@@ -784,9 +838,20 @@ internal fun applyVideoFlipHorizontal(state: VideoEditorUiState): VideoEditorUiS
     } else {
         state.rotationQuarterTurns
     }
+    val mirroredCrop = if (state.cropRect.isFullFrame) {
+        state.cropRect
+    } else {
+        NormalizedCropRect(
+            left = (1f - state.cropRect.right).coerceIn(0f, 1f),
+            top = state.cropRect.top,
+            right = (1f - state.cropRect.left).coerceIn(0f, 1f),
+            bottom = state.cropRect.bottom,
+        )
+    }
     return state.copy(
         flipHorizontal = !state.flipHorizontal,
         rotationQuarterTurns = adjustedTurns,
+        cropRect = mirroredCrop,
     )
 }
 

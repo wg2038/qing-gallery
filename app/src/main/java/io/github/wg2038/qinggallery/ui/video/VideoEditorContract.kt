@@ -9,7 +9,10 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
+import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -30,6 +33,7 @@ fun formatVideoSpeedLabel(speed: Float): String = when {
 
 enum class VideoEditorTab {
     TRIM,
+    CROP,
     FILTER,
     ADJUST,
 }
@@ -98,29 +102,109 @@ fun resolveDisplayedVideoSize(
 }
 
 /**
- * Resolves the post-rotation output size for [resolution], or null when no
- * `Presentation` resize is needed (original size, unknown source, or already
- * at/below the cap — never upscale). Dimensions are floored to even numbers
- * for the encoder. Mirroring does not change the size, rotation does.
+ * Display-oriented aspect (width / height) of a video after [rotationQuarterTurns].
+ * Falls back to square for unknown dimensions so crop fitting stays well-defined.
+ */
+fun videoDisplayAspect(sourceWidth: Int, sourceHeight: Int, rotationQuarterTurns: Int): Float {
+    if (sourceWidth <= 0 || sourceHeight <= 0) return 1f
+    val base = sourceWidth.toFloat() / sourceHeight.toFloat()
+    val swapped = ((rotationQuarterTurns % 4) + 4) % 4 % 2 != 0
+    return if (swapped) 1f / base else base
+}
+
+/** Media3 `Crop` bounds in OpenGL NDC space: X right, Y up, both in [-1, 1]. */
+data class VideoCropNdc(
+    val left: Float,
+    val right: Float,
+    val bottom: Float,
+    val top: Float,
+)
+
+/** Maps a top-left-origin normalized crop rect onto Media3 `Crop(left, right, bottom, top)`. */
+fun videoCropRectToNdc(cropRect: NormalizedCropRect): VideoCropNdc = VideoCropNdc(
+    left = cropRect.left * 2f - 1f,
+    right = cropRect.right * 2f - 1f,
+    bottom = 1f - cropRect.bottom * 2f,
+    top = 1f - cropRect.top * 2f,
+)
+
+/**
+ * Resolves the post-rotation, post-crop output size for [resolution], or null when no
+ * `Presentation` resize is needed (accurate size already, unknown source, or already
+ * at/below the cap — never upscale). A non-full crop always resolves to the even-floored
+ * cropped dimensions so the encoder receives the cropped frame at its real size.
+ * Mirroring does not change the size, rotation and crop do.
  */
 fun resolveVideoExportSize(
     sourceWidth: Int,
     sourceHeight: Int,
     rotationQuarterTurns: Int,
     resolution: VideoExportResolution,
+    cropRect: NormalizedCropRect = NormalizedCropRect(),
 ): Pair<Int, Int>? {
-    val cap = resolution.targetLongEdgePx ?: return null
     if (sourceWidth <= 0 || sourceHeight <= 0) return null
     val swapped = ((rotationQuarterTurns % 4) + 4) % 4 % 2 != 0
     val effectiveWidth = if (swapped) sourceHeight else sourceWidth
     val effectiveHeight = if (swapped) sourceWidth else sourceHeight
-    val longEdge = maxOf(effectiveWidth, effectiveHeight)
-    if (longEdge <= cap) return null
-    val scale = cap.toFloat() / longEdge.toFloat()
-    val outWidth = (effectiveWidth * scale).toInt().coerceAtLeast(2) / 2 * 2
-    val outHeight = (effectiveHeight * scale).toInt().coerceAtLeast(2) / 2 * 2
-    return outWidth.coerceAtLeast(2) to outHeight.coerceAtLeast(2)
+    val croppedWidth = effectiveWidth * cropRect.width
+    val croppedHeight = effectiveHeight * cropRect.height
+    fun floorEven(value: Float): Int = (value.toInt() / 2 * 2).coerceAtLeast(2)
+    val cap = resolution.targetLongEdgePx
+        ?: return if (cropRect.isFullFrame) {
+            null
+        } else {
+            floorEven(croppedWidth) to floorEven(croppedHeight)
+        }
+    val longEdge = maxOf(croppedWidth, croppedHeight)
+    if (longEdge <= cap) {
+        return if (cropRect.isFullFrame) {
+            null
+        } else {
+            floorEven(croppedWidth) to floorEven(croppedHeight)
+        }
+    }
+    val scale = cap.toFloat() / longEdge
+    return floorEven(croppedWidth * scale) to floorEven(croppedHeight * scale)
 }
+
+/** Rotates a normalized crop rect 90 degrees clockwise, as a quarter-turned frame presents it. */
+fun rotateCropRect90Clockwise(rect: NormalizedCropRect): NormalizedCropRect =
+    NormalizedCropRect(
+        left = (1f - rect.bottom).coerceIn(0f, 1f),
+        top = rect.left.coerceIn(0f, 1f),
+        right = (1f - rect.top).coerceIn(0f, 1f),
+        bottom = rect.right.coerceIn(0f, 1f),
+    )
+
+/** Selecting a preset refits a centered crop rect at that ratio in the displayed frame. */
+fun VideoEditorUiState.withCropPreset(preset: CropAspectPreset): VideoEditorUiState {
+    val ratio = preset.resolveRatio(displayAspect)
+    return copy(
+        cropAspect = preset,
+        cropRect = NormalizedCropRect.fitAspect(ratio, displayAspect),
+    )
+}
+
+/** Swaps a fixed-ratio preset to its reciprocal (4:3 <-> 3:4) and refits the centered rect. */
+fun VideoEditorUiState.withSwappedCropAspect(): VideoEditorUiState {
+    if (cropAspect.ratio == null) return this
+    val nextPreset = cropAspect.swapped()
+    return copy(
+        cropAspect = nextPreset,
+        cropRect = NormalizedCropRect.fitAspect(nextPreset.ratio, displayAspect),
+    )
+}
+
+/**
+ * Rotates 90 degrees clockwise: the crop rect itself rotates with the frame and a fixed
+ * ratio preset swaps to its reciprocal, matching the image editor transform semantics.
+ */
+fun VideoEditorUiState.rotated90ClockwiseWithCrop(): VideoEditorUiState =
+    copy(
+        rotationQuarterTurns = rotationQuarterTurns + 1,
+        cropAspect = cropAspect.swapped(),
+        cropRect = rotateCropRect90Clockwise(cropRect),
+    )
 
 data class VideoEditorUiState(
     val selectedMedia: MediaItem? = null,
@@ -133,6 +217,8 @@ data class VideoEditorUiState(
     val muteAudio: Boolean = false,
     val playbackSpeed: Float = 1f,
     val rotationQuarterTurns: Int = 0,
+    val cropRect: NormalizedCropRect = NormalizedCropRect(),
+    val cropAspect: CropAspectPreset = CropAspectPreset.FREE,
     val timelineThumbnails: List<Bitmap> = emptyList(),
     val isLoadingThumbnails: Boolean = false,
     val isPlaying: Boolean = false,
@@ -154,6 +240,21 @@ data class VideoEditorUiState(
 ) : UiState {
     val rotationDegrees: Int
         get() = ((rotationQuarterTurns % 4) + 4) % 4 * 90
+
+    /** Display-oriented source aspect after the user rotation, for crop preset fitting. */
+    val displayAspect: Float
+        get() = videoDisplayAspect(
+            sourceWidth = selectedMedia?.width ?: 0,
+            sourceHeight = selectedMedia?.height ?: 0,
+            rotationQuarterTurns = rotationQuarterTurns,
+        )
+
+    /**
+     * Crop actually applied to the preview: cleared to the full frame while the long-press
+     * compare pill is held, so comparing always shows the uncropped original orientation.
+     */
+    val previewCropRect: NormalizedCropRect?
+        get() = if (isComparingOriginal || cropRect.isFullFrame) null else cropRect
 
     val trimmedDurationMs: Long
         get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
@@ -188,7 +289,7 @@ data class VideoEditorUiState(
             !adjustments.isDefault
 
     val hasVisualEdits: Boolean
-        get() = hasColorEdits || flipHorizontal || rotationDegrees != 0
+        get() = hasColorEdits || flipHorizontal || rotationDegrees != 0 || !cropRect.isFullFrame
 
     val hasAnyEdits: Boolean
         get() = hasVisualEdits ||
@@ -221,6 +322,13 @@ sealed interface VideoEditorIntent : UiIntent {
     data object CyclePlaybackSpeed : VideoEditorIntent
     data object Rotate90Clockwise : VideoEditorIntent
     data object ToggleFlipHorizontal : VideoEditorIntent
+    data class SelectCropPreset(val preset: CropAspectPreset) : VideoEditorIntent
+    data object SwapCropAspect : VideoEditorIntent
+    data class UpdateCropDrag(
+        val handle: CropHandle,
+        val dxFraction: Float,
+        val dyFraction: Float,
+    ) : VideoEditorIntent
     data class SeekTo(val positionMs: Long) : VideoEditorIntent
     data object TogglePlayPause : VideoEditorIntent
     data object ExtractCurrentFrame : VideoEditorIntent

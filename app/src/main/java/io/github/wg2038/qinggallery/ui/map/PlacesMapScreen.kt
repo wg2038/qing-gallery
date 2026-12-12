@@ -65,6 +65,46 @@ import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 
 private const val INSTANT_DENIAL_THRESHOLD_MS = 250L
 
+/**
+ * Which pieces of places chrome exist before media location permission is granted: no summary
+ * counts, no rescan action, and the centered grant view instead of any list or empty state.
+ */
+internal data class PlacesPermissionChrome(
+    val showGeotaggedSummary: Boolean,
+    val showRescanAction: Boolean,
+    val showPermissionGrant: Boolean,
+)
+
+internal fun placesPermissionChrome(hasMediaLocationPermission: Boolean): PlacesPermissionChrome =
+    PlacesPermissionChrome(
+        showGeotaggedSummary = hasMediaLocationPermission,
+        showRescanAction = hasMediaLocationPermission,
+        showPermissionGrant = !hasMediaLocationPermission,
+    )
+
+/**
+ * Content area states in priority order: grant view, first-scan loading, truly empty, list.
+ * Scanning with no rows yet is its own state so the empty state can never flash while the
+ * first geocode results are still on their way into the database.
+ */
+internal enum class PlacesContentState {
+    GRANT,
+    SCANNING,
+    EMPTY,
+    LIST,
+}
+
+internal fun placesContentState(
+    hasMediaLocationPermission: Boolean,
+    cityPlacesEmpty: Boolean,
+    isScanning: Boolean,
+): PlacesContentState = when {
+    !hasMediaLocationPermission -> PlacesContentState.GRANT
+    cityPlacesEmpty && isScanning -> PlacesContentState.SCANNING
+    cityPlacesEmpty -> PlacesContentState.EMPTY
+    else -> PlacesContentState.LIST
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlacesMapScreen(
@@ -150,6 +190,21 @@ fun PlacesMapScreen(
         }
     }
 
+    val placesChrome = placesPermissionChrome(uiState.hasMediaLocationPermission)
+    val placesContentState = placesContentState(
+        hasMediaLocationPermission = uiState.hasMediaLocationPermission,
+        cityPlacesEmpty = uiState.cityPlaces.isEmpty(),
+        isScanning = uiState.isScanning,
+    )
+    val onGrantLocationPermission: () -> Unit = {
+        if (isMediaLocationPermanentlyDenied) {
+            openAppSettings()
+        } else {
+            lastPermissionRequestElapsedMs = SystemClock.elapsedRealtime()
+            mediaLocationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -162,18 +217,22 @@ fun PlacesMapScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.map_geotagged_summary,
-                                uiState.totalGeotaggedCount,
-                                uiState.totalGeotaggedCount,
-                                uiState.cityPlaces.size,
-                            ),
-                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (placesChrome.showGeotaggedSummary &&
+                            placesContentState != PlacesContentState.SCANNING
+                        ) {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.map_geotagged_summary,
+                                    uiState.totalGeotaggedCount,
+                                    uiState.totalGeotaggedCount,
+                                    uiState.cityPlaces.size,
+                                ),
+                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -185,19 +244,21 @@ fun PlacesMapScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        enabled = !uiState.isScanning,
-                        onClick = { viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true)) },
-                    ) {
-                        if (uiState.isScanning) {
-                            QingMorphingIndicator(
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = QingIcons.Refresh,
-                                contentDescription = stringResource(R.string.map_rescan_locations),
-                            )
+                    if (placesChrome.showRescanAction) {
+                        IconButton(
+                            enabled = !uiState.isScanning,
+                            onClick = { viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true)) },
+                        ) {
+                            if (uiState.isScanning) {
+                                QingMorphingIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = QingIcons.Refresh,
+                                    contentDescription = stringResource(R.string.map_rescan_locations),
+                                )
+                            }
                         }
                     }
                 },
@@ -207,48 +268,36 @@ fun PlacesMapScreen(
             )
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding(),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                ),
-        ) {
-            if (!uiState.hasMediaLocationPermission) {
-                MediaLocationPermissionBanner(
-                    onGrantClick = {
-                        if (isMediaLocationPermanentlyDenied) {
-                            openAppSettings()
-                        } else {
-                            lastPermissionRequestElapsedMs = SystemClock.elapsedRealtime()
-                            mediaLocationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                top = innerPadding.calculateTopPadding(),
+                end = innerPadding.calculateEndPadding(layoutDirection),
+            )
+        Box(modifier = contentModifier) {
+            when (placesContentState) {
+                PlacesContentState.GRANT -> MediaLocationPermissionGrantView(
+                    onGrantClick = onGrantLocationPermission,
+                    modifier = Modifier.align(Alignment.Center),
                 )
-            }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-            ) {
-                if (uiState.cityPlaces.isEmpty()) {
-                    PlacesEmptyState(
-                        isScanning = uiState.isScanning,
-                        onRescanClick = {
-                            viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true))
-                        },
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                } else {
-                    CityPlacesListView(
-                        groups = uiState.cityPlaces,
-                        onGroupClick = { viewModel.onIntent(PlacesMapIntent.OpenCityGroup(it)) },
-                    )
-                }
+                PlacesContentState.SCANNING -> PlacesScanningState(
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
+                PlacesContentState.EMPTY -> PlacesEmptyState(
+                    isScanning = uiState.isScanning,
+                    onRescanClick = {
+                        viewModel.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true))
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
+                PlacesContentState.LIST -> CityPlacesListView(
+                    groups = uiState.cityPlaces,
+                    onGroupClick = { viewModel.onIntent(PlacesMapIntent.OpenCityGroup(it)) },
+                )
             }
         }
     }
@@ -258,6 +307,28 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * First-scan loading state: shown whenever no city rows have landed yet but a scan is
+ * running (or was just synchronously triggered by the grant), so the user never sees the
+ * empty state flash before the first results arrive.
+ */
+@Composable
+private fun PlacesScanningState(modifier: Modifier = Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.padding(32.dp),
+    ) {
+        QingMorphingIndicator(modifier = Modifier.size(40.dp))
+        Text(
+            text = stringResource(R.string.map_scanning_locations),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 @Composable

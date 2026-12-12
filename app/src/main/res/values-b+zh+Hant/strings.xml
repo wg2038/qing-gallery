@@ -203,9 +203,9 @@
     <string name="map_places_title">地點</string>
     <string name="search_open_places_map">全部地點</string>
     <string name="map_rescan_locations">掃描位置資訊</string>
+    <string name="map_scanning_locations">正在掃描位置資訊…</string>
     <string name="map_unknown_city">座標足跡點</string>
     <string name="map_location_perm_title">開啟照片精準位置讀取</string>
-    <string name="map_location_perm_desc">授權讀取媒體位置資訊，以解析照片與影片中的 GPS 座標。</string>
     <string name="map_location_perm_cta">授權</string>
     <string name="map_empty_title">尚無含地點的照片</string>
     <string name="map_empty_desc">點選下方「掃描位置資訊」，從本機照片與影片中讀取位置資料。</string>

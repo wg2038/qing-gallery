@@ -953,7 +953,8 @@ fun MediaViewerScreen(
                         isMotionPhoto = state.isCurrentMotionPhoto,
                         isMotionPlaying = state.isMotionPlaying,
                         isImage = current?.mediaType == MediaType.IMAGE,
-                        showOverflowMenu = !state.isTrashViewer,
+                        showOverflowMenu = !state.isTrashViewer &&
+                            (current?.mediaType == MediaType.IMAGE || state.isCurrentMotionPhoto),
                         onBackClick = { requestHeroDismiss(trigger = null) },
                         onToggleMotionPlay = { viewModel.onIntent(MediaViewerIntent.ToggleMotionPlayback) },
                         onSetWallpaperClick = { viewModel.onIntent(MediaViewerIntent.SetWallpaperClicked) },

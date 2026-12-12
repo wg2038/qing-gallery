@@ -76,14 +76,28 @@ class PlacesMapViewModel(
             }
 
             is PlacesMapIntent.TriggerLocationScan -> {
+                // Enter the scanning state synchronously instead of waiting for WorkManager to
+                // report RUNNING: that gap is where the empty state used to flash for a frame
+                // or two before the first city rows landed.
+                setState { copy(isScanning = true) }
                 sendEffect(PlacesMapEffect.ScheduleLocationScan(intent.resetMissing))
             }
 
             PlacesMapIntent.RefreshLocationPermission -> {
                 val wasGranted = currentState.hasMediaLocationPermission
                 val granted = MediaPermissionChecker.hasMediaLocationPermission(appContext)
-                setState { copy(hasMediaLocationPermission = granted) }
-                if (!wasGranted && granted) {
+                // The grant transition and the scanning flag land in the same state update, so
+                // the first frame after leaving the grant view is already the scanning state
+                // rather than a flicker of the empty state while the worker spins up.
+                val justGranted = !wasGranted && granted
+                val nextScanning = if (justGranted) true else currentState.isScanning
+                setState {
+                    copy(
+                        hasMediaLocationPermission = granted,
+                        isScanning = nextScanning,
+                    )
+                }
+                if (justGranted) {
                     onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true))
                 }
             }

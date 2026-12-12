@@ -15,8 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -145,47 +144,53 @@ fun CityPlacesListView(
     }
 }
 
+/**
+ * Centered M3E grant view shown before media location permission is granted: an expressive
+ * location emblem, a single title, and one capsule primary action. No explanatory paragraph:
+ * without the permission there is nothing geotagged to summarise or scan yet.
+ */
 @Composable
-fun MediaLocationPermissionBanner(
+fun MediaLocationPermissionGrantView(
     onGrantClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = QingShapeTokens.AlbumCard,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = modifier.fillMaxWidth(),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = modifier.padding(32.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        Surface(
+            shape = QingShapeTokens.HeroMemoryCard,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ) {
             Icon(
                 imageVector = QingIcons.Location,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .padding(24.dp)
+                    .size(48.dp),
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.map_location_perm_title),
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.map_location_perm_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                )
-            }
-            FilledTonalButton(
-                onClick = onGrantClick,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Text(stringResource(R.string.map_location_perm_cta))
-            }
+        }
+        Text(
+            text = stringResource(R.string.map_location_perm_title),
+            style = MaterialTheme.typography.titleLarge.emphasized(),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Button(
+            onClick = onGrantClick,
+            shape = QingShapeTokens.Pill,
+            modifier = Modifier.padding(top = 4.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 36.dp,
+                vertical = 14.dp,
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.map_location_perm_cta),
+                style = MaterialTheme.typography.labelLarge.emphasized(),
+            )
         }
     }
 }

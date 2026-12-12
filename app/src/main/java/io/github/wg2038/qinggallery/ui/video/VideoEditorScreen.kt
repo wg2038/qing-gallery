@@ -26,6 +26,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -121,12 +122,17 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
+import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 import io.github.wg2038.qinggallery.ui.editor.EditorCompareButton
+import io.github.wg2038.qinggallery.ui.editor.detectNearestCropHandle
+import io.github.wg2038.qinggallery.ui.editor.drawCropOverlay
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
 import io.github.wg2038.qinggallery.ui.editor.EditorTopBarActionGroup
 import io.github.wg2038.qinggallery.ui.viewer.components.newGalleryExoPlayer
@@ -410,6 +416,13 @@ fun VideoEditorScreen(
                     unappliedRotationDegrees = unappliedRotationDegrees,
                     rotationQuarterTurns = state.rotationQuarterTurns,
                     flipHorizontal = state.flipHorizontal,
+                    cropRect = state.cropRect,
+                    activeTab = state.activeTab,
+                    onCropDrag = { handle, dxFraction, dyFraction ->
+                        viewModel.onIntent(
+                            VideoEditorIntent.UpdateCropDrag(handle, dxFraction, dyFraction),
+                        )
+                    },
                     previewColorMatrix4x5 = state.previewColorMatrix4x5,
                     previewOpticalSpec = state.previewOpticalSpec,
                     comparePillVisible = state.hasVisualEdits && !state.isExportingVideo,
@@ -557,6 +570,9 @@ private fun RotatedVideoStagePreview(
     unappliedRotationDegrees: Int,
     rotationQuarterTurns: Int,
     flipHorizontal: Boolean,
+    cropRect: NormalizedCropRect,
+    activeTab: VideoEditorTab,
+    onCropDrag: (CropHandle, Float, Float) -> Unit,
     previewColorMatrix4x5: FloatArray?,
     previewOpticalSpec: EditorFilterSpec?,
     comparePillVisible: Boolean,
@@ -631,16 +647,50 @@ private fun RotatedVideoStagePreview(
             )
         }
 
+        // Crop preview: outside the CROP tab the stage viewport itself shrinks to the crop
+        // rect and the full frame is translated so that rect fills it at fitted scale.
+        // Inside the CROP tab (or while comparing) the full frame stays put and the tab shows
+        // the interactive overlay instead.
+        val previewCrop = if (isComparingOriginal || activeTab == VideoEditorTab.CROP) {
+            null
+        } else {
+            cropRect.takeUnless { it.isFullFrame }
+        }
+        val viewportW = fitW * (previewCrop?.width ?: 1f)
+        val viewportH = fitH * (previewCrop?.height ?: 1f)
+
         Box(
             modifier = Modifier
                 .size(
-                    width = with(density) { fitW.toDp() },
-                    height = with(density) { fitH.toDp() },
+                    width = with(density) { viewportW.toDp() },
+                    height = with(density) { viewportH.toDp() },
                 )
                 .clip(QingShapeTokens.HeroMemoryCard)
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = with(density) { fitW.toDp() },
+                        height = with(density) { fitH.toDp() },
+                    )
+                    .then(
+                        if (previewCrop != null) {
+                            Modifier.graphicsLayer {
+                                translationX =
+                                    fitW * (1f - previewCrop.width) / 2f - fitW * previewCrop.left
+                                translationY =
+                                    fitH * (1f - previewCrop.height) / 2f - fitH * previewCrop.top
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(QingShapeTokens.HeroMemoryCard)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
             AndroidView(
                 factory = { ctx ->
                     textureView.also { tv ->
@@ -666,6 +716,15 @@ private fun RotatedVideoStagePreview(
                     },
             )
 
+            if (!isComparingOriginal && activeTab == VideoEditorTab.CROP) {
+                VideoCropOverlayCanvas(
+                    cropRect = cropRect,
+                    fitWidthPx = fitW,
+                    fitHeightPx = fitH,
+                    onCropDrag = onCropDrag,
+                )
+            }
+            }
         }
 
         // Shared icon-only compare button anchored to the fixed stage viewport (see
@@ -680,6 +739,53 @@ private fun RotatedVideoStagePreview(
                     .padding(top = 12.dp, end = 12.dp),
             )
         }
+    }
+}
+
+/**
+ * Interactive crop overlay for the CROP tab, reusing the image editor's handle detection and
+ * drawing so corners, edges and move behave identically across both editors.
+ */
+@Composable
+private fun VideoCropOverlayCanvas(
+    cropRect: NormalizedCropRect,
+    fitWidthPx: Float,
+    fitHeightPx: Float,
+    onCropDrag: (CropHandle, Float, Float) -> Unit,
+) {
+    var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
+    val latestCropRect by rememberUpdatedState(cropRect)
+    val latestOnCropDrag by rememberUpdatedState(onCropDrag)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(fitWidthPx, fitHeightPx) {
+                detectDragGestures(
+                    onDragStart = { start ->
+                        activeHandle = detectNearestCropHandle(
+                            point = start,
+                            width = fitWidthPx,
+                            height = fitHeightPx,
+                            rect = latestCropRect,
+                            thresholdPx = 28.dp.toPx(),
+                        )
+                    },
+                    onDragEnd = { activeHandle = null },
+                    onDragCancel = { activeHandle = null },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val handle = activeHandle ?: return@detectDragGestures
+                        latestOnCropDrag(
+                            handle,
+                            dragAmount.x / fitWidthPx,
+                            dragAmount.y / fitHeightPx,
+                        )
+                    },
+                )
+            },
+    ) {
+        drawCropOverlay(cropRect, primaryColor)
     }
 }
 
@@ -767,6 +873,7 @@ private fun VideoEditorControlsPanel(
             ) { tab ->
             when (tab) {
                 VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
+                VideoEditorTab.CROP -> VideoCropTabContent(state, onIntent)
                 VideoEditorTab.FILTER -> Column(modifier = Modifier.fillMaxWidth()) {
                     VideoPlaybackScrubRow(
                         state = state,
@@ -798,6 +905,7 @@ private fun VideoEditorControlsPanel(
                 VideoEditorTab.entries.forEach { tab ->
                     val (labelRes, icon) = when (tab) {
                         VideoEditorTab.TRIM -> R.string.video_tab_trim to QingIcons.Trim
+                        VideoEditorTab.CROP -> R.string.editor_tab_crop to QingIcons.Crop
                         VideoEditorTab.FILTER -> R.string.editor_tab_filters to QingIcons.Filter
                         VideoEditorTab.ADJUST -> R.string.editor_tab_adjust to QingIcons.Tune
                     }
@@ -809,6 +917,115 @@ private fun VideoEditorControlsPanel(
                         },
                         icon = { Icon(icon, contentDescription = null) },
                         label = { Text(stringResource(labelRes), maxLines = 1) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Crop tab: geometry chips (rotate/mirror, linked to the crop rect) plus the same aspect
+ * preset strip as the image editor. Dragging happens on the stage overlay itself.
+ */
+@Composable
+private fun VideoCropTabContent(
+    state: VideoEditorUiState,
+    onIntent: (VideoEditorIntent) -> Unit,
+) {
+    val view = LocalView.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            val rotated = state.rotationDegrees != 0
+            QingExpressiveToggleChip(
+                selected = rotated,
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.Rotate90Clockwise)
+                },
+                leadingIcon = QingIcons.RotateRight,
+                label = if (rotated) "${state.rotationDegrees}°" else stringResource(R.string.video_rotate_chip),
+            )
+            QingExpressiveToggleChip(
+                selected = state.flipHorizontal,
+                onClick = {
+                    QingEditorHaptics.confirm(view)
+                    onIntent(VideoEditorIntent.ToggleFlipHorizontal)
+                },
+                leadingIcon = QingIcons.Flip,
+                label = stringResource(R.string.video_flip_short),
+            )
+        }
+
+        val activePreset = state.cropAspect
+        val displayPresets = listOf(
+            CropAspectPreset.FREE,
+            CropAspectPreset.ORIGINAL,
+            CropAspectPreset.SQUARE_1_1,
+            if (activePreset == CropAspectPreset.RATIO_3_4) CropAspectPreset.RATIO_3_4 else CropAspectPreset.RATIO_4_3,
+            if (activePreset == CropAspectPreset.RATIO_2_3) CropAspectPreset.RATIO_2_3 else CropAspectPreset.RATIO_3_2,
+            if (activePreset == CropAspectPreset.RATIO_9_16) CropAspectPreset.RATIO_9_16 else CropAspectPreset.RATIO_16_9,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                displayPresets.forEach { preset ->
+                    val labelRes = when (preset) {
+                        CropAspectPreset.FREE -> R.string.editor_aspect_free
+                        CropAspectPreset.ORIGINAL -> R.string.editor_aspect_original
+                        CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
+                        CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
+                        CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
+                        CropAspectPreset.RATIO_3_2 -> R.string.editor_aspect_3_2
+                        CropAspectPreset.RATIO_2_3 -> R.string.editor_aspect_2_3
+                        CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
+                        CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
+                    }
+                    val presetRequester = remember(preset) { BringIntoViewRequester() }
+                    val isPresetSelected = activePreset == preset
+                    LaunchedEffect(isPresetSelected) {
+                        if (isPresetSelected) presetRequester.bringIntoView()
+                    }
+                    QingExpressiveToggleChip(
+                        selected = isPresetSelected,
+                        onClick = {
+                            QingEditorHaptics.tick(view)
+                            onIntent(VideoEditorIntent.SelectCropPreset(preset))
+                        },
+                        label = stringResource(labelRes),
+                        modifier = Modifier.bringIntoViewRequester(presetRequester),
+                    )
+                }
+            }
+            AnimatedVisibility(visible = activePreset.ratio != null) {
+                val resolvedRatio = activePreset.resolveRatio(state.displayAspect) ?: 1f
+                FilledTonalIconButton(
+                    onClick = { onIntent(VideoEditorIntent.SwapCropAspect) },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (resolvedRatio >= 1f) QingIcons.CropPortrait else QingIcons.CropLandscape,
+                        contentDescription = stringResource(R.string.editor_swap_aspect),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

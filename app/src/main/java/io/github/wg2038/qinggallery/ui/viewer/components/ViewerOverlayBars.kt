@@ -109,6 +109,16 @@ private val ConnectedButtonHeight = 52.dp
 private val ConnectedButtonIconSize = 24.dp
 
 /**
+ * Overflow menu only exists when it has items: wallpaper for images, export/still actions for
+ * motion photos. Plain videos get no three-dot button at all instead of an empty menu.
+ */
+internal fun shouldShowViewerOverflowMenu(
+    showOverflowMenu: Boolean,
+    isImage: Boolean,
+    isMotionPhoto: Boolean,
+): Boolean = showOverflowMenu && (isImage || isMotionPhoto)
+
+/**
  * Frameless M3E fullscreen viewer top bar with a center-aligned single-line date/time title,
  * motion-photo badge toggle, and overflow actions.
  */
@@ -203,7 +213,7 @@ fun ViewerTopOverlayBar(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showOverflowMenu) {
+            if (shouldShowViewerOverflowMenu(showOverflowMenu, isImage, isMotionPhoto)) {
                 Box {
                     ViewerTopIconButton(
                         icon = QingIcons.MoreVert,
@@ -366,6 +376,9 @@ internal fun viewerBottomOverlayExit(): ExitTransition =
  * group deliberately has no surrounding capsule/toolbar container so the connected shapes read as a
  * single control instead of a group nested inside a second pill.
  */
+// The fixed four-segment group always fits its width, so the overflow-aware ButtonGroup
+// overload (and its clipping behaviour) is intentionally not adopted here.
+@Suppress("DEPRECATION")
 @Composable
 fun ViewerBottomActionCapsule(
     isFavorite: Boolean,

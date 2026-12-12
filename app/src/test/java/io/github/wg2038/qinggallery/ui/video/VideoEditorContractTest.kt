@@ -1,8 +1,12 @@
 package io.github.wg2038.qinggallery.ui.video
 
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
+import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -300,5 +304,155 @@ class VideoEditorContractTest {
         assertFalse(unflipped90.flipHorizontal)
         assertEquals(5, unflipped90.rotationQuarterTurns)
         assertEquals(90, unflipped90.rotationDegrees)
+    }
+
+    private fun testVideo(width: Int, height: Int) = MediaItem(
+        id = 1L,
+        contentUri = "content://media/external/video/1",
+        displayName = "VID_1.mp4",
+        mimeType = "video/mp4",
+        mediaType = MediaType.VIDEO,
+        dateTakenMillis = 1_700_000_000_000L,
+        dateAddedSeconds = 1_700_000_000L,
+        dateModifiedSeconds = 1_700_000_000L,
+        sizeBytes = 1024L,
+        width = width,
+        height = height,
+        durationMillis = 10_000L,
+        bucketId = 1L,
+        bucketName = "Camera",
+        relativePath = "DCIM/Camera/",
+        isFavorite = false,
+        isTrashed = false,
+    )
+
+    @Test
+    fun `crop rect maps to Media3 NDC bounds with flipped Y`() {
+        val full = videoCropRectToNdc(NormalizedCropRect())
+        assertEquals(-1f, full.left, 0.0001f)
+        assertEquals(1f, full.right, 0.0001f)
+        assertEquals(-1f, full.bottom, 0.0001f)
+        assertEquals(1f, full.top, 0.0001f)
+
+        val ndc = videoCropRectToNdc(
+            NormalizedCropRect(left = 0.25f, top = 0.1f, right = 0.75f, bottom = 0.6f),
+        )
+        assertEquals(-0.5f, ndc.left, 0.0001f)
+        assertEquals(0.5f, ndc.right, 0.0001f)
+        assertEquals(-0.2f, ndc.bottom, 0.0001f)
+        assertEquals(0.8f, ndc.top, 0.0001f)
+    }
+
+    @Test
+    fun `export size applies crop before the resolution cap and floors to even dimensions`() {
+        val halfWidth = NormalizedCropRect(left = 0.25f, top = 0f, right = 0.75f, bottom = 1f)
+        // Original resolution with a crop still resolves to the cropped encoder size.
+        assertEquals(
+            960 to 1080,
+            resolveVideoExportSize(1920, 1080, 0, VideoExportResolution.ORIGINAL, halfWidth),
+        )
+        // The cap applies to the cropped long edge (1920x2160 -> 1706x1920 at 1080p).
+        assertEquals(
+            1706 to 1920,
+            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.FULL_HD_1080P, halfWidth),
+        )
+        // Rotation swaps axes first, then the crop fraction applies to the swapped axes.
+        assertEquals(
+            360 to 1280,
+            resolveVideoExportSize(3840, 2160, 1, VideoExportResolution.HD_720P, halfWidth),
+        )
+        // A crop already below the cap resolves to its cropped size instead of null.
+        val quarter = NormalizedCropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
+        assertEquals(
+            320 to 240,
+            resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P, quarter),
+        )
+        // Odd cropped dimensions floor down to even encoder-friendly sizes.
+        assertEquals(
+            958 to 538,
+            resolveVideoExportSize(1919, 1079, 0, VideoExportResolution.ORIGINAL, quarter),
+        )
+        // Full frame keeps the pre-crop contract exactly.
+        assertNull(resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P))
+        assertNull(resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.ORIGINAL))
+    }
+
+    @Test
+    fun `crop counts as visual edit, blocks trim only export, and clears while comparing`() {
+        val cropped = VideoEditorUiState(
+            durationMs = 10_000L,
+            trimEndMs = 10_000L,
+            cropRect = NormalizedCropRect(left = 0.25f, top = 0f, right = 0.75f, bottom = 1f),
+        )
+        assertTrue(cropped.hasVisualEdits)
+        assertTrue(cropped.hasAnyEdits)
+        assertFalse(cropped.isTrimOnlyExport)
+        assertEquals(cropped.cropRect, cropped.previewCropRect)
+
+        assertNull(cropped.copy(isComparingOriginal = true).previewCropRect)
+        assertNull(VideoEditorUiState().previewCropRect)
+    }
+
+    @Test
+    fun `crop presets fit the displayed frame and swap to reciprocal ratios`() {
+        val state = VideoEditorUiState(selectedMedia = testVideo(1920, 1080))
+        assertEquals(16f / 9f, state.displayAspect, 0.001f)
+        assertEquals(9f / 16f, state.copy(rotationQuarterTurns = 1).displayAspect, 0.001f)
+        assertEquals(1f, VideoEditorUiState().displayAspect, 0.001f)
+
+        val square = state.withCropPreset(CropAspectPreset.SQUARE_1_1)
+        assertEquals(CropAspectPreset.SQUARE_1_1, square.cropAspect)
+        assertEquals(0.21875f, square.cropRect.left, 0.001f)
+        assertEquals(0.78125f, square.cropRect.right, 0.001f)
+        assertEquals(0f, square.cropRect.top, 0.001f)
+        assertEquals(1f, square.cropRect.bottom, 0.001f)
+
+        assertTrue(state.withCropPreset(CropAspectPreset.FREE).cropRect.isFullFrame)
+        assertTrue(state.withCropPreset(CropAspectPreset.ORIGINAL).cropRect.isFullFrame)
+
+        val fourThree = state.withCropPreset(CropAspectPreset.RATIO_4_3)
+        val swapped = fourThree.withSwappedCropAspect()
+        assertEquals(CropAspectPreset.RATIO_3_4, swapped.cropAspect)
+        assertEquals(0.289f, swapped.cropRect.left, 0.001f)
+        assertEquals(0f, swapped.cropRect.top, 0.001f)
+        assertEquals(1f, swapped.cropRect.bottom, 0.001f)
+        // Free and original ratios have nothing to swap.
+        val free = state.withCropPreset(CropAspectPreset.FREE)
+        assertEquals(free, free.withSwappedCropAspect())
+    }
+
+    @Test
+    fun `rotate rotates the crop rect and swaps preset, flip mirrors the crop rect`() {
+        val state = VideoEditorUiState(selectedMedia = testVideo(1920, 1080))
+            .withCropPreset(CropAspectPreset.RATIO_4_3)
+        val rotated = state.rotated90ClockwiseWithCrop()
+        assertEquals(1, rotated.rotationQuarterTurns)
+        assertEquals(CropAspectPreset.RATIO_3_4, rotated.cropAspect)
+        assertEquals(0f, rotated.cropRect.left, 0.001f)
+        assertEquals(0.125f, rotated.cropRect.top, 0.001f)
+        assertEquals(1f, rotated.cropRect.right, 0.001f)
+        assertEquals(0.875f, rotated.cropRect.bottom, 0.001f)
+
+        // A manual freeform rect rotates with the frame instead of snapping to full frame.
+        val manual = VideoEditorUiState(
+            cropAspect = CropAspectPreset.FREE,
+            cropRect = NormalizedCropRect(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f),
+        ).rotated90ClockwiseWithCrop()
+        assertEquals(0.4f, manual.cropRect.left, 0.001f)
+        assertEquals(0.1f, manual.cropRect.top, 0.001f)
+        assertEquals(0.8f, manual.cropRect.right, 0.001f)
+        assertEquals(0.5f, manual.cropRect.bottom, 0.001f)
+
+        val flipped = applyVideoFlipHorizontal(
+            VideoEditorUiState(
+                rotationQuarterTurns = 1,
+                cropRect = NormalizedCropRect(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f),
+            ),
+        )
+        assertEquals(3, flipped.rotationQuarterTurns)
+        assertEquals(0.5f, flipped.cropRect.left, 0.001f)
+        assertEquals(0.2f, flipped.cropRect.top, 0.001f)
+        assertEquals(0.9f, flipped.cropRect.right, 0.001f)
+        assertEquals(0.6f, flipped.cropRect.bottom, 0.001f)
     }
 }

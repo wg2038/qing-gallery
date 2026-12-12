@@ -274,7 +274,7 @@ fun ImageEditorCanvas(
     }
 }
 
-private fun detectNearestCropHandle(
+internal fun detectNearestCropHandle(
     point: Offset,
     width: Float,
     height: Float,
@@ -304,7 +304,7 @@ private fun detectNearestCropHandle(
     return if (point.x in l..r && point.y in t..b) CropHandle.MOVE else null
 }
 
-private fun DrawScope.drawCropOverlay(rect: NormalizedCropRect, accentColor: Color) {
+internal fun DrawScope.drawCropOverlay(rect: NormalizedCropRect, accentColor: Color) {
     val l = rect.left * size.width
     val t = rect.top * size.height
     val r = rect.right * size.width
