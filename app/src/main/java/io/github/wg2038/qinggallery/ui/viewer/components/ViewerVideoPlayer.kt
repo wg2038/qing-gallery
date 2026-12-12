@@ -281,9 +281,36 @@ fun ViewerVideoPlayer(
             }
 
             DisposableEffect(lifecycleOwner, exoPlayer) {
+                // Pause on ON_PAUSE, but remember whether playback was running:
+                // a translucent system dialog (e.g. the MediaStore favorite or
+                // trash confirmation shown when MANAGE_MEDIA is not granted)
+                // only pauses the host activity without stopping it, so on
+                // ON_RESUME playback resumes and tapping favorite no longer
+                // leaves the video paused. A full background trip passes
+                // through ON_STOP first and keeps the video paused on return,
+                // as does a manual pause (playWhenReady is false then).
+                var resumeOnResume = false
+                var wentToBackground = false
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_PAUSE) {
-                        exoPlayer.pause()
+                    when (event) {
+                        Lifecycle.Event.ON_PAUSE -> {
+                            resumeOnResume = exoPlayer.playWhenReady
+                            exoPlayer.pause()
+                        }
+                        Lifecycle.Event.ON_STOP -> {
+                            wentToBackground = true
+                        }
+                        Lifecycle.Event.ON_RESUME -> {
+                            val shouldResume = resumeOnResume && !wentToBackground
+                            resumeOnResume = false
+                            wentToBackground = false
+                            if (shouldResume &&
+                                exoPlayer.currentMediaItem?.mediaId == media.id.toString()
+                            ) {
+                                exoPlayer.play()
+                            }
+                        }
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
