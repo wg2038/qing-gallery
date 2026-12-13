@@ -53,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -66,10 +67,22 @@ import kotlin.system.exitProcess
 /**
  * Lightweight dependency container initialized at app startup.
  */
-class QingAppContainer(
+class QingAppContainer internal constructor(
     context: Context,
     val dispatchers: DispatcherProvider = DefaultDispatcherProvider,
+    private val preferencesRepositoryFactory: ((Context) -> PreferencesRepository)? = null,
+    private val securityStoreFactory: ((Context) -> SecurityPreferencesStore)? = null,
 ) {
+    constructor(
+        context: Context,
+        dispatchers: DispatcherProvider = DefaultDispatcherProvider,
+    ) : this(
+        context = context,
+        dispatchers = dispatchers,
+        preferencesRepositoryFactory = null,
+        securityStoreFactory = null,
+    )
+
     private val appContext = context.applicationContext
     private val appScope = CoroutineScope(SupervisorJob() + dispatchers.main)
 
@@ -91,7 +104,7 @@ class QingAppContainer(
         UpdateManager(appContext, dispatchers)
     }
     val preferencesRepository: PreferencesRepository by lazy {
-        PreferencesRepositoryImpl(appContext)
+        preferencesRepositoryFactory?.invoke(appContext) ?: PreferencesRepositoryImpl(appContext)
     }
     val mediaRepository: MediaRepository by lazy {
         MediaRepositoryImpl(
@@ -104,7 +117,7 @@ class QingAppContainer(
         )
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {
-        SecurityPreferencesStore(appContext)
+        securityStoreFactory?.invoke(appContext) ?: SecurityPreferencesStore(appContext)
     }
     val appLockManager: AppLockManager by lazy {
         AppLockManager(
@@ -138,11 +151,17 @@ class QingAppContainer(
 
     init {
         appScope.launch {
-            preferencesRepository.settings.collect { settings ->
-                _settingsSnapshot.value = settings
-                _themeConfig.value = settings.themeConfig
-                _isThemeConfigLoaded.value = true
-            }
+            preferencesRepository.settings
+                .catch { throwable ->
+                    if (throwable is CancellationException) throw throwable
+                    Log.e(TAG, "Failed to load user preferences; falling back to defaults", throwable)
+                    _isThemeConfigLoaded.value = true
+                }
+                .collect { settings ->
+                    _settingsSnapshot.value = settings
+                    _themeConfig.value = settings.themeConfig
+                    _isThemeConfigLoaded.value = true
+                }
         }
         // Start initial AppLock DataStore collection immediately alongside theme config.
         appLockManager
@@ -222,6 +241,7 @@ class QingAppContainer(
     }
 
     private companion object {
+        const val TAG = "QingAppContainer"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
         const val LEGACY_UPDATE_CHECK_WORK_NAME = "qing_periodic_update_check"
         const val LEGACY_AI_INDEXER_WORK_NAME = "qing_local_ai_indexer"

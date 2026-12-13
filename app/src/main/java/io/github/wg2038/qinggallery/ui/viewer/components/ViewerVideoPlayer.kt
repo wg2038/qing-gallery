@@ -12,7 +12,9 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -60,6 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -148,8 +152,19 @@ fun ViewerVideoPlayer(
     // the branch — and with it the surface — has left the composition.
     var isPlaying by remember(media.id, autoPlay) { mutableStateOf(autoPlay) }
     var isEnded by remember(media.id) { mutableStateOf(false) }
+    var playbackError by remember(media.id) { mutableStateOf(false) }
     var boundExoPlayer by remember(media.id) { mutableStateOf<ExoPlayer?>(null) }
-    val controlsVisible = isActivePage && !awaitingSharedPlayer && !isClosing && (showControls || isEnded)
+    val controlsVisible = isActivePage && !awaitingSharedPlayer && !isClosing && (showControls || isEnded || playbackError)
+    val retryPlayback: () -> Unit = {
+        val player = boundExoPlayer
+        if (player != null) {
+            playbackError = false
+            isEnded = false
+            isPlaying = false
+            player.prepare()
+            player.play()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(modifier = videoContentModifier.fillMaxSize()) {
@@ -209,6 +224,7 @@ fun ViewerVideoPlayer(
                 if (!isActivePage || awaitingSharedPlayer) return@LaunchedEffect
                 isMediaBoundToPlayer = false
                 if (exoPlayer.currentMediaItem?.mediaId != media.id.toString()) {
+                    playbackError = false
                     exoPlayer.stop()
                     exoPlayer.clearMediaItems()
                     exoPlayer.setPlaybackSpeed(1.0f)
@@ -245,6 +261,17 @@ fun ViewerVideoPlayer(
                 val listener = object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
+                        if (playing) {
+                            playbackError = false
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        isPlaying = false
+                        isEnded = false
+                        if (exoPlayer.currentMediaItem?.mediaId == media.id.toString()) {
+                            playbackError = true
+                        }
                     }
 
                     override fun onRenderedFirstFrame() {
@@ -313,6 +340,50 @@ fun ViewerVideoPlayer(
         }
         }
 
+        if (isActivePage && !awaitingSharedPlayer && !isClosing && playbackError && boundExoPlayer != null) {
+            QingDarkOverlayTheme {
+                Surface(
+                    onClick = retryPlayback,
+                    shape = QingShapeTokens.AlbumCard,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 24.dp),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    ) {
+                        Icon(
+                            imageVector = QingIcons.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.video_playback_error),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        FilledTonalButton(
+                            onClick = retryPlayback,
+                            shape = QingShapeTokens.Pill,
+                        ) {
+                            Icon(
+                                imageVector = QingIcons.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.video_playback_retry))
+                        }
+                    }
+                }
+            }
+        }
+
         // Always mounted at the root: entering the player branch must not be
         // the moment the capsule first appears (a first-composition visible
         // AnimatedVisibility skips its enter transition and pops in hard).
@@ -342,8 +413,10 @@ fun ViewerVideoPlayer(
                         exoPlayer = player,
                         isPlaying = isPlaying,
                         isMuted = isMuted,
+                        playbackError = playbackError,
                         controlsVisible = controlsVisible,
                         onToggleMute = onToggleMute,
+                        onRetryPlayback = retryPlayback,
                     )
                 }
             }
@@ -408,8 +481,10 @@ private fun ViewerVideoControlsOverlay(
     exoPlayer: ExoPlayer,
     isPlaying: Boolean,
     isMuted: Boolean,
+    playbackError: Boolean,
     controlsVisible: Boolean,
     onToggleMute: () -> Unit,
+    onRetryPlayback: () -> Unit,
 ) {
     val mediaIdKey = mediaId.toString()
     fun isOwningPlayer(): Boolean =
@@ -459,6 +534,8 @@ private fun ViewerVideoControlsOverlay(
                     if (!isOwningPlayer()) return@FilledTonalIconButton
                     if (exoPlayer.isPlaying) {
                         exoPlayer.pause()
+                    } else if (playbackError || exoPlayer.playerError != null || exoPlayer.playbackState == Player.STATE_IDLE) {
+                        onRetryPlayback()
                     } else {
                         // Clips no longer loop, so replaying a finished one needs a rewind:
                         // Player.play() is a no-op once playback reached STATE_ENDED.

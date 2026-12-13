@@ -1,12 +1,33 @@
 package io.github.wg2038.qinggallery
 
 import android.app.Application
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.security.AppLockManager
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -182,5 +203,81 @@ class StartupReadinessAndAppLockTest {
             afterInit.lockoutStartedElapsedMillis + afterInit.lockoutDurationMillis,
             afterInit.lockoutUntilElapsedMillis,
         )
+    }
+
+    @Test
+    fun `appLockManager and appContainer mark startup readiness on unexpected flow failures`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val dispatchers = object : DispatcherProvider {
+            override val io: CoroutineDispatcher = testDispatcher
+            override val default: CoroutineDispatcher = testDispatcher
+            override val main: CoroutineDispatcher = testDispatcher
+        }
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val failingDataStore = object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = flow {
+                    throw IllegalStateException("unexpected datastore stream failure")
+                }
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                    throw IllegalStateException("unexpected datastore write failure")
+            }
+            val failingSecurityStore = SecurityPreferencesStore(failingDataStore)
+            val failingPrefsRepo = object : PreferencesRepository {
+                override val settings: Flow<UserGallerySettings> = flow {
+                    throw IllegalStateException("unexpected settings stream failure")
+                }
+                override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
+                override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
+                override val albumGridColumns: Flow<AlbumGridColumns> = flowOf(AlbumGridColumns.TWO)
+                override val hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet())
+                override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
+                override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
+                override val videoAutoPlay: Flow<Boolean> = flowOf(true)
+                override val trashRetentionDays: Flow<Int> = flowOf(30)
+                override val stripExifOnShare: Flow<Boolean> = flowOf(false)
+                override suspend fun setThemeConfig(config: QingThemeConfig) {}
+                override suspend fun setGridDensityMode(mode: GridDensityMode) {}
+                override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
+                override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {}
+                override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {}
+                override suspend fun setVideoDefaultMuted(muted: Boolean) {}
+                override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
+                override suspend fun setTrashRetentionDays(days: Int) {}
+                override suspend fun setStripExifOnShare(strip: Boolean) {}
+                override suspend fun setPendingExpiredTrashCount(count: Int) {}
+            }
+
+            val container = QingAppContainer(
+                context = context,
+                dispatchers = dispatchers,
+                preferencesRepositoryFactory = { failingPrefsRepo },
+                securityStoreFactory = { failingSecurityStore },
+            )
+            advanceUntilIdle()
+
+            assertTrue(container.isThemeConfigLoaded.value)
+            assertTrue(container.appLockManager.isLockStateReady.value)
+            assertFalse(container.appLockManager.isAppLocked.value)
+
+            // CancellationException must not be swallowed into readiness state.
+            val cancellingDataStore = object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = flow {
+                    throw CancellationException("scope cancelled")
+                }
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                    throw CancellationException("scope cancelled")
+            }
+            val cancellingScope = CoroutineScope(SupervisorJob() + testDispatcher)
+            val cancellingManager = AppLockManager(
+                securityStore = SecurityPreferencesStore(cancellingDataStore),
+                scope = cancellingScope,
+            )
+            advanceUntilIdle()
+            assertFalse(cancellingManager.isLockStateReady.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

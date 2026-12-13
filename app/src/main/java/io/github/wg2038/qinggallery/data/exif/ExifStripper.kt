@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -112,7 +113,7 @@ object ExifStripper {
     )
 
     internal fun supportsMetadataStrip(item: MediaItem): Boolean = when (item.mediaType) {
-        MediaType.IMAGE -> !item.isAnimatedOrGif
+        MediaType.IMAGE -> true
         MediaType.VIDEO -> true
     }
 
@@ -140,7 +141,7 @@ object ExifStripper {
         dispatchers: DispatcherProvider,
     ): Uri? = withContext(dispatchers.io) {
         val sourceUri = item.contentUri.toUri()
-        if (!stripMetadata || !supportsMetadataStrip(item)) {
+        if (!stripMetadata) {
             return@withContext sourceUri
         }
 
@@ -158,6 +159,19 @@ object ExifStripper {
                 item = item,
                 sourceUri = sourceUri,
             )
+        }
+
+        if (item.isAnimatedOrGif) {
+            return@withContext stripGifMetadataToCache(
+                context = context,
+                cleanDir = cleanDir,
+                item = item,
+                sourceUri = sourceUri,
+            )
+        }
+
+        if (!supportsMetadataStrip(item)) {
+            return@withContext null
         }
 
         if (item.isRaw || requiresReencodeForExifStrip(item.mimeType, item.displayName)) {
@@ -182,34 +196,13 @@ object ExifStripper {
         }
         // A fresh temp file per share avoids two concurrent shares of the same
         // photo truncating/overwriting each other's copy mid-flight.
-        val destFile = File.createTempFile("clean_${item.id}_", ".$ext", cleanDir)
-
-        val copied = try {
-            val input = context.contentResolver.openInputStream(sourceUri)
-            if (input == null) {
-                false
-            } else {
-                input.use { stream ->
-                    FileOutputStream(destFile).use { output ->
-                        stream.copyTo(output)
-                        output.flush()
-                    }
-                }
-                destFile.exists() && destFile.length() > 0L
-            }
-        } catch (ce: CancellationException) {
-            destFile.delete()
-            throw ce
-        } catch (_: IOException) {
-            false
-        } catch (_: RuntimeException) {
-            false
-        }
-
-        if (!copied) {
-            destFile.delete()
-            return@withContext null
-        }
+        val destFile = copyUriToTempFile(
+            context = context,
+            sourceUri = sourceUri,
+            cleanDir = cleanDir,
+            mediaId = item.id,
+            ext = ext,
+        ) ?: return@withContext null
 
         // Lossless, segment-level stripping by container format. ExifInterface
         // saveAttributes() alone only rewrites APP1 EXIF: it leaves behind APP1
@@ -603,6 +596,81 @@ object ExifStripper {
             sample *= 2
         }
         return sample
+    }
+
+    private fun copyUriToTempFile(
+        context: Context,
+        sourceUri: Uri,
+        cleanDir: File,
+        mediaId: Long,
+        ext: String,
+    ): File? {
+        val destFile = try {
+            File.createTempFile("clean_${mediaId}_", ".$ext", cleanDir)
+        } catch (_: IOException) {
+            return null
+        } catch (_: RuntimeException) {
+            return null
+        }
+
+        val copied = try {
+            val input = context.contentResolver.openInputStream(sourceUri)
+            if (input == null) {
+                false
+            } else {
+                input.use { stream ->
+                    FileOutputStream(destFile).use { output ->
+                        stream.copyTo(output)
+                        output.flush()
+                    }
+                }
+                destFile.exists() && destFile.length() > 0L
+            }
+        } catch (ce: CancellationException) {
+            destFile.delete()
+            throw ce
+        } catch (_: IOException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+
+        if (!copied) {
+            destFile.delete()
+            return null
+        }
+        return destFile
+    }
+
+    private fun stripGifMetadataToCache(
+        context: Context,
+        cleanDir: File,
+        item: MediaItem,
+        sourceUri: Uri,
+    ): Uri? {
+        val destFile = copyUriToTempFile(
+            context = context,
+            sourceUri = sourceUri,
+            cleanDir = cleanDir,
+            mediaId = item.id,
+            ext = "gif",
+        ) ?: return null
+        if (!hasGifMagic(destFile) || !stripGifMetadataExtensions(destFile)) {
+            destFile.delete()
+            return null
+        }
+        return fileProviderUriOrDelete(context, destFile)
+    }
+
+    internal fun hasGifMagic(file: File): Boolean = try {
+        file.inputStream().use { input ->
+            val header = ByteArray(6)
+            if (!readFully(input, header)) return false
+            val magic = String(header, Charsets.US_ASCII)
+            magic == "GIF87a" || magic == "GIF89a"
+        }
+    } catch (_: Exception) {
+        false
     }
 
     internal fun hasJpegMagic(file: File): Boolean = try {
@@ -1078,6 +1146,209 @@ object ExifStripper {
             return false
         }
         return true
+    }
+
+    /**
+     * Losslessly rewrites a GIF87a/GIF89a [file], preserving screen descriptors,
+     * color tables, animation loop extensions (`NETSCAPE2.0`), graphic control
+     * extensions, and all image frames while stripping Comment Extensions
+     * (`0x21 0xFE`), XMP Application Extensions (`0x21 0xFF` with `XMP DataXMP`),
+     * and any trailing bytes after the GIF Trailer (`0x3B`).
+     */
+    internal fun stripGifMetadataExtensions(file: File): Boolean {
+        if (!file.isFile) return false
+        val tempFile = try {
+            File.createTempFile("strip_gif_", ".tmp", file.absoluteFile.parentFile)
+        } catch (_: Exception) {
+            return false
+        }
+        val xmpAppId = "XMP DataXMP".toByteArray(Charsets.US_ASCII)
+        var succeeded = false
+        try {
+            BufferedInputStream(file.inputStream()).use { input ->
+                FileOutputStream(tempFile).buffered(64 * 1024).use { output ->
+                    val header = ByteArray(6)
+                    if (!readFully(input, header)) return@use
+                    val magic = String(header, Charsets.US_ASCII)
+                    if (magic != "GIF87a" && magic != "GIF89a") return@use
+                    output.write(header)
+
+                    val lsd = ByteArray(7)
+                    if (!readFully(input, lsd)) return@use
+                    output.write(lsd)
+                    val packedLsd = lsd[4].toInt() and 0xFF
+                    if ((packedLsd and 0x80) != 0) {
+                        val gctSize = 3 * (1 shl ((packedLsd and 0x07) + 1))
+                        if (!copyExactly(input, output, gctSize.toLong())) return@use
+                    }
+
+                    var sawImageDescriptor = false
+                    var sawTrailer = false
+                    var failed = false
+                    while (!sawTrailer && !failed) {
+                        val introducer = input.read()
+                        if (introducer < 0) {
+                            failed = true
+                            break
+                        }
+                        when (introducer) {
+                            0x3B -> {
+                                output.write(0x3B)
+                                sawTrailer = true
+                            }
+                            0x2C -> {
+                                sawImageDescriptor = true
+                                output.write(0x2C)
+                                val imageDesc = ByteArray(9)
+                                if (!readFully(input, imageDesc)) {
+                                    failed = true
+                                    break
+                                }
+                                output.write(imageDesc)
+                                val packedImg = imageDesc[8].toInt() and 0xFF
+                                if ((packedImg and 0x80) != 0) {
+                                    val lctSize = 3 * (1 shl ((packedImg and 0x07) + 1))
+                                    if (!copyExactly(input, output, lctSize.toLong())) {
+                                        failed = true
+                                        break
+                                    }
+                                }
+                                val lzwMinCodeSize = input.read()
+                                if (lzwMinCodeSize < 0) {
+                                    failed = true
+                                    break
+                                }
+                                output.write(lzwMinCodeSize)
+                                if (!copyGifSubBlocks(input, output)) {
+                                    failed = true
+                                    break
+                                }
+                            }
+                            0x21 -> {
+                                val label = input.read()
+                                if (label < 0) {
+                                    failed = true
+                                    break
+                                }
+                                when (label) {
+                                    0xFE -> {
+                                        if (!skipGifSubBlocks(input)) {
+                                            failed = true
+                                            break
+                                        }
+                                    }
+                                    0xFF -> {
+                                        val blockSize = input.read()
+                                        if (blockSize < 0) {
+                                            failed = true
+                                            break
+                                        }
+                                        if (blockSize == 0) {
+                                            output.write(0x21)
+                                            output.write(0xFF)
+                                            output.write(0)
+                                        } else {
+                                            val appHeader = ByteArray(blockSize)
+                                            if (!readFully(input, appHeader)) {
+                                                failed = true
+                                                break
+                                            }
+                                            if (blockSize == 11 && appHeader.contentEquals(xmpAppId)) {
+                                                if (!skipXmpGifPayload(input)) {
+                                                    failed = true
+                                                    break
+                                                }
+                                            } else {
+                                                output.write(0x21)
+                                                output.write(0xFF)
+                                                output.write(blockSize)
+                                                output.write(appHeader)
+                                                if (!copyGifSubBlocks(input, output)) {
+                                                    failed = true
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        output.write(0x21)
+                                        output.write(label)
+                                        if (!copyGifSubBlocks(input, output)) {
+                                            failed = true
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                failed = true
+                                break
+                            }
+                        }
+                    }
+                    output.flush()
+                    succeeded = !failed && sawTrailer && sawImageDescriptor
+                }
+            }
+        } catch (_: Exception) {
+            succeeded = false
+        }
+        if (!succeeded) {
+            tempFile.delete()
+            return false
+        }
+        if (!replaceFileWith(tempFile, file)) {
+            tempFile.delete()
+            return false
+        }
+        return true
+    }
+
+    private fun copyGifSubBlocks(input: InputStream, output: OutputStream): Boolean {
+        while (true) {
+            val size = input.read()
+            if (size < 0) return false
+            output.write(size)
+            if (size == 0) return true
+            if (!copyExactly(input, output, size.toLong())) return false
+        }
+    }
+
+    private fun skipGifSubBlocks(input: InputStream): Boolean {
+        while (true) {
+            val size = input.read()
+            if (size < 0) return false
+            if (size == 0) return true
+            if (!skipExactly(input, size.toLong())) return false
+        }
+    }
+
+    private fun skipXmpGifPayload(input: BufferedInputStream): Boolean {
+        var prev2 = -1
+        var prev1 = -1
+        while (true) {
+            val size = input.read()
+            if (size < 0) return false
+            if (size == 0) {
+                // Adobe XMP's 258-byte Magic Trailer ends with `0x02, 0x01, 0x00, 0x00`.
+                // If sub-block skipping stopped on the first `0x00`, consume the trailing `0x00`.
+                if (prev2 == 0x02 && prev1 == 0x01) {
+                    input.mark(1)
+                    if (input.read() != 0x00) {
+                        input.reset()
+                    }
+                }
+                return true
+            }
+            var remaining = size
+            while (remaining > 0) {
+                val b = input.read()
+                if (b < 0) return false
+                prev2 = prev1
+                prev1 = b
+                remaining--
+            }
+        }
     }
 
     private fun readFully(input: InputStream, target: ByteArray): Boolean {

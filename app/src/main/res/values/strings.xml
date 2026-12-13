@@ -62,6 +62,8 @@
     <string name="viewer_pause">Pause</string>
     <string name="viewer_mute">Mute</string>
     <string name="viewer_unmute">Unmute</string>
+    <string name="video_playback_error">Can\'t play this video</string>
+    <string name="video_playback_retry">Retry</string>
     <string name="exif_camera_section">Camera</string>
     <string name="exif_video_section">Video</string>
     <string name="exif_flash_fired">Flash fired</string>

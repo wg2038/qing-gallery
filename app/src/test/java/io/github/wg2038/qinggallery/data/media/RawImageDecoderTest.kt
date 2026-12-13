@@ -15,6 +15,7 @@ import okio.Buffer
 import okio.FileSystem
 import okio.ForwardingFileSystem
 import okio.Path.Companion.toOkioPath
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -231,5 +232,29 @@ class RawImageDecoderTest {
             dataSource = DataSource.DISK,
         )
         assertNull(factory.create(jpegResult, options, loader))
+    }
+
+    @Test
+    fun `calculateSample downsamples wide panoramic RAW by long edge to prevent OOM`() {
+        val sample = RawImageDecoder.calculateSample(
+            srcW = 16000,
+            srcH = 3000,
+            reqW = 2048,
+            reqH = 2048,
+        )
+        assertEquals(8, sample)
+        assertTrue(16000 / sample <= 2048)
+        assertTrue(3000 / sample <= 2048)
+
+        val tallSample = RawImageDecoder.calculateSample(
+            srcW = 3000,
+            srcH = 16000,
+            reqW = 2048,
+            reqH = 2048,
+        )
+        assertEquals(8, tallSample)
+
+        assertEquals(1, RawImageDecoder.calculateSample(1024, 768, 2048, 2048))
+        assertEquals(1, RawImageDecoder.calculateSample(0, 0, 2048, 2048))
     }
 }

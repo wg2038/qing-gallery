@@ -179,13 +179,8 @@ class RawImageDecoder(
         return rotated
     }
 
-    private fun calculateSample(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
-        var sample = 1
-        while (srcW / (sample * 2) >= reqW && srcH / (sample * 2) >= reqH) {
-            sample *= 2
-        }
-        return sample
-    }
+    private fun calculateSample(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int =
+        Companion.calculateSample(srcW, srcH, reqW, reqH)
 
     class Factory : Decoder.Factory {
         override fun create(
@@ -205,7 +200,17 @@ class RawImageDecoder(
         }
     }
 
-    private companion object {
-        const val MAX_STREAM_FALLBACK_BYTES = 16 * 1024 * 1024
+    internal companion object {
+        private const val MAX_STREAM_FALLBACK_BYTES = 16 * 1024 * 1024
+
+        internal fun calculateSample(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
+            if (srcW <= 0 || srcH <= 0) return 1
+            val maxReq = maxOf(reqW, reqH).coerceAtLeast(1)
+            var sample = 1
+            while (maxOf(srcW / sample, srcH / sample) > maxReq) {
+                sample *= 2
+            }
+            return sample
+        }
     }
 }

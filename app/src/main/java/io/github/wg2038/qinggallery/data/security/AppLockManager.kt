@@ -1,15 +1,18 @@
 package io.github.wg2038.qinggallery.data.security
 
 import android.os.SystemClock
+import android.util.Log
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.usecase.AppLockPolicy
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -36,41 +39,67 @@ class AppLockManager(
 
     init {
         scope.launch {
-            securityStore.privacySettings.collect { settings ->
-                latestSettings = settings
-                _privacySettings.value = settings
-                if (!initializedInitialLock) {
-                    initializedInitialLock = true
-                    securityStore.reanchorLockoutIfFromPreviousBoot()
-                    if (settings.appLockEnabled && settings.hasPin) {
-                        _isAppLocked.value = true
+            securityStore.privacySettings
+                .catch { throwable ->
+                    if (throwable is CancellationException) throw throwable
+                    Log.e(TAG, "Failed to observe privacy settings", throwable)
+                    if (!initializedInitialLock) {
+                        initializedInitialLock = true
+                        _isLockStateReady.value = true
                     }
-                    _isLockStateReady.value = true
                 }
-                if (!settings.appLockEnabled || !settings.hasPin) {
-                    _isAppLocked.value = false
+                .collect { settings ->
+                    latestSettings = settings
+                    _privacySettings.value = settings
+                    if (!initializedInitialLock) {
+                        initializedInitialLock = true
+                        try {
+                            securityStore.reanchorLockoutIfFromPreviousBoot()
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "Failed to reanchor lockout on startup", t)
+                        }
+                        if (settings.appLockEnabled && settings.hasPin) {
+                            _isAppLocked.value = true
+                        }
+                        _isLockStateReady.value = true
+                    }
+                    if (!settings.appLockEnabled || !settings.hasPin) {
+                        _isAppLocked.value = false
+                    }
                 }
-            }
         }
         scope.launch {
             _isLockStateReady.first { it }
-            securityStore.pinAttemptState.collectLatest { attemptState ->
-                if (!PinAttemptPolicy.hasLockoutMetadata(attemptState)) return@collectLatest
-                val nowWall = System.currentTimeMillis()
-                val nowElapsed = SystemClock.elapsedRealtime()
-                if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsed)) {
-                    return@collectLatest
+            securityStore.pinAttemptState
+                .catch { throwable ->
+                    if (throwable is CancellationException) throw throwable
+                    Log.e(TAG, "Failed to observe PIN attempt state", throwable)
                 }
-                val remaining = PinAttemptPolicy.remainingLockoutMillis(
-                    state = attemptState,
-                    nowMillis = nowWall,
-                    nowElapsedMillis = nowElapsed,
-                )
-                if (remaining > 0L) {
-                    delay(remaining)
+                .collectLatest { attemptState ->
+                    if (!PinAttemptPolicy.hasLockoutMetadata(attemptState)) return@collectLatest
+                    val nowWall = System.currentTimeMillis()
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsed)) {
+                        return@collectLatest
+                    }
+                    val remaining = PinAttemptPolicy.remainingLockoutMillis(
+                        state = attemptState,
+                        nowMillis = nowWall,
+                        nowElapsedMillis = nowElapsed,
+                    )
+                    if (remaining > 0L) {
+                        delay(remaining)
+                    }
+                    try {
+                        securityStore.clearExpiredLockout()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Failed to clear expired PIN lockout", t)
+                    }
                 }
-                securityStore.clearExpiredLockout()
-            }
         }
     }
 
@@ -109,5 +138,9 @@ class AppLockManager(
         scope.launch {
             securityStore.resetPinAttempts()
         }
+    }
+
+    private companion object {
+        const val TAG = "AppLockManager"
     }
 }

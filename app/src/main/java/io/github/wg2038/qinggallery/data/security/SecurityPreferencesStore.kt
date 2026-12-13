@@ -2,10 +2,13 @@ package io.github.wg2038.qinggallery.data.security
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,15 +21,26 @@ import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
+
+private const val SECURITY_STORE_TAG = "SecurityPreferencesStore"
+
+internal fun securityPreferencesCorruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
+    ReplaceFileCorruptionHandler { exception ->
+        Log.e(SECURITY_STORE_TAG, "Security DataStore corrupted; resetting to defaults", exception)
+        emptyPreferences()
+    }
 
 private val Context.securityDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "qing_security_prefs",
+    corruptionHandler = securityPreferencesCorruptionHandler(),
 )
 
 /**
@@ -35,18 +49,33 @@ private val Context.securityDataStore: DataStore<Preferences> by preferencesData
  * [verifyPin] is the single choke point for PIN checks (App Lock and the Locked Folder both use
  * it) so the brute-force throttle cannot be bypassed through a secondary entry point.
  */
-class SecurityPreferencesStore(
-    context: Context,
+class SecurityPreferencesStore internal constructor(
+    private val dataStore: DataStore<Preferences>,
     private val hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val dataStore = context.applicationContext.securityDataStore
+    constructor(
+        context: Context,
+        hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ) : this(
+        dataStore = context.applicationContext.securityDataStore,
+        hashDispatcher = hashDispatcher,
+    )
 
     // Serializes every read-modify-write of the PIN credential and its failure
     // throttle: concurrent verifies/saves must not interleave and lose failure
     // counts (which would let parallel guesses bypass the lockout).
     private val pinMutex = Mutex()
 
-    val privacySettings: Flow<PrivacySettings> = dataStore.data.map { prefs ->
+    private val safeData: Flow<Preferences> = dataStore.data.catch { exception ->
+        if (exception is IOException) {
+            Log.e(SECURITY_STORE_TAG, "Failed to read security preferences", exception)
+            emit(emptyPreferences())
+        } else {
+            throw exception
+        }
+    }
+
+    val privacySettings: Flow<PrivacySettings> = safeData.map { prefs ->
         val salt = prefs[KEY_PIN_SALT].orEmpty()
         val hash = prefs[KEY_PIN_HASH].orEmpty()
         val hasPin = salt.isNotBlank() && hash.isNotBlank()
@@ -58,7 +87,7 @@ class SecurityPreferencesStore(
         )
     }
 
-    val pinAttemptState: Flow<PinAttemptState> = dataStore.data
+    val pinAttemptState: Flow<PinAttemptState> = safeData
         .map { prefs -> prefs.toAttemptState() }
         .distinctUntilChanged()
 
@@ -109,7 +138,7 @@ class SecurityPreferencesStore(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinAttemptState = pinMutex.withLock {
-        val attemptState = dataStore.data.first().toAttemptState()
+        val attemptState = safeData.first().toAttemptState()
         if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
             val reanchored = PinAttemptPolicy.reanchorAfterReboot(
                 state = attemptState,
@@ -138,7 +167,7 @@ class SecurityPreferencesStore(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinAttemptState = pinMutex.withLock {
-        val attemptState = dataStore.data.first().toAttemptState()
+        val attemptState = safeData.first().toAttemptState()
         val cleaned = PinAttemptPolicy.clearExpiredLockout(
             state = attemptState,
             nowMillis = nowMillis,
@@ -154,7 +183,7 @@ class SecurityPreferencesStore(
      * Resets persisted PIN failure counters and lockout timestamps (e.g. after biometric unlock).
      */
     suspend fun resetPinAttempts() = pinMutex.withLock {
-        val attemptState = dataStore.data.first().toAttemptState()
+        val attemptState = safeData.first().toAttemptState()
         if (attemptState != PinAttemptState()) {
             persistAttemptState(PinAttemptPolicy.reset())
         }
@@ -168,7 +197,7 @@ class SecurityPreferencesStore(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinVerificationResult = pinMutex.withLock {
-        val prefs = dataStore.data.first()
+        val prefs = safeData.first()
         val salt = prefs[KEY_PIN_SALT].orEmpty()
         val hash = prefs[KEY_PIN_HASH].orEmpty()
         var attemptState = prefs.toAttemptState()

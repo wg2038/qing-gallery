@@ -516,7 +516,7 @@ class SystemMediaRequestsTest {
     }
 
     @Test
-    fun `share chooser returns null for empty items and ignores mismatched overrides`() {
+    fun `share chooser returns null for empty items or mismatched overrides`() {
         assertNull(
             SystemMediaRequests.createShareChooserIntent(
                 items = emptyList(),
@@ -531,18 +531,22 @@ class SystemMediaRequestsTest {
             mimeType = "image/jpeg",
             mediaType = MediaType.IMAGE,
         )
-        val chooser = SystemMediaRequests.createShareChooserIntent(
-            items = listOf(item),
-            chooserTitle = "Share media",
-            overrideUris = listOf(
-                "content://io.github.wg2038.qinggallery.fileprovider/cache/share/a.jpg".toUri(),
-                "content://io.github.wg2038.qinggallery.fileprovider/cache/share/b.jpg".toUri(),
+        assertNull(
+            SystemMediaRequests.createShareChooserIntent(
+                items = listOf(item),
+                chooserTitle = "Share media",
+                overrideUris = listOf(
+                    "content://io.github.wg2038.qinggallery.fileprovider/cache/share/a.jpg".toUri(),
+                    "content://io.github.wg2038.qinggallery.fileprovider/cache/share/b.jpg".toUri(),
+                ),
             ),
         )
-        assertNotNull(chooser)
-        val inner = chooser!!.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-        assertNotNull(inner)
-        // Size mismatch falls back to the item's own MediaStore URI.
-        assertEquals(item.contentUri.toUri(), inner!!.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        assertNull(
+            SystemMediaRequests.createShareChooserIntent(
+                items = listOf(item),
+                chooserTitle = "Share media",
+                overrideUris = emptyList(),
+            ),
+        )
     }
 }

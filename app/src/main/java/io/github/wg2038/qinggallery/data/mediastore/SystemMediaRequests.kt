@@ -236,7 +236,13 @@ object SystemMediaRequests {
     ): Intent? {
         if (items.isEmpty()) return null
 
-        val uris = overrideUris?.takeIf { it.size == items.size } ?: items.map { it.contentUri.toUri() }
+        // Fail closed when callers provide an override URI list that does not match items 1:1.
+        val uris = if (overrideUris != null) {
+            if (overrideUris.size != items.size) return null
+            overrideUris
+        } else {
+            items.map { it.contentUri.toUri() }
+        }
         val hasVideo = items.any { it.mediaType == MediaType.VIDEO }
         val hasImage = items.any { it.mediaType == MediaType.IMAGE }
         val commonMimeType = when {
@@ -291,4 +297,72 @@ object SystemMediaRequests {
         } catch (_: RuntimeException) {
             false
         }
+}
+
+internal interface SystemMediaWriteGateway {
+    fun canManageMedia(context: Context): Boolean
+    fun tryDirectTrashFailedUris(context: Context, uris: List<Uri>, isTrashed: Boolean): List<Uri>
+    fun tryDirectFavoriteFailedUris(context: Context, uris: List<Uri>, isFavorite: Boolean): List<Uri>
+    fun tryDirectDeleteFailedUris(context: Context, uris: List<Uri>): List<Uri>
+    fun createTrashIntentSender(context: Context, uris: List<Uri>, isTrashed: Boolean): IntentSender?
+    fun createFavoriteIntentSender(context: Context, uris: List<Uri>, isFavorite: Boolean): IntentSender?
+    fun createDeleteIntentSender(context: Context, uris: List<Uri>): IntentSender?
+}
+
+internal object DefaultSystemMediaWriteGateway : SystemMediaWriteGateway {
+    override fun canManageMedia(context: Context): Boolean =
+        SystemMediaRequests.canManageMedia(context)
+
+    override fun tryDirectTrashFailedUris(
+        context: Context,
+        uris: List<Uri>,
+        isTrashed: Boolean,
+    ): List<Uri> = SystemMediaRequests.tryDirectTrashFailedUris(context, uris, isTrashed)
+
+    override fun tryDirectFavoriteFailedUris(
+        context: Context,
+        uris: List<Uri>,
+        isFavorite: Boolean,
+    ): List<Uri> = SystemMediaRequests.tryDirectFavoriteFailedUris(context, uris, isFavorite)
+
+    override fun tryDirectDeleteFailedUris(
+        context: Context,
+        uris: List<Uri>,
+    ): List<Uri> = SystemMediaRequests.tryDirectDeleteFailedUris(context, uris)
+
+    override fun createTrashIntentSender(
+        context: Context,
+        uris: List<Uri>,
+        isTrashed: Boolean,
+    ): IntentSender? = SystemMediaRequests.createTrashIntentSender(context, uris, isTrashed)
+
+    override fun createFavoriteIntentSender(
+        context: Context,
+        uris: List<Uri>,
+        isFavorite: Boolean,
+    ): IntentSender? = SystemMediaRequests.createFavoriteIntentSender(context, uris, isFavorite)
+
+    override fun createDeleteIntentSender(
+        context: Context,
+        uris: List<Uri>,
+    ): IntentSender? = SystemMediaRequests.createDeleteIntentSender(context, uris)
+}
+
+internal suspend fun resolveConfirmedWriteItems(
+    batchItems: List<MediaItem>,
+    targetIds: List<Long>,
+    fallbackPool: List<MediaItem>,
+    fetchByIds: suspend (List<Long>) -> List<MediaItem>,
+): List<MediaItem> {
+    if (targetIds.isEmpty()) return emptyList()
+    val byId = LinkedHashMap<Long, MediaItem>(batchItems.size + fallbackPool.size)
+    for (item in fallbackPool) byId[item.id] = item
+    for (item in batchItems) byId[item.id] = item
+    val missingIds = targetIds.filter { it !in byId }
+    if (missingIds.isNotEmpty()) {
+        for (item in fetchByIds(missingIds)) {
+            byId[item.id] = item
+        }
+    }
+    return targetIds.mapNotNull { byId[it] }
 }

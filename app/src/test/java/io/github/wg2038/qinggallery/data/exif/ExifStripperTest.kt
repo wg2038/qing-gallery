@@ -75,7 +75,7 @@ class ExifStripperTest {
     )
 
     @Test
-    fun `metadata stripping is advertised for still photos, RAW images, and videos but not GIFs`() {
+    fun `metadata stripping is advertised for still photos, RAW images, GIFs, and videos`() {
         val still = sampleItem(1L, "content://media/1", "IMG_1.jpg", "image/jpeg")
         assertTrue(ExifStripper.supportsMetadataStrip(still))
 
@@ -84,7 +84,7 @@ class ExifStripperTest {
                 still.copy(id = 2L, mediaType = MediaType.VIDEO, mimeType = "video/mp4"),
             ),
         )
-        assertFalse(
+        assertTrue(
             ExifStripper.supportsMetadataStrip(
                 still.copy(id = 3L, displayName = "anim.gif", mimeType = "image/gif"),
             ),
@@ -184,6 +184,8 @@ class ExifStripperTest {
         val corruptHeicFile = File.createTempFile("exif_heic_corrupt_", ".heic", context.cacheDir)
         val corruptJpegFile = File.createTempFile("exif_jpeg_corrupt_", ".jpg", context.cacheDir)
         val motionSrcFile = File.createTempFile("exif_motion_src_", ".jpg", context.cacheDir)
+        val gifSrcFile = File.createTempFile("exif_gif_src_", ".gif", context.cacheDir)
+        val corruptGifFile = File.createTempFile("exif_gif_corrupt_", ".gif", context.cacheDir)
         try {
             val bmpJpeg = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
             FileOutputStream(jpegSrcFile).use { out ->
@@ -228,6 +230,25 @@ class ExifStripperTest {
                 ByteArray(8) + motionSecret
             motionSrcFile.appendBytes(fakeMp4)
 
+            val gifNetscape = ints(0x21, 0xFF, 0x0B) + ascii("NETSCAPE2.0") + ints(0x03, 0x01, 0x00, 0x00, 0x00)
+            val gifGce = ints(0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00)
+            val gifFrame = ints(0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00)
+            val gifComment = ints(0x21, 0xFE, 0x0E) + ascii("SECRET_COMMENT") + ints(0x00)
+            val gifXmp = ints(0x21, 0xFF, 0x0B) + ascii("XMP DataXMP") +
+                ints(0x0D) + ascii("SECRET_XMP_ID") + ints(0x00)
+            gifSrcFile.writeBytes(
+                ascii("GIF89a") +
+                    ints(0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00) +
+                    ints(0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF) +
+                    gifNetscape +
+                    gifComment +
+                    gifXmp +
+                    gifGce + gifFrame +
+                    gifGce + gifFrame +
+                    ints(0x3B),
+            )
+            corruptGifFile.writeBytes(ascii("GIF89a") + ints(0x01, 0x00, 0x99))
+
             val authority = "test.qing.exif.share"
             registerFileBackedProvider(
                 context,
@@ -238,6 +259,8 @@ class ExifStripperTest {
                     "badheic" to corruptHeicFile,
                     "badjpeg" to corruptJpegFile,
                     "motion1" to motionSrcFile,
+                    "goodgif" to gifSrcFile,
+                    "badgif" to corruptGifFile,
                 ),
             )
 
@@ -436,12 +459,67 @@ class ExifStripperTest {
             )
             assertEquals(listOf(jpegItem.id), withCorrupt.items.map { it.id })
             assertEquals(1, withCorrupt.uris.size)
+
+            // 8. GIF stripping: removes Comment and XMP DataXMP extensions while keeping animation
+            // frames, returns a FileProvider URI when stripMetadata=true, and fails closed (null)
+            // on corrupt GIFs without ever returning the original sourceUri.
+            val gifItem = sampleItem(
+                id = 206L,
+                uri = "content://$authority/goodgif",
+                displayName = "anim_206.gif",
+                mimeType = "image/gif",
+            )
+            val gifShareUri = ExifStripper.createShareUri(
+                context = context,
+                item = gifItem,
+                stripMetadata = true,
+                dispatchers = testDispatchers(),
+            )
+            assertNotNull(gifShareUri)
+            assertFalse(gifShareUri.toString().contains(authority))
+            assertTrue(gifShareUri!!.lastPathSegment!!.endsWith(".gif"))
+            val cleanedGifFile = File(cleanDir, gifShareUri.lastPathSegment!!)
+            assertTrue(cleanedGifFile.exists())
+            val cleanedGifBytes = cleanedGifFile.readBytes()
+            assertFalse(containsBytes(cleanedGifBytes, ascii("SECRET_COMMENT")))
+            assertFalse(containsBytes(cleanedGifBytes, ascii("SECRET_XMP_ID")))
+            assertFalse(containsBytes(cleanedGifBytes, ascii("XMP DataXMP")))
+            assertTrue(containsBytes(cleanedGifBytes, ascii("NETSCAPE2.0")))
+            assertEquals(2, cleanedGifBytes.count { it == 0x2C.toByte() })
+
+            val badGifItem = sampleItem(
+                id = 207L,
+                uri = "content://$authority/badgif",
+                displayName = "corrupt_207.gif",
+                mimeType = "image/gif",
+            )
+            assertNull(
+                ExifStripper.createShareUri(
+                    context = context,
+                    item = badGifItem,
+                    stripMetadata = true,
+                    dispatchers = testDispatchers(),
+                ),
+            )
+            assertTrue(cleanDir.listFiles { _, name -> name.startsWith("clean_207_") }.isNullOrEmpty())
+
+            val gifSelection = ExifStripper.prepareShareSelection(
+                context = context,
+                items = listOf(gifItem, badGifItem),
+                stripExifOnShare = true,
+                dispatchers = testDispatchers(),
+            )
+            assertEquals(listOf(gifItem.id), gifSelection.items.map { it.id })
+            assertEquals(1, gifSelection.uris.size)
+            assertEquals("image/gif", gifSelection.items.single().mimeType)
         } finally {
             jpegSrcFile.delete()
             decodableHeicFile.delete()
             corruptHeicFile.delete()
             corruptJpegFile.delete()
             motionSrcFile.delete()
+            gifSrcFile.delete()
+            corruptGifFile.delete()
             cleanDir.deleteRecursively()
         }
     }
@@ -971,6 +1049,61 @@ class ExifStripperTest {
             assertFalse(containsBytes(cleaned, ascii("VENDOR_APP0_SECRET")))
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun `stripGifMetadataExtensions handles GIF87a, Adobe XMP magic trailer, comments, and trailing bytes`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val gct = ints(0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF)
+        val frame = ints(0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00)
+        val magicTrailer = ints(0x01) + ByteArray(256) { (255 - it).toByte() } + ints(0x00)
+        val rawXmp = ascii("<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta>SECRET_ADOBE_XMP</x:xmpmeta><?xpacket end=\"w\"?>")
+
+        val gif89Bytes = ascii("GIF89a") +
+            ints(0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00) +
+            gct +
+            ints(0x21, 0xFE, 0x0B) + ascii("COMMENT_ONE") + ints(0x00) +
+            ints(0x21, 0xFF, 0x0B) + ascii("XMP DataXMP") + rawXmp + magicTrailer +
+            ints(0x21, 0xFE, 0x0B) + ascii("COMMENT_TWO") + ints(0x00) +
+            frame +
+            ints(0x3B) +
+            ascii("SECRET_POST_TRAILER")
+
+        val gif87Bytes = ascii("GIF87a") +
+            ints(0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00) +
+            frame +
+            ints(0x3B)
+
+        val noImageGif = ascii("GIF89a") +
+            ints(0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00) +
+            ints(0x3B)
+
+        val gif89File = File.createTempFile("strip_gif89_", ".gif", context.cacheDir)
+        val gif87File = File.createTempFile("strip_gif87_", ".gif", context.cacheDir)
+        val noImageFile = File.createTempFile("strip_gif_empty_", ".gif", context.cacheDir)
+        try {
+            gif89File.writeBytes(gif89Bytes)
+            assertTrue(ExifStripper.stripGifMetadataExtensions(gif89File))
+            val cleaned89 = gif89File.readBytes()
+            assertFalse(containsBytes(cleaned89, ascii("COMMENT_ONE")))
+            assertFalse(containsBytes(cleaned89, ascii("COMMENT_TWO")))
+            assertFalse(containsBytes(cleaned89, ascii("SECRET_ADOBE_XMP")))
+            assertFalse(containsBytes(cleaned89, ascii("SECRET_POST_TRAILER")))
+            assertTrue(containsBytes(cleaned89, frame))
+            assertEquals(0x3B, cleaned89.last().toInt() and 0xFF)
+
+            gif87File.writeBytes(gif87Bytes)
+            assertTrue(ExifStripper.stripGifMetadataExtensions(gif87File))
+            assertTrue(gif87File.readBytes().contentEquals(gif87Bytes))
+
+            noImageFile.writeBytes(noImageGif)
+            assertFalse(ExifStripper.stripGifMetadataExtensions(noImageFile))
+            assertTrue(noImageFile.readBytes().contentEquals(noImageGif))
+        } finally {
+            gif89File.delete()
+            gif87File.delete()
+            noImageFile.delete()
         }
     }
 }

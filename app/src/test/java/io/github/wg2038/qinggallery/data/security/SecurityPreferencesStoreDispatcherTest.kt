@@ -1,14 +1,20 @@
 package io.github.wg2038.qinggallery.data.security
 
 import android.app.Application
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
+import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
@@ -20,6 +26,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -220,6 +228,38 @@ class SecurityPreferencesStoreDispatcherTest {
             }
         } finally {
             hashDispatcher.shutdown()
+        }
+    }
+
+    @Test
+    fun `corrupted file and IOException fall back to default security settings and attempt state`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val ioFailingDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("security disk read error") }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("security disk write error")
+        }
+        val ioStore = SecurityPreferencesStore(ioFailingDataStore)
+        runBlocking {
+            assertEquals(PrivacySettings(), ioStore.privacySettings.first())
+            assertEquals(PinAttemptState(), ioStore.pinAttemptState.first())
+            assertEquals(PinAttemptState(), ioStore.reanchorLockoutIfFromPreviousBoot())
+        }
+
+        val corruptFile = File(context.cacheDir, "corrupt_security_${System.nanoTime()}.preferences_pb")
+        try {
+            corruptFile.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x55, 0x66))
+            val dataStore = PreferenceDataStoreFactory.create(
+                corruptionHandler = securityPreferencesCorruptionHandler(),
+                produceFile = { corruptFile },
+            )
+            val recoveredStore = SecurityPreferencesStore(dataStore)
+            runBlocking {
+                assertEquals(PrivacySettings(), recoveredStore.privacySettings.first())
+                assertEquals(PinAttemptState(), recoveredStore.pinAttemptState.first())
+            }
+        } finally {
+            corruptFile.delete()
         }
     }
 }

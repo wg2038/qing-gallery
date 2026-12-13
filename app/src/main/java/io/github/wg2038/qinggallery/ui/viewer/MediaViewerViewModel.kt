@@ -99,6 +99,9 @@ class MediaViewerViewModel(
     // win over the page the viewer slid to while it was gone, which the
     // plain currentMedia/lastAnchor resolution would otherwise keep.
     private var pendingRestoreTargetId: Long? = null
+    // Explicit neighbor target chosen right before trashing/restoring/deleting the
+    // active item, so currentState.currentMedia cannot short-circuit it when the list shifts.
+    private var pendingAnchorId: Long? = null
 
     init {
         loadPreferences()
@@ -125,21 +128,74 @@ class MediaViewerViewModel(
             val flow = resolveViewerScopeFlow(sourceScope, mediaRepository)
             flow.collect { items ->
                 if (items.isEmpty()) {
+                    pendingAnchorId = null
+                    pendingRestoreTargetId = null
+                    motionPlaybackJob?.cancel()
+                    motionProbeJob?.cancel()
+                    exifPreloadJob?.cancel()
+                    exifJob?.cancel()
                     if (currentState.hasLoadedLibrary) sendEffect(MediaViewerEffect.CloseViewer)
-                    setState { copy(items = emptyList(), hasLoadedLibrary = true) }
+                    setState {
+                        copy(
+                            items = emptyList(),
+                            hasLoadedLibrary = true,
+                            currentExif = null,
+                            isLoadingExif = false,
+                            isMotionPlaying = false,
+                            isMotionLoop = false,
+                            motionPreviewFile = null,
+                            currentMotionInfo = null,
+                            currentMotionMediaId = null,
+                        )
+                    }
                     return@collect
                 }
                 val wasLoaded = currentState.hasLoadedLibrary
                 val previousIndex = currentState.currentIndex
+                val previousMediaId = currentState.currentMedia?.id
                 val restoreTargetId = pendingRestoreTargetId
-                val targetId = restoreTargetId ?: currentState.currentMedia?.id ?: lastAnchorId
+                val anchorTargetId = pendingAnchorId
+                val targetId = restoreTargetId ?: anchorTargetId ?: previousMediaId ?: lastAnchorId
                 val hitIndex = items.indexOfFirst { it.id == targetId }
                 if (restoreTargetId != null && hitIndex >= 0) {
                     pendingRestoreTargetId = null
+                } else if (restoreTargetId == null && anchorTargetId != null &&
+                    (hitIndex >= 0 || (previousMediaId != null && items.none { it.id == previousMediaId }))
+                ) {
+                    pendingAnchorId = null
                 }
                 val resolvedIdx = if (hitIndex >= 0) hitIndex else previousIndex.coerceIn(0, items.lastIndex)
-                lastAnchorId = items[resolvedIdx].id
-                setState { copy(items = items, currentIndex = resolvedIdx, hasLoadedLibrary = true) }
+                val resolvedMedia = items[resolvedIdx]
+                val mediaChanged = resolvedMedia.id != previousMediaId
+                if (mediaChanged) {
+                    motionPlaybackJob?.cancel()
+                    motionProbeJob?.cancel()
+                    exifPreloadJob?.cancel()
+                    exifJob?.cancel()
+                }
+                lastAnchorId = resolvedMedia.id
+                setState {
+                    if (mediaChanged) {
+                        copy(
+                            items = items,
+                            currentIndex = resolvedIdx,
+                            hasLoadedLibrary = true,
+                            currentExif = if (currentExif?.mediaId == resolvedMedia.id) currentExif else null,
+                            isLoadingExif = false,
+                            isMotionPlaying = false,
+                            isMotionLoop = false,
+                            motionPreviewFile = null,
+                            currentMotionInfo = null,
+                            currentMotionMediaId = null,
+                        )
+                    } else {
+                        copy(
+                            items = items,
+                            currentIndex = resolvedIdx,
+                            hasLoadedLibrary = true,
+                        )
+                    }
+                }
                 val shouldScrollPager = (restoreTargetId != null && hitIndex >= 0) ||
                     (wasLoaded && resolvedIdx != previousIndex)
                 if (shouldScrollPager) {
@@ -147,7 +203,7 @@ class MediaViewerViewModel(
                     // inserted/removed before the current page or restored from trash.
                     sendEffect(MediaViewerEffect.ScrollToPage(resolvedIdx))
                 }
-                probeMotionPhotoFor(items[resolvedIdx])
+                probeMotionPhotoFor(resolvedMedia)
                 scheduleExifPreload()
                 if (currentState.showExifSheet) loadExifForCurrent()
             }
@@ -158,8 +214,9 @@ class MediaViewerViewModel(
         when (intent) {
             is MediaViewerIntent.PageChanged -> {
                 motionPlaybackJob?.cancel()
-                // Manual paging supersedes any pending jump-back target.
+                // Manual paging supersedes any pending jump-back or neighbor anchor target.
                 pendingRestoreTargetId = null
+                pendingAnchorId = null
                 val safeIdx = intent.pageIndex.coerceIn(0, (currentState.items.size - 1).coerceAtLeast(0))
                 val item = currentState.items.getOrNull(safeIdx)
                 if (item != null) {
@@ -325,6 +382,7 @@ class MediaViewerViewModel(
                 val uris = items.map { it.contentUri.toUri() }
                 lastAnchorId = ids.first()
                 pendingRestoreTargetId = ids.first()
+                pendingAnchorId = null
                 viewModelScope.launch {
                     val failedUris = if (SystemMediaRequests.canManageMedia(appContext)) {
                         withContext(dispatchers.io) {
@@ -424,11 +482,8 @@ class MediaViewerViewModel(
                 uris
             }
             if (failedUris.isEmpty()) {
-                val idx = currentState.items.indexOfFirst { it.id == item.id }
-                val nextAnchor = currentState.items.getOrNull(idx + 1)
-                    ?: currentState.items.getOrNull(idx - 1)
-                if (nextAnchor != null) lastAnchorId = nextAnchor.id
-                if (nextAnchor != null) {
+                val nextAnchorId = selectNeighborAnchorBeforeRemoval(item.id)
+                if (nextAnchorId != null) {
                     sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
                 }
                 mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
@@ -454,10 +509,7 @@ class MediaViewerViewModel(
                 uris
             }
             if (failedUris.isEmpty()) {
-                val idx = currentState.items.indexOfFirst { it.id == item.id }
-                val nextAnchor = currentState.items.getOrNull(idx + 1)
-                    ?: currentState.items.getOrNull(idx - 1)
-                if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                selectNeighborAnchorBeforeRemoval(item.id)
                 mediaRepository.applyTrashedState(listOf(item.id), isTrashed = false)
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
                 return@launch
@@ -491,10 +543,7 @@ class MediaViewerViewModel(
                 uris
             }
             if (failedUris.isEmpty()) {
-                val idx = currentState.items.indexOfFirst { it.id == item.id }
-                val nextAnchor = currentState.items.getOrNull(idx + 1)
-                    ?: currentState.items.getOrNull(idx - 1)
-                if (nextAnchor != null) lastAnchorId = nextAnchor.id
+                selectNeighborAnchorBeforeRemoval(item.id)
                 mediaRepository.removeDeletedIds(listOf(item.id))
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
                 return@launch
@@ -630,11 +679,28 @@ class MediaViewerViewModel(
         }
     }
 
+    private fun selectNeighborAnchorBeforeRemoval(targetId: Long): Long? {
+        val idx = currentState.items.indexOfFirst { it.id == targetId }
+        val nextAnchor = currentState.items.getOrNull(idx + 1)
+            ?: currentState.items.getOrNull(idx - 1)
+        if (nextAnchor != null) {
+            lastAnchorId = nextAnchor.id
+            pendingAnchorId = nextAnchor.id
+        }
+        return nextAnchor?.id
+    }
+
     private fun handleSystemWriteResult(intent: MediaViewerIntent.SystemWriteCompleted) {
         if (!intent.approved) {
             return
         }
         viewModelScope.launch {
+            if (intent.action == ViewerWriteAction.TRASH ||
+                intent.action == ViewerWriteAction.RESTORE ||
+                intent.action == ViewerWriteAction.DELETE_FOREVER
+            ) {
+                selectNeighborAnchorBeforeRemoval(intent.targetId)
+            }
             val nextAnchorId = MediaViewerHelpers.applySystemWriteResult(
                 action = intent.action,
                 targetId = intent.targetId,
@@ -642,7 +708,9 @@ class MediaViewerViewModel(
                 mediaRepository = mediaRepository,
                 onEmitEffect = ::sendEffect,
             )
-            if (nextAnchorId != null) lastAnchorId = nextAnchorId
+            if (nextAnchorId != null) {
+                lastAnchorId = nextAnchorId
+            }
         }
     }
 }

@@ -58,6 +58,8 @@
     <string name="viewer_pause">暂停</string>
     <string name="viewer_mute">静音</string>
     <string name="viewer_unmute">取消静音</string>
+    <string name="video_playback_error">无法播放此视频</string>
+    <string name="video_playback_retry">重试</string>
     <string name="exif_camera_section">拍摄设备与参数</string>
     <string name="exif_video_section">视频参数</string>
     <string name="exif_flash_fired">闪光灯已触发</string>

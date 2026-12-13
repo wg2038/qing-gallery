@@ -36,6 +36,7 @@ import io.github.wg2038.qinggallery.domain.usecase.TileRegionCalculator
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -183,28 +184,18 @@ private class SerialRegionDecoder(private val context: Context) {
             return@withLock null
         }
 
-        val orientedBmp = if (isFlipped || rotationDegrees != 0) {
-            val matrix = Matrix().apply {
-                if (isFlipped) postScale(-1f, 1f)
-                if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
-            }
-            val transformed = Bitmap.createBitmap(
-                rawBmp,
-                0,
-                0,
-                rawBmp.width,
-                rawBmp.height,
-                matrix,
-                true,
-            )
-            if (transformed !== rawBmp) rawBmp.recycle()
-            transformed
-        } else {
-            rawBmp
+        val coroutineContext = currentCoroutineContext()
+        val orientedBmp = orientAndPrepareTileBitmap(
+            rawBmp = rawBmp,
+            rotationDegrees = rotationDegrees,
+            isFlipped = isFlipped,
+            isCoroutineActive = { coroutineContext.isActive },
+        ) ?: return@withLock null
+
+        if (!currentCoroutineContext().isActive) {
+            if (!orientedBmp.isRecycled) orientedBmp.recycle()
+            return@withLock null
         }
-        // Prime the texture upload on this worker thread instead of leaving it to RenderThread,
-        // which would otherwise stall the first frame that draws a freshly decoded large tile.
-        runCatching { orientedBmp.prepareToDraw() }
         DecodedTileState(
             spec = displayedSpec,
             imageBitmap = orientedBmp.asImageBitmap(),
@@ -384,5 +375,52 @@ fun TiledRegionImageLayer(
             dstSize = IntSize(dstWidth, dstHeight),
             filterQuality = FilterQuality.High,
         )
+    }
+}
+
+internal inline fun orientAndPrepareTileBitmap(
+    rawBmp: Bitmap,
+    rotationDegrees: Int,
+    isFlipped: Boolean,
+    isCoroutineActive: () -> Boolean,
+    transformBitmap: (Bitmap, Matrix) -> Bitmap = { src, matrix ->
+        Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+    },
+    prepareToDraw: (Bitmap) -> Unit = { it.prepareToDraw() },
+): Bitmap? {
+    var orientedBmp: Bitmap? = null
+    return try {
+        orientedBmp = if (isFlipped || rotationDegrees != 0) {
+            val matrix = Matrix().apply {
+                if (isFlipped) postScale(-1f, 1f)
+                if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
+            }
+            val transformed = transformBitmap(rawBmp, matrix)
+            if (transformed !== rawBmp && !rawBmp.isRecycled) {
+                rawBmp.recycle()
+            }
+            transformed
+        } else {
+            rawBmp
+        }
+        // Prime the texture upload on this worker thread instead of leaving it to RenderThread,
+        // which would otherwise stall the first frame that draws a freshly decoded large tile.
+        prepareToDraw(orientedBmp)
+        if (!isCoroutineActive()) {
+            if (!orientedBmp.isRecycled) orientedBmp.recycle()
+            if (!rawBmp.isRecycled) rawBmp.recycle()
+            null
+        } else {
+            orientedBmp
+        }
+    } catch (t: Throwable) {
+        orientedBmp?.let { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        if (!rawBmp.isRecycled) {
+            rawBmp.recycle()
+        }
+        if (t is CancellationException) throw t
+        null
     }
 }

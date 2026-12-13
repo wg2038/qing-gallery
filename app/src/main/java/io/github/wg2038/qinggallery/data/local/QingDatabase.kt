@@ -43,7 +43,21 @@ abstract class QingDatabase : RoomDatabase() {
          */
         internal fun ftsCallback(): Callback = FtsSchemaCallback
 
+        internal fun ftsSchemaCallback(): FtsSchemaCallback = FtsSchemaCallback
+
         internal object FtsSchemaCallback : Callback() {
+            private val FTS5_TRIGGERS = setOf(
+                "media_items_fts_ai",
+                "media_items_fts_ad",
+                "media_items_fts_au",
+            )
+            private val FTS4_TRIGGERS = setOf(
+                "media_items_fts_ai",
+                "media_items_fts_bd",
+                "media_items_fts_bu",
+                "media_items_fts_au",
+            )
+
             @Volatile
             private var createdDbIdentity: Int = 0
 
@@ -63,20 +77,26 @@ abstract class QingDatabase : RoomDatabase() {
                 ensureFtsObjects(db, isCreate = false)
             }
 
-            private fun ensureFtsObjects(
+            internal fun ensureFtsObjects(
                 db: SupportSQLiteDatabase,
                 isCreate: Boolean,
             ) {
-                if (hasTable(db, "media_fts")) {
-                    isFtsTableReady = true
-                    return
+                val hasExistingTable = hasTable(db, "media_fts")
+                if (hasExistingTable) {
+                    val ftsTableSql = readTableSql(db, "media_fts").orEmpty()
+                    if (hasCompleteFtsTriggers(db, ftsTableSql)) {
+                        isFtsTableReady = true
+                        return
+                    }
+                    dropFtsObjects(db)
                 }
-                if (tryInstallFts5(db, rebuild = !isCreate)) {
+                val needsRebuild = !isCreate || hasExistingTable
+                if (tryInstallFts5(db, rebuild = needsRebuild)) {
                     isFtsTableReady = true
                     return
                 }
                 dropFtsObjects(db)
-                if (tryInstallFts4(db, rebuild = !isCreate)) {
+                if (tryInstallFts4(db, rebuild = needsRebuild)) {
                     isFtsTableReady = true
                     return
                 }
@@ -92,10 +112,81 @@ abstract class QingDatabase : RoomDatabase() {
                     ).use { cursor -> cursor.moveToFirst() }
                 }.getOrDefault(false)
 
-            private fun tryInstallFts5(
+            private fun readTableSql(db: SupportSQLiteDatabase, name: String): String? =
+                runCatching {
+                    db.query(
+                        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                        arrayOf(name),
+                    ).use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull()
+
+            private fun existingTriggerNames(db: SupportSQLiteDatabase): Set<String> =
+                runCatching {
+                    val names = HashSet<String>()
+                    db.query(
+                        "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='media_items'",
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            names += cursor.getString(0)
+                        }
+                    }
+                    names
+                }.getOrDefault(emptySet())
+
+            private fun hasCompleteFtsTriggers(
+                db: SupportSQLiteDatabase,
+                ftsTableSql: String,
+            ): Boolean {
+                val normalized = ftsTableSql.lowercase()
+                val (expected, forbidden) = when {
+                    normalized.contains("fts5") ->
+                        FTS5_TRIGGERS to setOf("media_items_fts_bd", "media_items_fts_bu")
+                    normalized.contains("fts4") ->
+                        FTS4_TRIGGERS to setOf("media_items_fts_ad")
+                    else -> return false
+                }
+                val existing = existingTriggerNames(db)
+                return existing.containsAll(expected) && existing.none { it in forbidden }
+            }
+
+            private inline fun runFtsInstallTransaction(
+                db: SupportSQLiteDatabase,
+                block: () -> Unit,
+            ): Boolean = if (db.inTransaction()) {
+                val savepoint = "qing_fts_install"
+                var savepointCreated = false
+                try {
+                    db.execSQL("SAVEPOINT $savepoint")
+                    savepointCreated = true
+                    block()
+                    db.execSQL("RELEASE SAVEPOINT $savepoint")
+                    true
+                } catch (_: Throwable) {
+                    if (savepointCreated) {
+                        runCatching { db.execSQL("ROLLBACK TO SAVEPOINT $savepoint") }
+                        runCatching { db.execSQL("RELEASE SAVEPOINT $savepoint") }
+                    }
+                    false
+                }
+            } else {
+                runCatching {
+                    db.beginTransaction()
+                    try {
+                        block()
+                        db.setTransactionSuccessful()
+                    } finally {
+                        db.endTransaction()
+                    }
+                    true
+                }.getOrDefault(false)
+            }
+
+            internal fun tryInstallFts5(
                 db: SupportSQLiteDatabase,
                 rebuild: Boolean,
-            ): Boolean = runCatching {
+            ): Boolean = runFtsInstallTransaction(db) {
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts5(
@@ -137,15 +228,14 @@ abstract class QingDatabase : RoomDatabase() {
                     """.trimIndent(),
                 )
                 if (rebuild) {
-                    runCatching { db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')") }
+                    db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')")
                 }
-                true
-            }.getOrDefault(false)
+            }
 
-            private fun tryInstallFts4(
+            internal fun tryInstallFts4(
                 db: SupportSQLiteDatabase,
                 rebuild: Boolean,
-            ): Boolean = runCatching {
+            ): Boolean = runFtsInstallTransaction(db) {
                 db.execSQL(
                     """
                     CREATE VIRTUAL TABLE IF NOT EXISTS media_fts USING fts4(
@@ -194,10 +284,9 @@ abstract class QingDatabase : RoomDatabase() {
                     // FTS4 never backfills by itself, so rebuild once from media_items.
                     db.execSQL("INSERT INTO media_fts(media_fts) VALUES('rebuild')")
                 }
-                true
-            }.getOrDefault(false)
+            }
 
-            private fun dropFtsObjects(db: SupportSQLiteDatabase) {
+            internal fun dropFtsObjects(db: SupportSQLiteDatabase) {
                 runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ai") }
                 runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ad") }
                 runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_bd") }

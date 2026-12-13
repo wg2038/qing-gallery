@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,6 +110,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -152,10 +154,28 @@ fun VideoEditorScreen(
     onNavigateBack: () -> Unit,
     onExportedExit: () -> Unit,
 ) {
+    VideoEditorScreen(
+        viewModel = viewModel,
+        onNavigateBack = onNavigateBack,
+        onExportedExit = onExportedExit,
+        playerFactory = ::newGalleryExoPlayer,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@AndroidxOptIn(UnstableApi::class)
+@Composable
+internal fun VideoEditorScreen(
+    viewModel: VideoEditorViewModel,
+    onNavigateBack: () -> Unit,
+    onExportedExit: () -> Unit,
+    playerFactory: (android.content.Context) -> ExoPlayer,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showCancelExportConfirm by remember { mutableStateOf(false) }
     // One exit gate for the toolbar arrow and system back: an in-flight export asks before it is
@@ -179,7 +199,7 @@ fun VideoEditorScreen(
     var unappliedRotationDegrees by remember { mutableIntStateOf(0) }
 
     val exoPlayer = remember {
-        newGalleryExoPlayer(context).apply {
+        playerFactory(context).apply {
             repeatMode = Player.REPEAT_MODE_ONE
         }
     }
@@ -219,6 +239,19 @@ fun VideoEditorScreen(
             ) {
                 if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && latestTrimStartMs > 0L) {
                     exoPlayer.seekTo(latestTrimStartMs)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                viewModel.onIntent(
+                    VideoEditorIntent.UpdatePlaybackPosition(
+                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                        playing = false,
+                    ),
+                )
+                coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(resources.getString(R.string.video_playback_error))
                 }
             }
         }
@@ -328,7 +361,14 @@ fun VideoEditorScreen(
             when (effect) {
                 is VideoEditorEffect.SeekPlayerTo -> exoPlayer.seekTo(effect.positionMs)
                 is VideoEditorEffect.SetPlayerPlaying -> {
-                    if (effect.play) exoPlayer.play() else exoPlayer.pause()
+                    if (effect.play) {
+                        if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.currentMediaItem != null) {
+                            exoPlayer.prepare()
+                        }
+                        exoPlayer.play()
+                    } else {
+                        exoPlayer.pause()
+                    }
                 }
                 is VideoEditorEffect.ShowMessage -> {
                     // showSnackbar suspends until dismissed; run it in a child
