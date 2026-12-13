@@ -2,8 +2,6 @@
 
 package io.github.wg2038.qinggallery.ui.settings
 
-import androidx.compose.foundation.background
-
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -61,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveBadge
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
@@ -513,25 +512,16 @@ fun AboutQingCard(
                 }
             }
             Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))
-            Row(
+            Text(
+                text = stringResource(R.string.brand_name_en),
+                style = MaterialTheme.typography.titleSmall.emphasized(),
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.brand_name_en),
-                    style = MaterialTheme.typography.titleSmall.emphasized(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (showUpdateBadge) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error),
-                    )
-                }
-            }
+            )
+            QingExpressiveBadge(
+                visible = showUpdateBadge,
+                modifier = Modifier.padding(start = 12.dp),
+            )
         }
     }
 }

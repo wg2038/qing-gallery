@@ -22,8 +22,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -79,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveBadge
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
@@ -227,22 +227,15 @@ fun QingMainTopBar(
             )
         }
 
-        Box {
-            FilledTonalIconButton(onClick = onSettingsClick) {
+        FilledTonalIconButton(onClick = onSettingsClick) {
+            BadgedBox(
+                badge = {
+                    QingExpressiveBadge(visible = hasUpdateBadge)
+                },
+            ) {
                 Icon(
                     imageVector = QingIcons.Settings,
                     contentDescription = stringResource(R.string.action_settings),
-                )
-            }
-            if (hasUpdateBadge) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 5.dp, end = 5.dp)
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error)
-                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
                 )
             }
         }

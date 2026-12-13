@@ -5,6 +5,13 @@ package io.github.wg2038.qinggallery.ui.about
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Badge
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -177,16 +186,37 @@ fun AboutScreen(
                 }
                 SettingsSegmentedGroup {
                     item { shape ->
+                        val trailingState = when {
+                            isUpdating -> UpdateRowTrailing.LOADING
+                            state.hasUpdateBadge -> UpdateRowTrailing.BADGE
+                            else -> UpdateRowTrailing.NONE
+                        }
                         AboutSegmentedActionRow(
                             shape = shape,
                             icon = QingIcons.Update,
                             title = stringResource(R.string.about_check_updates),
                             subtitle = updateStatusText,
-                            showTitleBadge = state.hasUpdateBadge,
-                            trailing = if (isUpdating) {
-                                { QingMorphingIndicator(modifier = Modifier.size(22.dp)) }
-                            } else {
-                                null
+                            trailing = {
+                                val motionScheme = MaterialTheme.motionScheme
+                                AnimatedContent(
+                                    targetState = trailingState,
+                                    transitionSpec = {
+                                        (
+                                            scaleIn(motionScheme.fastSpatialSpec()) +
+                                                fadeIn(motionScheme.fastEffectsSpec())
+                                        ) togetherWith (
+                                            scaleOut(motionScheme.fastSpatialSpec()) +
+                                                fadeOut(motionScheme.fastEffectsSpec())
+                                        ) using SizeTransform(clip = false)
+                                    },
+                                    label = "about_update_trailing",
+                                ) { mode ->
+                                    when (mode) {
+                                        UpdateRowTrailing.LOADING -> QingMorphingIndicator(modifier = Modifier.size(22.dp))
+                                        UpdateRowTrailing.BADGE -> Badge()
+                                        UpdateRowTrailing.NONE -> Unit
+                                    }
+                                }
                             },
                             onClick = { viewModel.onIntent(AboutIntent.CheckUpdateClicked) },
                         )
@@ -224,6 +254,12 @@ fun AboutScreen(
             onDismiss = { viewModel.onIntent(AboutIntent.DismissUpdateDialog) },
         )
     }
+}
+
+private enum class UpdateRowTrailing {
+    NONE,
+    BADGE,
+    LOADING,
 }
 
 internal data class UpdateStatusTextSpec(
