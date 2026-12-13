@@ -180,7 +180,6 @@ jobs:
               return [line.strip() for line in out.splitlines() if line.strip()]
 
           if custom_notes:
-              print(f"Qing Gallery {tag}\n")
               print(custom_notes)
           else:
               tags = git_lines("tag", "--sort=-v:refname", "--list", "v[0-9]*.[0-9]*.[0-9]*")
@@ -216,21 +215,17 @@ jobs:
                   elif ctype not in ("docs", "ci", "build", "chore", "test"):
                       other.append(desc)
 
-              print(f"Qing Gallery {tag}")
+              sections = []
               if added:
-                  print("\nAdded:")
-                  for item in added:
-                      print(f"- {item}")
+                  sections.append("Added:\n" + "\n".join(f"- {item}" for item in added))
               if fixed:
-                  print("\nFixed & Improved:")
-                  for item in fixed:
-                      print(f"- {item}")
-              if not added and not fixed:
+                  sections.append("Fixed & Improved:\n" + "\n".join(f"- {item}" for item in fixed))
+              if not sections:
                   fallback = other or subjects
                   if fallback:
-                      print("\nChanges:")
-                      for item in fallback:
-                          print(f"- {item}")
+                      sections.append("Changes:\n" + "\n".join(f"- {item}" for item in fallback))
+              if sections:
+                  print("\n\n".join(sections))
           PY
 
           ls -lh "$dst" "$dst.sha256" release-notes.md
