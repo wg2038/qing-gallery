@@ -173,20 +173,20 @@ class VideoEditorContractTest {
         assertNull(legacy.opticalSpec)
 
         val optical = clean.copy(filterPreset = EditorFilterPreset.L_CLASSIC)
-        assertEquals(0.26f, optical.opticalSpec!!.vigStrength, 0.0001f)
-        assertEquals(0.07f, optical.opticalSpec!!.grainIntensity, 0.0001f)
-        assertEquals(-0.15f, optical.opticalSpec!!.hlRolloff, 0.0001f)
+        assertEquals(0.24f, optical.opticalSpec!!.vigStrength, 0.0001f)
+        assertEquals(0.06f, optical.opticalSpec!!.grainIntensity, 0.0001f)
+        assertEquals(-0.07f, optical.opticalSpec!!.hlRolloff, 0.0001f)
 
         val half = optical.copy(filterIntensity = 0.5f)
-        assertEquals(0.13f, half.opticalSpec!!.vigStrength, 0.0001f)
-        assertEquals(0.035f, half.opticalSpec!!.grainIntensity, 0.0001f)
+        assertEquals(0.12f, half.opticalSpec!!.vigStrength, 0.0001f)
+        assertEquals(0.03f, half.opticalSpec!!.grainIntensity, 0.0001f)
 
         val faded = optical.copy(filterIntensity = 0f)
         assertNull(faded.opticalSpec)
 
         val comparing = optical.copy(isComparingOriginal = true)
         assertNull(comparing.previewOpticalSpec)
-        assertEquals(0.26f, comparing.opticalSpec!!.vigStrength, 0.0001f)
+        assertEquals(0.24f, comparing.opticalSpec!!.vigStrength, 0.0001f)
     }
 
     @Test

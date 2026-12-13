@@ -193,7 +193,7 @@ class ImageEditorRendererTest {
 
         ImageEditorRenderer.applyToneRolloffAndGrainInPlace(bitmap, spec)
 
-        // hlRolloff -0.15 pulls 250 down; shLift -0.04 pins 10 near black;
+        // hlRolloff -0.07 pulls 250 down; shLift -0.02 pins 10 near black;
         // mid-grey (hl/sh masks ~0) is only grain-perturbed, staying near 128.
         assertTrue(Color.red(bitmap.getPixel(0, 0)) < 250)
         assertTrue(Color.red(bitmap.getPixel(1, 0)) <= 10)
