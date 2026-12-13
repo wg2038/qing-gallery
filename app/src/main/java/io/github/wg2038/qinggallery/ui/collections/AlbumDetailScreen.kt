@@ -57,9 +57,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -67,9 +69,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
@@ -120,10 +124,24 @@ fun AlbumDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Drive header count and grid entrance from one unified M3E emphasized-decelerate timeline so
+    // the folder contents glide and scale softly into place alongside the route transition.
+    val contentRevealAlpha by animateFloatAsState(
+        targetValue = if (state.hasLoaded) 1f else 0f,
+        animationSpec = tween(durationMillis = 180, easing = LinearOutSlowInEasing),
+        label = "album_detail_content_alpha",
+    )
+    val contentSpatialProgress by animateFloatAsState(
+        targetValue = if (state.hasLoaded) 1f else 0f,
+        animationSpec = QingMotionTokens.navForwardEnterSpatial(),
+        label = "album_detail_content_spatial",
+    )
+    val contentEntranceOffsetPx = with(density) { 16.dp.toPx() }
     val configuration = LocalConfiguration.current
     val todayLabel = stringResource(R.string.timeline_today)
     val yesterdayLabel = stringResource(R.string.timeline_yesterday)
@@ -269,11 +287,6 @@ fun AlbumDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val countAlpha by animateFloatAsState(
-                            targetValue = if (state.hasLoaded) 1f else 0f,
-                            animationSpec = tween(durationMillis = 140, easing = LinearOutSlowInEasing),
-                            label = "album_detail_count_alpha",
-                        )
                         Text(
                             text = if (state.hasLoaded) {
                                 pluralStringResource(R.plurals.album_items_count, state.items.size, state.items.size)
@@ -282,7 +295,7 @@ fun AlbumDetailScreen(
                             },
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { alpha = countAlpha },
+                            modifier = Modifier.graphicsLayer { alpha = contentRevealAlpha },
                         )
                     }
                     if (state.isTrash && state.items.isNotEmpty()) {
@@ -306,11 +319,6 @@ fun AlbumDetailScreen(
         },
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        val contentAlpha by animateFloatAsState(
-            targetValue = if (state.hasLoaded) 1f else 0f,
-            animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
-            label = "album_detail_content_alpha",
-        )
         Box(modifier = Modifier.fillMaxSize()) {
             when {
                 !state.hasLoaded -> {
@@ -326,7 +334,10 @@ fun AlbumDetailScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
-                            .graphicsLayer { alpha = contentAlpha },
+                            .graphicsLayer {
+                                alpha = contentRevealAlpha
+                                translationY = (1f - contentSpatialProgress) * contentEntranceOffsetPx
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -345,7 +356,14 @@ fun AlbumDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = contentAlpha },
+                            .graphicsLayer {
+                                alpha = contentRevealAlpha
+                                val scale = lerp(QingMotionTokens.NAV_FORWARD_ENTER_SCALE, 1f, contentSpatialProgress)
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(0.5f, 0.2f)
+                                translationY = (1f - contentSpatialProgress) * contentEntranceOffsetPx
+                            },
                     ) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
