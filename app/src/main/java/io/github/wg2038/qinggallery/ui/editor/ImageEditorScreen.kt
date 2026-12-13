@@ -74,6 +74,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
 
@@ -424,9 +425,22 @@ fun ImageEditorScreen(
                             .padding(14.dp)
                             .graphicsLayer { alpha = canvasAlpha },
                     )
-
                 }
             }
+
+            EditorFilterIntensityPill(
+                visible = state.selectedMedia != null &&
+                    state.activeTab == EditorTab.FILTER &&
+                    state.filterPreset != EditorFilterPreset.ORIGINAL &&
+                    !state.isComparingOriginal,
+                filterIntensity = state.filterIntensity,
+                onIntensityChange = { intensity ->
+                    viewModel.onIntent(ImageEditorIntent.SetFilterIntensity(intensity))
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+            )
         }
     }
 

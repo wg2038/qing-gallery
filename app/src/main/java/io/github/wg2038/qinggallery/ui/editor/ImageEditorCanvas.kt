@@ -1,6 +1,11 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -168,7 +173,12 @@ fun ImageEditorCanvas(
                 }
             }
 
-            if (!isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied) {
+            AnimatedVisibility(
+                visible = !isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
                 val primaryColor = MaterialTheme.colorScheme.primary
                 Canvas(

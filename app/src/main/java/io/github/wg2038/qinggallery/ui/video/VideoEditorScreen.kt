@@ -126,6 +126,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
+import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
@@ -136,6 +137,7 @@ import io.github.wg2038.qinggallery.ui.editor.EditorCompareButton
 import io.github.wg2038.qinggallery.ui.editor.detectNearestCropHandle
 import io.github.wg2038.qinggallery.ui.editor.drawCropOverlay
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
+import io.github.wg2038.qinggallery.ui.editor.EditorFilterIntensityPill
 import io.github.wg2038.qinggallery.ui.editor.EditorTopBarActionGroup
 import io.github.wg2038.qinggallery.ui.viewer.components.newGalleryExoPlayer
 import java.util.Locale
@@ -499,8 +501,22 @@ internal fun VideoEditorScreen(
                         .fillMaxSize()
                         .padding(14.dp),
                 )
-
             }
+
+            EditorFilterIntensityPill(
+                visible = state.selectedMedia != null &&
+                    state.activeTab == VideoEditorTab.FILTER &&
+                    state.filterPreset != EditorFilterPreset.ORIGINAL &&
+                    !state.isComparingOriginal &&
+                    !state.isExportingVideo,
+                filterIntensity = state.filterIntensity,
+                onIntensityChange = { intensity ->
+                    viewModel.onIntent(VideoEditorIntent.SetFilterIntensity(intensity))
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+            )
         }
     }
 
@@ -784,7 +800,12 @@ private fun RotatedVideoStagePreview(
                 }
             }
 
-            if (!isComparingOriginal && activeTab == VideoEditorTab.CROP) {
+            AnimatedVisibility(
+                visible = !isComparingOriginal && activeTab == VideoEditorTab.CROP,
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier.matchParentSize(),
+            ) {
                 VideoCropOverlayCanvas(
                     cropRect = cropRect,
                     fitWidthPx = fitW,
@@ -908,6 +929,8 @@ private fun Modifier.exportInputBlocker(): Modifier = pointerInput(Unit) {
     }
 }
 
+private val VIDEO_EDITOR_DECK_HEIGHT = 188.dp
+
 @Composable
 private fun VideoEditorControlsPanel(
     state: VideoEditorUiState,
@@ -928,40 +951,45 @@ private fun VideoEditorControlsPanel(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
-            AnimatedContent(
-                targetState = state.activeTab,
-                // Fade-through handoff like the image editor panel: tab contents differ in
-                // height, and simultaneous crossfade+slide composites two tool sets at once.
-                transitionSpec = {
-                    fadeIn(QingMotionTokens.panelFadeIn())
-                        .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
-                },
-                label = "video_tab_panel",
-            ) { tab ->
-            when (tab) {
-                VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
-                VideoEditorTab.CROP -> VideoCropTabContent(state, onIntent)
-                VideoEditorTab.FILTER -> Column(modifier = Modifier.fillMaxWidth()) {
-                    VideoPlaybackScrubRow(
-                        state = state,
-                        onIntent = onIntent,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    EditorFilterControls(
-                        thumbBitmap = state.timelineThumbnails.getOrNull(
-                            state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
-                        ),
-                        selectedPreset = state.filterPreset,
-                        filterIntensity = state.filterIntensity,
-                        selectedCategory = state.filterCategory,
-                        onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
-                        onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
-                        onIntensityChange = { onIntent(VideoEditorIntent.SetFilterIntensity(it)) },
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+            // Fixed deck height prevents innerPadding changes and video stage jumps across tabs.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(VIDEO_EDITOR_DECK_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    targetState = state.activeTab,
+                    // Fade-through handoff: outgoing panel clears before the incoming one fades in.
+                    transitionSpec = {
+                        fadeIn(QingMotionTokens.panelFadeIn())
+                            .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
+                    },
+                    label = "video_tab_panel",
+                ) { tab ->
+                    when (tab) {
+                        VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
+                        VideoEditorTab.CROP -> VideoCropTabContent(state, onIntent)
+                        VideoEditorTab.FILTER -> Column(modifier = Modifier.fillMaxWidth()) {
+                            VideoPlaybackScrubRow(
+                                state = state,
+                                onIntent = onIntent,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            EditorFilterControls(
+                                thumbBitmap = state.timelineThumbnails.getOrNull(
+                                    state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
+                                ),
+                                selectedPreset = state.filterPreset,
+                                selectedCategory = state.filterCategory,
+                                onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
+                                onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
+                    }
                 }
-                VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
-            }
             }
 
             Row(

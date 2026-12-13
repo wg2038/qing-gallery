@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.wg2038.qinggallery.ui.editor
 
 import android.graphics.Bitmap
@@ -14,6 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.Image
@@ -32,10 +36,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -88,6 +92,8 @@ import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val IMAGE_EDITOR_DECK_HEIGHT = 140.dp
+
 @Composable
 fun ImageEditorControlsPanel(
     state: ImageEditorUiState,
@@ -107,31 +113,34 @@ fun ImageEditorControlsPanel(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
-            // Fade-through handoff, not a simultaneous crossfade+slide: the tab panels have
-            // different heights, and fading both in together composites two half-readable tool
-            // sets (the ghosting seen marking up <-> adjusting). The outgoing panel is gone at
-            // the 35% threshold before the incoming one starts fading in on the panel surface.
-            AnimatedContent(
-                targetState = state.activeTab,
-                transitionSpec = {
-                    fadeIn(QingMotionTokens.panelFadeIn())
-                        .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
-                },
-                label = "editor_tab_panel",
-            ) { tab ->
-                when (tab) {
-                    EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
-                    EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
-                    EditorTab.FILTER -> EditorFilterControls(
-                        thumbBitmap = state.filterThumbBitmap,
-                        selectedPreset = state.filterPreset,
-                        filterIntensity = state.filterIntensity,
-                        selectedCategory = state.filterCategory,
-                        onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
-                        onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
-                        onIntensityChange = { onIntent(ImageEditorIntent.SetFilterIntensity(it)) },
-                    )
-                    EditorTab.MARKUP -> MarkupControls(state, onIntent)
+            // Fixed deck height keeps Scaffold's innerPadding constant across tab switches so the
+            // canvas never resizes or jumps; fade-through handoff avoids ghosting between tool sets.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IMAGE_EDITOR_DECK_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(
+                    targetState = state.activeTab,
+                    transitionSpec = {
+                        fadeIn(QingMotionTokens.panelFadeIn())
+                            .togetherWith(fadeOut(QingMotionTokens.panelFadeOut()))
+                    },
+                    label = "editor_tab_panel",
+                ) { tab ->
+                    when (tab) {
+                        EditorTab.CROP -> CropAndGeometryControls(state, onIntent)
+                        EditorTab.ADJUST -> AdjustmentsControls(state, onIntent)
+                        EditorTab.FILTER -> EditorFilterControls(
+                            thumbBitmap = state.filterThumbBitmap,
+                            selectedPreset = state.filterPreset,
+                            selectedCategory = state.filterCategory,
+                            onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
+                            onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
+                        )
+                        EditorTab.MARKUP -> MarkupControls(state, onIntent)
+                    }
                 }
             }
 
@@ -290,15 +299,8 @@ private fun CropAndGeometryControls(
                     )
                 }
             }
-        }
 
-        // Explicit crop confirmation: applying previews the cropped stage right here in the crop
-        // tab; tapping again drops back to the uncropped stage with the draft overlay so the
-        // rect can be re-adjusted. Leaving the tab keeps its implicit preview either way.
-        Row(
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+            // Explicit crop confirmation folded into the aspect row so Crop stays two rows tall.
             val isCropApplied = state.isCropApplied
             val canToggleCrop = isCropApplied || !state.transform.cropRect.isFullFrame
             if (isCropApplied) {
@@ -308,11 +310,15 @@ private fun CropAndGeometryControls(
                         QingEditorHaptics.tick(view)
                         onIntent(ImageEditorIntent.ToggleCropApplied)
                     },
-                    modifier = Modifier.height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp),
                 ) {
                     Icon(QingIcons.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.editor_adjust_crop))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.editor_adjust_crop),
+                        maxLines = 1,
+                    )
                 }
             } else {
                 Button(
@@ -321,11 +327,15 @@ private fun CropAndGeometryControls(
                         QingEditorHaptics.confirm(view)
                         onIntent(ImageEditorIntent.ToggleCropApplied)
                     },
-                    modifier = Modifier.height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp),
                 ) {
                     Icon(QingIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.editor_apply_crop))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.editor_apply_crop),
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -406,25 +416,22 @@ private fun AdjustmentsControls(
 }
 
 /**
- * Shared filter picker for the image and video editors: category chips,
- * full-strength preset thumbnails, and an intensity slider that only appears
- * for a non-original preset so the idle panel stays clean.
+ * Shared filter picker for the image and video editors: category chips and
+ * full-strength preset thumbnails in a fixed two-row deck. Filter intensity is
+ * shown in the floating [EditorFilterIntensityPill] over the preview stage.
  */
 @Composable
 fun EditorFilterControls(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
-    filterIntensity: Float,
     selectedCategory: EditorFilterCategory,
     onCategorySelected: (EditorFilterCategory) -> Unit,
     onSelectPreset: (EditorFilterPreset) -> Unit,
-    onIntensityChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     // No horizontal padding on the column itself: the preset LazyRow owns its 16dp edge inset via
-    // contentPadding so items can scroll flush to the panel edges instead of being clipped 16dp
-    // in. The chip row and intensity slot below keep their own explicit 16dp insets.
+    // contentPadding so items can scroll flush to the panel edges instead of being clipped 16dp in.
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.fillMaxWidth(),
@@ -459,26 +466,41 @@ fun EditorFilterControls(
             selectedCategory = selectedCategory,
             onSelect = onSelectPreset,
         )
-        // The 44.dp slot is always present so switching between Original and
-        // any preset never changes the panel height or shifts the preview.
-        Box(
+    }
+}
+
+/**
+ * Floating M3E pill overlaying the bottom of the editor preview stage to tune filter intensity
+ * without inflating or leaving empty space inside the filter toolbar.
+ */
+@Composable
+internal fun EditorFilterIntensityPill(
+    visible: Boolean,
+    filterIntensity: Float,
+    onIntensityChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+            slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
+        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = QingShapeTokens.Pill,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            tonalElevation = 2.dp,
+            shadowElevation = 2.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = 16.dp),
+                .widthIn(max = 320.dp)
+                .fillMaxWidth(),
         ) {
-            val intensityAlpha by animateFloatAsState(
-                targetValue = if (selectedPreset != EditorFilterPreset.ORIGINAL) 1f else 0f,
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                label = "filter_intensity_alpha",
-            )
-            if (selectedPreset != EditorFilterPreset.ORIGINAL || intensityAlpha > 0.01f) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = intensityAlpha },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             ) {
                 val intensityStep = ImageEditorMath.filterIntensityToStep(filterIntensity)
                 Text(
@@ -502,7 +524,6 @@ fun EditorFilterControls(
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
         }
     }
 }
