@@ -1183,12 +1183,12 @@ fun MediaViewerScreen(
             }
         }
 
-        // Pre-warm the EXIF sheet once the enter hero animation settles so the first swipe-up
-        // runs without cold-composition jank.
+        // Allow pre-warming once the enter hero animation settles; ExifInfoBottomSheet waits until
+        // metadata arrives so it warms the real cards and histogram instead of just the spinner.
         var exifPrewarmReady by remember { mutableStateOf(false) }
         LaunchedEffect(canRenderContent, heroState.isEnterAnimating) {
             if (canRenderContent && !heroState.isEnterAnimating && !exifPrewarmReady) {
-                kotlinx.coroutines.delay(250L)
+                kotlinx.coroutines.delay(180L)
                 exifPrewarmReady = true
             }
         }

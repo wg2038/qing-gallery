@@ -60,6 +60,13 @@ object QingMotionTokens {
     const val NAV_PREDICTIVE_FADE_IN_DELAY_MS = 90
     const val NAV_PREDICTIVE_FADE_IN_MS = 170
 
+    /** M3E bottom-sheet entrance / exit timing and emphasized-accelerate exit curve. */
+    const val SHEET_ENTER_DURATION_MS = 280
+    const val SHEET_EXIT_DURATION_MS = 200
+    const val SHEET_SCRIM_FADE_IN_MS = 180
+    const val SHEET_SCRIM_FADE_OUT_MS = 160
+    val SheetExitEasing: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
     /** SystemUI standard easing curve for fullscreen surface predictive back transitions. */
     val NavPredictiveEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
@@ -84,6 +91,28 @@ object QingMotionTokens {
     /** Quick soft fade-in for forward route entrances to avoid lingering ghost text. */
     fun navForwardFadeIn(): TweenSpec<Float> = tween(
         durationMillis = NAV_FORWARD_FADE_IN_MS,
+        easing = LinearOutSlowInEasing,
+    )
+
+    /** M3E emphasized-decelerate spatial spec for bottom sheet expansion and entrance. */
+    fun <T> sheetEnterSpatial(): TweenSpec<T> = tween(
+        durationMillis = SHEET_ENTER_DURATION_MS,
+        easing = HeroEnterEasing,
+    )
+
+    /** M3E emphasized-accelerate spatial spec for bottom sheet dismissal. */
+    fun <T> sheetExitSpatial(): TweenSpec<T> = tween(
+        durationMillis = SHEET_EXIT_DURATION_MS,
+        easing = SheetExitEasing,
+    )
+
+    fun sheetScrimFadeIn(): TweenSpec<Float> = tween(
+        durationMillis = SHEET_SCRIM_FADE_IN_MS,
+        easing = LinearOutSlowInEasing,
+    )
+
+    fun sheetScrimFadeOut(): TweenSpec<Float> = tween(
+        durationMillis = SHEET_SCRIM_FADE_OUT_MS,
         easing = LinearOutSlowInEasing,
     )
 

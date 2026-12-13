@@ -70,6 +70,13 @@ class QingPredictiveBackTest {
         assertEquals(LinearOutSlowInEasing, forwardEnterFadeIn.easing)
         assertEquals(0.97f, QingMotionTokens.NAV_FORWARD_ENTER_SCALE, 1e-4f)
         assertEquals(0.06f, QingMotionTokens.NAV_FORWARD_SLIDE_FRACTION, 1e-4f)
+
+        val sheetEnter: TweenSpec<Float> = QingMotionTokens.sheetEnterSpatial()
+        val sheetExit: TweenSpec<Float> = QingMotionTokens.sheetExitSpatial()
+        assertEquals(280, sheetEnter.durationMillis)
+        assertEquals(HeroEnterEasing, sheetEnter.easing)
+        assertEquals(200, sheetExit.durationMillis)
+        assertEquals(QingMotionTokens.SheetExitEasing, sheetExit.easing)
     }
 
     @Test

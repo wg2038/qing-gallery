@@ -26,9 +26,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Settle time before the current page's EXIF is warmed in the background; fast paging never pays
- * for metadata it swipes past.
+ * for metadata it swipes past, while still resolving early enough before a swipe-up.
  */
-private const val EXIF_PRELOAD_DEBOUNCE_MS = 600L
+private const val EXIF_PRELOAD_DEBOUNCE_MS = 300L
 
 /**
  * Motion-photo probing reads the whole file to find the appended video, so it is staged after the

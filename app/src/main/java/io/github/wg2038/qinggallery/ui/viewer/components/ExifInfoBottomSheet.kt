@@ -4,17 +4,15 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -57,12 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -75,6 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -82,6 +85,8 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -137,10 +142,15 @@ fun ExifInfoBottomSheet(
         latestOnDismiss()
     }
 
-    // Pre-warm the sheet's composition slots and Skia glyph/surface pipeline once while idle so
-    // the very first swipe-up runs at 120Hz instead of paying cold-composition cost mid-animation.
+    // Pre-warm the real sheet content (segmented cards, tabular glyphs, histogram shaders) once
+    // metadata is ready while idle, so the first swipe-up runs smoothly at 120Hz.
     var hasPrewarmed by remember { mutableStateOf(false) }
-    val isPrewarming = prewarm && !hasPrewarmed && !visible && !visibilityState.currentState && !visibilityState.targetState
+    val isPrewarming = prewarm &&
+        metadata != null &&
+        !hasPrewarmed &&
+        !visible &&
+        !visibilityState.currentState &&
+        !visibilityState.targetState
     if (isPrewarming) {
         LaunchedEffect(Unit) {
             withFrameNanos { }
@@ -165,7 +175,7 @@ fun ExifInfoBottomSheet(
             coroutineScope.launch {
                 dragOffsetY.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 200, easing = HeroEnterEasing),
                 )
             }
         }
@@ -218,8 +228,8 @@ fun ExifInfoBottomSheet(
         // Dim scrim; taps only dismiss while visible so exit animation never blocks viewer touches.
         AnimatedVisibility(
             visibleState = visibilityState,
-            enter = fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)),
+            enter = fadeIn(animationSpec = QingMotionTokens.sheetScrimFadeIn()),
+            exit = fadeOut(animationSpec = QingMotionTokens.sheetScrimFadeOut()),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
@@ -254,11 +264,11 @@ fun ExifInfoBottomSheet(
         AnimatedVisibility(
             visibleState = sheetVisibilityState,
             enter = slideInVertically(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                animationSpec = QingMotionTokens.sheetEnterSpatial<IntOffset>(),
                 initialOffsetY = { it },
             ),
             exit = slideOutVertically(
-                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                animationSpec = QingMotionTokens.sheetExitSpatial<IntOffset>(),
                 targetOffsetY = { it },
             ),
             modifier = Modifier
@@ -270,7 +280,11 @@ fun ExifInfoBottomSheet(
                 shape = QingShapeTokens.SheetTop,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 2.dp,
-                shadowElevation = 6.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(
+                    width = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { sheetHeightPx = it.height.toFloat() }
@@ -286,7 +300,17 @@ fun ExifInfoBottomSheet(
                         onDragStopped = { velocity -> settleOrDismiss(velocity) },
                     ),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isPrewarming) {
+                                Modifier
+                            } else {
+                                Modifier.animateContentSize(animationSpec = QingMotionTokens.sheetEnterSpatial())
+                            },
+                        ),
+                ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center,
@@ -720,6 +744,40 @@ private fun CompactMetadataRowCard(
     }
 }
 
+private fun buildHistogramPath(
+    values: List<Float>,
+    width: Float,
+    height: Float,
+    usableHeight: Float,
+    closeToBottom: Boolean,
+): Path {
+    val path = Path()
+    if (values.isEmpty()) return path
+    val count = values.size
+    val stepX = if (count > 1) width / (count - 1) else width
+    fun yAt(index: Int): Float = height - values[index].coerceIn(0f, 1f) * usableHeight
+
+    path.moveTo(0f, yAt(0))
+    if (count == 2) {
+        path.lineTo(stepX, yAt(1))
+    } else if (count > 2) {
+        for (index in 1 until count - 1) {
+            val cx = index * stepX
+            val cy = yAt(index)
+            val nx = (index + 1) * stepX
+            val ny = yAt(index + 1)
+            path.quadraticTo(cx, cy, (cx + nx) * 0.5f, (cy + ny) * 0.5f)
+        }
+        path.lineTo((count - 1) * stepX, yAt(count - 1))
+    }
+    if (closeToBottom) {
+        path.lineTo(width, height)
+        path.lineTo(0f, height)
+        path.close()
+    }
+    return path
+}
+
 @Composable
 private fun HistogramSparkline(
     histogram: ImageHistogram,
@@ -729,92 +787,84 @@ private fun HistogramSparkline(
     // A fixed deep-neutral plot background keeps the red channel readable
     // under pale or pink dynamic color schemes.
     val containerColor = Color(0xFF181A1F)
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(72.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(10.dp)),
-    ) {
-        val topPadding = 6.dp.toPx()
-        val usableHeight = size.height - topPadding
-        fun pointsOf(values: List<Float>): List<Offset> {
-            if (values.isEmpty()) return emptyList()
-            val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
-            return values.mapIndexed { index, value ->
-                Offset(
-                    x = index * stepX,
-                    y = size.height - value.coerceIn(0f, 1f) * usableHeight,
-                )
-            }
-        }
-        fun smoothPath(values: List<Float>, closeToBottom: Boolean): Path {
-            val path = Path()
-            val points = pointsOf(values)
-            if (points.isEmpty()) return path
-            path.moveTo(points.first().x, points.first().y)
-            if (points.size == 2) {
-                path.lineTo(points[1].x, points[1].y)
-            } else {
-                for (index in 1 until points.lastIndex) {
-                    val current = points[index]
-                    val next = points[index + 1]
-                    val midX = (current.x + next.x) / 2f
-                    val midY = (current.y + next.y) / 2f
-                    path.quadraticTo(current.x, current.y, midX, midY)
+            .drawWithCache {
+                val cornerPx = 10.dp.toPx()
+                val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                val borderStrokeWidth = 1.dp.toPx()
+                val halfBorder = borderStrokeWidth * 0.5f
+                val clipShapePath = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = 0f,
+                            right = size.width,
+                            bottom = size.height,
+                            cornerRadius = cornerRadius,
+                        ),
+                    )
                 }
-                path.lineTo(points.last().x, points.last().y)
-            }
-            if (closeToBottom) {
-                path.lineTo(size.width, size.height)
-                path.lineTo(0f, size.height)
-                path.close()
-            }
-            return path
-        }
-        val referenceColor = Color.White.copy(alpha = 0.10f)
-        listOf(0.25f, 0.50f, 0.75f).forEach { fraction ->
-            val x = size.width * fraction
-            drawLine(
-                color = referenceColor,
-                start = Offset(x, 0f),
-                end = Offset(x, size.height),
-                strokeWidth = 0.8.dp.toPx(),
-            )
-        }
-        val channelStroke = Stroke(
-            width = 1.1.dp.toPx(),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        )
-        fun drawChannel(
-            values: List<Float>,
-            fillColor: Color,
-            strokeColor: Color,
-        ) {
-            drawPath(smoothPath(values, closeToBottom = true), fillColor)
-            drawPath(smoothPath(values, closeToBottom = false), strokeColor, style = channelStroke)
-        }
-        drawChannel(
-            histogram.red,
-            Color(0xFFFF5252).copy(alpha = 0.34f),
-            Color(0xFFFF6E6E).copy(alpha = 0.82f),
-        )
-        drawChannel(
-            histogram.green,
-            Color(0xFF4CAF50).copy(alpha = 0.32f),
-            Color(0xFF69F0AE).copy(alpha = 0.78f),
-        )
-        drawChannel(
-            histogram.blue,
-            Color(0xFF448AFF).copy(alpha = 0.34f),
-            Color(0xFF82B1FF).copy(alpha = 0.82f),
-        )
-        drawPath(
-            smoothPath(histogram.luma, closeToBottom = false),
-            Color.White.copy(alpha = 0.72f),
-            style = channelStroke,
-        )
-    }
+
+                val topPadding = 6.dp.toPx()
+                val usableHeight = size.height - topPadding
+                val redFill = buildHistogramPath(histogram.red, size.width, size.height, usableHeight, closeToBottom = true)
+                val redStroke = buildHistogramPath(histogram.red, size.width, size.height, usableHeight, closeToBottom = false)
+                val greenFill = buildHistogramPath(histogram.green, size.width, size.height, usableHeight, closeToBottom = true)
+                val greenStroke = buildHistogramPath(histogram.green, size.width, size.height, usableHeight, closeToBottom = false)
+                val blueFill = buildHistogramPath(histogram.blue, size.width, size.height, usableHeight, closeToBottom = true)
+                val blueStroke = buildHistogramPath(histogram.blue, size.width, size.height, usableHeight, closeToBottom = false)
+                val lumaStroke = buildHistogramPath(histogram.luma, size.width, size.height, usableHeight, closeToBottom = false)
+
+                val gridStrokeWidth = 0.8.dp.toPx()
+                val channelStroke = Stroke(
+                    width = 1.1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                )
+                val borderStroke = Stroke(width = borderStrokeWidth)
+                val referenceColor = Color.White.copy(alpha = 0.10f)
+                val redFillColor = Color(0xFFFF5252).copy(alpha = 0.34f)
+                val redStrokeColor = Color(0xFFFF6E6E).copy(alpha = 0.82f)
+                val greenFillColor = Color(0xFF4CAF50).copy(alpha = 0.32f)
+                val greenStrokeColor = Color(0xFF69F0AE).copy(alpha = 0.78f)
+                val blueFillColor = Color(0xFF448AFF).copy(alpha = 0.34f)
+                val blueStrokeColor = Color(0xFF82B1FF).copy(alpha = 0.82f)
+                val lumaStrokeColor = Color.White.copy(alpha = 0.72f)
+                val gridX1 = size.width * 0.25f
+                val gridX2 = size.width * 0.50f
+                val gridX3 = size.width * 0.75f
+
+                onDrawBehind {
+                    clipPath(clipShapePath) {
+                        drawRect(containerColor)
+                        drawLine(referenceColor, Offset(gridX1, 0f), Offset(gridX1, size.height), gridStrokeWidth)
+                        drawLine(referenceColor, Offset(gridX2, 0f), Offset(gridX2, size.height), gridStrokeWidth)
+                        drawLine(referenceColor, Offset(gridX3, 0f), Offset(gridX3, size.height), gridStrokeWidth)
+                        drawPath(redFill, redFillColor)
+                        drawPath(redStroke, redStrokeColor, style = channelStroke)
+                        drawPath(greenFill, greenFillColor)
+                        drawPath(greenStroke, greenStrokeColor, style = channelStroke)
+                        drawPath(blueFill, blueFillColor)
+                        drawPath(blueStroke, blueStrokeColor, style = channelStroke)
+                        drawPath(lumaStroke, lumaStrokeColor, style = channelStroke)
+                    }
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = Offset(halfBorder, halfBorder),
+                        size = androidx.compose.ui.geometry.Size(
+                            width = (size.width - borderStrokeWidth).coerceAtLeast(0f),
+                            height = (size.height - borderStrokeWidth).coerceAtLeast(0f),
+                        ),
+                        cornerRadius = CornerRadius(
+                            (cornerPx - halfBorder).coerceAtLeast(0f),
+                            (cornerPx - halfBorder).coerceAtLeast(0f),
+                        ),
+                        style = borderStroke,
+                    )
+                }
+            },
+    )
 }
