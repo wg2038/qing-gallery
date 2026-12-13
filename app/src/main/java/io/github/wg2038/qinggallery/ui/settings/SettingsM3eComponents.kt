@@ -180,7 +180,7 @@ internal fun SettingsItemHeader(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(SettingsItemIconSize),
         )
         Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))

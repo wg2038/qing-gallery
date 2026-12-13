@@ -59,9 +59,11 @@ class UpdateLogComponentsTest {
                     colors.last(),
                 )
                 if (isDark && scheme.tertiaryContainer.luminance() > scheme.primaryContainer.luminance() + 0.1f) {
+                    val softenedCeiling = scheme.primaryContainer.luminance() +
+                        (scheme.tertiaryContainer.luminance() - scheme.primaryContainer.luminance()) * 0.40f
                     assertTrue(
                         "Dark-mode right stop should be softer than raw tertiaryContainer for $palette",
-                        colors.last().luminance() < scheme.tertiaryContainer.luminance() * 0.65f,
+                        colors.last().luminance() < softenedCeiling,
                     )
                 }
             }

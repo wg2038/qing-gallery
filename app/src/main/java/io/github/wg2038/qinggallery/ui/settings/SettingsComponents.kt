@@ -143,7 +143,7 @@ fun SettingsSwitchRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) {
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.colorScheme.onSurfaceVariant
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
             },
@@ -195,7 +195,7 @@ fun SettingsActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(SettingsItemIconSize),
         )
         Spacer(modifier = Modifier.width(SettingsItemIconTitleGap))

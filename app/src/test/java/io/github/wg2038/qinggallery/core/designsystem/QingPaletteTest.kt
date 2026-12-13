@@ -150,4 +150,45 @@ class QingPaletteTest {
             }
         }
     }
+
+    @Test
+    fun `dark and amoled container hierarchies increase monotonically and meet WCAG AA contrast`() {
+        fun contrastRatio(first: Color, second: Color): Double {
+            val firstLuminance = first.luminance().toDouble()
+            val secondLuminance = second.luminance().toDouble()
+            val lighter = maxOf(firstLuminance, secondLuminance)
+            val darker = minOf(firstLuminance, secondLuminance)
+            return (lighter + 0.05) / (darker + 0.05)
+        }
+        for (palette in QingSeedPalette.entries) {
+            for (amoled in listOf(false, true)) {
+                val scheme = palette.buildColorScheme(isDark = true, amoledPureBlack = amoled)
+                val lowest = scheme.surfaceContainerLowest.luminance()
+                val low = scheme.surfaceContainerLow.luminance()
+                val container = scheme.surfaceContainer.luminance()
+                val high = scheme.surfaceContainerHigh.luminance()
+                val highest = scheme.surfaceContainerHighest.luminance()
+                assertTrue(
+                    "$palette dark amoled=$amoled containers must brighten with elevation: " +
+                        "$lowest <= $low <= $container <= $high <= $highest",
+                    lowest <= low && low <= container && container <= high && high <= highest,
+                )
+                assertTrue(
+                    "$palette dark amoled=$amoled primary/onPrimary contrast below AA: " +
+                        contrastRatio(scheme.primary, scheme.onPrimary),
+                    contrastRatio(scheme.primary, scheme.onPrimary) >= 4.5,
+                )
+                assertTrue(
+                    "$palette dark amoled=$amoled primaryContainer/onPrimaryContainer contrast below AA: " +
+                        contrastRatio(scheme.primaryContainer, scheme.onPrimaryContainer),
+                    contrastRatio(scheme.primaryContainer, scheme.onPrimaryContainer) >= 4.5,
+                )
+                assertTrue(
+                    "$palette dark amoled=$amoled surface/onSurface contrast below AA: " +
+                        contrastRatio(scheme.surface, scheme.onSurface),
+                    contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+                )
+            }
+        }
+    }
 }
