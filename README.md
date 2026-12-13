@@ -9,7 +9,11 @@
 [![Latest release](https://img.shields.io/github/v/release/wg2038/qing-gallery)](https://github.com/wg2038/qing-gallery/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/wg2038/qing-gallery/ci.yml?branch=main)](https://github.com/wg2038/qing-gallery/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84)
+![Android 13+](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)
+<br>
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-2026.03.01-4285F4?logo=jetpackcompose&logoColor=white)
+![Material 3 Expressive](https://img.shields.io/badge/M3_Expressive-1.5.0--alpha08-6750A4?logo=materialdesign&logoColor=white)
 
 [Download APK](https://github.com/wg2038/qing-gallery/releases/latest) · [English](#english) · [简体中文](#简体中文)
 
