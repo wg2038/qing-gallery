@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
@@ -230,7 +233,12 @@ fun AlbumDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { QingM3eSnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            QingM3eSnackbarHost(
+                hostState = snackbarHostState,
+                bottomClearance = if (state.isSelectionMode) 88.dp else 0.dp,
+            )
+        },
         topBar = {
             if (state.isSelectionMode) {
                 SelectionTopBar(
@@ -296,17 +304,119 @@ fun AlbumDetailScreen(
                 }
             }
         },
-        bottomBar = {
+    ) { innerPadding ->
+        val layoutDirection = LocalLayoutDirection.current
+        val contentAlpha by animateFloatAsState(
+            targetValue = if (state.hasLoaded) 1f else 0f,
+            animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
+            label = "album_detail_content_alpha",
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                !state.hasLoaded -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    )
+                }
+
+                state.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .graphicsLayer { alpha = contentAlpha },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (state.isTrash) R.string.trash_empty_state else R.string.collection_empty_state,
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                else -> {
+                    val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = contentAlpha },
+                    ) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            contentPadding = PaddingValues(bottom = gridBottomPadding),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = innerPadding.calculateStartPadding(layoutDirection),
+                                    top = innerPadding.calculateTopPadding(),
+                                    end = innerPadding.calculateEndPadding(layoutDirection),
+                                ),
+                        ) {
+                            items(
+                                items = state.items,
+                                key = { it.id },
+                                contentType = { "media_tile" },
+                            ) { media ->
+                                MediaGridTile(
+                                    media = media,
+                                    isSelectionMode = state.isSelectionMode,
+                                    isSelected = media.id in state.selectedIds,
+                                    compactMode = false,
+                                    onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
+                                    onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
+                                )
+                            }
+                        }
+
+                        // The grid viewport starts below the top bar, so the track has to be inset the same
+                        // way; a full-height track put the thumb above the first row and stretched its travel.
+                        TimelineFastScroller(
+                            gridState = gridState,
+                            sections = state.fastScrollSections,
+                            gridIndexOffset = 0,
+                            totalEntriesCount = state.items.size,
+                            modifier = Modifier.padding(
+                                start = innerPadding.calculateStartPadding(layoutDirection),
+                                top = innerPadding.calculateTopPadding(),
+                                end = innerPadding.calculateEndPadding(layoutDirection),
+                            ),
+                            onFastScrubbingChanged = { dragging ->
+                                throttleController?.updateFastScrubbing(dragging)
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Overlaid outside Scaffold.bottomBar so exiting selection mode on Trash never leaves
+            // an invisible bar propping the Undo snackbar up before collapsing to 0dp.
             AnimatedVisibility(
                 visible = state.isSelectionMode,
-                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>(),
+                    initialOffsetY = { it / 2 },
+                ),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    targetOffsetY = { it },
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.isTrash) {
@@ -330,97 +440,6 @@ fun AlbumDetailScreen(
                             onTrashClick = { viewModel.onIntent(AlbumDetailIntent.TrashSelectedClicked) },
                         )
                     }
-                }
-            }
-        },
-    ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
-        val contentAlpha by animateFloatAsState(
-            targetValue = if (state.hasLoaded) 1f else 0f,
-            animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
-            label = "album_detail_content_alpha",
-        )
-        when {
-            !state.hasLoaded -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                )
-            }
-
-            state.items.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .graphicsLayer { alpha = contentAlpha },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (state.isTrash) R.string.trash_empty_state else R.string.collection_empty_state,
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            else -> {
-                val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = contentAlpha },
-                ) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        state = gridState,
-                        contentPadding = PaddingValues(bottom = gridBottomPadding),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                top = innerPadding.calculateTopPadding(),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
-                            ),
-                    ) {
-                        items(
-                            items = state.items,
-                            key = { it.id },
-                            contentType = { "media_tile" },
-                        ) { media ->
-                            MediaGridTile(
-                                media = media,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = media.id in state.selectedIds,
-                                compactMode = false,
-                                onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
-                                onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
-                            )
-                        }
-                    }
-
-                    // The grid viewport starts below the top bar, so the track has to be inset the same
-                    // way; a full-height track put the thumb above the first row and stretched its travel.
-                    TimelineFastScroller(
-                        gridState = gridState,
-                        sections = state.fastScrollSections,
-                        gridIndexOffset = 0,
-                        totalEntriesCount = state.items.size,
-                        modifier = Modifier.padding(
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            top = innerPadding.calculateTopPadding(),
-                            end = innerPadding.calculateEndPadding(layoutDirection),
-                        ),
-                        onFastScrubbingChanged = { dragging ->
-                            throttleController?.updateFastScrubbing(dragging)
-                        },
-                    )
                 }
             }
         }

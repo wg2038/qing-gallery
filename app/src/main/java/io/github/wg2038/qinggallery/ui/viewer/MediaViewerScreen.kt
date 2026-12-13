@@ -1220,14 +1220,11 @@ fun MediaViewerScreen(
             QingDarkOverlayTheme {
                 QingM3eSnackbarHost(
                     hostState = snackbarHostState,
+                    bottomClearance = if (chromeVisible && state.wallpaperPreviewItem == null) 88.dp else 18.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = if (chromeVisible && state.wallpaperPreviewItem == null) 88.dp else 18.dp,
-                        ),
+                        .padding(horizontal = 16.dp),
                 )
             }
         }

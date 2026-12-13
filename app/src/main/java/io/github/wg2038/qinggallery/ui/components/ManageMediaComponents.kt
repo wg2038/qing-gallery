@@ -2,6 +2,10 @@
 
 package io.github.wg2038.qinggallery.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +22,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.wg2038.qinggallery.R
@@ -45,18 +55,47 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 
 private val M3eDialogShape = RoundedCornerShape(28.dp)
 
+private class ActiveSnackbarHolder {
+    var data: SnackbarData? = null
+}
+
 /**
  * Capsule M3E [SnackbarHost] utilizing `inverseSurface` / `inverseOnSurface` and `inversePrimary`
  * action styling for instant Trash + Undo feedback.
+ *
+ * [bottomClearance] seeds each newly presented snackbar at its final resting offset so exiting
+ * floating toolbars never cause a pop-and-drop jump, while still smoothly shifting a snackbar
+ * that is already visible when surrounding chrome changes.
  */
 @Composable
 fun QingM3eSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    bottomClearance: Dp = 0.dp,
 ) {
+    val activeHolder = remember { ActiveSnackbarHolder() }
+    val activeSnackbarKey = hostState.currentSnackbarData
+        ?.also { activeHolder.data = it }
+        ?: activeHolder.data
+    val clearanceAnim = remember(activeSnackbarKey) {
+        Animatable(bottomClearance, Dp.VectorConverter)
+    }
+    val latestClearance by rememberUpdatedState(bottomClearance)
+    LaunchedEffect(activeSnackbarKey, bottomClearance) {
+        if (clearanceAnim.targetValue != latestClearance) {
+            clearanceAnim.animateTo(
+                targetValue = latestClearance,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+    }
+
     SnackbarHost(
         hostState = hostState,
-        modifier = modifier,
+        modifier = modifier.padding(bottom = clearanceAnim.value.coerceAtLeast(0.dp)),
     ) { data ->
         Snackbar(
             snackbarData = data,

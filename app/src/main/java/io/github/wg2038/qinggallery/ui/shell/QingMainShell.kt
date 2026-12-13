@@ -313,13 +313,19 @@ fun QingMainShell(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val useNavigationRail = shouldUseNavigationRail(maxWidth)
+        val hasVisibleBottomBar = inSelectionMode || (!useNavigationRail && isNavBarScrollVisible)
         CompositionLocalProvider(
             LocalQingNavigationBottomInset provides if (useNavigationRail) 0.dp else 96.dp,
         ) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.surface,
-        snackbarHost = { QingM3eSnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            QingM3eSnackbarHost(
+                hostState = snackbarHostState,
+                bottomClearance = if (hasVisibleBottomBar) 92.dp else 0.dp,
+            )
+        },
         topBar = {
             AnimatedContent(
                 targetState = inSelectionMode,
@@ -345,63 +351,6 @@ fun QingMainShell(
                         onSettingsClick = onOpenSettings,
                         hasUpdateBadge = hasUpdateBadge,
                     )
-                }
-            }
-        },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = inSelectionMode || (!useNavigationRail && isNavBarScrollVisible),
-                enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
-                    initialOffsetY = { it / 2 },
-                ),
-                exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                    targetOffsetY = { it },
-                ),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AnimatedContent(
-                        targetState = inSelectionMode,
-                        transitionSpec = {
-                            fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
-                                fadeOut(MotionScheme.expressive().fastEffectsSpec())
-                        },
-                        label = "bottom_bar_mode",
-                    ) { selecting ->
-                        if (selecting) {
-                            SelectionFloatingActionBar(
-                                areAllSelectedFavorite = selectionAllFavorites,
-                                onShareClick = {
-                                    photosViewModel.onIntent(PhotosIntent.ShareSelectedClicked)
-                                },
-                                onFavoriteClick = {
-                                    photosViewModel.onIntent(PhotosIntent.FavoriteSelectedClicked)
-                                },
-                                onTrashClick = {
-                                    photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked)
-                                },
-                            )
-                        } else if (!useNavigationRail) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                QingFloatingNavBar(
-                                    selectedTab = selectedTab,
-                                    onTabSelected = { selectedTab = it },
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                QingFloatingSearchButton(onClick = onOpenSearch)
-                            }
-                        }
-                    }
                 }
             }
         },
@@ -521,9 +470,94 @@ fun QingMainShell(
                     )
                 }
             }
+
+            // Overlaid inside the content box instead of Scaffold.bottomBar so exiting the
+            // selection bar (e.g., on rail layouts after Trash) never props the snackbar up and
+            // then drops it when the exit animation completes.
+            MainShellFloatingBottomBar(
+                visible = hasVisibleBottomBar,
+                inSelectionMode = inSelectionMode,
+                useNavigationRail = useNavigationRail,
+                selectedTab = selectedTab,
+                selectionAllFavorites = selectionAllFavorites,
+                onTabSelected = { selectedTab = it },
+                onOpenSearch = onOpenSearch,
+                onShareSelected = { photosViewModel.onIntent(PhotosIntent.ShareSelectedClicked) },
+                onFavoriteSelected = { photosViewModel.onIntent(PhotosIntent.FavoriteSelectedClicked) },
+                onTrashSelected = { photosViewModel.onIntent(PhotosIntent.TrashSelectedClicked) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2f),
+            )
             }
         }
         }
+        }
+    }
+}
+
+@Composable
+private fun MainShellFloatingBottomBar(
+    visible: Boolean,
+    inSelectionMode: Boolean,
+    useNavigationRail: Boolean,
+    selectedTab: QingMainTab,
+    selectionAllFavorites: Boolean,
+    onTabSelected: (QingMainTab) -> Unit,
+    onOpenSearch: () -> Unit,
+    onShareSelected: () -> Unit,
+    onFavoriteSelected: () -> Unit,
+    onTrashSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
+            animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
+            initialOffsetY = { it / 2 },
+        ),
+        exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
+            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+            targetOffsetY = { it },
+        ),
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = inSelectionMode,
+                transitionSpec = {
+                    fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
+                        fadeOut(MotionScheme.expressive().fastEffectsSpec())
+                },
+                label = "bottom_bar_mode",
+            ) { selecting ->
+                if (selecting) {
+                    SelectionFloatingActionBar(
+                        areAllSelectedFavorite = selectionAllFavorites,
+                        onShareClick = onShareSelected,
+                        onFavoriteClick = onFavoriteSelected,
+                        onTrashClick = onTrashSelected,
+                    )
+                } else if (!useNavigationRail) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        QingFloatingNavBar(
+                            selectedTab = selectedTab,
+                            onTabSelected = onTabSelected,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        QingFloatingSearchButton(onClick = onOpenSearch)
+                    }
+                }
+            }
         }
     }
 }
