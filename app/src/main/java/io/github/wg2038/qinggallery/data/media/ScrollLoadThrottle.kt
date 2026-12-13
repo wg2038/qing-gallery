@@ -108,10 +108,24 @@ fun BindGridScrollThrottle(
 ) {
     LaunchedEffect(gridState, controller) {
         if (controller == null) return@LaunchedEffect
-        snapshotFlow { gridState.isScrollInProgress }
+        bindScrollStateToThrottle(
+            isScrollInProgress = { gridState.isScrollInProgress },
+            controller = controller,
+        )
+    }
+}
+
+internal suspend fun bindScrollStateToThrottle(
+    isScrollInProgress: () -> Boolean,
+    controller: ScrollThrottleController,
+) {
+    try {
+        snapshotFlow(isScrollInProgress)
             .distinctUntilChanged()
             .collect { active ->
                 controller.updateScrollActive(active)
             }
+    } finally {
+        controller.updateScrollActive(false)
     }
 }

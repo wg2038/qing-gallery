@@ -252,7 +252,11 @@ class MediaStoreThumbnailFetcher(
 
             if (isExtremeAspectImage) {
                 val cropped = decodeExtremeAspectCenterCrop(uri, dim, signal)
-                if (cropped != null || signal.isCanceled) {
+                if (signal.isCanceled) {
+                    cropped?.recycle()
+                    return@withContext null
+                }
+                if (cropped != null) {
                     return@withContext cropped
                 }
             }
@@ -266,7 +270,11 @@ class MediaStoreThumbnailFetcher(
                     if (signal.isCanceled) return@withPermit null
                     extractVideoFirstFrame(uri, dim, signal)
                 }
-                if (firstFrame != null || signal.isCanceled) {
+                if (signal.isCanceled) {
+                    firstFrame?.recycle()
+                    return@withContext null
+                }
+                if (firstFrame != null) {
                     return@withContext firstFrame
                 }
             }
@@ -282,14 +290,18 @@ class MediaStoreThumbnailFetcher(
             } catch (_: RuntimeException) {
                 null
             }
-            if (osThumb != null || signal.isCanceled) {
+            if (signal.isCanceled) {
+                osThumb?.recycle()
+                return@withContext null
+            }
+            if (osThumb != null) {
                 return@withContext osThumb
             }
 
             if (data.mediaType == MediaType.VIDEO) {
                 null
             } else {
-                decodeImageFallback(uri, dim, signal)
+                finishDecodedBitmapOrRecycle(decodeImageFallback(uri, dim, signal), signal)
             }
         } finally {
             handle.dispose()
@@ -310,38 +322,24 @@ class MediaStoreThumbnailFetcher(
         val retriever = MediaMetadataRetriever()
         val frame = try {
             retriever.setDataSource(context, uri)
-            if (signal.isCanceled) {
-                null
-            } else {
-                val scaled = retriever.getScaledFrameAtTime(
-                    0L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    dim,
-                    dim,
-                )
-                if (scaled != null) {
-                    scaled
-                } else {
-                    val raw = retriever.getFrameAtTime(
+            resolveVideoFirstFrame(
+                dim = dim,
+                signal = signal,
+                decodeScaled = {
+                    retriever.getScaledFrameAtTime(
+                        0L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        dim,
+                        dim,
+                    )
+                },
+                decodeRaw = {
+                    retriever.getFrameAtTime(
                         0L,
                         MediaMetadataRetriever.OPTION_CLOSEST,
                     )
-                    if (raw == null || signal.isCanceled) {
-                        raw
-                    } else {
-                        val scaleFactor = dim.toFloat() / max(raw.width, raw.height).toFloat()
-                        if (scaleFactor >= 1f) {
-                            raw
-                        } else {
-                            val scaledW = (raw.width * scaleFactor).roundToInt().coerceAtLeast(1)
-                            val scaledH = (raw.height * scaleFactor).roundToInt().coerceAtLeast(1)
-                            val scaledDown = raw.scale(scaledW, scaledH)
-                            if (scaledDown !== raw) raw.recycle()
-                            scaledDown
-                        }
-                    }
-                }
-            }
+                },
+            )
         } catch (_: RuntimeException) {
             null
         } catch (_: IOException) {
@@ -353,7 +351,7 @@ class MediaStoreThumbnailFetcher(
                 // Retriever already released or in an invalid native state.
             }
         }
-        return frame
+        return finishDecodedBitmapOrRecycle(frame, signal)
     }
 
     private fun decodeExtremeAspectCenterCrop(
@@ -363,7 +361,7 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        return try {
+        val decoded = try {
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val srcW = info.size.width.coerceAtLeast(1)
@@ -384,6 +382,7 @@ class MediaStoreThumbnailFetcher(
         } catch (_: RuntimeException) {
             null
         }
+        return finishDecodedBitmapOrRecycle(decoded, signal)
     }
 
     private fun decodeImageFallback(
@@ -393,7 +392,7 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        return try {
+        val decoded = try {
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val srcW = info.size.width.coerceAtLeast(1)
@@ -423,6 +422,7 @@ class MediaStoreThumbnailFetcher(
         } catch (_: RuntimeException) {
             null
         }
+        return finishDecodedBitmapOrRecycle(decoded, signal)
     }
 
     class Factory(
@@ -462,4 +462,43 @@ class MediaStoreThumbnailFetcher(
         /** Unstructured IO scope so disk writes never extend the current fetch result latency. */
         val diskWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
+}
+
+internal fun finishDecodedBitmapOrRecycle(bitmap: Bitmap?, signal: CancellationSignal): Bitmap? {
+    if (bitmap == null) return null
+    if (signal.isCanceled) {
+        if (!bitmap.isRecycled) bitmap.recycle()
+        return null
+    }
+    return bitmap
+}
+
+internal inline fun resolveVideoFirstFrame(
+    dim: Int,
+    signal: CancellationSignal,
+    decodeScaled: () -> Bitmap?,
+    decodeRaw: () -> Bitmap?,
+): Bitmap? {
+    if (signal.isCanceled) return null
+    val scaled = decodeScaled()
+    if (scaled != null) {
+        return finishDecodedBitmapOrRecycle(scaled, signal)
+    }
+    if (signal.isCanceled) return null
+    val raw = decodeRaw() ?: return null
+    if (signal.isCanceled) {
+        if (!raw.isRecycled) raw.recycle()
+        return null
+    }
+    val scaleFactor = dim.toFloat() / max(raw.width, raw.height).toFloat()
+    if (scaleFactor >= 1f) {
+        return raw
+    }
+    val scaledW = (raw.width * scaleFactor).roundToInt().coerceAtLeast(1)
+    val scaledH = (raw.height * scaleFactor).roundToInt().coerceAtLeast(1)
+    val scaledDown = raw.scale(scaledW, scaledH)
+    if (scaledDown !== raw && !raw.isRecycled) {
+        raw.recycle()
+    }
+    return finishDecodedBitmapOrRecycle(scaledDown, signal)
 }

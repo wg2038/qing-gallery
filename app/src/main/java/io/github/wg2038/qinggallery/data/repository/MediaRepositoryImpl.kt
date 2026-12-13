@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -64,47 +65,57 @@ class MediaRepositoryImpl(
             val safeHidden = hiddenIds.toList().ifEmpty { listOf(Long.MIN_VALUE) }
             mediaDao.observeTimelineMedia(hasHidden, safeHidden)
                 .map { entities -> entities.map(MediaEntity::toDomain) }
-        }
+        }.flowOn(dispatchers.default)
 
     override fun observeAllIndexedMedia(): Flow<List<MediaItem>> =
         mediaDao.observeAllIndexedMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeActiveMedia(): Flow<List<MediaItem>> =
         mediaDao.observeActiveMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeMediaByBucket(bucketId: Long): Flow<List<MediaItem>> =
         mediaDao.observeMediaByBucket(bucketId)
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeFavoritesMedia(): Flow<List<MediaItem>> =
         mediaDao.observeFavoritesMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeTrashedMedia(): Flow<List<MediaItem>> =
         mediaDao.observeTrashedMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeMediaByType(mediaType: MediaType): Flow<List<MediaItem>> =
         mediaDao.observeMediaByType(mediaType.name)
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeScreenshotsMedia(): Flow<List<MediaItem>> =
         mediaDao.observeScreenshotsMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeGifsMedia(): Flow<List<MediaItem>> =
         mediaDao.observeGifsMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeGeotaggedMedia(): Flow<List<MediaItem>> =
         mediaDao.observeGeotaggedMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeDownloadsMedia(): Flow<List<MediaItem>> =
         mediaDao.observeDownloadsMedia()
             .map { entities -> entities.map(MediaEntity::toDomain) }
+            .flowOn(dispatchers.default)
 
     override fun observeAlbumBucketSummaries(): Flow<List<AlbumBucket>> =
         mediaDao.observeAlbumBucketRows()
@@ -122,6 +133,7 @@ class MediaRepositoryImpl(
                     )
                 }
             }
+            .flowOn(dispatchers.default)
 
     override fun observeQuickCollectionSummaries(): Flow<List<QuickCollectionSummary>> =
         mediaDao.observeQuickCollectionSummary()
@@ -159,6 +171,7 @@ class MediaRepositoryImpl(
                     ),
                 )
             }
+            .flowOn(dispatchers.default)
 
     override fun observePlacesCount(): Flow<Int> =
         mediaDao.observeGeotagProjections()
@@ -176,6 +189,7 @@ class MediaRepositoryImpl(
                 }
                 keys.size
             }
+            .flowOn(dispatchers.default)
 
     override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
         val clean = rawQuery.trim()

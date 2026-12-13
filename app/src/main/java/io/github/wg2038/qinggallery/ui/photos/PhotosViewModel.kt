@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -78,6 +79,11 @@ class PhotosViewModel internal constructor(
     private var lastPersistedDensityMode: GridDensityMode? = null
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
+
+    @Volatile
+    internal var timelineBuildCount: Int = 0
+        private set
+
     private var shareJob: Job? = null
     private var isSystemWriteActive: Boolean = false
     private var activeSystemWriteJob: Job? = null
@@ -167,12 +173,17 @@ class PhotosViewModel internal constructor(
                 )
             }
 
+        val timelineItemsFlow = mediaRepository.observeTimelineMedia()
+            .conflate()
+            .distinctUntilChanged(::hasSameTimelineProjection)
+
         viewModelScope.launch {
             combine(
-                mediaRepository.observeTimelineMedia(),
+                timelineItemsFlow,
                 groupingGranularityFlow,
                 formatterFlow,
             ) { items, useMonthly, dateFormatter ->
+                timelineBuildCount++
                 val today = LocalDate.now()
                 val zoneId = ZoneId.systemDefault()
                 val groupingDensity = if (useMonthly) GridDensityMode.MONTHLY_5 else GridDensityMode.STANDARD_3
@@ -631,4 +642,31 @@ class PhotosViewModel internal constructor(
     internal companion object {
         internal const val INITIAL_SYNC_DELAY_MS = 400L
     }
+}
+
+internal fun hasSameTimelineProjection(old: List<MediaItem>, new: List<MediaItem>): Boolean {
+    if (old === new) return true
+    if (old.size != new.size) return false
+    for (i in old.indices) {
+        val a = old[i]
+        val b = new[i]
+        if (a.id != b.id ||
+            a.contentUri != b.contentUri ||
+            a.displayName != b.displayName ||
+            a.mimeType != b.mimeType ||
+            a.mediaType != b.mediaType ||
+            a.dateTakenMillis != b.dateTakenMillis ||
+            a.dateAddedSeconds != b.dateAddedSeconds ||
+            a.dateModifiedSeconds != b.dateModifiedSeconds ||
+            a.width != b.width ||
+            a.height != b.height ||
+            a.durationMillis != b.durationMillis ||
+            a.bucketId != b.bucketId ||
+            a.isFavorite != b.isFavorite ||
+            a.isTrashed != b.isTrashed
+        ) {
+            return false
+        }
+    }
+    return true
 }
