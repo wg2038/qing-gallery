@@ -20,6 +20,11 @@ on:
         required: false
         default: false
         type: boolean
+      notes:
+        description: "Optional release notes (auto-generated from added/fixed commits if empty)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -149,6 +154,7 @@ jobs:
           RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
+          CUSTOM_NOTES: ${{ github.event_name == 'workflow_dispatch' && inputs.notes || '' }}
         run: |
           set -euo pipefail
           if [ "$RELEASE_SIGNED" = "true" ]; then
@@ -160,25 +166,73 @@ jobs:
           fi
           cp "$src" "$dst"
           sha256sum "$dst" > "$dst.sha256"
-          cat > release-notes.md << 'NOTES'
-          Qing Gallery __TAG__
 
-          Qing Gallery is an offline-first Android photo and video gallery for Android 13 and later.
+          python3 - << 'PY' > release-notes.md
+          import os
+          import re
+          import subprocess
 
-          Highlights:
-          - Fast local photo and video browsing with albums, favorites, places, and trash.
-          - Non-destructive image editing and video trimming with export.
-          - Material 3 Expressive interface with wallpaper based dynamic color from cold start.
-          - Local only media access. No cloud sync, analytics, or social features.
+          tag = os.environ["RELEASE_TAG"]
+          custom_notes = os.environ.get("CUSTOM_NOTES", "").strip()
 
-          Installation:
-          Download the APK asset attached to this release, verify it with the attached SHA-256 file when present, and install it on Android 13 (API 33) or later.
+          def git_lines(*args):
+              out = subprocess.check_output(["git", *args], text=True).strip()
+              return [line.strip() for line in out.splitlines() if line.strip()]
 
-          Requirements:
-          - Android 13 (API 33) or later
-          - Version __VERSION__ (versionCode __VERSION_CODE__)
-          NOTES
-          sed -i "s/__TAG__/$RELEASE_TAG/g; s/__VERSION_CODE__/$RELEASE_VERSION_CODE/g; s/__VERSION__/$RELEASE_VERSION/g" release-notes.md
+          if custom_notes:
+              print(f"Qing Gallery {tag}\n")
+              print(custom_notes)
+          else:
+              tags = git_lines("tag", "--sort=-v:refname", "--list", "v[0-9]*.[0-9]*.[0-9]*")
+              prev_tag = None
+              if tag in tags:
+                  idx = tags.index(tag)
+                  if idx + 1 < len(tags):
+                      prev_tag = tags[idx + 1]
+              elif tags:
+                  prev_tag = tags[0]
+
+              rev_range = f"{prev_tag}..{tag}" if prev_tag else tag
+              subjects = git_lines("log", "--no-merges", "--format=%s", rev_range)
+
+              added = []
+              fixed = []
+              other = []
+
+              for subj in subjects:
+                  if subj.startswith("Revert "):
+                      continue
+                  m = re.match(r"^([a-zA-Z]+)(?:\([^)]*\))?:\s*(.+)$", subj)
+                  if not m:
+                      other.append(subj)
+                      continue
+                  ctype = m.group(1).lower()
+                  desc = m.group(2).strip()
+                  desc = desc[0].upper() + desc[1:] if desc else desc
+                  if ctype == "feat":
+                      added.append(desc)
+                  elif ctype in ("fix", "perf", "ui", "refactor"):
+                      fixed.append(desc)
+                  elif ctype not in ("docs", "ci", "build", "chore", "test"):
+                      other.append(desc)
+
+              print(f"Qing Gallery {tag}")
+              if added:
+                  print("\nAdded:")
+                  for item in added:
+                      print(f"- {item}")
+              if fixed:
+                  print("\nFixed & Improved:")
+                  for item in fixed:
+                      print(f"- {item}")
+              if not added and not fixed:
+                  fallback = other or subjects
+                  if fallback:
+                      print("\nChanges:")
+                      for item in fallback:
+                          print(f"- {item}")
+          PY
+
           ls -lh "$dst" "$dst.sha256" release-notes.md
           cat release-notes.md
 
