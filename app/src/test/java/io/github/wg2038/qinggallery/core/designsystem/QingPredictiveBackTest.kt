@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.core.designsystem
 
 import androidx.activity.BackEventCompat
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -10,7 +11,10 @@ import androidx.compose.animation.core.TweenSpec
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
+import io.github.wg2038.qinggallery.ui.navigation.QingRoute
+import io.github.wg2038.qinggallery.ui.navigation.shouldRenderSecondaryNavBackdrop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,6 +160,115 @@ class QingPredictiveBackTest {
         assertSame(
             QingPredictiveBackDefaults.cachedRoundedShape(14.05f),
             QingPredictiveBackDefaults.cachedRoundedShape(14.08f),
+        )
+    }
+
+    @Test
+    fun `available vertical height subtracts system insets and release velocity follows swipe edge`() {
+        val marginPx = 24f // 8dp at 3.0 density
+        val verticalSystemInsetsPx = 200f
+        assertEquals(
+            86f,
+            QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                containerHeightPx = 2400f,
+                verticalSystemInsetsPx = verticalSystemInsetsPx,
+                marginPx = marginPx,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            0f,
+            QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                containerHeightPx = 400f,
+                verticalSystemInsetsPx = 200f,
+                marginPx = marginPx,
+            ),
+            1e-4f,
+        )
+
+        val leftFling = QingPredictiveBackDefaults.computeReleaseVelocity(
+            prevProgress = 0.05f,
+            prevDeltaY = 10f,
+            prevTimeNanos = 1_000_000_000L,
+            lastProgress = 0.35f,
+            lastDeltaY = 90f,
+            lastTimeNanos = 1_020_000_000L,
+            swipeEdge = BackEventCompat.EDGE_LEFT,
+            viewportWidthPx = 1080f,
+            viewportHeightPx = 2400f,
+            verticalSystemInsetsPx = verticalSystemInsetsPx,
+            marginPx = marginPx,
+        )
+        assertTrue(leftFling.x > 0f)
+        assertTrue(leftFling.y > 0f)
+
+        val rightFling = QingPredictiveBackDefaults.computeReleaseVelocity(
+            prevProgress = 0.05f,
+            prevDeltaY = 0f,
+            prevTimeNanos = 1_000_000_000L,
+            lastProgress = 0.35f,
+            lastDeltaY = 0f,
+            lastTimeNanos = 1_020_000_000L,
+            swipeEdge = BackEventCompat.EDGE_RIGHT,
+            viewportWidthPx = 1080f,
+            viewportHeightPx = 2400f,
+            verticalSystemInsetsPx = verticalSystemInsetsPx,
+            marginPx = marginPx,
+        )
+        assertTrue(rightFling.x < 0f)
+        assertEquals(0f, rightFling.y, 1e-4f)
+
+        assertEquals(
+            Offset.Zero,
+            QingPredictiveBackDefaults.computeReleaseVelocity(
+                prevProgress = 0.1f,
+                prevDeltaY = 0f,
+                prevTimeNanos = 1_000_000_000L,
+                lastProgress = 0.2f,
+                lastDeltaY = 0f,
+                lastTimeNanos = 1_001_000_000L, // < 4ms dt guard
+                swipeEdge = BackEventCompat.EDGE_LEFT,
+                viewportWidthPx = 1080f,
+                viewportHeightPx = 2400f,
+                verticalSystemInsetsPx = verticalSystemInsetsPx,
+                marginPx = marginPx,
+            ),
+        )
+    }
+
+    @Test
+    fun `secondary nav backdrop shows only while two non-transparent routes hand off`() {
+        assertFalse(
+            shouldRenderSecondaryNavBackdrop(
+                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY),
+                visibleRoutes = listOf(QingRoute.OVERLAY_EMPTY),
+            ),
+        )
+        assertFalse(
+            shouldRenderSecondaryNavBackdrop(
+                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                visibleRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+            ),
+        )
+        assertTrue(
+            shouldRenderSecondaryNavBackdrop(
+                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT, QingRoute.UPDATE_LOG),
+                visibleRoutes = listOf(QingRoute.ABOUT, QingRoute.UPDATE_LOG),
+            ),
+        )
+        // Committed pop: currentBackStack already removed UPDATE_LOG, but visibleEntries keeps both
+        // until the 260ms fade-through finishes so the 35% midpoint never exposes the shell.
+        assertTrue(
+            shouldRenderSecondaryNavBackdrop(
+                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                visibleRoutes = listOf(QingRoute.ABOUT, QingRoute.UPDATE_LOG),
+            ),
+        )
+        assertFalse(
+            shouldRenderSecondaryNavBackdrop(
+                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                visibleRoutes = listOf(QingRoute.ABOUT),
+            ),
         )
     }
 }

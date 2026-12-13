@@ -9,13 +9,20 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +36,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import kotlinx.coroutines.CancellationException
@@ -70,6 +80,50 @@ internal object QingPredictiveBackDefaults {
 
     fun computeMaxShiftPx(screenSizePx: Float, marginPx: Float): Float =
         ((screenSizePx / 20f) - marginPx).coerceAtLeast(0f)
+
+    fun computeMaxVerticalShiftPx(
+        containerHeightPx: Float,
+        verticalSystemInsetsPx: Float,
+        marginPx: Float,
+    ): Float = computeMaxShiftPx(
+        screenSizePx = (containerHeightPx - verticalSystemInsetsPx).coerceAtLeast(0f),
+        marginPx = marginPx,
+    )
+
+    fun computeReleaseVelocity(
+        prevProgress: Float,
+        prevDeltaY: Float,
+        prevTimeNanos: Long,
+        lastProgress: Float,
+        lastDeltaY: Float,
+        lastTimeNanos: Long,
+        swipeEdge: Int,
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        verticalSystemInsetsPx: Float,
+        marginPx: Float,
+    ): Offset {
+        if (prevTimeNanos <= 0L || lastTimeNanos <= prevTimeNanos) return Offset.Zero
+        val dtSeconds = (lastTimeNanos - prevTimeNanos) / 1_000_000_000f
+        if (dtSeconds < 0.004f || dtSeconds > 0.25f) return Offset.Zero
+
+        val prevTransform = computeTransform(prevProgress, swipeEdge)
+        val lastTransform = computeTransform(lastProgress, swipeEdge)
+        val maxShiftX = computeMaxShiftPx(viewportWidthPx, marginPx)
+        val maxShiftY = computeMaxVerticalShiftPx(viewportHeightPx, verticalSystemInsetsPx, marginPx)
+
+        val prevX = prevTransform.shiftDirection * prevTransform.easedProgress * maxShiftX
+        val lastX = lastTransform.shiftDirection * lastTransform.easedProgress * maxShiftX
+        val prevY = computeVerticalShiftPx(prevDeltaY, viewportHeightPx, maxShiftY)
+        val lastY = computeVerticalShiftPx(lastDeltaY, viewportHeightPx, maxShiftY)
+
+        return Offset(
+            x = ((lastX - prevX) / dtSeconds).coerceIn(-MAX_FLING_VELOCITY_PX, MAX_FLING_VELOCITY_PX),
+            y = ((lastY - prevY) / dtSeconds).coerceIn(-MAX_FLING_VELOCITY_PX, MAX_FLING_VELOCITY_PX),
+        )
+    }
+
+    private const val MAX_FLING_VELOCITY_PX = 3000f
 
     fun computeTransform(progress: Float, swipeEdge: Int): QingPredictiveBackTransform {
         val clamped = progress.coerceIn(0f, 1f)
@@ -216,16 +270,23 @@ fun rememberQingPredictiveBackState(
 
 /**
  * Applies adaptive predictive back card scale (`100% -> 90%`), opposite-edge X shift (`(w / 20) - 8dp`),
- * vertical Y follow (`(h / 20) - 8dp`), and zero-allocation cached corner clipping.
+ * vertical Y follow (`(availableH / 20) - 8dp`), and zero-allocation cached corner clipping.
  */
-fun Modifier.qingPredictiveBackCard(state: QingPredictiveBackState): Modifier =
+fun Modifier.qingPredictiveBackCard(
+    state: QingPredictiveBackState,
+    verticalSystemInsetsPx: Float = 0f,
+): Modifier =
     graphicsLayer {
         val p = state.progress
         if (p > 0f) {
             val transform = QingPredictiveBackDefaults.computeTransform(p, state.swipeEdge)
             val marginPx = QingPredictiveBackDefaults.CARD_MARGIN_DP.dp.toPx()
             val maxShiftX = QingPredictiveBackDefaults.computeMaxShiftPx(size.width, marginPx)
-            val maxShiftY = QingPredictiveBackDefaults.computeMaxShiftPx(size.height, marginPx)
+            val maxShiftY = QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                containerHeightPx = size.height,
+                verticalSystemInsetsPx = verticalSystemInsetsPx,
+                marginPx = marginPx,
+            )
 
             scaleX = transform.scale
             scaleY = transform.scale
@@ -247,29 +308,27 @@ fun Modifier.qingPredictiveBackCard(state: QingPredictiveBackState): Modifier =
     }
 
 /**
- * M3E predictive back card for every secondary `NavHost` destination.
+ * M3E predictive back card for every `NavHost` overlay destination.
  *
  * The NavHost seekable transition owns the whole pop: the back gesture seeks it, the surface scales
  * `100% -> 90%` on the official `(.1, .1, 0, 1)` curve, fades out at the 35% handoff threshold and
- * springs back when the gesture is cancelled. This wrapper only makes the surface opaque and eases
- * the rounded card edge in on the same curve, so the corner follows the shrink instead of snapping
- * `0dp -> 28dp` on the first exit frame (which cost an extra offscreen clip right at gesture start).
+ * springs back when the gesture is cancelled. This wrapper makes the surface opaque and binds the
+ * rounded card edge directly to the same [transition], so corner rounding tracks the gesture in
+ * lockstep with scale and fade.
  */
 @Composable
 fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // Corner radius is driven by a single tween that mirrors the pop transition, read only inside
-    // the graphics layer so per-frame updates invalidate draw and never recomposition.
-    val exitFraction by animateFloatAsState(
-        targetValue = if (transition.targetState == EnterExitState.PostExit) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = QingMotionTokens.NAV_PREDICTIVE_DURATION_MS,
-            easing = QingMotionTokens.NavPredictiveEasing,
-        ),
+    // Corner radius is bound to the NavHost transition so SeekableTransitionState seeks it in
+    // lockstep with scaleOut/fadeOut, read only inside graphicsLayer.
+    val exitFraction by transition.animateFloat(
+        transitionSpec = { QingMotionTokens.navPredictiveSpatial() },
         label = "predictive_back_corner",
-    )
+    ) { state ->
+        if (state == EnterExitState.PostExit) 1f else 0f
+    }
     val scrimInteractionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -302,4 +361,22 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
         )
         content()
     }
+}
+
+/**
+ * Computes stage padding that keeps horizontal crop handles and drawing edges clear of Android's
+ * system back-gesture inset zone while preserving tight spacing on 3-button navigation.
+ */
+@Composable
+fun rememberStageGestureSafePadding(
+    vertical: Dp = 14.dp,
+    minHorizontal: Dp = 16.dp,
+): PaddingValues {
+    val layoutDirection = LocalLayoutDirection.current
+    val gestureInsets = WindowInsets.systemGestures
+        .only(WindowInsetsSides.Horizontal)
+        .asPaddingValues()
+    val start = maxOf(minHorizontal, gestureInsets.calculateStartPadding(layoutDirection))
+    val end = maxOf(minHorizontal, gestureInsets.calculateEndPadding(layoutDirection))
+    return PaddingValues(start = start, top = vertical, end = end, bottom = vertical)
 }

@@ -7,11 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -31,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +44,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberQingPredictiveBackState
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
@@ -126,12 +133,35 @@ fun PinSetupDialog(
             }
         }
 
-        BackHandler(onBack = handleBack)
+        BackHandler(enabled = stepConfirm, onBack = handleBack)
+        val backState = rememberQingPredictiveBackState(
+            enabled = !stepConfirm,
+            onBackCompleted = onDismiss,
+        )
 
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface,
+        val density = LocalDensity.current
+        val verticalSystemInsetsPx = with(WindowInsets.systemBars) {
+            getTop(density).toFloat() + getBottom(density).toFloat()
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    if (backState.progress > 0f) {
+                        drawRect(Color.Black.copy(alpha = backState.backdropAlpha(baseAlpha = 0.28f)))
+                    }
+                },
         ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .qingPredictiveBackCard(
+                        state = backState,
+                        verticalSystemInsetsPx = verticalSystemInsetsPx,
+                    ),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -199,6 +229,7 @@ fun PinSetupDialog(
                     )
                 }
             }
+        }
         }
     }
 }

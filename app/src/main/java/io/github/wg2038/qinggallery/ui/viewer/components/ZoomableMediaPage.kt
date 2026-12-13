@@ -15,7 +15,10 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -151,6 +154,7 @@ private fun computeInteractivePose(
     density: Density,
     viewportWidth: Float,
     viewportHeight: Float,
+    verticalSystemInsetsPx: Float,
     effectiveScale: Float,
     effectivePanOffset: Offset,
     dismissOffset: Offset,
@@ -180,7 +184,11 @@ private fun computeInteractivePose(
         QingPredictiveBackDefaults.computeVerticalShiftPx(
             deltaY = heroTransition.predictiveBackVerticalDelta.value,
             containerHeightPx = viewportHeight,
-            maxShiftY = QingPredictiveBackDefaults.computeMaxShiftPx(viewportHeight, marginPx),
+            maxShiftY = QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                containerHeightPx = viewportHeight,
+                verticalSystemInsetsPx = verticalSystemInsetsPx,
+                marginPx = marginPx,
+            ),
         )
     } else {
         0f
@@ -241,6 +249,7 @@ internal fun Rect.toHeroRect(): HeroBoundsRect = HeroBoundsRect(left, top, right
  * - Upward swipe gesture to open the EXIF Info Sheet
  * - Embedded Media3 ExoPlayer when inspecting videos
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZoomableMediaPage(
     media: MediaItem,
@@ -344,14 +353,19 @@ fun ZoomableMediaPage(
         requested.coerceIn(MIN_VIEWER_DECODE_PX, MAX_VIEWER_DECODE_PX)
     }
 
+    val verticalSystemInsetsPx = with(WindowInsets.systemBarsIgnoringVisibility) {
+        getTop(density).toFloat() + getBottom(density).toFloat()
+    }
+
     // One pose computation per frame shared by the clip and transform layers: the derived state
     // caches its result, so both graphicsLayer blocks read it instead of recomputing twice.
-    val interactivePoseState = remember(isActivePage, heroTransition, density, dismissThresholdPx) {
+    val interactivePoseState = remember(isActivePage, heroTransition, density, dismissThresholdPx, verticalSystemInsetsPx) {
         derivedStateOf {
             computeInteractivePose(
                 density = density,
                 viewportWidth = viewportW.toFloat(),
                 viewportHeight = viewportH.toFloat(),
+                verticalSystemInsetsPx = verticalSystemInsetsPx,
                 effectiveScale = animScale.value,
                 effectivePanOffset = animOffset.value,
                 dismissOffset = animDismiss.value,

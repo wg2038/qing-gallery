@@ -4,14 +4,18 @@ package io.github.wg2038.qinggallery.ui.navigation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,6 +23,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -31,11 +37,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -119,6 +129,8 @@ fun QingNavGraph(
     // not recompose the shell or the graph root, and the shell must never rebuild its modifier
     // chain (that invalidated the whole grid layout on every push and pop).
     val overlayActiveState = remember { mutableStateOf(false) }
+    val shellRevealState = remember { OverlayRevealState() }
+    val viewerRevealState = remember { OverlayRevealState() }
 
     val openViewer: (Long, String) -> Unit = { mediaId, scope ->
         // The tapped tile stays visible underneath the viewer for the whole session: the hero
@@ -181,7 +193,10 @@ fun QingNavGraph(
                     }
                     // The gate reads the overlay flag in its own tiny scope: the shell itself only
                     // ever sees stable parameters, so covering it never recomposes the grids.
-                    ShellOverlayGate(overlayActive = overlayActiveState) {
+                    ShellOverlayGate(
+                        overlayActive = overlayActiveState,
+                        revealState = shellRevealState,
+                    ) {
                         QingMainShell(
                             photosViewModel = photosViewModel,
                             collectionsViewModel = collectionsViewModel,
@@ -251,6 +266,10 @@ fun QingNavGraph(
 
             // Secondary pages. Each destination paints its own opaque surface above the shell, so
             // the shell keeps its state, scroll position and rendered tiles untouched.
+            // When two non-transparent secondary routes hand off at the 35% threshold, this
+            // isolated backdrop covers the shell so neither screen ghost-overlaps nor flashes
+            // through to the shell while both surfaces are faded out.
+            SecondaryNavBackdrop(navController = navController)
             val motionScheme = MaterialTheme.motionScheme
             NavHost(
                 navController = navController,
@@ -261,9 +280,10 @@ fun QingNavGraph(
                 // over it (see navForwardEnterTransition): fading or shrinking it out would punch a
                 // hole straight through to the shell underneath.
                 exitTransition = { ExitTransition.None },
-                // Predictive back reveals the page underneath: another secondary page scales in from
-                // 110% with the official hand-off fade, while the transparent OVERLAY_EMPTY stays
-                // invisible so the shell is simply uncovered without a black frame.
+                // Official Full-Screen Surface predictive back (1:1): leaving screen scales
+                // 100% -> 90% and fades out at 35%; revealed screen scales 110% -> 100% and fades
+                // in starting at 35% (including QingMainShell via ShellOverlayGate when returning
+                // to OVERLAY_EMPTY).
                 popEnterTransition = {
                     if (targetState.isTransparentOverlayRoute()) {
                         EnterTransition.None
@@ -281,6 +301,10 @@ fun QingNavGraph(
                     popExitTransition = { ExitTransition.None },
                 ) {
                     // Intentionally empty and fully transparent: no pixels, no touch targets.
+                    // While popping back from a secondary page, syncs the 110% -> 100% scale and
+                    // 35% fade-in onto ShellOverlayGate so returning to Photos/Albums matches
+                    // returning between secondary pages 1:1.
+                    SyncOverlayReveal(revealState = shellRevealState)
                 }
 
                 composable(
@@ -356,6 +380,7 @@ fun QingNavGraph(
                 editorNavController = editorNavController,
                 appContainer = appContainer,
                 boundsRegistry = boundsRegistry,
+                revealState = viewerRevealState,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f),
@@ -363,39 +388,45 @@ fun QingNavGraph(
 
             // Editor-only layer above the viewer. Its transparent start route lets the viewer show
             // through whenever no editor is open; pushing an editor fades its opaque surface in over
-            // the still-mounted viewer, and a predictive back shrinks/fades it onto that same viewer
-            // instead of the album grid the secondary `NavHost` would reveal.
-            NavHost(
-                navController = editorNavController,
-                startDestination = QingRoute.OVERLAY_EMPTY,
+            // the still-mounted viewer, and a predictive back runs the exact same 1:1 Full-Screen
+            // Surface transition back onto that viewer.
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(3f),
-                enterTransition = { fadeIn(motionScheme.defaultEffectsSpec()) },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = {
-                    if (targetState.isTransparentOverlayRoute()) {
-                        EnterTransition.None
-                    } else {
-                        navPopRevealTransition()
-                    }
-                },
-                popExitTransition = { navPopDismissTransition() },
             ) {
-                composable(
-                    route = QingRoute.OVERLAY_EMPTY,
-                    enterTransition = { EnterTransition.None },
-                    exitTransition = { ExitTransition.None },
-                    popEnterTransition = { EnterTransition.None },
-                    popExitTransition = { ExitTransition.None },
-                ) {
-                    // Intentionally empty and fully transparent: the viewer underneath owns the
-                    // pixels and the touches while no editor is open.
-                }
-                addCreationToolboxRoutes(
+                SecondaryNavBackdrop(navController = editorNavController)
+                NavHost(
                     navController = editorNavController,
-                    appContainer = appContainer,
-                )
+                    startDestination = QingRoute.OVERLAY_EMPTY,
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = { fadeIn(motionScheme.defaultEffectsSpec()) },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = {
+                        if (targetState.isTransparentOverlayRoute()) {
+                            EnterTransition.None
+                        } else {
+                            navPopRevealTransition()
+                        }
+                    },
+                    popExitTransition = { navPopDismissTransition() },
+                ) {
+                    composable(
+                        route = QingRoute.OVERLAY_EMPTY,
+                        enterTransition = { EnterTransition.None },
+                        exitTransition = { ExitTransition.None },
+                        popEnterTransition = { EnterTransition.None },
+                        popExitTransition = { ExitTransition.None },
+                    ) {
+                        // Intentionally empty and fully transparent: the viewer underneath owns the
+                        // pixels and the touches while no editor is open.
+                        SyncOverlayReveal(revealState = viewerRevealState)
+                    }
+                    addCreationToolboxRoutes(
+                        navController = editorNavController,
+                        appContainer = appContainer,
+                    )
+                }
             }
         }
     }
@@ -410,44 +441,69 @@ private fun ViewerSessionHost(
     editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
+    revealState: OverlayRevealState,
     modifier: Modifier = Modifier,
 ) {
     val session = sessionState.value ?: return
-    ViewerSessionOverlay(
-        session = session,
-        editorNavController = editorNavController,
-        appContainer = appContainer,
-        boundsRegistry = boundsRegistry,
-        modifier = modifier,
-        onClose = { closedSessionId ->
-            if (sessionState.value?.sessionId == closedSessionId) {
-                sessionState.value = null
-            }
-        },
-    )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (revealState.activeAlphaProvider != null) {
+                    drawRect(Color.Black)
+                }
+            },
+    ) {
+        ViewerSessionOverlay(
+            session = session,
+            editorNavController = editorNavController,
+            appContainer = appContainer,
+            boundsRegistry = boundsRegistry,
+            revealState = revealState,
+            modifier = Modifier.fillMaxSize(),
+            onClose = { closedSessionId ->
+                if (sessionState.value?.sessionId == closedSessionId) {
+                    sessionState.value = null
+                }
+            },
+        )
+    }
 }
 
 /**
- * Accessibility gate for the shell.
+ * Accessibility and predictive-back reveal gate for the shell.
  *
  * Reads the overlay flag in its own recompose scope so the shell below only ever receives stable
  * arguments. When a secondary page covers it the shell content leaves the semantics tree (TalkBack
- * cannot reach the hidden grid); the modifier swap stays local to this wrapper.
+ * cannot reach the hidden grid), and when popping back to `OVERLAY_EMPTY` its `graphicsLayer`
+ * applies the 1:1 full-screen surface reveal (`110% -> 100%` scale + 35% fade-in) without
+ * recomposing the shell.
  */
 @Composable
 private fun ShellOverlayGate(
     overlayActive: State<Boolean>,
+    revealState: OverlayRevealState,
     content: @Composable () -> Unit,
 ) {
     val hiddenByOverlay = overlayActive.value
     Box(
-        modifier = if (hiddenByOverlay) {
-            Modifier
-                .fillMaxSize()
-                .clearAndSetSemantics {}
-        } else {
-            Modifier.fillMaxSize()
-        },
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val scaleProgress = revealState.activeScaleProvider?.invoke()
+                val revealAlpha = revealState.activeAlphaProvider?.invoke()
+                if (scaleProgress != null && revealAlpha != null) {
+                    val s = lerp(QingMotionTokens.NAV_REVEAL_ENTER_SCALE, 1f, scaleProgress)
+                    scaleX = s
+                    scaleY = s
+                    alpha = revealAlpha.coerceIn(0f, 1f)
+                } else {
+                    scaleX = 1f
+                    scaleY = 1f
+                    alpha = 1f
+                }
+            }
+            .then(if (hiddenByOverlay) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         content()
     }
@@ -467,6 +523,7 @@ private fun ViewerSessionOverlay(
     editorNavController: NavHostController,
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
+    revealState: OverlayRevealState,
     modifier: Modifier = Modifier,
     onClose: (Long) -> Unit,
 ) {
@@ -510,6 +567,20 @@ private fun ViewerSessionOverlay(
             Box(
                 modifier = modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val scaleProgress = revealState.activeScaleProvider?.invoke()
+                        val revealAlpha = revealState.activeAlphaProvider?.invoke()
+                        if (scaleProgress != null && revealAlpha != null) {
+                            val s = lerp(QingMotionTokens.NAV_REVEAL_ENTER_SCALE, 1f, scaleProgress)
+                            scaleX = s
+                            scaleY = s
+                            alpha = revealAlpha.coerceIn(0f, 1f)
+                        } else {
+                            scaleX = 1f
+                            scaleY = 1f
+                            alpha = 1f
+                        }
+                    }
                     .then(if (isEditorOnTop) Modifier.clearAndSetSemantics { } else Modifier),
             ) {
                 MediaViewerScreen(
@@ -552,31 +623,100 @@ private fun navForwardEnterTransition(): EnterTransition =
     )
 
 /**
- * Predictive back reveal: the page behind the leaving one scales `110% -> 100%` on the official
- * `(.1, .1, 0, 1)` curve.
- *
- * It deliberately does not fade in. Every secondary route here sits directly above
- * [QingRoute.OVERLAY_EMPTY], so while the leaving page fades out (fully by the 35% hand-off
- * threshold) an alpha-faded revealed page would expose the shell's photo grid through it - the
- * "flash of the Albums tab" this graph was built to avoid. Keeping the revealed surface opaque is
- * exactly the official intent: the two surfaces are never visible at the same time, the leaving one
- * dissolves onto an already solid page that is still settling into its final scale.
+ * Official Full-Screen Surface predictive back reveal: scales `110% -> 100%` on `(.1, .1, 0, 1)`
+ * and fades `0% -> 100%` starting at the 35% hand-off threshold.
  */
 private fun navPopRevealTransition(): EnterTransition =
     scaleIn(
         initialScale = QingMotionTokens.NAV_REVEAL_ENTER_SCALE,
         transformOrigin = TransformOrigin.Center,
         animationSpec = QingMotionTokens.navPredictiveSpatial(),
+    ) + fadeIn(
+        animationSpec = QingMotionTokens.navPredictiveFadeIn(),
     )
 
-// Pop back to the shell (or to the previous secondary page) only animates the leaving surface: the
-// revealed destination is already opaque underneath, exactly like a predictive back hand-off.
+/**
+ * Official Full-Screen Surface predictive back exit: scales `100% -> 90%` on `(.1, .1, 0, 1)`
+ * and fades `100% -> 0%` at the 35% hand-off threshold.
+ */
 private fun navPopDismissTransition(): ExitTransition =
     scaleOut(
         targetScale = QingPredictiveBackDefaults.MIN_CARD_SCALE,
         transformOrigin = TransformOrigin.Center,
         animationSpec = QingMotionTokens.navPredictiveSpatial(),
     ) + fadeOut(QingMotionTokens.navPredictiveFadeOut())
+
+@Stable
+private class OverlayRevealState {
+    var activeScaleProvider by mutableStateOf<(() -> Float)?>(null)
+    var activeAlphaProvider by mutableStateOf<(() -> Float)?>(null)
+}
+
+@Composable
+private fun AnimatedVisibilityScope.SyncOverlayReveal(revealState: OverlayRevealState) {
+    val isPopReveal = transition.currentState == EnterExitState.PreEnter &&
+        transition.targetState == EnterExitState.Visible
+    val scaleProgressState = transition.animateFloat(
+        transitionSpec = { QingMotionTokens.navPredictiveSpatial() },
+        label = "overlay_reveal_scale",
+    ) { state ->
+        if (state == EnterExitState.PreEnter) 0f else 1f
+    }
+    val revealAlphaState = transition.animateFloat(
+        transitionSpec = { QingMotionTokens.navPredictiveFadeIn() },
+        label = "overlay_reveal_alpha",
+    ) { state ->
+        if (state == EnterExitState.PreEnter) 0f else 1f
+    }
+
+    SideEffect {
+        if (isPopReveal) {
+            revealState.activeScaleProvider = { scaleProgressState.value }
+            revealState.activeAlphaProvider = { revealAlphaState.value }
+        } else {
+            revealState.activeScaleProvider = null
+            revealState.activeAlphaProvider = null
+        }
+    }
+
+    DisposableEffect(revealState) {
+        onDispose {
+            revealState.activeScaleProvider = null
+            revealState.activeAlphaProvider = null
+        }
+    }
+}
+
+/**
+ * Isolated opaque surface backdrop behind an overlay `NavHost` when handing off between two
+ * non-transparent destinations, preventing the 35% fade-through midpoint from exposing the layer
+ * underneath without triggering recomposition in the graph root.
+ */
+@Composable
+private fun SecondaryNavBackdrop(navController: NavHostController) {
+    val currentBackStack by navController.currentBackStack.collectAsStateWithLifecycle()
+    val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
+    val showBackdrop = remember(currentBackStack, visibleEntries) {
+        shouldRenderSecondaryNavBackdrop(
+            currentBackStackRoutes = currentBackStack.map { it.destination.route },
+            visibleRoutes = visibleEntries.map { it.destination.route },
+        )
+    }
+    if (showBackdrop) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
+        )
+    }
+}
+
+internal fun shouldRenderSecondaryNavBackdrop(
+    currentBackStackRoutes: List<String?>,
+    visibleRoutes: List<String?>,
+): Boolean =
+    currentBackStackRoutes.count(::isOverlayRoute) >= 2 ||
+        visibleRoutes.count(::isOverlayRoute) >= 2
 
 /** The transparent route that owns no pixels, and therefore never animates on the way back. */
 private fun NavBackStackEntry?.isTransparentOverlayRoute(): Boolean =

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -244,8 +245,16 @@ fun MediaViewerScreen(
 
     val latestState by rememberUpdatedState(state)
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val verticalSystemInsetsPx by rememberUpdatedState(
+        with(WindowInsets.systemBarsIgnoringVisibility) {
+            getTop(density).toFloat() + getBottom(density).toFloat()
+        },
+    )
 
-    fun requestHeroDismiss(trigger: HeroDismissTrigger? = null) {
+    fun requestHeroDismiss(
+        trigger: HeroDismissTrigger? = null,
+        predictiveVelocity: Offset = Offset.Zero,
+    ) {
         if (heroState.isClosing) return
         heroState.isClosing = true
 
@@ -295,8 +304,8 @@ fun MediaViewerScreen(
             } else {
                 fallbackH
             }
-            velX = 0f
-            velY = 0f
+            velX = predictiveVelocity.x
+            velY = predictiveVelocity.y
 
             val localTx: Float
             val localTy: Float
@@ -353,7 +362,11 @@ fun MediaViewerScreen(
                 val pbTy = QingPredictiveBackDefaults.computeVerticalShiftPx(
                     deltaY = heroState.predictiveBackVerticalDelta.value,
                     containerHeightPx = vh,
-                    maxShiftY = QingPredictiveBackDefaults.computeMaxShiftPx(vh, marginPx),
+                    maxShiftY = QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                        containerHeightPx = vh,
+                        verticalSystemInsetsPx = verticalSystemInsetsPx,
+                        marginPx = marginPx,
+                    ),
                 )
                 startScale = localScale * pbTransform.scale
                 startTx = localTx * pbTransform.scale + pbTx
@@ -577,14 +590,52 @@ fun MediaViewerScreen(
             !heroState.isClosing,
     ) { progressFlow ->
         var initialTouchY: Float? = null
+        var prevProgress = 0f
+        var prevTouchY = 0f
+        var prevTimeNanos = 0L
+        var lastProgress = 0f
+        var lastTouchY = 0f
+        var lastTimeNanos = 0L
+        var hasEvent = false
         try {
             progressFlow.collect { event ->
+                val now = System.nanoTime()
+                val progress = event.progress.coerceIn(0f, 1f)
+                if (hasEvent) {
+                    prevProgress = lastProgress
+                    prevTouchY = lastTouchY
+                    prevTimeNanos = lastTimeNanos
+                }
+                lastProgress = progress
+                lastTouchY = event.touchY
+                lastTimeNanos = now
+                hasEvent = true
+
                 heroState.predictiveBackSwipeEdge = event.swipeEdge
                 val anchorY = initialTouchY ?: event.touchY.also { initialTouchY = it }
-                heroState.predictiveBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                heroState.predictiveBackProgress.snapTo(progress)
                 heroState.predictiveBackVerticalDelta.snapTo(event.touchY - anchorY)
             }
-            requestHeroDismiss(trigger = null)
+            val anchorY = initialTouchY ?: lastTouchY
+            val marginPx = with(density) { QingPredictiveBackDefaults.CARD_MARGIN_DP.dp.toPx() }
+            val releaseVelocity = if (hasEvent && prevTimeNanos > 0L) {
+                QingPredictiveBackDefaults.computeReleaseVelocity(
+                    prevProgress = prevProgress,
+                    prevDeltaY = prevTouchY - anchorY,
+                    prevTimeNanos = prevTimeNanos,
+                    lastProgress = lastProgress,
+                    lastDeltaY = lastTouchY - anchorY,
+                    lastTimeNanos = lastTimeNanos,
+                    swipeEdge = heroState.predictiveBackSwipeEdge,
+                    viewportWidthPx = viewportSize.width.toFloat(),
+                    viewportHeightPx = viewportSize.height.toFloat(),
+                    verticalSystemInsetsPx = verticalSystemInsetsPx,
+                    marginPx = marginPx,
+                )
+            } else {
+                Offset.Zero
+            }
+            requestHeroDismiss(trigger = null, predictiveVelocity = releaseVelocity)
         } catch (cancelled: CancellationException) {
             coroutineScope.launch {
                 coroutineScope {

@@ -2,7 +2,7 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.material3.MotionScheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,9 +82,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
@@ -124,22 +128,38 @@ fun ExifInfoBottomSheet(
     val dismissThresholdCapPx = with(density) { 108.dp.toPx() }
     val flingVelocityThresholdPx = with(density) { 650.dp.toPx() }
     val dragOffsetY = remember { Animatable(0f) }
+    val predictiveBackProgress = remember { Animatable(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
 
     // Reset offset cleanly when the sheet becomes visible or finishes exiting.
     LaunchedEffect(visible, visibilityState.currentState, visibilityState.targetState) {
-        if (visible && dragOffsetY.value != 0f) {
+        if (visible) {
+            if (dragOffsetY.value != 0f) dragOffsetY.snapTo(0f)
+            if (predictiveBackProgress.value != 0f) predictiveBackProgress.snapTo(0f)
+        } else if (!visibilityState.currentState && !visibilityState.targetState) {
             dragOffsetY.snapTo(0f)
-        } else if (!visible && !visibilityState.currentState && !visibilityState.targetState) {
-            dragOffsetY.snapTo(0f)
+            predictiveBackProgress.snapTo(0f)
         }
     }
 
-    // Intercept system back only while visible == true. The instant a downward fling or scrim tap
-    // invokes onDismiss(), visible flips to false on the same frame and MediaViewerScreen's
-    // PredictiveBackHandler takes over immediately — no lingering Dialog window swallowing back.
-    BackHandler(enabled = visible) {
-        latestOnDismiss()
+    // Drive bottom-anchored compression preview on back gesture while visible == true. The instant
+    // dismiss flips visible to false, MediaViewerScreen's PredictiveBackHandler regains ownership
+    // on the same frame — no lingering Dialog window swallowing back.
+    PredictiveBackHandler(enabled = visible) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                predictiveBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            latestOnDismiss()
+        } catch (cancelled: CancellationException) {
+            coroutineScope.launch {
+                predictiveBackProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                )
+            }
+            throw cancelled
+        }
     }
 
     // Pre-warm the real sheet content (segmented cards, tabular glyphs, histogram shaders) once
@@ -241,7 +261,12 @@ fun ExifInfoBottomSheet(
                         } else {
                             1f
                         }
-                        drawRect(Color.Black.copy(alpha = 0.32f * dragFade))
+                        val pbEased = QingPredictiveBackDefaults.StandardDecelerateEasing.transform(
+                            predictiveBackProgress.value.coerceIn(0f, 1f),
+                        )
+                        val pbFade = (1f - pbEased * QingPredictiveBackDefaults.BACKDROP_FADE_FACTOR)
+                            .coerceIn(0f, 1f)
+                        drawRect(Color.Black.copy(alpha = 0.32f * dragFade * pbFade))
                     }
                     .then(
                         if (visible) {
@@ -288,7 +313,20 @@ fun ExifInfoBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-                    .graphicsLayer { translationY = dragOffsetY.value.coerceAtLeast(0f) }
+                    .graphicsLayer {
+                        val pbEased = QingPredictiveBackDefaults.StandardDecelerateEasing.transform(
+                            predictiveBackProgress.value.coerceIn(0f, 1f),
+                        )
+                        translationY = dragOffsetY.value.coerceAtLeast(0f)
+                        if (pbEased > 0f) {
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            scaleX = 1f - pbEased * 0.04f
+                            scaleY = 1f - pbEased * 0.12f
+                        } else {
+                            scaleX = 1f
+                            scaleY = 1f
+                        }
+                    }
                     .nestedScroll(nestedScrollConnection)
                     .draggable(
                         orientation = Orientation.Vertical,

@@ -69,6 +69,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberStageGestureSafePadding
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -211,8 +212,11 @@ fun ImageEditorScreen(
         }
     }
 
-    // System back and the toolbar arrow share the same gate so an edit is never dropped silently.
-    BackHandler(enabled = !state.showMediaPicker) { requestExit() }
+    // Only intercept when saving or holding unsaved edits so clean sessions let NavHost drive
+    // the predictive back transition directly onto the viewer underneath.
+    BackHandler(enabled = !state.showMediaPicker && (state.isSaving || state.hasAnyEdits)) {
+        requestExit()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -390,6 +394,7 @@ fun ImageEditorScreen(
                     }
                 }
                 else -> {
+                    val stagePadding = rememberStageGestureSafePadding()
                     ImageEditorCanvas(
                         stageBitmap = state.stageBitmap,
                         originalBitmap = state.originalBitmap,
@@ -422,7 +427,7 @@ fun ImageEditorScreen(
                         },
                         strokes = state.strokes,
                         modifier = Modifier
-                            .padding(14.dp)
+                            .padding(stagePadding)
                             .graphicsLayer { alpha = canvasAlpha },
                     )
                 }

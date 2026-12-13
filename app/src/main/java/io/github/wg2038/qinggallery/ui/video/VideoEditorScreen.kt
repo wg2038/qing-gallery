@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -119,6 +120,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingEditorHaptics
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveSlider
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressiveToggleChip
+import io.github.wg2038.qinggallery.core.designsystem.component.rememberStageGestureSafePadding
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -189,7 +191,13 @@ internal fun VideoEditorScreen(
             else -> onNavigateBack()
         }
     }
-    BackHandler(enabled = !state.showMediaPicker) { requestExit() }
+    // Only intercept when an export is running or edits would be lost so clean sessions let
+    // NavHost drive the predictive back transition directly onto the viewer underneath.
+    BackHandler(
+        enabled = !state.showMediaPicker && (state.isExportingVideo || state.hasAnyEdits),
+    ) {
+        requestExit()
+    }
 
     val selectedMedia = state.selectedMedia
     var videoWidth by remember {
@@ -475,6 +483,7 @@ internal fun VideoEditorScreen(
                     }
                 }
             } else {
+                val stagePadding = rememberStageGestureSafePadding()
                 RotatedVideoStagePreview(
                     exoPlayer = exoPlayer,
                     videoWidth = videoWidth,
@@ -499,7 +508,7 @@ internal fun VideoEditorScreen(
                     onTogglePlayPause = { viewModel.onIntent(VideoEditorIntent.TogglePlayPause) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
+                        .padding(stagePadding),
                 )
             }
 
@@ -1499,6 +1508,7 @@ private fun VideoFilmstripTimeline(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
+            .systemGestureExclusion()
             .clip(QingShapeTokens.ThumbnailChip)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, outlineColor.copy(alpha = 0.4f), QingShapeTokens.ThumbnailChip)
