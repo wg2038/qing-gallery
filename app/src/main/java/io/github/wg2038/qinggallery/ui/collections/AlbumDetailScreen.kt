@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -68,6 +72,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
+import io.github.wg2038.qinggallery.data.media.ScrollThrottleMath
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
@@ -134,10 +139,10 @@ fun AlbumDetailScreen(
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
-    // The route is revealed with a scale/fade transition; staggering the first thumbnail cache
-    // misses keeps the decode burst from landing inside those frames.
-    LaunchedEffect(viewModel, throttleController) {
-        throttleController?.holdThumbnailBurst()
+    // The route is revealed with a slide/scale/fade transition; staggering the first thumbnail
+    // cache misses keeps the decode burst from landing inside those frames.
+    LaunchedEffect(throttleController) {
+        throttleController?.holdThumbnailBurst(ScrollThrottleMath.ROUTE_ENTRY_DELAY_MILLIS)
     }
 
     var pendingWrite by rememberSaveable(saver = PendingDetailWriteSaver) {
@@ -256,10 +261,20 @@ fun AlbumDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val countAlpha by animateFloatAsState(
+                            targetValue = if (state.hasLoaded) 1f else 0f,
+                            animationSpec = tween(durationMillis = 140, easing = LinearOutSlowInEasing),
+                            label = "album_detail_count_alpha",
+                        )
                         Text(
-                            text = pluralStringResource(R.plurals.album_items_count, state.items.size, state.items.size),
+                            text = if (state.hasLoaded) {
+                                pluralStringResource(R.plurals.album_items_count, state.items.size, state.items.size)
+                            } else {
+                                ""
+                            },
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.graphicsLayer { alpha = countAlpha },
                         )
                     }
                     if (state.isTrash && state.items.isNotEmpty()) {
@@ -320,71 +335,93 @@ fun AlbumDetailScreen(
         },
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        if (state.items.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (state.isTrash) R.string.trash_empty_state else R.string.collection_empty_state,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    state = gridState,
-                    contentPadding = PaddingValues(bottom = gridBottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+        val contentAlpha by animateFloatAsState(
+            targetValue = if (state.hasLoaded) 1f else 0f,
+            animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
+            label = "album_detail_content_alpha",
+        )
+        when {
+            !state.hasLoaded -> {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(
+                        .padding(innerPadding),
+                )
+            }
+
+            state.items.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .graphicsLayer { alpha = contentAlpha },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (state.isTrash) R.string.trash_empty_state else R.string.collection_empty_state,
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            else -> {
+                val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = contentAlpha },
+                ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        state = gridState,
+                        contentPadding = PaddingValues(bottom = gridBottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = innerPadding.calculateStartPadding(layoutDirection),
+                                top = innerPadding.calculateTopPadding(),
+                                end = innerPadding.calculateEndPadding(layoutDirection),
+                            ),
+                    ) {
+                        items(
+                            items = state.items,
+                            key = { it.id },
+                            contentType = { "media_tile" },
+                        ) { media ->
+                            MediaGridTile(
+                                media = media,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = media.id in state.selectedIds,
+                                compactMode = false,
+                                onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
+                                onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
+                            )
+                        }
+                    }
+
+                    // The grid viewport starts below the top bar, so the track has to be inset the same
+                    // way; a full-height track put the thumb above the first row and stretched its travel.
+                    TimelineFastScroller(
+                        gridState = gridState,
+                        sections = state.fastScrollSections,
+                        gridIndexOffset = 0,
+                        totalEntriesCount = state.items.size,
+                        modifier = Modifier.padding(
                             start = innerPadding.calculateStartPadding(layoutDirection),
                             top = innerPadding.calculateTopPadding(),
                             end = innerPadding.calculateEndPadding(layoutDirection),
                         ),
-                ) {
-                    items(
-                        items = state.items,
-                        key = { it.id },
-                        contentType = { "media_tile" },
-                    ) { media ->
-                        MediaGridTile(
-                            media = media,
-                            isSelectionMode = state.isSelectionMode,
-                            isSelected = media.id in state.selectedIds,
-                            compactMode = false,
-                            onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
-                            onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
-                        )
-                    }
+                        onFastScrubbingChanged = { dragging ->
+                            throttleController?.updateFastScrubbing(dragging)
+                        },
+                    )
                 }
-
-                // The grid viewport starts below the top bar, so the track has to be inset the same
-                // way; a full-height track put the thumb above the first row and stretched its travel.
-                TimelineFastScroller(
-                    gridState = gridState,
-                    sections = state.fastScrollSections,
-                    gridIndexOffset = 0,
-                    totalEntriesCount = state.items.size,
-                    modifier = Modifier.padding(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                    ),
-                    onFastScrubbingChanged = { dragging ->
-                        throttleController?.updateFastScrubbing(dragging)
-                    },
-                )
             }
         }
     }

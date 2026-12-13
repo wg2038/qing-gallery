@@ -31,14 +31,17 @@ private const val HERO_ENTER_DURATION_MS = 260
  */
 object QingMotionTokens {
 
+    const val NAV_FORWARD_DURATION_MS = 280
+    const val NAV_FORWARD_FADE_IN_MS = 140
     const val NAV_FORWARD_FADE_MS = 200
     const val NAV_PREDICTIVE_DURATION_MS = 260
 
     /**
-     * Forward push: the incoming surface grows from 94% with a fade so the page reads as arriving
-     * on top of the previous one instead of hard-cutting into place.
+     * Forward push: the incoming surface slides in from 6% width and settles from 97% scale with
+     * a quick soft fade, avoiding harsh opaque scaling or overshoot.
      */
-    const val NAV_FORWARD_ENTER_SCALE = 0.94f
+    const val NAV_FORWARD_ENTER_SCALE = 0.97f
+    const val NAV_FORWARD_SLIDE_FRACTION = 0.06f
 
     /**
      * Revealed-surface scale when a pop hands the screen back to another secondary page, matching
@@ -69,6 +72,18 @@ object QingMotionTokens {
     /** Tween fade spec for forward screen transitions. */
     fun <T> navForwardFade(): TweenSpec<T> = tween(
         durationMillis = NAV_FORWARD_FADE_MS,
+        easing = LinearOutSlowInEasing,
+    )
+
+    /** Emphasized-decelerate spatial spec (no overshoot) for forward route entrances. */
+    fun <T> navForwardEnterSpatial(): TweenSpec<T> = tween(
+        durationMillis = NAV_FORWARD_DURATION_MS,
+        easing = HeroEnterEasing,
+    )
+
+    /** Quick soft fade-in for forward route entrances to avoid lingering ghost text. */
+    fun navForwardFadeIn(): TweenSpec<Float> = tween(
+        durationMillis = NAV_FORWARD_FADE_IN_MS,
         easing = LinearOutSlowInEasing,
     )
 

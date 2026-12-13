@@ -4,9 +4,11 @@ import androidx.activity.BackEventCompat
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
+import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -59,6 +61,15 @@ class QingPredictiveBackTest {
         assertEquals(QingMotionTokens.NAV_PREDICTIVE_HANDOFF_THRESHOLD, handoffFraction, 0.01f)
         assertTrue(fadeOutTween.delay + fadeOutTween.durationMillis <= spatialTween.durationMillis)
         assertTrue(fadeInTween.delay + fadeInTween.durationMillis <= spatialTween.durationMillis)
+
+        val forwardEnterSpatial: TweenSpec<Float> = QingMotionTokens.navForwardEnterSpatial()
+        val forwardEnterFadeIn: TweenSpec<Float> = QingMotionTokens.navForwardFadeIn()
+        assertEquals(280, forwardEnterSpatial.durationMillis)
+        assertEquals(HeroEnterEasing, forwardEnterSpatial.easing)
+        assertEquals(140, forwardEnterFadeIn.durationMillis)
+        assertEquals(LinearOutSlowInEasing, forwardEnterFadeIn.easing)
+        assertEquals(0.97f, QingMotionTokens.NAV_FORWARD_ENTER_SCALE, 1e-4f)
+        assertEquals(0.06f, QingMotionTokens.NAV_FORWARD_SLIDE_FRACTION, 1e-4f)
     }
 
     @Test

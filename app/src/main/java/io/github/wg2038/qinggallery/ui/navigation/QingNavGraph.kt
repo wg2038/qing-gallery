@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -67,6 +68,7 @@ import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 import io.github.wg2038.qinggallery.ui.viewer.ViewerSharedBoundsRegistry
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 
 private data class ViewerOverlaySession(
     val sessionId: Long,
@@ -254,7 +256,7 @@ fun QingNavGraph(
                 navController = navController,
                 startDestination = QingRoute.OVERLAY_EMPTY,
                 modifier = Modifier.fillMaxSize(),
-                enterTransition = { navForwardEnterTransition(motionScheme) },
+                enterTransition = { navForwardEnterTransition() },
                 // The covered page stays fully opaque underneath while the incoming surface grows
                 // over it (see navForwardEnterTransition): fading or shrinking it out would punch a
                 // hole straight through to the shell underneath.
@@ -530,22 +532,23 @@ private fun ViewerSessionOverlay(
 }
 
 /**
- * Forward push: the incoming surface grows from 94% *fully opaque* over the page it covers, which
- * reads as an M3E layer arriving instead of a hard cut. The spring comes from the theme's motion
- * scheme so the transition follows the same spatial physics as the rest of the UI.
+ * Forward push: the incoming surface slides in gently from 6% screen width, scales from 97%
+ * without overshoot on the emphasized-decelerate curve, and fades in quickly (140ms) over the
+ * still-opaque covered page so the transition feels soft without lingering double-text ghosting.
  *
- * Deliberately no fade-in. Fading the incoming page in over a still-opaque covered page composites
- * two half-readable texts for the whole effects tween (the double-text ghost on About -> Licenses
- * and friends), while fading the covered page out instead would punch a hole through to the shell
- * underneath this `NavHost`. An opaque spatial-only entrance can do neither: the covered page is
- * only ever visible in the shrinking margin outside the incoming surface, never through it. This
- * mirrors [navPopRevealTransition], which keeps the revealed surface opaque for the same reason.
+ * The covered page keeps [ExitTransition.None] so fading it out never punches a hole through to
+ * the shell underneath this `NavHost`.
  */
-private fun navForwardEnterTransition(motionScheme: MotionScheme): EnterTransition =
-    scaleIn(
+private fun navForwardEnterTransition(): EnterTransition =
+    slideInHorizontally(
+        initialOffsetX = { fullWidth -> (fullWidth * QingMotionTokens.NAV_FORWARD_SLIDE_FRACTION).roundToInt() },
+        animationSpec = QingMotionTokens.navForwardEnterSpatial(),
+    ) + scaleIn(
         initialScale = QingMotionTokens.NAV_FORWARD_ENTER_SCALE,
         transformOrigin = TransformOrigin.Center,
-        animationSpec = motionScheme.defaultSpatialSpec(),
+        animationSpec = QingMotionTokens.navForwardEnterSpatial(),
+    ) + fadeIn(
+        animationSpec = QingMotionTokens.navForwardFadeIn(),
     )
 
 /**

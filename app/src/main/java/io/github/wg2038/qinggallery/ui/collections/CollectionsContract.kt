@@ -66,6 +66,7 @@ enum class DetailWriteAction {
 data class AlbumDetailUiState(
     val title: String = "",
     val isTrash: Boolean = false,
+    val hasLoaded: Boolean = false,
     val items: List<MediaItem> = emptyList(),
     val fastScrollSections: List<FastScrollSection> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),

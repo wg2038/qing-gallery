@@ -140,6 +140,7 @@ class AlbumDetailViewModel internal constructor(
                         }
                         copy(
                             title = resolvedTitle,
+                            hasLoaded = true,
                             items = items,
                             fastScrollSections = sections,
                             selectedIds = selectedIds.intersect(validIds),

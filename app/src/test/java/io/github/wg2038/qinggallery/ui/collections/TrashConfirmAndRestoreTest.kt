@@ -463,4 +463,44 @@ class TrashConfirmAndRestoreTest {
         assertNotEquals(englishLabels, localizedLabels)
         assertTrue(localizedLabels.all { it.contains("\u6708") })
     }
+
+    @Test
+    fun `album detail transitions hasLoaded from false to true only after first repository emission`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val dispatchers = testDispatchers()
+        val mediaRepo = FakeMediaRepo(listOf(item(1L, trashed = false)))
+        val prefsRepo = FakePrefsRepo()
+
+        val populatedVm = AlbumDetailViewModel(
+            target = CollectionTarget.BUCKET,
+            bucketId = 10L,
+            initialTitle = "Camera",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = dispatchers,
+        )
+        assertFalse(populatedVm.uiState.value.hasLoaded)
+        assertTrue(populatedVm.uiState.value.items.isEmpty())
+
+        runCurrent()
+        assertTrue(populatedVm.uiState.value.hasLoaded)
+        assertEquals(listOf(1L), populatedVm.uiState.value.items.map { it.id })
+
+        val emptyRepo = FakeMediaRepo(emptyList())
+        val emptyVm = AlbumDetailViewModel(
+            target = CollectionTarget.QUICK_FAVORITES,
+            bucketId = -1L,
+            initialTitle = "Favorites",
+            appContext = context,
+            mediaRepository = emptyRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = dispatchers,
+        )
+        assertFalse(emptyVm.uiState.value.hasLoaded)
+
+        runCurrent()
+        assertTrue(emptyVm.uiState.value.hasLoaded)
+        assertTrue(emptyVm.uiState.value.items.isEmpty())
+    }
 }
