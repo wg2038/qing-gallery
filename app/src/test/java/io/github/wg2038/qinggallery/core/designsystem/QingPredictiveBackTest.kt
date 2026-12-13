@@ -6,7 +6,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
@@ -26,14 +25,10 @@ class QingPredictiveBackTest {
         val predictiveSpatial: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveSpatial()
         val predictiveFadeOut: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveFadeOut()
         val predictiveFadeIn: FiniteAnimationSpec<Float> = QingMotionTokens.navPredictiveFadeIn()
-        val forwardSpatial: FiniteAnimationSpec<Float> = QingMotionTokens.navForwardSpatial()
-        val forwardFade: FiniteAnimationSpec<Float> = QingMotionTokens.navForwardFade()
 
         assertTrue(predictiveSpatial is TweenSpec<Float>)
         assertTrue(predictiveFadeOut is TweenSpec<Float>)
         assertTrue(predictiveFadeIn is TweenSpec<Float>)
-        assertTrue(forwardSpatial is SpringSpec<Float>)
-        assertTrue(forwardFade is TweenSpec<Float>)
 
         val expectedEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
         val spatialTween = predictiveSpatial as TweenSpec<Float>

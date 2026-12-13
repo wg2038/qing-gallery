@@ -321,7 +321,6 @@ sealed interface VideoEditorIntent : UiIntent {
     data class UpdateDurationIfUnknown(val durationMs: Long) : VideoEditorIntent
     data class UpdateVideoDimensions(val width: Int, val height: Int) : VideoEditorIntent
     data class SetMuteAudio(val mute: Boolean) : VideoEditorIntent
-    data class SetPlaybackSpeed(val speed: Float) : VideoEditorIntent
     data object CyclePlaybackSpeed : VideoEditorIntent
     data object Rotate90Clockwise : VideoEditorIntent
     data object ToggleFlipHorizontal : VideoEditorIntent

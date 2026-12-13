@@ -33,7 +33,6 @@ object QingMotionTokens {
 
     const val NAV_FORWARD_DURATION_MS = 280
     const val NAV_FORWARD_FADE_IN_MS = 140
-    const val NAV_FORWARD_FADE_MS = 200
     const val NAV_PREDICTIVE_DURATION_MS = 260
 
     /**
@@ -69,18 +68,6 @@ object QingMotionTokens {
 
     /** SystemUI standard easing curve for fullscreen surface predictive back transitions. */
     val NavPredictiveEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
-
-    /** M3E spatial spring for forward screen transitions. */
-    fun <T> navForwardSpatial(): FiniteAnimationSpec<T> = spring(
-        dampingRatio = 0.9f,
-        stiffness = Spring.StiffnessMediumLow,
-    )
-
-    /** Tween fade spec for forward screen transitions. */
-    fun <T> navForwardFade(): TweenSpec<T> = tween(
-        durationMillis = NAV_FORWARD_FADE_MS,
-        easing = LinearOutSlowInEasing,
-    )
 
     /** Emphasized-decelerate spatial spec (no overshoot) for forward route entrances. */
     fun <T> navForwardEnterSpatial(): TweenSpec<T> = tween(

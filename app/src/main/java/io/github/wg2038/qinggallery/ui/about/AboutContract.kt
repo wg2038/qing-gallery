@@ -25,7 +25,6 @@ sealed interface AboutIntent : UiIntent {
     data object DownloadUpdateClicked : AboutIntent
     data object InstallReadyApkClicked : AboutIntent
     data object DismissUpdateDialog : AboutIntent
-    data object OpenUpdateDialog : AboutIntent
     data object EnsureAvatarLoaded : AboutIntent
     data object RefreshAvatarClicked : AboutIntent
     data object RequestInstallPermissionSettings : AboutIntent

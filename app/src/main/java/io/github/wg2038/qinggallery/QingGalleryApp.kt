@@ -3,12 +3,10 @@ package io.github.wg2038.qinggallery
 import android.app.Activity
 import android.app.Application
 import android.content.Context
-import androidx.core.content.edit
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
-import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -192,7 +190,6 @@ class QingAppContainer internal constructor(
             delay(DEFERRED_STARTUP_WORK_DELAY_MS)
             runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
             runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
-            runLegacyArtifactMigrationOnce()
             try {
                 val dailyResult = updateChecker.checkLatestReleaseIfDailyDue(BuildConfig.VERSION_NAME)
                 publishUpdateCheckResult(dailyResult)
@@ -200,32 +197,6 @@ class QingAppContainer internal constructor(
                 throw ce
             } catch (_: Throwable) {
                 // Silent daily update probe must never disrupt app startup.
-            }
-        }
-    }
-
-    /** Legacy cleanup runs once per install instead of on every cold start. */
-    private fun runLegacyArtifactMigrationOnce() {
-        val prefs = appContext.getSharedPreferences(STARTUP_MIGRATION_PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, false)) return
-
-        runStartupWorkSafely {
-            if (WorkManager.isInitialized()) {
-                val workManager = WorkManager.getInstance(appContext)
-                workManager.cancelUniqueWork(LEGACY_UPDATE_CHECK_WORK_NAME)
-                workManager.cancelUniqueWork(LEGACY_AI_INDEXER_WORK_NAME)
-            }
-        }
-        cleanupLegacyAiArtifacts()
-        prefs.edit { putBoolean(KEY_LEGACY_ARTIFACT_MIGRATION_DONE, true) }
-    }
-
-    private fun cleanupLegacyAiArtifacts() {
-        listOf("ai_models", "face_thumbs").forEach { dirName ->
-            try {
-                File(appContext.filesDir, dirName).deleteRecursively()
-            } catch (_: SecurityException) {
-                // Legacy directory unreadable; nothing left to clean.
             }
         }
     }
@@ -243,10 +214,6 @@ class QingAppContainer internal constructor(
     private companion object {
         const val TAG = "QingAppContainer"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
-        const val LEGACY_UPDATE_CHECK_WORK_NAME = "qing_periodic_update_check"
-        const val LEGACY_AI_INDEXER_WORK_NAME = "qing_local_ai_indexer"
-        const val STARTUP_MIGRATION_PREFS = "qing_startup_migrations"
-        const val KEY_LEGACY_ARTIFACT_MIGRATION_DONE = "legacy_artifact_migration_done"
     }
 }
 

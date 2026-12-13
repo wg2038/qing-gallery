@@ -183,10 +183,6 @@ class VideoEditorViewModel(
                 }
             }
             is VideoEditorIntent.SetMuteAudio -> setState { copy(muteAudio = intent.mute) }
-            is VideoEditorIntent.SetPlaybackSpeed -> {
-                val matched = VIDEO_EDITOR_SPEED_OPTIONS.minByOrNull { abs(it - intent.speed) } ?: 1f
-                setState { copy(playbackSpeed = matched) }
-            }
             VideoEditorIntent.CyclePlaybackSpeed -> {
                 setState { copy(playbackSpeed = nextVideoPlaybackSpeed(playbackSpeed)) }
             }

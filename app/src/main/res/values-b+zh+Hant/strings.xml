@@ -161,11 +161,6 @@
     <string name="motion_extract_still">擷取高畫質靜格</string>
     <string name="motion_export_failed">匯出失敗</string>
 
-    <string name="share_privacy_title">隱私分享選項</string>
-    <string name="share_strip_exif_label">清除 EXIF 敏感中繼資料</string>
-    <string name="share_strip_exif_desc">分享副本前自動清除拍攝位置座標、相機型號及序號等隱私資訊</string>
-    <string name="share_continue_action">立即分享</string>
-
     <string name="crash_recovery_title">Qing Gallery 已從異常中恢復</string>
     <string name="crash_recovery_subtitle">應用程式發生未預期錯誤，您的照片與本機相簿資料完好無損。</string>
     <string name="crash_no_trace">未擷取到異常堆疊資訊。</string>

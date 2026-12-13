@@ -112,12 +112,10 @@ class MediaViewerViewModel(
         viewModelScope.launch {
             val defaultMuted = preferencesRepository.videoDefaultMuted.first()
             val autoPlay = preferencesRepository.videoAutoPlay.first()
-            val stripExif = preferencesRepository.stripExifOnShare.first()
             setState {
                 copy(
                     isMuted = defaultMuted,
                     autoPlayVideo = autoPlay,
-                    stripExifOnShare = stripExif,
                 )
             }
         }
@@ -285,39 +283,6 @@ class MediaViewerViewModel(
                 }
             }
 
-            is MediaViewerIntent.StripExifShareChanged -> {
-                setState { copy(stripExifOnShare = intent.strip) }
-                viewModelScope.launch {
-                    preferencesRepository.setStripExifOnShare(intent.strip)
-                }
-            }
-
-            MediaViewerIntent.ConfirmShareClicked -> {
-                val item = currentState.currentMedia ?: return
-                val strip = currentState.stripExifOnShare
-                setState { copy(showShareSheet = false) }
-                viewModelScope.launch {
-                    val uri = ExifStripper.createShareUri(
-                        context = appContext,
-                        item = item,
-                        stripMetadata = strip,
-                        dispatchers = dispatchers,
-                    )
-                    if (uri != null) {
-                        val shareItem = if (strip) {
-                            ExifStripper.shareItemWithAdjustedMime(item, uri)
-                        } else {
-                            item
-                        }
-                        sendEffect(MediaViewerEffect.LaunchShareChooser(shareItem, uri))
-                    } else {
-                        sendEffect(MediaViewerEffect.ShowMessage(R.string.viewer_action_failed))
-                    }
-                }
-            }
-
-            MediaViewerIntent.CloseShareSheet -> setState { copy(showShareSheet = false) }
-
             MediaViewerIntent.ToggleFavoriteCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
                 val targetFav = !item.isFavorite
@@ -454,11 +419,6 @@ class MediaViewerViewModel(
 
             is MediaViewerIntent.CopyTextClicked -> {
                 sendEffect(MediaViewerEffect.CopyToClipboard("QingGallery", intent.text))
-            }
-
-            is MediaViewerIntent.CopyExifSummaryClicked -> {
-                val summary = MediaViewerHelpers.formatSummaryForClipboard(intent.metadata)
-                sendEffect(MediaViewerEffect.CopyToClipboard("ExifDetails", summary))
             }
 
             is MediaViewerIntent.SystemWriteCompleted -> {

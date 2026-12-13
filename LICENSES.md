@@ -34,6 +34,6 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 - **AndroidX Graphics Shapes** — Apache License 2.0
 - **AndroidX ProfileInstaller** — Apache License 2.0
 - **Kotlinx Coroutines** — Apache License 2.0
-- **AndroidX Media3** (`common`, `effect`, `exoplayer`, `transformer`, `ui`) — Apache License 2.0
+- **AndroidX Media3** (`common`, `effect`, `exoplayer`, `transformer`) — Apache License 2.0
 - **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`) — Apache License 2.0
 - **MaterialKolor** — MIT License

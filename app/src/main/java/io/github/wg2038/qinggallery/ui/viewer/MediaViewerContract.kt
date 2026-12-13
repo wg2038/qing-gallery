@@ -39,8 +39,6 @@ data class MediaViewerUiState(
     val motionPreviewFile: File? = null,
     val isMotionPlaying: Boolean = false,
     val isMotionLoop: Boolean = false,
-    val stripExifOnShare: Boolean = true,
-    val showShareSheet: Boolean = false,
     val wallpaperPreviewItem: MediaItem? = null,
     val pendingPermanentDeleteItem: MediaItem? = null,
 ) : UiState {
@@ -64,9 +62,6 @@ sealed interface MediaViewerIntent : UiIntent {
     data object OpenExifSheet : MediaViewerIntent
     data object CloseExifSheet : MediaViewerIntent
     data object ShareCurrentClicked : MediaViewerIntent
-    data class StripExifShareChanged(val strip: Boolean) : MediaViewerIntent
-    data object ConfirmShareClicked : MediaViewerIntent
-    data object CloseShareSheet : MediaViewerIntent
     data object ToggleFavoriteCurrentClicked : MediaViewerIntent
     data object TrashCurrentClicked : MediaViewerIntent
     data object RestoreCurrentClicked : MediaViewerIntent
@@ -82,7 +77,6 @@ sealed interface MediaViewerIntent : UiIntent {
     data object ExportMotionVideoClicked : MediaViewerIntent
     data object ExtractStillFrameClicked : MediaViewerIntent
     data class CopyTextClicked(val text: String) : MediaViewerIntent
-    data class CopyExifSummaryClicked(val metadata: ExifMetadata) : MediaViewerIntent
     data class SystemWriteCompleted(
         val action: ViewerWriteAction,
         val targetId: Long,

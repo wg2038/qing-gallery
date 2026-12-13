@@ -324,19 +324,6 @@ interface MediaDao {
         locationLocale: String? = null,
     )
 
-    @Transaction
-    suspend fun applySyncDelta(
-        upserts: List<MediaEntity>,
-        removedIds: List<Long>,
-    ) {
-        if (upserts.isNotEmpty()) {
-            upserts.chunked(400).forEach { chunk -> upsertAll(chunk) }
-        }
-        if (removedIds.isNotEmpty()) {
-            removedIds.chunked(400).forEach { chunk -> deleteByIds(chunk) }
-        }
-    }
-
     /**
      * Atomically re-reads the preserved local fields for [upserts] inside the
      * same transaction that applies them, so location/trash writes that landed

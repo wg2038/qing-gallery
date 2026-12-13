@@ -97,21 +97,4 @@ internal object MediaViewerHelpers {
             R.string.motion_export_failed
         }
     }
-
-    fun formatSummaryForClipboard(meta: ExifMetadata): String = buildString {
-        appendLine(meta.displayName)
-        appendLine(meta.dateTimeFormatted)
-        meta.cameraName?.let { appendLine(it) }
-        val specs = listOfNotNull(
-            meta.apertureFormatted,
-            meta.shutterSpeedFormatted,
-            meta.isoFormatted,
-            meta.focalLengthFormatted,
-        ).joinToString(" · ")
-        if (specs.isNotEmpty()) appendLine(specs)
-        appendLine("${meta.resolutionText} · ${meta.fileSizeFormatted}")
-        meta.resolvedLocation?.let { appendLine(it) }
-        meta.coordinatesFormatted?.let { appendLine(it) }
-        append(meta.storagePathText)
-    }
 }

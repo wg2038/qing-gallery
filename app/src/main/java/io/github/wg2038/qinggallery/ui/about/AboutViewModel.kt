@@ -63,7 +63,6 @@ class AboutViewModel(
             AboutIntent.DismissUpdateDialog -> setState {
                 copy(showUpdateDialog = false, needsInstallPermissionGuidance = false)
             }
-            AboutIntent.OpenUpdateDialog -> setState { copy(showUpdateDialog = true) }
             AboutIntent.EnsureAvatarLoaded -> {
                 if (currentState.authorAvatarFile == null) {
                     viewModelScope.launch { authorAvatarStore.ensureLoadedOnce() }

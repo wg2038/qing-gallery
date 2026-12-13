@@ -92,7 +92,6 @@ import io.github.wg2038.qinggallery.ui.viewer.components.ActivePageHeroSource
 import io.github.wg2038.qinggallery.ui.viewer.components.ExifInfoBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.HeroDismissTrigger
 import io.github.wg2038.qinggallery.ui.viewer.components.HeroViewerTransitionState
-import io.github.wg2038.qinggallery.ui.viewer.components.SharePrivacyBottomSheet
 import io.github.wg2038.qinggallery.ui.viewer.components.ViewerBottomActionCapsule
 import io.github.wg2038.qinggallery.ui.viewer.components.viewerBottomOverlayEnter
 import io.github.wg2038.qinggallery.ui.viewer.components.viewerBottomOverlayExit
@@ -584,7 +583,6 @@ fun MediaViewerScreen(
     PredictiveBackHandler(
         enabled = !isCoveredByEditor &&
             !state.showExifSheet &&
-            !state.showShareSheet &&
             state.pendingPermanentDeleteItem == null &&
             state.wallpaperPreviewItem == null &&
             !heroState.isClosing,

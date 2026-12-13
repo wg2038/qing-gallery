@@ -19,11 +19,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import android.graphics.Bitmap
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.asImage
-import coil3.memory.MemoryCache
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.domain.model.MediaItem

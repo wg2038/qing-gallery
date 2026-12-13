@@ -174,11 +174,6 @@
     <string name="motion_extract_still">Save still frame</string>
     <string name="motion_export_failed">Export failed</string>
 
-    <string name="share_privacy_title">Share options</string>
-    <string name="share_strip_exif_label">Strip sensitive EXIF metadata</string>
-    <string name="share_strip_exif_desc">Remove GPS coordinates, camera model, and serial info from shared copy</string>
-    <string name="share_continue_action">Share now</string>
-
     <string name="crash_recovery_title">Qing Gallery recovered</string>
     <string name="crash_recovery_subtitle">An unexpected error occurred. Your media files are safe.</string>
     <string name="crash_no_trace">No stack trace captured.</string>

@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
