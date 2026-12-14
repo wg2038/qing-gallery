@@ -483,6 +483,7 @@ class ImageEditorViewModel(
                             context = appContext,
                             bitmap = rendered,
                             filePrefix = "QING_EDIT",
+                            exifSourceUri = media.contentUri.toUri(),
                         )
                     } finally {
                         if (rendered != null && !rendered.isRecycled) {

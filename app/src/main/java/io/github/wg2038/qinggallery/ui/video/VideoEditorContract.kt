@@ -32,8 +32,8 @@ fun formatVideoSpeedLabel(speed: Float): String = when {
 
 enum class VideoEditorTab {
     TRIM,
-    CROP,
     FILTER,
+    CROP,
     ADJUST,
 }
 

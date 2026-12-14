@@ -16,6 +16,19 @@ import org.junit.Test
 class VideoEditorContractTest {
 
     @Test
+    fun `video editor tabs place filter before crop`() {
+        assertEquals(
+            listOf(
+                VideoEditorTab.TRIM,
+                VideoEditorTab.FILTER,
+                VideoEditorTab.CROP,
+                VideoEditorTab.ADJUST,
+            ),
+            VideoEditorTab.entries,
+        )
+    }
+
+    @Test
     fun `speed cycling loops across 0_5x, 1x, 1_5x, and 2x`() {
         assertEquals(1f, nextVideoPlaybackSpeed(0.5f), 0.001f)
         assertEquals(1.5f, nextVideoPlaybackSpeed(1f), 0.001f)

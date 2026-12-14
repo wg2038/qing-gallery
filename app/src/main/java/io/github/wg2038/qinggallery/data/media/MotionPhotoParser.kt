@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -519,7 +518,7 @@ class MotionPhotoExtractor(
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, "${baseName}_motion.mp4")
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/QingGallery")
+                put(MediaStore.Video.Media.RELATIVE_PATH, MediaStoreExportHelper.QING_EXPORT_RELATIVE_PATH)
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
@@ -572,7 +571,7 @@ class MotionPhotoExtractor(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "${baseName}_still.jpg")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/QingGallery")
+                put(MediaStore.Images.Media.RELATIVE_PATH, MediaStoreExportHelper.QING_EXPORT_RELATIVE_PATH)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -629,7 +628,7 @@ class MotionPhotoExtractor(
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "${baseName}_frame.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/QingGallery")
+            put(MediaStore.Images.Media.RELATIVE_PATH, MediaStoreExportHelper.QING_EXPORT_RELATIVE_PATH)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: run {

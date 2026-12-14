@@ -66,6 +66,7 @@ import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.rememberStageGestureSafePadding
@@ -321,6 +322,9 @@ fun ImageEditorScreen(
                 animationSpec = tween(durationMillis = 120),
                 label = "image_editor_canvas_reveal",
             )
+            // Share identical stage padding between the placeholder preview and the decoded editor
+            // canvas so the image bounds never shrink or jump when the canvas fades in.
+            val stagePadding = rememberStageGestureSafePadding()
 
             // Keep the cached preview painted underneath while the editor bitmap decodes and
             // crossfades in, resolving the viewer's full-res Coil MemoryCache key synchronously
@@ -352,6 +356,8 @@ fun ImageEditorScreen(
                 val previewRequest = remember(preview, placeholderKey) {
                     ImageRequest.Builder(context)
                         .data(preview.toUri())
+                        .size(1440, 1440)
+                        .precision(Precision.INEXACT)
                         .crossfade(false)
                         .apply {
                             if (placeholderKey != null) {
@@ -366,7 +372,7 @@ fun ImageEditorScreen(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
+                        .padding(stagePadding),
                 )
             }
 
@@ -393,7 +399,6 @@ fun ImageEditorScreen(
                     }
                 }
                 else -> {
-                    val stagePadding = rememberStageGestureSafePadding()
                     ImageEditorCanvas(
                         stageBitmap = state.stageBitmap,
                         originalBitmap = state.originalBitmap,
