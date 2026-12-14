@@ -129,11 +129,20 @@ class HeroViewerTransitionState {
     var predictiveBackSwipeEdge by mutableIntStateOf(BackEventCompat.EDGE_LEFT)
     val predictiveBackVerticalDelta = Animatable(0f)
 
-    val closingTx = Animatable(0f)
-    val closingTy = Animatable(0f)
-    val closingScale = Animatable(1f)
-    val closingClipRect = Animatable(Rect.Zero, Rect.VectorConverter)
-    val closingCornerDp = Animatable(0f)
+    var closingStartTx by mutableFloatStateOf(0f)
+    var closingStartTy by mutableFloatStateOf(0f)
+    var closingStartScale by mutableFloatStateOf(1f)
+    var closingStartClip by mutableStateOf(Rect.Zero)
+    var closingStartCornerDp by mutableFloatStateOf(0f)
+
+    var closingTargetTx by mutableFloatStateOf(0f)
+    var closingTargetTy by mutableFloatStateOf(0f)
+    var closingTargetScale by mutableFloatStateOf(1f)
+    var closingTargetClip by mutableStateOf(Rect.Zero)
+    var closingTargetCornerDp by mutableFloatStateOf(0f)
+
+    val closingProgress = Animatable(0f)
+    val closingMomentum = Animatable(Offset.Zero, Offset.VectorConverter)
     val closingAlpha = Animatable(1f)
     val closingBackdropAlpha = Animatable(1f)
 }
@@ -837,8 +846,18 @@ fun ZoomableMediaPage(
 
                 when {
                     heroClosing -> {
-                        val rect = heroTransition.closingClipRect.value
-                        val radiusPx = heroTransition.closingCornerDp.value.coerceAtLeast(0f).dp.toPx()
+                        val p = heroTransition.closingProgress.value.coerceIn(0f, 1f)
+                        val m = heroTransition.closingMomentum.value
+                        val rect = lerp(
+                            heroTransition.closingStartClip,
+                            heroTransition.closingTargetClip,
+                            p,
+                        ).translate(m.x, m.y)
+                        val radiusPx = lerp(
+                            heroTransition.closingStartCornerDp,
+                            heroTransition.closingTargetCornerDp,
+                            p,
+                        ).coerceAtLeast(0f).dp.toPx()
                         if (rect.width > 0.5f && rect.height > 0.5f) {
                             shape = HeroClipShape(rect.left, rect.top, rect.right, rect.bottom, radiusPx)
                             clip = true
@@ -858,9 +877,7 @@ fun ZoomableMediaPage(
                                 mediaHeight = resolvedMediaH,
                             ).toComposeRect()
                             val clipRect = lerp(src, fitted, p)
-                            val clampedP = p.coerceIn(0f, 1f)
-                            val arc = (clampedP * (1f - clampedP) * 4f).coerceIn(0f, 1f)
-                            val cornerPx = lerp(4.dp.toPx(), 0f, clampedP) + 12.dp.toPx() * arc
+                            val cornerPx = lerp(4.dp.toPx(), 0f, p.coerceIn(0f, 1f))
                             if (clipRect.width > 0.5f && clipRect.height > 0.5f) {
                                 shape = HeroClipShape(
                                     left = clipRect.left,
@@ -923,10 +940,25 @@ fun ZoomableMediaPage(
 
                 when {
                     heroClosing -> {
-                        scaleX = heroTransition.closingScale.value
-                        scaleY = heroTransition.closingScale.value
-                        translationX = heroTransition.closingTx.value
-                        translationY = heroTransition.closingTy.value
+                        val p = heroTransition.closingProgress.value.coerceIn(0f, 1f)
+                        val m = heroTransition.closingMomentum.value
+                        val s = lerp(
+                            heroTransition.closingStartScale,
+                            heroTransition.closingTargetScale,
+                            p,
+                        )
+                        scaleX = s
+                        scaleY = s
+                        translationX = lerp(
+                            heroTransition.closingStartTx,
+                            heroTransition.closingTargetTx,
+                            p,
+                        ) + m.x
+                        translationY = lerp(
+                            heroTransition.closingStartTy,
+                            heroTransition.closingTargetTy,
+                            p,
+                        ) + m.y
                         alpha = heroTransition.closingAlpha.value
                     }
 
@@ -1048,7 +1080,6 @@ fun ZoomableMediaPage(
                     )
                     if (isActivePage &&
                         !effectiveClosing &&
-                        heroTransition?.isEnterAnimating != true &&
                         !(isMotionPlaying && motionPreviewFile != null) &&
                         media.mediaType == MediaType.IMAGE &&
                         !media.isAnimatedOrGif &&

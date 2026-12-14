@@ -383,9 +383,9 @@ private fun ViewerMotionCapsule(
 internal fun viewerBottomOverlayEnter(): EnterTransition =
     fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        initialOffsetY = { it },
+        initialOffsetY = { it / 2 },
     ) + scaleIn(
-        initialScale = 0.84f,
+        initialScale = 0.88f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
     )
 
@@ -394,7 +394,7 @@ internal fun viewerBottomOverlayEnter(): EnterTransition =
 internal fun viewerBottomOverlayExit(): ExitTransition =
     fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        targetOffsetY = { it },
+        targetOffsetY = { it / 2 },
     ) + scaleOut(
         targetScale = 0.90f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),

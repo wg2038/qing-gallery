@@ -11,7 +11,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 
 /**
  * Shared-element expansion easing: the official M3 emphasized-decelerate. Quick departure so the
@@ -20,9 +20,10 @@ import androidx.compose.ui.geometry.Rect
 val HeroEnterEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /**
- * Fixed length of the thumbnail-to-viewer expansion fallback tween.
+ * Fixed length of the thumbnail-to-viewer expansion. Short enough to feel instant, long enough for
+ * the eye to follow the shared element.
  */
-private const val HERO_ENTER_DURATION_MS = 320
+private const val HERO_ENTER_DURATION_MS = 260
 
 /**
  * Project-specific transition tokens only. General spatial/effects motion now comes from
@@ -30,16 +31,16 @@ private const val HERO_ENTER_DURATION_MS = 320
  */
 object QingMotionTokens {
 
-    const val NAV_FORWARD_DURATION_MS = 280
-    const val NAV_FORWARD_FADE_IN_MS = 140
+    const val NAV_FORWARD_DURATION_MS = 300
+    const val NAV_FORWARD_FADE_IN_MS = 180
     const val NAV_PREDICTIVE_DURATION_MS = 260
 
     /**
-     * Forward push: the incoming surface slides in from 6% width and settles from 97% scale with
-     * a quick soft fade, avoiding harsh opaque scaling or overshoot.
+     * Forward push: the incoming surface glides in from 10% width and settles from 98.5% scale
+     * with an 180ms soft fade, giving clear forward momentum without harsh scaling or overshoot.
      */
-    const val NAV_FORWARD_ENTER_SCALE = 0.97f
-    const val NAV_FORWARD_SLIDE_FRACTION = 0.06f
+    const val NAV_FORWARD_ENTER_SCALE = 0.985f
+    const val NAV_FORWARD_SLIDE_FRACTION = 0.10f
 
     /**
      * Revealed-surface scale when a pop hands the screen back to another secondary page, matching
@@ -133,34 +134,34 @@ object QingMotionTokens {
     fun panelFadeIn(): TweenSpec<Float> = navPredictiveFadeIn()
 
     /**
-     * Shared-element expansion spring for the viewer: fast immediate lift-off with a smooth,
-     * non-overshooting landing and an explicit visibility threshold so it never crawls at the tail.
+     * Shared-element expansion for the viewer.
+     *
+     * A tween, not a spring: a spring's exponential tail spends its last ~100ms crawling the final
+     * few percent of the travel, which reads as a stutter right at the end of the expansion. A fixed
+     * emphasized-decelerate tween covers the same motion ~30% faster and lands crisply.
      */
-    fun heroEnterSpring(): FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.92f,
-        stiffness = 420f,
-        visibilityThreshold = 0.003f,
-    )
-
     fun <T> heroEnterSpec(): TweenSpec<T> = tween(
         durationMillis = HERO_ENTER_DURATION_MS,
         easing = HeroEnterEasing,
     )
 
     /**
-     * Hero return float spring: deliberately softer than the expansion so the flight back to the
-     * thumbnail reads as a graceful landing instead of a snap.
+     * Unified M3E Hero Return container spring (`0f -> 1f`): critically damped so position, scale,
+     * corner radius, and clip bounds land together on one frame without overshoot jitter.
      */
-    fun heroReturnFloatSpring(visibilityThreshold: Float = 0.01f): FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.90f,
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = visibilityThreshold,
+    fun heroReturnProgressSpring(): FiniteAnimationSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 420f,
+        visibilityThreshold = 0.001f,
     )
 
-    /** Hero return rect spring aligned with [heroReturnFloatSpring] and a 4px convergence threshold. */
-    val HeroReturnRectSpring: FiniteAnimationSpec<Rect> = spring(
-        dampingRatio = 0.90f,
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = Rect(4f, 4f, 4f, 4f),
+    /**
+     * Critically-damped 2D momentum handoff for Hero Return: absorbs the user's release flick
+     * velocity identically on both the media and its clip bounds before settling smoothly to zero.
+     */
+    fun heroReturnMomentumSpring(): FiniteAnimationSpec<Offset> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 1400f,
+        visibilityThreshold = Offset(0.5f, 0.5f),
     )
 }

@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -105,10 +104,10 @@ import io.github.wg2038.qinggallery.ui.viewer.components.newGalleryExoPlayer
 import io.github.wg2038.qinggallery.ui.viewer.components.toComposeRect
 import io.github.wg2038.qinggallery.ui.viewer.components.toHeroRect
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -408,125 +407,91 @@ fun MediaViewerScreen(
             ?.takeIf { it.width >= 4f && it.height >= 4f }
 
         heroState.isFadingOutWithoutBounds = targetLocalRect == null
+        heroState.closingStartTx = startTx
+        heroState.closingStartTy = startTy
+        heroState.closingStartScale = startScale
+        heroState.closingStartClip = startClip
+        heroState.closingStartCornerDp = startCornerDp
+
+        val resolvedTargetTx: Float
+        val resolvedTargetTy: Float
+        val resolvedTargetScale: Float
+        val resolvedTargetClip: androidx.compose.ui.geometry.Rect
+        val resolvedTargetCornerDp: Float
+        if (targetLocalRect != null) {
+            val target = HeroBoundsMath.computeTargetTransform(
+                fittedBounds = fittedBounds,
+                viewportWidth = vw,
+                viewportHeight = vh,
+                targetRect = targetLocalRect.toHeroRect(),
+            )
+            resolvedTargetTx = target.translationX
+            resolvedTargetTy = target.translationY
+            resolvedTargetScale = target.scale
+            resolvedTargetClip = targetLocalRect
+            resolvedTargetCornerDp = 0f
+        } else {
+            val driftX = (velX * 0.08f).coerceIn(-vw * 0.18f, vw * 0.18f)
+            val extraDown = if (startTy > 10f) 72f else 36f
+            val driftY = (velY * 0.08f).coerceIn(-vh * 0.15f, vh * 0.22f) + extraDown
+            resolvedTargetTx = startTx + driftX
+            resolvedTargetTy = startTy + driftY
+            resolvedTargetScale = (startScale * 0.82f).coerceAtLeast(0.55f)
+            resolvedTargetClip = HeroBoundsMath.computeCurrentScreenClipRect(
+                fittedBounds = fittedBounds,
+                viewportWidth = vw,
+                viewportHeight = vh,
+                scale = resolvedTargetScale,
+                translationX = resolvedTargetTx,
+                translationY = resolvedTargetTy,
+            ).toComposeRect()
+            resolvedTargetCornerDp = maxOf(startCornerDp, 28f)
+        }
+        heroState.closingTargetTx = resolvedTargetTx
+        heroState.closingTargetTy = resolvedTargetTy
+        heroState.closingTargetScale = resolvedTargetScale
+        heroState.closingTargetClip = resolvedTargetClip
+        heroState.closingTargetCornerDp = resolvedTargetCornerDp
+
+        val flingVelX = (velX * 0.50f).coerceIn(-1600f, 1600f)
+        val flingVelY = (velY * 0.50f).coerceIn(-1600f, 1600f)
 
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            heroState.closingTx.snapTo(startTx)
-            heroState.closingTy.snapTo(startTy)
-            heroState.closingScale.snapTo(startScale)
-            heroState.closingClipRect.snapTo(startClip)
-            heroState.closingCornerDp.snapTo(startCornerDp)
+            heroState.closingProgress.snapTo(0f)
+            heroState.closingMomentum.snapTo(Offset.Zero)
             heroState.closingAlpha.snapTo(1f)
             heroState.closingBackdropAlpha.snapTo(startBackdropAlpha)
 
             try {
-                if (targetLocalRect != null) {
-                    val target = HeroBoundsMath.computeTargetTransform(
-                        fittedBounds = fittedBounds,
-                        viewportWidth = vw,
-                        viewportHeight = vh,
-                        targetRect = targetLocalRect.toHeroRect(),
-                    )
-                    coroutineScope {
+                coroutineScope {
+                    launch {
+                        heroState.closingProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = QingMotionTokens.heroReturnProgressSpring(),
+                        )
+                    }
+                    if (abs(flingVelX) > 10f || abs(flingVelY) > 10f) {
                         launch {
-                            heroState.closingTx.animateTo(
-                                targetValue = target.translationX,
-                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
-                                initialVelocity = velX,
-                            )
-                        }
-                        launch {
-                            heroState.closingTy.animateTo(
-                                targetValue = target.translationY,
-                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
-                                initialVelocity = velY,
-                            )
-                        }
-                        launch {
-                            heroState.closingScale.animateTo(
-                                targetValue = target.scale,
-                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 0.01f),
-                            )
-                        }
-                        launch {
-                            heroState.closingClipRect.animateTo(
-                                targetValue = targetLocalRect,
-                                animationSpec = QingMotionTokens.HeroReturnRectSpring,
-                            )
-                        }
-                        launch {
-                            heroState.closingCornerDp.animateTo(
-                                targetValue = 0f,
-                                animationSpec = QingMotionTokens.heroReturnFloatSpring(visibilityThreshold = 2f),
-                            )
-                        }
-                        launch {
-                            heroState.closingBackdropAlpha.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
+                            heroState.closingMomentum.animateTo(
+                                targetValue = Offset.Zero,
+                                animationSpec = QingMotionTokens.heroReturnMomentumSpring(),
+                                initialVelocity = Offset(flingVelX, flingVelY),
                             )
                         }
                     }
-                } else {
-                    val driftX = (velX * 0.08f).coerceIn(-vw * 0.18f, vw * 0.18f)
-                    val extraDown = if (startTy > 10f) 72f else 36f
-                    val driftY = (velY * 0.08f).coerceIn(-vh * 0.15f, vh * 0.22f) + extraDown
-                    val targetTx = startTx + driftX
-                    val targetTy = startTy + driftY
-                    val targetScale = (startScale * 0.82f).coerceAtLeast(0.55f)
-                    val targetClip = HeroBoundsMath.computeCurrentScreenClipRect(
-                        fittedBounds = fittedBounds,
-                        viewportWidth = vw,
-                        viewportHeight = vh,
-                        scale = targetScale,
-                        translationX = targetTx,
-                        translationY = targetTy,
-                    ).toComposeRect()
-
-                    coroutineScope {
-                        launch {
-                            heroState.closingTx.animateTo(
-                                targetValue = targetTx,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                                initialVelocity = velX,
-                            )
-                        }
-                        launch {
-                            heroState.closingTy.animateTo(
-                                targetValue = targetTy,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                                initialVelocity = velY,
-                            )
-                        }
-                        launch {
-                            heroState.closingScale.animateTo(
-                                targetValue = targetScale,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                            )
-                        }
-                        launch {
-                            heroState.closingClipRect.animateTo(
-                                targetValue = targetClip,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                            )
-                        }
-                        launch {
-                            heroState.closingCornerDp.animateTo(
-                                targetValue = maxOf(startCornerDp, 28f),
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                            )
-                        }
+                    if (targetLocalRect == null) {
                         launch {
                             heroState.closingAlpha.animateTo(
                                 targetValue = 0f,
                                 animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing),
                             )
                         }
-                        launch {
-                            heroState.closingBackdropAlpha.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
-                            )
-                        }
+                    }
+                    launch {
+                        heroState.closingBackdropAlpha.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 260, easing = LinearOutSlowInEasing),
+                        )
                     }
                 }
             } finally {
@@ -568,7 +533,7 @@ fun MediaViewerScreen(
                 try {
                     heroState.enterProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = QingMotionTokens.heroEnterSpring(),
+                        animationSpec = QingMotionTokens.heroEnterSpec(),
                     )
                 } finally {
                     heroState.isEnterAnimating = false
@@ -699,7 +664,6 @@ fun MediaViewerScreen(
             dragDismissProgress > 0.55f ||
             heroState.predictiveBackProgress.value > 0.55f
         val hideSystemBars = !state.showChrome &&
-            !heroState.isClosing &&
             !state.showExifSheet &&
             !isCoveredByEditor &&
             state.wallpaperPreviewItem == null &&
@@ -827,23 +791,10 @@ fun MediaViewerScreen(
         }
     }
 
-    var enterChromeReady by remember(state.initialMediaId, skipEnterOnMount) {
-        mutableStateOf(skipEnterOnMount)
-    }
-    LaunchedEffect(heroState.enterReady, skipEnterOnMount) {
-        if (heroState.enterReady && !enterChromeReady) {
-            if (!skipEnterOnMount) {
-                delay(75L)
-            }
-            enterChromeReady = true
-        }
-    }
-
     val chromeVisible by remember {
         derivedStateOf {
             state.showChrome &&
                 heroState.enterReady &&
-                enterChromeReady &&
                 !heroState.isClosing &&
                 dragDismissProgress <= 0.02f &&
                 heroState.predictiveBackProgress.value <= 0.02f
@@ -870,7 +821,7 @@ fun MediaViewerScreen(
                     !heroState.enterReady -> 0f
                     else -> {
                         val enterFade = if (heroState.isEnterAnimating) {
-                            (heroState.enterProgress.value / 0.72f).coerceIn(0f, 1f)
+                            heroState.enterProgress.value.coerceIn(0f, 1f)
                         } else {
                             1f
                         }
@@ -1011,7 +962,7 @@ fun MediaViewerScreen(
 
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = if (heroState.isEnterAnimating) 0 else 1,
+                beyondViewportPageCount = 1,
                 userScrollEnabled = !heroState.isClosing,
                 key = { page -> state.items.getOrNull(page)?.id ?: (-page.toLong() - 1L) },
                 modifier = Modifier.fillMaxSize(),

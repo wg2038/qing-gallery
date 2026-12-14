@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -57,11 +58,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -69,17 +68,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
-import io.github.wg2038.qinggallery.data.media.ScrollThrottleMath
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
@@ -124,24 +120,17 @@ fun AlbumDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // Drive header count and grid entrance from one unified M3E emphasized-decelerate timeline so
-    // the folder contents glide and scale softly into place alongside the route transition.
+    // Fade the grid & count gently once loaded instead of running a second conflicting
+    // scale/Y-slide inside the NavHost forward push.
     val contentRevealAlpha by animateFloatAsState(
         targetValue = if (state.hasLoaded) 1f else 0f,
-        animationSpec = tween(durationMillis = 180, easing = LinearOutSlowInEasing),
+        animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
         label = "album_detail_content_alpha",
     )
-    val contentSpatialProgress by animateFloatAsState(
-        targetValue = if (state.hasLoaded) 1f else 0f,
-        animationSpec = QingMotionTokens.navForwardEnterSpatial(),
-        label = "album_detail_content_spatial",
-    )
-    val contentEntranceOffsetPx = with(density) { 16.dp.toPx() }
     val configuration = LocalConfiguration.current
     val todayLabel = stringResource(R.string.timeline_today)
     val yesterdayLabel = stringResource(R.string.timeline_yesterday)
@@ -159,12 +148,6 @@ fun AlbumDetailScreen(
     val throttleController = LocalScrollThrottleController.current
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
-
-    // The route is revealed with a slide/scale/fade transition; staggering the first thumbnail
-    // cache misses keeps the decode burst from landing inside those frames.
-    LaunchedEffect(throttleController) {
-        throttleController?.holdThumbnailBurst(ScrollThrottleMath.ROUTE_ENTRY_DELAY_MILLIS)
-    }
 
     var pendingWrite by rememberSaveable(saver = PendingDetailWriteSaver) {
         mutableStateOf<PendingDetailWrite?>(null)
@@ -269,7 +252,8 @@ fun AlbumDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .heightIn(min = 68.dp)
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onNavigateBack) {
@@ -336,7 +320,6 @@ fun AlbumDetailScreen(
                             .padding(innerPadding)
                             .graphicsLayer {
                                 alpha = contentRevealAlpha
-                                translationY = (1f - contentSpatialProgress) * contentEntranceOffsetPx
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -358,11 +341,6 @@ fun AlbumDetailScreen(
                             .fillMaxSize()
                             .graphicsLayer {
                                 alpha = contentRevealAlpha
-                                val scale = lerp(QingMotionTokens.NAV_FORWARD_ENTER_SCALE, 1f, contentSpatialProgress)
-                                scaleX = scale
-                                scaleY = scale
-                                transformOrigin = TransformOrigin(0.5f, 0.2f)
-                                translationY = (1f - contentSpatialProgress) * contentEntranceOffsetPx
                             },
                     ) {
                         LazyVerticalGrid(
