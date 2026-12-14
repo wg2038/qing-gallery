@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.provider.MediaStore
 import android.util.Log
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -112,6 +113,9 @@ class QingAppContainer internal constructor(
             preferencesRepository = preferencesRepository,
             dispatchers = dispatchers,
             canBrowseLibrary = { MediaPermissionChecker.readSnapshot(appContext).canBrowseLibrary },
+            mediaStoreGenerationProvider = {
+                runCatching { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+            },
         )
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {

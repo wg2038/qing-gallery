@@ -37,6 +37,8 @@ import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
 
 /**
@@ -83,12 +85,31 @@ fun CityPlacesListView(
                             .clip(QingShapeTokens.ThumbnailChip)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
-                        val request = remember(group.coverItem.contentUri) {
+                        val coverItem = group.coverItem
+                        val cacheKey = mediaThumbnailCacheKey(
+                            mediaId = coverItem.id,
+                            dateModifiedSeconds = coverItem.dateModifiedSeconds,
+                            targetPx = 240,
+                            mediaType = coverItem.mediaType,
+                        )
+                        val request = remember(cacheKey, coverItem.contentUri) {
                             ImageRequest.Builder(context)
-                                .data(group.coverItem.contentUri)
+                                .data(
+                                    MediaThumbnailModel(
+                                        mediaId = coverItem.id,
+                                        contentUri = coverItem.contentUri,
+                                        mediaType = coverItem.mediaType,
+                                        dateModifiedSeconds = coverItem.dateModifiedSeconds,
+                                        targetPx = 240,
+                                        width = coverItem.width,
+                                        height = coverItem.height,
+                                    ),
+                                )
+                                .size(240, 240)
                                 .precision(Precision.INEXACT)
-                                .crossfade(true)
-                                .size(240)
+                                .memoryCacheKey(cacheKey)
+                                .diskCacheKey(cacheKey)
+                                .crossfade(false)
                                 .build()
                         }
                         AsyncImage(

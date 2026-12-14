@@ -141,48 +141,49 @@ interface MediaDao {
     @Query(
         """
         SELECT
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND isFavorite = 1) AS favoritesCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND isFavorite = 1 ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS favoritesCover,
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 1) AS trashCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS trashCover,
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND mediaType = 'VIDEO') AS videosCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND mediaType = 'VIDEO' ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS videosCover,
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 1 THEN 1 ELSE 0 END), 0) AS trashCount,
+            substr(MAX(CASE WHEN isTrashed = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
-            )) AS screenshotsCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+            ) THEN 1 ELSE 0 END), 0) AS screenshotsCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
-            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS screenshotsCover,
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+            ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS screenshotsCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
-            )) AS gifsCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+            ) THEN 1 ELSE 0 END), 0) AS gifsCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
-            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS gifsCover,
-            (SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND (
+            ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS gifsCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
                 OR bucketName LIKE '%下载%'
                 OR bucketName LIKE '%下載%'
-            )) AS downloadsCount,
-            (SELECT contentUri FROM media_items WHERE isTrashed = 0 AND (
+            ) THEN 1 ELSE 0 END), 0) AS downloadsCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
                 OR bucketName LIKE '%下载%'
                 OR bucketName LIKE '%下載%'
-            ) ORDER BY effectiveDateMillis DESC, id DESC LIMIT 1) AS downloadsCover
+            ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS downloadsCover
+        FROM media_items
         """,
     )
     fun observeQuickCollectionSummary(): Flow<QuickCollectionSummaryRow>

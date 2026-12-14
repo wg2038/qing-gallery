@@ -84,6 +84,9 @@ interface MediaRepository {
 
     suspend fun syncWithMediaStore(forceFullScan: Boolean = false)
 
+    /** Clears any cached MediaStore generation so the next sync scans even without OS DB changes. */
+    fun invalidateSyncGenerationCache() {}
+
     suspend fun applyFavoriteState(ids: List<Long>, isFavorite: Boolean)
 
     suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean)

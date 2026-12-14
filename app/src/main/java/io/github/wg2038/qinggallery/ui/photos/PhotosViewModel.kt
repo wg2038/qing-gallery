@@ -251,6 +251,13 @@ class PhotosViewModel internal constructor(
                 }
             }
 
+            PhotosIntent.ForceSyncRequested -> {
+                viewModelScope.launch {
+                    mediaRepository.invalidateSyncGenerationCache()
+                    performSync()
+                }
+            }
+
             is PhotosIntent.RefreshDateFormatter -> {
                 dateFormatterSpec.value = LocaleFormatterSpec(
                     todayLabel = intent.todayLabel,

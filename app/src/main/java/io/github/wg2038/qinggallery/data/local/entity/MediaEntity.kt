@@ -14,6 +14,8 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
         Index(value = ["isTrashed", "effectiveDateMillis"]),
         Index(value = ["isFavorite", "isTrashed"]),
         Index(value = ["mediaType", "isTrashed"]),
+        Index(value = ["bucketId", "isTrashed", "effectiveDateMillis"]),
+        Index(value = ["isTrashed", "geocodeStatus"]),
     ],
 )
 data class MediaEntity(

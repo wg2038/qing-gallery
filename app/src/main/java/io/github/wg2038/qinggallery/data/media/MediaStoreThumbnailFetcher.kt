@@ -152,11 +152,21 @@ class MediaStoreThumbnailFetcher(
         try {
             val file = snapshot.data.toFile()
             if (file.length() <= 0L) return@withContext null
-            val decodeOptions = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
+            // Decode directly to a hardware buffer on device to skip the software-to-GPU upload;
+            // cached bitmaps are read-only at this point so pixel mutability is unnecessary.
+            // Fall back to BitmapFactory if hardware decoding fails (e.g., Robolectric/unsupported formats).
+            try {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_HARDWARE
+                    decoder.isMutableRequired = false
+                }
+            } catch (_: Throwable) {
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inScaled = false
+                }
+                BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
             }
-            BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
         } catch (_: IOException) {
             null
         } catch (_: RuntimeException) {

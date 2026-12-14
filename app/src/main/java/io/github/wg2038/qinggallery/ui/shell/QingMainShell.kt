@@ -280,7 +280,7 @@ fun QingMainShell(
             }
             permissionSnapshot = refreshed
             if (refreshed.canBrowseLibrary) {
-                photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                photosViewModel.onIntent(PhotosIntent.ForceSyncRequested)
             }
         }
     }
@@ -296,7 +296,7 @@ fun QingMainShell(
             permissionSnapshot = refreshed
             if (refreshed.canBrowseLibrary) {
                 lastResumeSyncElapsedMs = SystemClock.elapsedRealtime()
-                photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                photosViewModel.onIntent(PhotosIntent.ForceSyncRequested)
             }
         }
     }
@@ -328,7 +328,12 @@ fun QingMainShell(
                         )
                 ) {
                     lastResumeSyncElapsedMs = now
-                    photosViewModel.onIntent(PhotosIntent.SyncRequested)
+                    val intent = if (refreshed.accessLevel != previousLevel) {
+                        PhotosIntent.ForceSyncRequested
+                    } else {
+                        PhotosIntent.SyncRequested
+                    }
+                    photosViewModel.onIntent(intent)
                 }
             }
         }

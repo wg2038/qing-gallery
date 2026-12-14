@@ -3,7 +3,6 @@
 package io.github.wg2038.qinggallery.ui.photos.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -159,17 +158,15 @@ fun MediaGridTile(
     }
 
     val tileSelected = isSelectionMode && isSelected
-    val tileScale by animateFloatAsState(
-        targetValue = if (tileSelected) 0.88f else 1f,
+    // Drive scale and corner radius from a single spring animation state to halve per-tile
+    // Animatable allocations and frame-tick updates during multi-select transitions.
+    val selectionProgress by animateFloatAsState(
+        targetValue = if (tileSelected) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "tile_select_scale",
+        label = "tile_selection_progress",
     )
-    val tileCornerDp by animateDpAsState(
-        targetValue = if (tileSelected) 16.dp else 0.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "tile_select_corner",
-    )
-    val density = LocalDensity.current
+    val tileScale = 1f - 0.12f * selectionProgress
+    val cornerMaxPx = with(LocalDensity.current) { 16.dp.toPx() }
     // Keep the graphicsLayer chain constant across selection toggles so exiting selection mode
     // springs smoothly back to full scale without tearing down the layer node in one frame.
     val tileTransformModifier = Modifier
@@ -177,7 +174,7 @@ fun MediaGridTile(
         .graphicsLayer {
             scaleX = tileScale
             scaleY = tileScale
-            val radiusPx = with(density) { tileCornerDp.toPx() }
+            val radiusPx = cornerMaxPx * selectionProgress
             if (radiusPx > 0.5f) {
                 shape = RoundedCornerShape(radiusPx)
                 clip = true

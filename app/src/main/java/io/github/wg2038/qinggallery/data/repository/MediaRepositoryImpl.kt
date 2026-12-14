@@ -45,10 +45,14 @@ class MediaRepositoryImpl(
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val canBrowseLibrary: () -> Boolean = { true },
+    private val mediaStoreGenerationProvider: (() -> Long?)? = null,
 ) : MediaRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
     private val syncMutex = Mutex()
+
+    @Volatile
+    private var lastSyncedGeneration: Long? = null
 
     private val _scanState = MutableStateFlow(MediaScanState())
     override val scanState: StateFlow<MediaScanState> = _scanState.asStateFlow()
@@ -226,12 +230,22 @@ class MediaRepositoryImpl(
         }
     }
 
+    override fun invalidateSyncGenerationCache() {
+        lastSyncedGeneration = null
+    }
+
     override suspend fun syncWithMediaStore(forceFullScan: Boolean) {
         withContext(dispatchers.io) {
             syncMutex.withLock {
                 // Without the media grant a query can return zero rows; diffing
                 // that as a full snapshot would wipe the local Room cache.
                 if (!canBrowseLibrary()) {
+                    lastSyncedGeneration = null
+                    _scanState.update { it.copy(isScanning = false) }
+                    return@withLock
+                }
+                val currentGeneration = mediaStoreGenerationProvider?.invoke()
+                if (!forceFullScan && currentGeneration != null && currentGeneration == lastSyncedGeneration) {
                     _scanState.update { it.copy(isScanning = false) }
                     return@withLock
                 }
@@ -271,6 +285,7 @@ class MediaRepositoryImpl(
                             nowMillis = now,
                         )
                     }
+                    lastSyncedGeneration = currentGeneration
                     val activeCount = mediaDao.countActiveMedia()
                     _scanState.value = MediaScanState(
                         isScanning = false,

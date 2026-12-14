@@ -112,6 +112,27 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v8 adds composite indices for fast per-bucket date sorting and background geocode queue
+     * lookups without touching any table rows.
+     */
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS `index_media_items_bucketId_isTrashed_effectiveDateMillis`
+                ON `media_items` (`bucketId`, `isTrashed`, `effectiveDateMillis`)
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS `index_media_items_isTrashed_geocodeStatus`
+                ON `media_items` (`isTrashed`, `geocodeStatus`)
+                """.trimIndent(),
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -119,5 +140,6 @@ object QingMigrations {
         MIGRATION_4_5,
         MIGRATION_5_6,
         MIGRATION_6_7,
+        MIGRATION_7_8,
     )
 }

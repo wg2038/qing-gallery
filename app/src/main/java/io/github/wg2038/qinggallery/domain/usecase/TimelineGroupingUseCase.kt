@@ -142,70 +142,74 @@ class TimelineGroupingUseCase {
 
         val groupByMonth = densityMode == GridDensityMode.MONTHLY_5
 
-        if (groupByMonth) {
-            val grouped = sorted.groupBy { item ->
-                val date = Instant.ofEpochMilli(item.effectiveDateMillis)
-                    .atZone(zoneId)
-                    .toLocalDate()
-                YearMonth.from(date)
-            }
-            for ((month, groupItems) in grouped) {
-                val groupKey = "month_${month.year}_${month.monthValue}"
-                val title = formatter.formatMonthHeader(month, today)
-                val firstDate = month.atDay(1)
-                val headerIndex = entries.size
-                entries += TimelineEntry.DateHeader(
-                    stableKey = groupKey,
-                    title = title,
-                    itemIds = groupItems.map { it.id },
-                    itemCount = groupItems.size,
-                    dateEpochDay = firstDate.toEpochDay(),
-                )
-                sections += FastScrollSection(
-                    entryIndex = headerIndex,
-                    label = title,
-                    itemCountInSection = groupItems.size,
-                )
-                for (item in groupItems) {
-                    entryIndexById[item.id] = entries.size
-                    entries += TimelineEntry.MediaTile(
-                        stableKey = "media_${item.id}",
-                        media = item,
-                        groupKey = groupKey,
-                    )
-                }
-            }
-        } else {
-            val grouped = sorted.groupBy { item ->
-                Instant.ofEpochMilli(item.effectiveDateMillis)
-                    .atZone(zoneId)
-                    .toLocalDate()
-            }
-            for ((date, groupItems) in grouped) {
-                val groupKey = "day_${date.toEpochDay()}"
-                val headerIndex = entries.size
-                entries += TimelineEntry.DateHeader(
-                    stableKey = groupKey,
-                    title = formatter.formatDayHeader(date, today),
-                    itemIds = groupItems.map { it.id },
-                    itemCount = groupItems.size,
-                    dateEpochDay = date.toEpochDay(),
-                )
-                sections += FastScrollSection(
-                    entryIndex = headerIndex,
-                    label = formatter.formatFastScrollBubble(date, today),
-                    itemCountInSection = groupItems.size,
-                )
-                for (item in groupItems) {
-                    entryIndexById[item.id] = entries.size
-                    entries += TimelineEntry.MediaTile(
-                        stableKey = "media_${item.id}",
-                        media = item,
-                        groupKey = groupKey,
-                    )
-                }
-            }
+        var bucketStartMillis = Long.MAX_VALUE
+        var bucketEndMillis = Long.MIN_VALUE
+        var currentGroupKey = ""
+        var currentHeaderTitle = ""
+        var currentBubbleLabel = ""
+        var currentEpochDay = 0L
+        var currentHeaderIndex = -1
+        var currentItemIds = ArrayList<Long>()
+
+        fun flushCurrentSection() {
+            if (currentHeaderIndex < 0) return
+            entries[currentHeaderIndex] = TimelineEntry.DateHeader(
+                stableKey = currentGroupKey,
+                title = currentHeaderTitle,
+                itemIds = currentItemIds,
+                itemCount = currentItemIds.size,
+                dateEpochDay = currentEpochDay,
+            )
+            sections += FastScrollSection(
+                entryIndex = currentHeaderIndex,
+                label = currentBubbleLabel,
+                itemCountInSection = currentItemIds.size,
+            )
         }
+
+        // Items are already descending by effectiveDateMillis, so checking the active day/month
+        // epoch window avoids allocating Instant/ZonedDateTime/LocalDate and a HashMap per item.
+        for (item in sorted) {
+            val ms = item.effectiveDateMillis
+            if (ms < bucketStartMillis || ms >= bucketEndMillis) {
+                flushCurrentSection()
+                val date = Instant.ofEpochMilli(ms).atZone(zoneId).toLocalDate()
+                if (groupByMonth) {
+                    val month = YearMonth.from(date)
+                    val firstDay = month.atDay(1)
+                    bucketStartMillis = firstDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    bucketEndMillis = firstDay.plusMonths(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    currentGroupKey = "month_${month.year}_${month.monthValue}"
+                    currentHeaderTitle = formatter.formatMonthHeader(month, today)
+                    currentBubbleLabel = currentHeaderTitle
+                    currentEpochDay = firstDay.toEpochDay()
+                } else {
+                    bucketStartMillis = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    bucketEndMillis = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    currentGroupKey = "day_${date.toEpochDay()}"
+                    currentHeaderTitle = formatter.formatDayHeader(date, today)
+                    currentBubbleLabel = formatter.formatFastScrollBubble(date, today)
+                    currentEpochDay = date.toEpochDay()
+                }
+                currentItemIds = ArrayList()
+                currentHeaderIndex = entries.size
+                entries += TimelineEntry.DateHeader(
+                    stableKey = currentGroupKey,
+                    title = currentHeaderTitle,
+                    itemIds = emptyList(),
+                    itemCount = 0,
+                    dateEpochDay = currentEpochDay,
+                )
+            }
+            currentItemIds += item.id
+            entryIndexById[item.id] = entries.size
+            entries += TimelineEntry.MediaTile(
+                stableKey = "media_${item.id}",
+                media = item,
+                groupKey = currentGroupKey,
+            )
+        }
+        flushCurrentSection()
 
         return TimelineFeed(
             entries = entries,
@@ -240,26 +244,31 @@ class TimelineGroupingUseCase {
         if (items.size < 2) return emptyList()
 
         val sections = ArrayList<FastScrollSection>()
+        var dayStartMillis = Long.MAX_VALUE
+        var dayEndMillis = Long.MIN_VALUE
         var sectionDate: LocalDate? = null
         var sectionStartIndex = 0
         var sectionItemCount = 0
 
         items.forEachIndexed { index, item ->
-            val date = Instant.ofEpochMilli(item.effectiveDateMillis)
-                .atZone(zoneId)
-                .toLocalDate()
-            if (date != sectionDate) {
-                val previous = sectionDate
-                if (previous != null) {
-                    sections += FastScrollSection(
-                        entryIndex = sectionStartIndex,
-                        label = formatter.formatFastScrollBubble(previous, today),
-                        itemCountInSection = sectionItemCount,
-                    )
+            val ms = item.effectiveDateMillis
+            if (ms < dayStartMillis || ms >= dayEndMillis) {
+                val date = Instant.ofEpochMilli(ms).atZone(zoneId).toLocalDate()
+                dayStartMillis = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                dayEndMillis = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                if (date != sectionDate) {
+                    val previous = sectionDate
+                    if (previous != null) {
+                        sections += FastScrollSection(
+                            entryIndex = sectionStartIndex,
+                            label = formatter.formatFastScrollBubble(previous, today),
+                            itemCountInSection = sectionItemCount,
+                        )
+                    }
+                    sectionDate = date
+                    sectionStartIndex = index
+                    sectionItemCount = 0
                 }
-                sectionDate = date
-                sectionStartIndex = index
-                sectionItemCount = 0
             }
             sectionItemCount++
         }

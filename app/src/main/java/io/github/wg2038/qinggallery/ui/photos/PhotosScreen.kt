@@ -238,11 +238,13 @@ fun PhotosScreen(
         if (selected.isEmpty()) {
             onSelectionModeChanged(0, false)
         } else {
-            val allFav = state.timelineFeed.entries
-                .asSequence()
-                .filterIsInstance<TimelineEntry.MediaTile>()
-                .filter { it.media.id in selected }
-                .all { it.media.isFavorite }
+            val entries = state.timelineFeed.entries
+            val indexById = state.timelineFeed.entryIndexById
+            val allFav = selected.all { id ->
+                val idx = indexById[id] ?: return@all true
+                val tile = entries.getOrNull(idx) as? TimelineEntry.MediaTile
+                tile?.media?.isFavorite ?: true
+            }
             onSelectionModeChanged(selected.size, allFav)
         }
     }
@@ -310,7 +312,7 @@ fun PhotosScreen(
                     showPartialBanner = showPartialAccessBanner,
                     onRequestMorePartialAccess = onRequestMorePartialAccess,
                     isSyncing = state.isSyncing,
-                    onRescanClick = { viewModel.onIntent(PhotosIntent.SyncRequested) },
+                    onRescanClick = { viewModel.onIntent(PhotosIntent.ForceSyncRequested) },
                 )
             }
 

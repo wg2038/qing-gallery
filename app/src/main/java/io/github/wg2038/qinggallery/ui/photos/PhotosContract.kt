@@ -40,6 +40,7 @@ data class PhotosUiState(
  */
 sealed interface PhotosIntent : UiIntent {
     data object SyncRequested : PhotosIntent
+    data object ForceSyncRequested : PhotosIntent
     data class RefreshDateFormatter(
         val todayLabel: String,
         val yesterdayLabel: String,
