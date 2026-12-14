@@ -11,25 +11,27 @@ import org.junit.Test
 class MediaPermissionEvaluatorTest {
 
     @Test
-    fun `android 13 requests only images and video permissions`() {
+    fun `android 13 requests images, video, and media location permissions`() {
         val required = MediaPermissionEvaluator.requiredPermissionsForSdk(Build.VERSION_CODES.TIRAMISU)
         assertArrayEquals(
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
             ),
             required,
         )
     }
 
     @Test
-    fun `android 14 plus includes partial user selected permission`() {
+    fun `android 14 plus includes partial user selected and media location permissions`() {
         val required = MediaPermissionEvaluator.requiredPermissionsForSdk(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         assertArrayEquals(
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
             ),
             required,
         )

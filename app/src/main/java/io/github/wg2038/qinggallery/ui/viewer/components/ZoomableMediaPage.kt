@@ -858,7 +858,9 @@ fun ZoomableMediaPage(
                                 mediaHeight = resolvedMediaH,
                             ).toComposeRect()
                             val clipRect = lerp(src, fitted, p)
-                            val cornerPx = lerp(4.dp.toPx(), 0f, p.coerceIn(0f, 1f))
+                            val clampedP = p.coerceIn(0f, 1f)
+                            val arc = (clampedP * (1f - clampedP) * 4f).coerceIn(0f, 1f)
+                            val cornerPx = lerp(4.dp.toPx(), 0f, clampedP) + 12.dp.toPx() * arc
                             if (clipRect.width > 0.5f && clipRect.height > 0.5f) {
                                 shape = HeroClipShape(
                                     left = clipRect.left,
@@ -1046,6 +1048,7 @@ fun ZoomableMediaPage(
                     )
                     if (isActivePage &&
                         !effectiveClosing &&
+                        heroTransition?.isEnterAnimating != true &&
                         !(isMotionPlaying && motionPreviewFile != null) &&
                         media.mediaType == MediaType.IMAGE &&
                         !media.isAnimatedOrGif &&

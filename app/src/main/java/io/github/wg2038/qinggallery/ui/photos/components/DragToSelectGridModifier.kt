@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -219,67 +218,93 @@ fun Modifier.dragToSelectTimeline(
         }
 
         try {
-            detectDragGesturesAfterLongPress(
-            onDragStart = { startOffset ->
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val deadlineMs = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+                var currentPos = down.position
+                var cancelledBeforeLongPress = false
+
+                while (true) {
+                    val remainingMs = deadlineMs - SystemClock.uptimeMillis()
+                    if (remainingMs <= 0L) break
+                    val event = withTimeoutOrNull(remainingMs) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                    } ?: break
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.size != 1 || pressed.first().id != down.id) {
+                        cancelledBeforeLongPress = true
+                        break
+                    }
+                    val change = pressed.first()
+                    if (change.isConsumed) {
+                        cancelledBeforeLongPress = true
+                        break
+                    }
+                    currentPos = change.position
+                    if ((currentPos - down.position).getDistance() > viewConfiguration.touchSlop) {
+                        cancelledBeforeLongPress = true
+                        break
+                    }
+                }
+
+                if (cancelledBeforeLongPress) return@awaitEachGesture
+
                 val hitIdx = hitTestMediaEntryIndex(
                     gridState = gridState,
                     entries = latestEntries,
                     gridIndexOffset = latestOffset,
-                    position = startOffset,
-                )
-                if (hitIdx != null) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    anchorEntryIndex = hitIdx
-                    baselineSelection = latestSelected
-                    lastPointerX = startOffset.x
-                    lastPointerY = startOffset.y
-                    val initialId = (latestEntries[hitIdx] as TimelineEntry.MediaTile).media.id
-                    latestApply(listOf(initialId), baselineSelection)
-                } else {
-                    anchorEntryIndex = null
-                }
-            },
-            onDrag = { change, _ ->
-                if (anchorEntryIndex == null) return@detectDragGesturesAfterLongPress
-                change.consume()
-                lastPointerX = change.position.x
-                lastPointerY = change.position.y
-                updateSelectionAt(change.position)
+                    position = currentPos,
+                ) ?: return@awaitEachGesture
 
-                val viewportHeight = gridState.layoutInfo.viewportSize.height.toFloat()
-                autoScrollSpeed = computeDragAutoScrollSpeed(
-                    pointerY = change.position.y,
-                    viewportHeight = viewportHeight,
-                    edgeZonePx = 56.dp.toPx(),
-                    maxSpeedPx = 10.dp.toPx(),
-                )
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                anchorEntryIndex = hitIdx
+                baselineSelection = latestSelected
+                lastPointerX = currentPos.x
+                lastPointerY = currentPos.y
+                val initialId = (latestEntries[hitIdx] as TimelineEntry.MediaTile).media.id
+                latestApply(listOf(initialId), baselineSelection)
 
-                if (autoScrollSpeed != 0f && autoScrollJob == null) {
-                    autoScrollJob = coroutineScope.launch {
-                        while (isActive && autoScrollSpeed != 0f) {
-                            gridState.scrollBy(autoScrollSpeed)
-                            updateSelectionAt(Offset(lastPointerX, lastPointerY))
-                            delay(16L)
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    // Consume every change on Initial pass — including the final UP event — so
+                    // child MediaGridTile.clickable never fires a click when the user lifts after
+                    // a stationary long press.
+                    event.changes.forEach { it.consume() }
+                    val activeChange = event.changes.firstOrNull { it.id == down.id && it.pressed }
+                        ?: event.changes.firstOrNull { it.pressed }
+                        ?: break
+
+                    lastPointerX = activeChange.position.x
+                    lastPointerY = activeChange.position.y
+                    updateSelectionAt(activeChange.position)
+
+                    val viewportHeight = gridState.layoutInfo.viewportSize.height.toFloat()
+                    autoScrollSpeed = computeDragAutoScrollSpeed(
+                        pointerY = activeChange.position.y,
+                        viewportHeight = viewportHeight,
+                        edgeZonePx = 56.dp.toPx(),
+                        maxSpeedPx = 10.dp.toPx(),
+                    )
+
+                    if (autoScrollSpeed != 0f && autoScrollJob == null) {
+                        autoScrollJob = coroutineScope.launch {
+                            while (isActive && autoScrollSpeed != 0f) {
+                                gridState.scrollBy(autoScrollSpeed)
+                                updateSelectionAt(Offset(lastPointerX, lastPointerY))
+                                delay(16L)
+                            }
                         }
+                    } else if (autoScrollSpeed == 0f) {
+                        autoScrollJob?.cancel()
+                        autoScrollJob = null
                     }
-                } else if (autoScrollSpeed == 0f) {
-                    autoScrollJob?.cancel()
-                    autoScrollJob = null
                 }
-            },
-            onDragEnd = {
+
                 anchorEntryIndex = null
                 autoScrollSpeed = 0f
                 autoScrollJob?.cancel()
                 autoScrollJob = null
-            },
-            onDragCancel = {
-                anchorEntryIndex = null
-                autoScrollSpeed = 0f
-                autoScrollJob?.cancel()
-                autoScrollJob = null
-            },
-            )
+            }
         } finally {
             // The grid left composition mid-gesture: stop the 16ms auto-scroll
             // loop instead of leaking it against a stale grid state.

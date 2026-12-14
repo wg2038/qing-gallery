@@ -2,10 +2,17 @@
 
 package io.github.wg2038.qinggallery.ui.photos.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -15,7 +22,9 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +56,8 @@ fun SelectionTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .height(68.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClearSelection) {
@@ -125,21 +135,33 @@ private fun SelectionToolbarAction(
     isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val spatialSpec = MotionScheme.expressive().fastSpatialSpec<Float>()
+    val effectsSpec = MotionScheme.expressive().fastEffectsSpec<Float>()
     IconButton(
         onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
         modifier = Modifier
             .size(48.dp)
             .heightIn(min = 48.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (isDestructive) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurface
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (fadeIn(effectsSpec) + scaleIn(initialScale = 0.72f, animationSpec = spatialSpec)) togetherWith
+                    (fadeOut(effectsSpec) + scaleOut(targetScale = 0.72f, animationSpec = spatialSpec))
             },
-            modifier = Modifier.size(24.dp),
-        )
+            label = "selection_action_icon",
+        ) { targetIcon ->
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = label,
+                tint = if (isDestructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }

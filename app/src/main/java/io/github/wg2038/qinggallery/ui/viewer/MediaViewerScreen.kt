@@ -108,6 +108,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -567,7 +568,7 @@ fun MediaViewerScreen(
                 try {
                     heroState.enterProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = QingMotionTokens.heroEnterSpec(),
+                        animationSpec = QingMotionTokens.heroEnterSpring(),
                     )
                 } finally {
                     heroState.isEnterAnimating = false
@@ -826,10 +827,23 @@ fun MediaViewerScreen(
         }
     }
 
+    var enterChromeReady by remember(state.initialMediaId, skipEnterOnMount) {
+        mutableStateOf(skipEnterOnMount)
+    }
+    LaunchedEffect(heroState.enterReady, skipEnterOnMount) {
+        if (heroState.enterReady && !enterChromeReady) {
+            if (!skipEnterOnMount) {
+                delay(75L)
+            }
+            enterChromeReady = true
+        }
+    }
+
     val chromeVisible by remember {
         derivedStateOf {
             state.showChrome &&
                 heroState.enterReady &&
+                enterChromeReady &&
                 !heroState.isClosing &&
                 dragDismissProgress <= 0.02f &&
                 heroState.predictiveBackProgress.value <= 0.02f
@@ -856,7 +870,7 @@ fun MediaViewerScreen(
                     !heroState.enterReady -> 0f
                     else -> {
                         val enterFade = if (heroState.isEnterAnimating) {
-                            heroState.enterProgress.value.coerceIn(0f, 1f)
+                            (heroState.enterProgress.value / 0.72f).coerceIn(0f, 1f)
                         } else {
                             1f
                         }
@@ -997,7 +1011,7 @@ fun MediaViewerScreen(
 
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
+                beyondViewportPageCount = if (heroState.isEnterAnimating) 0 else 1,
                 userScrollEnabled = !heroState.isClosing,
                 key = { page -> state.items.getOrNull(page)?.id ?: (-page.toLong() - 1L) },
                 modifier = Modifier.fillMaxSize(),
@@ -1059,17 +1073,14 @@ fun MediaViewerScreen(
         }
 
         if (!heroState.isClosing) {
-            // The chrome rides the same fixed-length emphasized-decelerate as the image expansion, so
-            // the whole entrance ends on one crisp beat instead of a spring still crawling after the
-            // hero has landed.
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
-                    animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
+                enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
+                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
                     initialOffsetY = { -it / 2 },
                 ),
                 exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                    animationSpec = MotionScheme.expressive().fastSpatialSpec(),
                     targetOffsetY = { -it / 2 },
                 ),
                 modifier = Modifier

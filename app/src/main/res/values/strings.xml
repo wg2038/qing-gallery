@@ -212,13 +212,9 @@
 
     <string name="map_places_title">Places</string>
     <string name="search_open_places_map">All places</string>
-    <string name="map_rescan_locations">Scan location info</string>
-    <string name="map_scanning_locations">Scanning location info…</string>
     <string name="map_unknown_city">Pinned Coordinates</string>
-    <string name="map_location_perm_title">Enable exact photo GPS reading</string>
-    <string name="map_location_perm_cta">Allow</string>
     <string name="map_empty_title">No geotagged photos yet</string>
-    <string name="map_empty_desc">Tap Scan to read GPS coordinates from your local photos and videos.</string>
+    <string name="map_empty_desc">Photos and videos with GPS coordinates will appear here automatically.</string>
     <plurals name="map_geotagged_summary">
         <item quantity="one">%1$d photo · %2$d place</item>
         <item quantity="other">%1$d photos · %2$d places</item>
@@ -269,10 +265,6 @@
     <string name="editor_adj_warmth">Warmth</string>
     <string name="editor_adj_sharpness">Sharpness</string>
     <string name="editor_filter_original">Original</string>
-    <string name="editor_filter_category_all">All</string>
-    <string name="editor_filter_category_optical">Master Optics</string>
-    <string name="editor_filter_category_film">Film</string>
-    <string name="editor_filter_category_classic">Classic</string>
     <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·Classic</string>
     <string name="editor_filter_l_vivid">L·Vivid</string>

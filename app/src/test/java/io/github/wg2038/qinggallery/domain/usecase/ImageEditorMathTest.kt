@@ -325,39 +325,11 @@ class ImageEditorMathTest {
     }
 
     @Test
-    fun `new master optic and film presets are categorized and non identity`() {
-        val master = ImageEditorMath.presetsForCategory(EditorFilterCategory.OPTICAL)
-        assertEquals(
-            listOf(
-                EditorFilterPreset.ORIGINAL,
-                EditorFilterPreset.L_CLASSIC,
-                EditorFilterPreset.L_VIVID,
-                EditorFilterPreset.L_MONOCHROM,
-                EditorFilterPreset.H_NATURAL,
-                EditorFilterPreset.H_XPAN,
-                EditorFilterPreset.Z_NATURAL,
-                EditorFilterPreset.Z_TEXTURED,
-            ),
-            master,
-        )
-        val film = ImageEditorMath.presetsForCategory(EditorFilterCategory.FILM)
-        // Original stays available in every sub-category as the no-filter escape hatch.
-        assertEquals(EditorFilterPreset.ORIGINAL, film.first())
-        assertEquals(4, film.size)
-        assertTrue(EditorFilterPreset.FILM_SLIDE_CLASSIC in film)
-        assertTrue(EditorFilterPreset.FILM_PORTRAIT_NEGATIVE in film)
-        assertTrue(EditorFilterPreset.FILM_STREET_CHROME in film)
-
-        val classic = ImageEditorMath.presetsForCategory(EditorFilterCategory.CLASSIC)
-        assertTrue(EditorFilterPreset.ORIGINAL in classic)
-        assertTrue(EditorFilterPreset.VIVID in classic)
-        assertTrue(EditorFilterPreset.NOIR_BW in classic)
-        assertEquals(
-            EditorFilterPreset.entries.size,
-            ImageEditorMath.presetsForCategory(EditorFilterCategory.ALL).size,
-        )
-        assertTrue(EditorFilterPreset.ORIGINAL.matchesCategory(EditorFilterCategory.ALL))
-        assertFalse(EditorFilterPreset.ORIGINAL.matchesCategory(EditorFilterCategory.OPTICAL))
+    fun `master optic, film, and classic presets are present and non identity`() {
+        assertEquals(EditorFilterPreset.ORIGINAL, EditorFilterPreset.entries.first())
+        assertTrue(EditorFilterPreset.L_CLASSIC.spec != null)
+        assertTrue(EditorFilterPreset.FILM_SLIDE_CLASSIC in EditorFilterPreset.entries)
+        assertTrue(EditorFilterPreset.NOIR_BW in EditorFilterPreset.entries)
 
         EditorFilterPreset.entries.filter { it != EditorFilterPreset.ORIGINAL }.forEach { preset ->
             assertFalse(

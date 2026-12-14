@@ -64,6 +64,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBa
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailScreen
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailViewModel
@@ -259,6 +260,7 @@ fun QingNavGraph(
                         onNavigateToGallery = {
                             permissionResyncToken++
                             hasCompletedOnboarding = true
+                            ReverseGeocodeWorker.enqueueIncremental(context.applicationContext)
                         },
                     )
                 }

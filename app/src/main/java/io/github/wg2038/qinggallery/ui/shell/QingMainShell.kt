@@ -2,6 +2,7 @@
 
 package io.github.wg2038.qinggallery.ui.shell
 
+import android.Manifest
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,11 +11,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -77,6 +82,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.albums.AlbumsTabScreen
@@ -173,6 +179,30 @@ fun QingMainShell(
     LaunchedEffect(permissionSnapshot.accessLevel) {
         if (shouldReturnToOnboarding(permissionSnapshot.accessLevel)) {
             onPermissionRevoked()
+        }
+    }
+
+    val mediaLocationSilentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            ReverseGeocodeWorker.enqueueIncremental(
+                context = context.applicationContext,
+                resetMissingGps = true,
+            )
+        }
+    }
+
+    // Covers upgrades from older builds that completed onboarding before ACCESS_MEDIA_LOCATION
+    // was bundled into the initial visual media request.
+    LaunchedEffect(permissionSnapshot.canBrowseLibrary) {
+        if (permissionSnapshot.canBrowseLibrary) {
+            val hasMediaLocation = withContext(Dispatchers.IO) {
+                MediaPermissionChecker.hasMediaLocationPermission(context)
+            }
+            if (!hasMediaLocation) {
+                mediaLocationSilentLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+            }
         }
     }
 
@@ -330,8 +360,10 @@ fun QingMainShell(
             AnimatedContent(
                 targetState = inSelectionMode,
                 transitionSpec = {
-                    fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
-                        fadeOut(MotionScheme.expressive().fastEffectsSpec())
+                    (
+                        fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
+                            fadeOut(MotionScheme.expressive().fastEffectsSpec())
+                    ) using SizeTransform(clip = false) { _, _ -> snap() }
                 },
                 label = "top_bar_transition",
             ) { selecting ->
@@ -510,54 +542,58 @@ private fun MainShellFloatingBottomBar(
     onTrashSelected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(MotionScheme.expressive().fastEffectsSpec()) + slideInVertically(
-            animationSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>(),
-            initialOffsetY = { it / 2 },
-        ),
-        exit = fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
-            animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-            targetOffsetY = { it },
-        ),
-        modifier = modifier,
+    val spatialEnterSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>()
+    val spatialScaleEnterSpec = MotionScheme.expressive().defaultSpatialSpec<Float>()
+    val spatialExitSpec = MotionScheme.expressive().fastSpatialSpec<IntOffset>()
+    val spatialScaleExitSpec = MotionScheme.expressive().fastSpatialSpec<Float>()
+    val effectsSpec = MotionScheme.expressive().fastEffectsSpec<Float>()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center,
+        AnimatedVisibility(
+            visible = visible && !inSelectionMode && !useNavigationRail,
+            enter = fadeIn(effectsSpec) +
+                slideInVertically(animationSpec = spatialEnterSpec, initialOffsetY = { it / 2 }) +
+                scaleIn(initialScale = 0.92f, animationSpec = spatialScaleEnterSpec),
+            exit = fadeOut(effectsSpec) +
+                slideOutVertically(animationSpec = spatialExitSpec, targetOffsetY = { it / 2 }) +
+                scaleOut(targetScale = 0.92f, animationSpec = spatialScaleExitSpec),
+            label = "bottom_nav_capsule",
         ) {
-            AnimatedContent(
-                targetState = inSelectionMode,
-                transitionSpec = {
-                    fadeIn(MotionScheme.expressive().fastEffectsSpec()) togetherWith
-                        fadeOut(MotionScheme.expressive().fastEffectsSpec())
-                },
-                label = "bottom_bar_mode",
-            ) { selecting ->
-                if (selecting) {
-                    SelectionFloatingActionBar(
-                        areAllSelectedFavorite = selectionAllFavorites,
-                        onShareClick = onShareSelected,
-                        onFavoriteClick = onFavoriteSelected,
-                        onTrashClick = onTrashSelected,
-                    )
-                } else if (!useNavigationRail) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        QingFloatingNavBar(
-                            selectedTab = selectedTab,
-                            onTabSelected = onTabSelected,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        QingFloatingSearchButton(onClick = onOpenSearch)
-                    }
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QingFloatingNavBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = onTabSelected,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                QingFloatingSearchButton(onClick = onOpenSearch)
             }
+        }
+
+        AnimatedVisibility(
+            visible = visible && inSelectionMode,
+            enter = fadeIn(effectsSpec) +
+                slideInVertically(animationSpec = spatialEnterSpec, initialOffsetY = { it / 2 }) +
+                scaleIn(initialScale = 0.86f, animationSpec = spatialScaleEnterSpec),
+            exit = fadeOut(effectsSpec) +
+                slideOutVertically(animationSpec = spatialExitSpec, targetOffsetY = { it / 2 }) +
+                scaleOut(targetScale = 0.86f, animationSpec = spatialScaleExitSpec),
+            label = "bottom_selection_bar",
+        ) {
+            SelectionFloatingActionBar(
+                areAllSelectedFavorite = selectionAllFavorites,
+                onShareClick = onShareSelected,
+                onFavoriteClick = onFavoriteSelected,
+                onTrashClick = onTrashSelected,
+            )
         }
     }
 }

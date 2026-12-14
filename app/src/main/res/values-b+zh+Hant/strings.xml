@@ -198,13 +198,9 @@
 
     <string name="map_places_title">地點</string>
     <string name="search_open_places_map">全部地點</string>
-    <string name="map_rescan_locations">掃描位置資訊</string>
-    <string name="map_scanning_locations">正在掃描位置資訊…</string>
     <string name="map_unknown_city">座標足跡點</string>
-    <string name="map_location_perm_title">開啟照片精準位置讀取</string>
-    <string name="map_location_perm_cta">授權</string>
     <string name="map_empty_title">尚無含地點的照片</string>
-    <string name="map_empty_desc">點選下方「掃描位置資訊」，從本機照片與影片中讀取位置資料。</string>
+    <string name="map_empty_desc">包含定位資訊的照片與影片會自動依城市整理顯示。</string>
     <plurals name="map_geotagged_summary">
         <item quantity="other">%1$d 張照片 · %2$d 個地點</item>
     </plurals>
@@ -247,10 +243,6 @@
     <string name="editor_adj_warmth">色溫</string>
     <string name="editor_adj_sharpness">銳利度</string>
     <string name="editor_filter_original">原圖</string>
-    <string name="editor_filter_category_all">全部</string>
-    <string name="editor_filter_category_optical">大師光學</string>
-    <string name="editor_filter_category_film">膠片</string>
-    <string name="editor_filter_category_classic">經典</string>
     <string name="editor_filter_intensity_value">%1$d/10</string>
     <string name="editor_filter_l_classic">L·經典</string>
     <string name="editor_filter_l_vivid">L·生動</string>

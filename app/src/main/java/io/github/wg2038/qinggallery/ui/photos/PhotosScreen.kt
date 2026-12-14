@@ -317,8 +317,7 @@ fun PhotosScreen(
             else -> {
                 val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val floatingNavInset = LocalQingNavigationBottomInset.current
-                val gridBottomPadding = navBottomPadding + floatingNavInset +
-                    if (state.isSelectionMode) 88.dp else 12.dp
+                val gridBottomPadding = navBottomPadding + floatingNavInset + 12.dp
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(displayedColumns),
                     state = gridState,

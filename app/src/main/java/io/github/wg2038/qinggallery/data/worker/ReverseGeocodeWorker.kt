@@ -26,11 +26,6 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import java.io.IOException
 import java.util.Locale
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -54,13 +49,18 @@ class ReverseGeocodeWorker(
         val app = applicationContext as? QingGalleryApp ?: return@withLock Result.failure()
         val mediaRepo = app.container.mediaRepository
 
+        val appLocale = applicationContext.resources.configuration.locales
+            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
+        val appLocaleTag = LocationNormalizer.localeTag(appLocale)
+
         if (inputData.getBoolean(KEY_RESET_MISSING_GPS, false)) {
             mediaRepo.resetMissingLocationFlags()
             mediaRepo.markLocationLabelsStale()
+        } else {
+            // If system or app locale changed outside Settings, re-queue stale labels automatically.
+            mediaRepo.markLocationLabelsStaleForLocale(appLocaleTag)
         }
 
-        val appLocale = applicationContext.resources.configuration.locales
-            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
         val hasMediaLocation = MediaPermissionChecker.hasMediaLocationPermission(applicationContext)
         val batch = mediaRepo.getMediaNeedingLocationScan(limit = BATCH_SIZE)
         if (batch.isEmpty()) return@withLock Result.success()
@@ -78,8 +78,6 @@ class ReverseGeocodeWorker(
             pendingWrites.clear()
             mediaRepo.updateLocationScanResults(chunk)
         }
-
-        val appLocaleTag = LocationNormalizer.localeTag(appLocale)
 
         fun queueLocationWrite(
             id: Long,
@@ -365,23 +363,6 @@ class ReverseGeocodeWorker(
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
-        }
-
-        /**
-         * Emits whether either geocode queue (incremental indexer or gated retry) still has
-         * unfinished work, so UI scan indicators reflect the real WorkManager state.
-         */
-        fun observeRunning(context: Context): Flow<Boolean> {
-            if (!WorkManager.isInitialized()) return flowOf(false)
-            val workManager = WorkManager.getInstance(context)
-            return combine(
-                workManager.getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME),
-                workManager.getWorkInfosForUniqueWorkFlow(UNIQUE_CONNECTED_RETRY_NAME),
-            ) { indexerInfos, retryInfos ->
-                (indexerInfos + retryInfos).any { !it.state.isFinished }
-            }
-                .catch { emit(false) }
-                .distinctUntilChanged()
         }
 
         private fun enqueueConnectedRetry(context: Context, attempt: Int) {

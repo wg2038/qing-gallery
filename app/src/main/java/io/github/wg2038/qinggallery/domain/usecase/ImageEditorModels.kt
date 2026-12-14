@@ -334,13 +334,6 @@ data class EditorAdjustments(
             sharpness < 0.005f
 }
 
-enum class EditorFilterCategory {
-    ALL,
-    OPTICAL,
-    FILM,
-    CLASSIC,
-}
-
 /**
  * Exact optical parameters for a master-optic preset. The colour matrix is
  * derived from [contrast]/[saturation]/channel gains (or the monochrome
@@ -397,17 +390,13 @@ data class EditorFilterSpec(
 /**
  * Filter presets shared by the image and video editors. Display names live in
  * string resources and use neutral codenames (L/H/Z optics, film stocks) and
- * never a camera brand. [category] only drives the filter-tab category chips;
- * [EditorFilterCategory.ALL] in the UI means "all presets" and no preset
- * carries it. [spec] is non-null exactly for the master-optic presets.
+ * never a camera brand. [spec] is non-null exactly for the master-optic presets.
  */
 enum class EditorFilterPreset(
-    val category: EditorFilterCategory,
     val spec: EditorFilterSpec? = null,
 ) {
-    ORIGINAL(EditorFilterCategory.CLASSIC),
+    ORIGINAL,
     L_CLASSIC(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.16f,
             saturation = 0.90f,
@@ -427,7 +416,6 @@ enum class EditorFilterPreset(
         ),
     ),
     L_VIVID(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.14f,
             saturation = 1.16f,
@@ -444,7 +432,6 @@ enum class EditorFilterPreset(
         ),
     ),
     L_MONOCHROM(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.32f,
             saturation = 0.00f,
@@ -461,7 +448,6 @@ enum class EditorFilterPreset(
         ),
     ),
     H_NATURAL(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.05f,
             saturation = 1.04f,
@@ -478,7 +464,6 @@ enum class EditorFilterPreset(
         ),
     ),
     H_XPAN(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.14f,
             saturation = 0.84f,
@@ -498,7 +483,6 @@ enum class EditorFilterPreset(
         ),
     ),
     Z_NATURAL(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.10f,
             saturation = 1.06f,
@@ -515,7 +499,6 @@ enum class EditorFilterPreset(
         ),
     ),
     Z_TEXTURED(
-        EditorFilterCategory.OPTICAL,
         EditorFilterSpec(
             contrast = 1.20f,
             saturation = 1.02f,
@@ -531,20 +514,17 @@ enum class EditorFilterPreset(
             grainChroma = 0.00f,
         ),
     ),
-    FILM_SLIDE_CLASSIC(EditorFilterCategory.FILM),
-    FILM_PORTRAIT_NEGATIVE(EditorFilterCategory.FILM),
-    FILM_STREET_CHROME(EditorFilterCategory.FILM),
-    VIVID(EditorFilterCategory.CLASSIC),
-    WARM_FILM(EditorFilterCategory.CLASSIC),
-    COOL_CINEMA(EditorFilterCategory.CLASSIC),
-    MORNING_FADE(EditorFilterCategory.CLASSIC),
-    NOIR_BW(EditorFilterCategory.CLASSIC),
-    FOREST_GREEN(EditorFilterCategory.CLASSIC),
-    GOLDEN_HOUR(EditorFilterCategory.CLASSIC),
+    FILM_SLIDE_CLASSIC,
+    FILM_PORTRAIT_NEGATIVE,
+    FILM_STREET_CHROME,
+    VIVID,
+    WARM_FILM,
+    COOL_CINEMA,
+    MORNING_FADE,
+    NOIR_BW,
+    FOREST_GREEN,
+    GOLDEN_HOUR,
 }
-
-fun EditorFilterPreset.matchesCategory(category: EditorFilterCategory): Boolean =
-    category == EditorFilterCategory.ALL || this.category == category
 
 enum class MarkupTool {
     BRUSH,
@@ -666,16 +646,6 @@ object ImageEditorMath {
             stroke.copy(points = remapped)
         }
     }
-
-    /**
-     * Presets offered under [category]. [EditorFilterPreset.ORIGINAL] is always offered first so
-     * every sub-category keeps a visible way back to no filter, instead of the user having to
-     * hunt through the All tab to cancel a preset picked under Master Optics or Film.
-     */
-    fun presetsForCategory(category: EditorFilterCategory): List<EditorFilterPreset> =
-        EditorFilterPreset.entries.filter { preset ->
-            preset == EditorFilterPreset.ORIGINAL || preset.matchesCategory(category)
-        }
 
     // ---- Discrete slider steps (QingExpressiveSlider units) ----
 

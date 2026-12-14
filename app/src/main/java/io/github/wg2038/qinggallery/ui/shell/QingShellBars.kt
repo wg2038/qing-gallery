@@ -197,7 +197,8 @@ fun QingMainTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+            .height(68.dp)
+            .padding(start = 20.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(

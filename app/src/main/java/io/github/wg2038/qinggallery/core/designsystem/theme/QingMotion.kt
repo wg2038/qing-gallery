@@ -20,10 +20,9 @@ import androidx.compose.ui.geometry.Rect
 val HeroEnterEasing: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /**
- * Fixed length of the thumbnail-to-viewer expansion. Short enough to feel instant, long enough for
- * the eye to follow the shared element.
+ * Fixed length of the thumbnail-to-viewer expansion fallback tween.
  */
-private const val HERO_ENTER_DURATION_MS = 260
+private const val HERO_ENTER_DURATION_MS = 320
 
 /**
  * Project-specific transition tokens only. General spatial/effects motion now comes from
@@ -134,12 +133,15 @@ object QingMotionTokens {
     fun panelFadeIn(): TweenSpec<Float> = navPredictiveFadeIn()
 
     /**
-     * Shared-element expansion for the viewer.
-     *
-     * A tween, not a spring: a spring's exponential tail spends its last ~100ms crawling the final
-     * few percent of the travel, which reads as a stutter right at the end of the expansion. A fixed
-     * emphasized-decelerate tween covers the same motion ~30% faster and lands crisply.
+     * Shared-element expansion spring for the viewer: fast immediate lift-off with a smooth,
+     * non-overshooting landing and an explicit visibility threshold so it never crawls at the tail.
      */
+    fun heroEnterSpring(): FiniteAnimationSpec<Float> = spring(
+        dampingRatio = 0.92f,
+        stiffness = 420f,
+        visibilityThreshold = 0.003f,
+    )
+
     fun <T> heroEnterSpec(): TweenSpec<T> = tween(
         durationMillis = HERO_ENTER_DURATION_MS,
         easing = HeroEnterEasing,

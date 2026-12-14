@@ -2,18 +2,22 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -181,21 +186,39 @@ fun ViewerTopOverlayBar(
                 .padding(horizontal = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = dateText,
-                style = titleStyle,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(
-                    minFontSize = 12.sp,
-                    maxFontSize = titleStyle.fontSize,
-                    stepSize = 0.5.sp,
-                ),
+            val dateShiftPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+            val dateSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+            val dateEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = dateText,
+                transitionSpec = {
+                    (
+                        slideInVertically(animationSpec = dateSpatialSpec) { dateShiftPx } +
+                            fadeIn(animationSpec = dateEffectsSpec)
+                        ) togetherWith (
+                        slideOutVertically(animationSpec = dateSpatialSpec) { -dateShiftPx } +
+                            fadeOut(animationSpec = dateEffectsSpec)
+                        ) using SizeTransform(clip = false)
+                },
                 modifier = Modifier.fillMaxWidth(),
-            )
+                label = "viewer_top_date",
+            ) { targetDate ->
+                Text(
+                    text = targetDate,
+                    style = titleStyle,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 12.sp,
+                        maxFontSize = titleStyle.fontSize,
+                        stepSize = 0.5.sp,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             AnimatedVisibility(
                 visible = isMotionPhoto,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandVertically(
@@ -354,23 +377,27 @@ private fun ViewerMotionCapsule(
 
 /**
  * Shared enter transition for the viewer's bottom overlay bars (the action
- * capsule and the video playback capsule) so both rise, scale, and fade in
- * with exactly the same M3E motion.
+ * capsule and the video playback capsule) using M3E expressive spatial springs.
  */
+@Composable
 internal fun viewerBottomOverlayEnter(): EnterTransition =
-    fadeIn(QingMotionTokens.heroEnterSpec()) + slideInVertically(
-        animationSpec = QingMotionTokens.heroEnterSpec<IntOffset>(),
-        initialOffsetY = { it / 2 },
+    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        initialOffsetY = { it },
     ) + scaleIn(
-        initialScale = 0.92f,
-        animationSpec = QingMotionTokens.heroEnterSpec(),
+        initialScale = 0.84f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
     )
 
 /** Shared exit transition paired with [viewerBottomOverlayEnter]. */
+@Composable
 internal fun viewerBottomOverlayExit(): ExitTransition =
-    fadeOut(MotionScheme.expressive().fastEffectsSpec()) + slideOutVertically(
-        animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         targetOffsetY = { it },
+    ) + scaleOut(
+        targetScale = 0.90f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
     )
 
 /**
@@ -472,11 +499,22 @@ fun ViewerBottomActionCapsule(
                         .height(ConnectedButtonHeight),
                     colors = actionColors,
                 ) {
-                    Icon(
-                        imageVector = if (isImage) QingIcons.Tune else QingIcons.Trim,
-                        contentDescription = editLabel,
-                        modifier = Modifier.size(ConnectedButtonIconSize),
-                    )
+                    val iconSpatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+                    val iconEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                    AnimatedContent(
+                        targetState = isImage,
+                        transitionSpec = {
+                            (fadeIn(iconEffects) + scaleIn(initialScale = 0.72f, animationSpec = iconSpatial)) togetherWith
+                                (fadeOut(iconEffects) + scaleOut(targetScale = 0.72f, animationSpec = iconSpatial))
+                        },
+                        label = "viewer_edit_icon",
+                    ) { targetIsImage ->
+                        Icon(
+                            imageVector = if (targetIsImage) QingIcons.Tune else QingIcons.Trim,
+                            contentDescription = editLabel,
+                            modifier = Modifier.size(ConnectedButtonIconSize),
+                        )
+                    }
                 }
             },
             menuContent = { menuState ->
@@ -500,11 +538,22 @@ fun ViewerBottomActionCapsule(
                         .height(ConnectedButtonHeight),
                     colors = favoriteColors,
                 ) {
-                    Icon(
-                        imageVector = if (isFavorite) QingIcons.Favorite else QingIcons.FavoriteBorder,
-                        contentDescription = favoriteLabel,
-                        modifier = Modifier.size(ConnectedButtonIconSize),
-                    )
+                    val iconSpatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+                    val iconEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                    AnimatedContent(
+                        targetState = isFavorite,
+                        transitionSpec = {
+                            (fadeIn(iconEffects) + scaleIn(initialScale = 0.68f, animationSpec = iconSpatial)) togetherWith
+                                (fadeOut(iconEffects) + scaleOut(targetScale = 0.68f, animationSpec = iconSpatial))
+                        },
+                        label = "viewer_favorite_icon",
+                    ) { checked ->
+                        Icon(
+                            imageVector = if (checked) QingIcons.Favorite else QingIcons.FavoriteBorder,
+                            contentDescription = favoriteLabel,
+                            modifier = Modifier.size(ConnectedButtonIconSize),
+                        )
+                    }
                 }
             },
             menuContent = { menuState ->
@@ -622,6 +671,7 @@ private fun ViewerTopIconButton(
     ) {
         IconButton(
             onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(ActionTouchTargetSize),
         ) {
             Icon(

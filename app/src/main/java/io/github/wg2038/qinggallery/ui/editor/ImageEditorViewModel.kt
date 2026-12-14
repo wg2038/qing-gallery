@@ -15,7 +15,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
-import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorTransformState
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
@@ -271,9 +270,6 @@ class ImageEditorViewModel(
                 )
                 setState { copy(filterIntensity = intensity, colorMatrix4x5 = matrix) }
             }
-            is ImageEditorIntent.SelectFilterCategory -> {
-                setState { copy(filterCategory = intent.category) }
-            }
             is ImageEditorIntent.SelectMarkupTool -> setState {
                 copy(
                     markupTool = intent.tool,
@@ -344,7 +340,6 @@ class ImageEditorViewModel(
                         adjustments = EditorAdjustments(),
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
-                        filterCategory = EditorFilterCategory.ALL,
                         markupPaletteExpanded = false,
                         isCropApplied = false,
                         strokes = emptyList(),
@@ -374,7 +369,6 @@ class ImageEditorViewModel(
                 adjustments = EditorAdjustments(),
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
-                filterCategory = EditorFilterCategory.ALL,
                 markupPaletteExpanded = false,
                 isCropApplied = false,
                 strokes = emptyList(),

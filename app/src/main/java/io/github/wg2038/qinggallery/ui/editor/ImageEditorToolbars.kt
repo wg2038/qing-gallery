@@ -84,14 +84,13 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
-import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.MarkupTool
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val IMAGE_EDITOR_DECK_HEIGHT = 140.dp
+private val IMAGE_EDITOR_DECK_HEIGHT = 110.dp
 
 @Composable
 fun ImageEditorControlsPanel(
@@ -134,8 +133,6 @@ fun ImageEditorControlsPanel(
                         EditorTab.FILTER -> EditorFilterControls(
                             thumbBitmap = state.filterThumbBitmap,
                             selectedPreset = state.filterPreset,
-                            selectedCategory = state.filterCategory,
-                            onCategorySelected = { onIntent(ImageEditorIntent.SelectFilterCategory(it)) },
                             onSelectPreset = { onIntent(ImageEditorIntent.SelectFilterPreset(it)) },
                         )
                         EditorTab.MARKUP -> MarkupControls(state, onIntent)
@@ -415,57 +412,24 @@ private fun AdjustmentsControls(
 }
 
 /**
- * Shared filter picker for the image and video editors: category chips and
- * full-strength preset thumbnails in a fixed two-row deck. Filter intensity is
- * shown in the floating [EditorFilterIntensityPill] over the preview stage.
+ * Shared filter picker for the image and video editors displaying all presets directly.
+ * Filter intensity is shown in the floating [EditorFilterIntensityPill] over the preview stage.
  */
 @Composable
 fun EditorFilterControls(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
-    selectedCategory: EditorFilterCategory,
-    onCategorySelected: (EditorFilterCategory) -> Unit,
     onSelectPreset: (EditorFilterPreset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val view = LocalView.current
-    // No horizontal padding on the column itself: the preset LazyRow owns its 16dp edge inset via
-    // contentPadding so items can scroll flush to the panel edges instead of being clipped 16dp in.
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    // No horizontal padding on the container itself: the preset LazyRow owns its 16dp edge inset
+    // via contentPadding so items can scroll flush to the panel edges.
+    FilterPresetsRow(
+        thumbBitmap = thumbBitmap,
+        selectedPreset = selectedPreset,
+        onSelect = onSelectPreset,
         modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .horizontalScroll(rememberScrollState()),
-        ) {
-            EditorFilterCategory.entries.forEach { category ->
-                val categoryRequester = remember(category) { BringIntoViewRequester() }
-                val isCategorySelected = selectedCategory == category
-                LaunchedEffect(isCategorySelected) {
-                    if (isCategorySelected) categoryRequester.bringIntoView()
-                }
-                QingExpressiveToggleChip(
-                    selected = isCategorySelected,
-                    onClick = {
-                        QingEditorHaptics.tick(view)
-                        onCategorySelected(category)
-                    },
-                    label = stringResource(filterCategoryLabelRes(category)),
-                    modifier = Modifier.bringIntoViewRequester(categoryRequester),
-                )
-            }
-        }
-        FilterPresetsRow(
-            thumbBitmap = thumbBitmap,
-            selectedPreset = selectedPreset,
-            selectedCategory = selectedCategory,
-            onSelect = onSelectPreset,
-        )
-    }
+    )
 }
 
 /**
@@ -531,18 +495,16 @@ internal fun EditorFilterIntensityPill(
 private fun FilterPresetsRow(
     thumbBitmap: Bitmap?,
     selectedPreset: EditorFilterPreset,
-    selectedCategory: EditorFilterCategory,
     onSelect: (EditorFilterPreset) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap?.asImageBitmap() }
-    val presets = remember(selectedCategory) {
-        ImageEditorMath.presetsForCategory(selectedCategory)
-    }
     LazyRow(
+        modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(presets) { preset ->
+        items(EditorFilterPreset.entries) { preset ->
             val matrix = remember(preset) {
                 ImageEditorMath.buildPresetColorMatrix4x5(preset)
             }
@@ -628,7 +590,7 @@ private fun MarkupControls(
     val paletteVisible = state.markupPaletteExpanded && !isMosaic
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
         // Tools and palette share one 48dp slot and crossfade in place, so
@@ -875,13 +837,6 @@ private fun adjustLabelRes(kind: AdjustSliderKind): Int = when (kind) {
     AdjustSliderKind.SHADOWS -> R.string.editor_adj_shadows
     AdjustSliderKind.WARMTH -> R.string.editor_adj_warmth
     AdjustSliderKind.SHARPNESS -> R.string.editor_adj_sharpness
-}
-
-private fun filterCategoryLabelRes(category: EditorFilterCategory): Int = when (category) {
-    EditorFilterCategory.ALL -> R.string.editor_filter_category_all
-    EditorFilterCategory.OPTICAL -> R.string.editor_filter_category_optical
-    EditorFilterCategory.FILM -> R.string.editor_filter_category_film
-    EditorFilterCategory.CLASSIC -> R.string.editor_filter_category_classic
 }
 
 private fun filterLabelRes(preset: EditorFilterPreset): Int = when (preset) {

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -37,7 +34,6 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
-import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
@@ -140,57 +136,6 @@ fun CityPlacesListView(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Centered M3E grant view shown before media location permission is granted: an expressive
- * location emblem, a single title, and one capsule primary action. No explanatory paragraph:
- * without the permission there is nothing geotagged to summarise or scan yet.
- */
-@Composable
-fun MediaLocationPermissionGrantView(
-    onGrantClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-        modifier = modifier.padding(32.dp),
-    ) {
-        Surface(
-            shape = QingShapeTokens.HeroMemoryCard,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ) {
-            Icon(
-                imageVector = QingIcons.Location,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(24.dp)
-                    .size(48.dp),
-            )
-        }
-        Text(
-            text = stringResource(R.string.map_location_perm_title),
-            style = MaterialTheme.typography.titleLarge.emphasized(),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Button(
-            onClick = onGrantClick,
-            shape = QingShapeTokens.Pill,
-            modifier = Modifier.padding(top = 4.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 36.dp,
-                vertical = 14.dp,
-            ),
-        ) {
-            Text(
-                text = stringResource(R.string.map_location_perm_cta),
-                style = MaterialTheme.typography.labelLarge.emphasized(),
-            )
         }
     }
 }

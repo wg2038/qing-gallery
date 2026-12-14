@@ -1,8 +1,8 @@
 package io.github.wg2038.qinggallery.ui.map
 
-import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaScanState
@@ -21,16 +21,12 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import io.github.wg2038.qinggallery.R
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,7 +101,7 @@ class PlacesMapViewModelTest {
     }
 
     @Test
-    fun `aggregates offline city places, navigates to city media, and triggers location scan`() = runTest(testDispatcher) {
+    fun `aggregates offline city places and navigates to city media`() = runTest(testDispatcher) {
         val context: Application = ApplicationProvider.getApplicationContext()
         val repo = FakeMediaRepo(
             listOf(
@@ -116,13 +112,11 @@ class PlacesMapViewModelTest {
                 geoItem(id = 5L, label = "杭州市", trashed = true),
             ),
         )
-        val runningFlow = MutableStateFlow(false)
         val vm = PlacesMapViewModel(
             appContext = context,
             mediaRepository = repo,
             fallbackCityLabelRes = R.string.map_unknown_city,
             dispatchers = testDispatchers(),
-            locationScanRunning = runningFlow,
         )
         advanceUntilIdle()
 
@@ -145,61 +139,6 @@ class PlacesMapViewModelTest {
                 cityTitle = "杭州市",
             ),
             collected.first(),
-        )
-
-        vm.onIntent(PlacesMapIntent.TriggerLocationScan(resetMissing = true))
-        runCurrent()
-        assertEquals(
-            PlacesMapEffect.ScheduleLocationScan(resetMissing = true),
-            collected.last(),
-        )
-
-        // The scan indicator mirrors the real worker state instead of a fixed delay.
-        runningFlow.value = true
-        runCurrent()
-        assertTrue(vm.uiState.value.isScanning)
-
-        runningFlow.value = false
-        runCurrent()
-        assertFalse(vm.uiState.value.isScanning)
-
-        collectJob.cancel()
-    }
-
-    @Test
-    fun `granting media location permission enters scanning synchronously in the same update`() = runTest(testDispatcher) {
-        val context: Application = ApplicationProvider.getApplicationContext()
-        val repo = FakeMediaRepo(emptyList())
-        val runningFlow = MutableStateFlow(false)
-        val vm = PlacesMapViewModel(
-            appContext = context,
-            mediaRepository = repo,
-            fallbackCityLabelRes = R.string.map_unknown_city,
-            dispatchers = testDispatchers(),
-            locationScanRunning = runningFlow,
-        )
-        advanceUntilIdle()
-        assertFalse(vm.uiState.value.hasMediaLocationPermission)
-        assertFalse(vm.uiState.value.isScanning)
-
-        val collected = mutableListOf<PlacesMapEffect>()
-        val collectJob = launch {
-            vm.effects.collect { collected += it }
-        }
-
-        shadowOf(context).grantPermissions(Manifest.permission.ACCESS_MEDIA_LOCATION)
-        vm.onIntent(PlacesMapIntent.RefreshLocationPermission)
-
-        // No scheduler advance and no WorkManager RUNNING emission yet: the grant frame must
-        // already be in scanning state so the empty state cannot flash in between.
-        assertTrue(vm.uiState.value.hasMediaLocationPermission)
-        assertTrue(vm.uiState.value.isScanning)
-        assertTrue(vm.uiState.value.cityPlaces.isEmpty())
-
-        runCurrent()
-        assertEquals(
-            PlacesMapEffect.ScheduleLocationScan(resetMissing = true),
-            collected.last(),
         )
 
         collectJob.cancel()

@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.data.mediastore.DefaultSystemMediaWriteGatew
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaWriteGateway
 import io.github.wg2038.qinggallery.data.mediastore.resolveConfirmedWriteItems
+import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -131,6 +132,7 @@ class PhotosViewModel internal constructor(
     private suspend fun performSync() {
         try {
             mediaRepository.syncWithMediaStore(forceFullScan = false)
+            ReverseGeocodeWorker.enqueueIncremental(appContext)
         } finally {
             if (!hasCompletedInitialSync) {
                 hasCompletedInitialSync = true

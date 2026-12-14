@@ -128,6 +128,9 @@ interface MediaRepository {
     /** Re-queues every stored place name so the next scan re-derives it in the current locale. */
     suspend fun markLocationLabelsStale()
 
+    /** Re-queues resolved place names whose saved locale tag differs from [localeTag]. */
+    suspend fun markLocationLabelsStaleForLocale(localeTag: String) {}
+
     suspend fun getTrashedMedia(): List<MediaItem>
 
     suspend fun getMediaByIds(ids: List<Long>): List<MediaItem>

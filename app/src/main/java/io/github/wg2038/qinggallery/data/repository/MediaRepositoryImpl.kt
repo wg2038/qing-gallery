@@ -374,6 +374,10 @@ class MediaRepositoryImpl(
         withContext(dispatchers.io) { mediaDao.markLocationLabelsStale() }
     }
 
+    override suspend fun markLocationLabelsStaleForLocale(localeTag: String) {
+        withContext(dispatchers.io) { mediaDao.markLocationLabelsStaleForLocale(localeTag) }
+    }
+
     override suspend fun resetMissingLocationFlags() {
         withContext(dispatchers.io) {
             mediaDao.resetMissingLocationFlags()

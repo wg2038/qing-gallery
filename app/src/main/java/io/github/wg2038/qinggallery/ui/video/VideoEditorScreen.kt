@@ -85,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -756,7 +757,7 @@ private fun RotatedVideoStagePreview(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(QingShapeTokens.HeroMemoryCard)
+                    .clipToBounds()
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
@@ -936,7 +937,7 @@ private fun Modifier.exportInputBlocker(): Modifier = pointerInput(Unit) {
     }
 }
 
-private val VIDEO_EDITOR_DECK_HEIGHT = 188.dp
+private val VIDEO_EDITOR_DECK_HEIGHT = 156.dp
 
 @Composable
 private fun VideoEditorControlsPanel(
@@ -959,11 +960,14 @@ private fun VideoEditorControlsPanel(
                 .padding(top = 8.dp, bottom = 6.dp),
         ) {
             // Fixed deck height prevents innerPadding changes and video stage jumps across tabs.
+            // Bottom-aligned so every tab's primary chip strip rests right above the navigation bar
+            // instead of floating mid-deck with dead space underneath.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(VIDEO_EDITOR_DECK_HEIGHT),
-                contentAlignment = Alignment.Center,
+                    .height(VIDEO_EDITOR_DECK_HEIGHT)
+                    .padding(bottom = 4.dp),
+                contentAlignment = Alignment.BottomCenter,
             ) {
                 AnimatedContent(
                     targetState = state.activeTab,
@@ -977,7 +981,10 @@ private fun VideoEditorControlsPanel(
                     when (tab) {
                         VideoEditorTab.TRIM -> VideoTrimTabContent(state, onIntent)
                         VideoEditorTab.CROP -> VideoCropTabContent(state, onIntent)
-                        VideoEditorTab.FILTER -> Column(modifier = Modifier.fillMaxWidth()) {
+                        VideoEditorTab.FILTER -> Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             VideoPlaybackScrubRow(
                                 state = state,
                                 onIntent = onIntent,
@@ -988,10 +995,7 @@ private fun VideoEditorControlsPanel(
                                     state.timelineThumbnails.lastIndex.coerceAtLeast(0) / 2,
                                 ),
                                 selectedPreset = state.filterPreset,
-                                selectedCategory = state.filterCategory,
-                                onCategorySelected = { onIntent(VideoEditorIntent.SelectFilterCategory(it)) },
                                 onSelectPreset = { onIntent(VideoEditorIntent.SelectFilterPreset(it)) },
-                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                         VideoEditorTab.ADJUST -> VideoAdjustTabContent(state, onIntent)
@@ -1027,8 +1031,8 @@ private fun VideoEditorControlsPanel(
 }
 
 /**
- * Crop tab: geometry chips (rotate/mirror, linked to the crop rect) plus the same aspect
- * preset strip as the image editor. Dragging happens on the stage overlay itself.
+ * Crop tab: playback scrub row (matching Filter/Adjust so users can check moving subjects against
+ * the crop frame), geometry chips (rotate/mirror), and the aspect preset strip.
  */
 @Composable
 private fun VideoCropTabContent(
@@ -1037,11 +1041,13 @@ private fun VideoCropTabContent(
 ) {
     val view = LocalView.current
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
+        VideoPlaybackScrubRow(state = state, onIntent = onIntent)
+
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1199,7 +1205,7 @@ private fun VideoTrimTabContent(
 ) {
     val view = LocalView.current
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),

@@ -50,7 +50,6 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
-import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
@@ -221,9 +220,6 @@ class VideoEditorViewModel(
             is VideoEditorIntent.SetFilterIntensity -> {
                 setState { copy(filterIntensity = intent.intensity.coerceIn(0f, 1f)) }
             }
-            is VideoEditorIntent.SelectFilterCategory -> {
-                setState { copy(filterCategory = intent.category) }
-            }
             is VideoEditorIntent.SelectAdjustKind -> {
                 setState { copy(activeAdjustKind = intent.kind) }
             }
@@ -252,7 +248,6 @@ class VideoEditorViewModel(
                         flipHorizontal = false,
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
-                        filterCategory = EditorFilterCategory.ALL,
                         adjustments = EditorAdjustments(),
                         exportResolution = VideoExportResolution.ORIGINAL,
                         isComparingOriginal = false,
@@ -303,7 +298,6 @@ class VideoEditorViewModel(
                 flipHorizontal = false,
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
-                filterCategory = EditorFilterCategory.ALL,
                 adjustments = EditorAdjustments(),
                 exportResolution = VideoExportResolution.ORIGINAL,
                 isComparingOriginal = false,

@@ -92,10 +92,6 @@ class QingRouteAndNavTabTest {
         assertEquals("截图", zhCnContext.getString(R.string.collection_screenshots))
         assertEquals("截圖", zhTwContext.getString(R.string.collection_screenshots))
 
-        assertEquals("Scan location info", enContext.getString(R.string.map_rescan_locations))
-        assertEquals("扫描位置信息", zhCnContext.getString(R.string.map_rescan_locations))
-        assertEquals("掃描位置資訊", zhTwContext.getString(R.string.map_rescan_locations))
-
         assertEquals("GIFs", enContext.getString(R.string.collection_gifs))
         assertEquals("动图", zhCnContext.getString(R.string.collection_gifs))
         assertEquals("動圖", zhTwContext.getString(R.string.collection_gifs))

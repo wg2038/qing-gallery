@@ -66,6 +66,9 @@ object MediaPermissionEvaluator {
 
     /**
      * Returns the runtime permissions array required for requesting gallery access on [sdkInt].
+     *
+     * Includes [Manifest.permission.ACCESS_MEDIA_LOCATION] so Android 13+ (same `READ_MEDIA_VISUAL`
+     * permission group) grants original GPS EXIF access alongside photos/videos in one prompt.
      */
     @SuppressLint("InlinedApi")
     fun requiredPermissionsForSdk(sdkInt: Int): Array<String> =
@@ -74,11 +77,13 @@ object MediaPermissionEvaluator {
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
             )
         } else {
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
             )
         }
 

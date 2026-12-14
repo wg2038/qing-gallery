@@ -6,7 +6,6 @@ import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
-import io.github.wg2038.qinggallery.domain.usecase.EditorFilterCategory
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
 import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
@@ -230,7 +229,6 @@ data class VideoEditorUiState(
     val flipHorizontal: Boolean = false,
     val filterPreset: EditorFilterPreset = EditorFilterPreset.ORIGINAL,
     val filterIntensity: Float = 1f,
-    val filterCategory: EditorFilterCategory = EditorFilterCategory.ALL,
     val adjustments: EditorAdjustments = EditorAdjustments(),
     val activeAdjustKind: VideoAdjustKind = VideoAdjustKind.BRIGHTNESS,
     val exportResolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
@@ -340,7 +338,6 @@ sealed interface VideoEditorIntent : UiIntent {
     data class SetComparingOriginal(val active: Boolean) : VideoEditorIntent
     data class SelectFilterPreset(val preset: EditorFilterPreset) : VideoEditorIntent
     data class SetFilterIntensity(val intensity: Float) : VideoEditorIntent
-    data class SelectFilterCategory(val category: EditorFilterCategory) : VideoEditorIntent
     data class SelectAdjustKind(val kind: VideoAdjustKind) : VideoEditorIntent
     data class UpdateAdjustmentValue(val kind: VideoAdjustKind, val value: Float) : VideoEditorIntent
     data class SelectExportResolution(val resolution: VideoExportResolution) : VideoEditorIntent
