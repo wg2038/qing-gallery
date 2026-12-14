@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.data.media
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.CancellationSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,5 +82,64 @@ class MediaStoreThumbnailFetcherTest {
         assertEquals(320, res3.width)
         assertEquals(160, res3.height)
         res3.recycle()
+    }
+
+    @Test
+    fun `resolvePrimaryImageDecodePlan prefers power-of-two DCT sampleSize and falls back safely`() {
+        assertEquals(
+            PrimaryImageDecodePlan.SampleSize(8),
+            resolvePrimaryImageDecodePlan(srcWidth = 3000, srcHeight = 4000, dim = 320),
+        )
+        assertEquals(
+            PrimaryImageDecodePlan.SampleSize(4),
+            resolvePrimaryImageDecodePlan(srcWidth = 1440, srcHeight = 1920, dim = 320),
+        )
+        // Ultra-high-res where maxEdge / 8 > dim * 2 falls back to exact target bounds.
+        assertEquals(
+            PrimaryImageDecodePlan.TargetSize(width = 320, height = 240),
+            resolvePrimaryImageDecodePlan(srcWidth = 8000, srcHeight = 6000, dim = 320),
+        )
+        // Small images avoid scaling overhead.
+        assertEquals(
+            PrimaryImageDecodePlan.Original,
+            resolvePrimaryImageDecodePlan(srcWidth = 240, srcHeight = 180, dim = 320),
+        )
+        // Extreme aspect images keep centered square crop.
+        assertEquals(
+            PrimaryImageDecodePlan.TargetSize(
+                width = 320,
+                height = 1778,
+                crop = Rect(0, 729, 320, 1049),
+            ),
+            resolvePrimaryImageDecodePlan(srcWidth = 1080, srcHeight = 6000, dim = 320),
+        )
+    }
+
+    @Test
+    fun `resolveThumbnailCompressSpec picks JPEG for opaque bitmaps and WEBP_LOSSY for alpha`() {
+        val opaque565 = Bitmap.createBitmap(16, 16, Bitmap.Config.RGB_565)
+        assertEquals(
+            Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY,
+            resolveThumbnailCompressSpec(opaque565),
+        )
+        opaque565.recycle()
+
+        val opaqueArgb = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(false)
+        }
+        assertEquals(
+            Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY,
+            resolveThumbnailCompressSpec(opaqueArgb),
+        )
+        opaqueArgb.recycle()
+
+        val transparentArgb = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(true)
+        }
+        assertEquals(
+            Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_QUALITY,
+            resolveThumbnailCompressSpec(transparentArgb),
+        )
+        transparentArgb.recycle()
     }
 }

@@ -7,9 +7,9 @@ import org.junit.Test
 class MediaThumbnailCacheKeyTest {
 
     @Test
-    fun `image keys stay on the legacy format`() {
+    fun `image keys carry v2 prefix to bypass stale EXIF thumbnail cache entries`() {
         assertEquals(
-            "ms_thumb_42_1700000000_320",
+            "ms_thumb_v2_42_1700000000_320",
             mediaThumbnailCacheKey(42L, 1_700_000_000L, 320, MediaType.IMAGE),
         )
     }

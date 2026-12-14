@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.util.Size
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
@@ -28,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -59,10 +62,10 @@ class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
 
 /**
  * Single source of truth for thumbnail memory/disk keys across the grid,
- * album covers, and viewer placeholders. Video keys carry the `f0` version
- * marker: they hold first-frame extractions, so they must never collide
- * with the legacy system representative-frame thumbnails (`loadThumbnail`
- * picks a mid-stream frame that jumps to frame 0 when playback starts).
+ * album covers, and viewer placeholders. Image keys carry the `v2` version
+ * marker so persisted legacy EXIF-thumbnail cache entries are bypassed after
+ * switching image thumbnails to decode directly from the primary bitstream;
+ * video keys carry `f0` for extracted first frames.
  */
 fun mediaThumbnailCacheKey(
     mediaId: Long,
@@ -73,13 +76,17 @@ fun mediaThumbnailCacheKey(
     if (mediaType == MediaType.VIDEO) {
         "ms_vthumb_f0_${mediaId}_${dateModifiedSeconds}_$targetPx"
     } else {
-        "ms_thumb_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_thumb_v2_${mediaId}_${dateModifiedSeconds}_$targetPx"
     }
 
 /**
- * High-throughput Coil 3 [Fetcher] that leverages [android.content.ContentResolver.loadThumbnail]
- * with cancellation propagation, bounded concurrency semaphores, fling-scroll throttling, and an
- * explicitly managed disk cache (decoded [coil3.fetch.ImageFetchResult]s bypass Coil's own one).
+ * High-throughput Coil 3 [Fetcher] for gallery thumbnails with cancellation propagation,
+ * bounded concurrency semaphores, fling-scroll throttling, and an explicitly managed disk cache
+ * (decoded [coil3.fetch.ImageFetchResult]s bypass Coil's own one).
+ *
+ * Images are decoded directly from the primary stream via [ImageDecoder] (falling back to
+ * [android.content.ContentResolver.loadThumbnail] only for unsupported formats) so cropped/edited
+ * photos never display mismatched embedded EXIF thumbnails.
  */
 class MediaStoreThumbnailFetcher(
     private val context: Context,
@@ -181,66 +188,14 @@ class MediaStoreThumbnailFetcher(
     }
 
     /**
-     * Compresses and commits the thumbnail on a bounded IO lane so the fetch result is returned to
-     * the main thread immediately; failed writes are rolled back with [DiskCache.Editor.abort].
-     * When both disk lanes are busy the cache write is dropped on purpose instead of queuing
-     * decoded bitmaps behind a fast fling.
+     * Enqueues a decoded thumbnail onto a bounded IO channel so grid decode latency never waits on
+     * disk serialization, while retaining recent bursts under fast flings instead of dropping
+     * writes whenever two lanes are occupied.
      */
     private fun writeThumbnailToDiskCache(key: String, bitmap: Bitmap) {
         val cache = diskCache ?: return
-        if (!diskWriteSemaphore.tryAcquire()) return
-        diskWriteScope.launch {
-            try {
-                // Hardware bitmaps cannot be compressed, so fall back to a software copy for the write.
-                val compressible = if (bitmap.config == Bitmap.Config.HARDWARE) {
-                    try {
-                        bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                    } catch (_: RuntimeException) {
-                        null
-                    }
-                } else {
-                    bitmap
-                } ?: return@launch
-
-                val editor = try {
-                    cache.openEditor(key)
-                } catch (_: IOException) {
-                    null
-                } catch (_: RuntimeException) {
-                    null
-                } ?: run {
-                    if (compressible !== bitmap) compressible.recycle()
-                    return@launch
-                }
-                var committed = false
-                try {
-                    val written = FileOutputStream(editor.data.toFile()).use { out ->
-                        compressible.compress(THUMBNAIL_COMPRESS_FORMAT, THUMBNAIL_COMPRESS_QUALITY, out)
-                    }
-                    if (written) {
-                        editor.commit()
-                        committed = true
-                    }
-                } catch (_: IOException) {
-                    // Fall through to abort so a partially written entry never poisons the cache.
-                } catch (_: RuntimeException) {
-                    // Corrupt/closed editor or bitmap state; abort below.
-                } finally {
-                    if (!committed) {
-                        try {
-                            editor.abort()
-                        } catch (_: RuntimeException) {
-                            // Editor already closed.
-                        }
-                    }
-                    if (compressible !== bitmap) {
-                        compressible.recycle()
-                    }
-                }
-            } finally {
-                diskWriteSemaphore.release()
-            }
-        }
+        if (bitmap.isRecycled) return
+        diskWriteChannel.trySend(DiskWriteRequest(key = key, diskCache = cache, bitmap = bitmap))
     }
 
     private suspend fun loadSystemThumbnailWithFallback(
@@ -254,23 +209,6 @@ class MediaStoreThumbnailFetcher(
             }
         }
         try {
-            val isExtremeAspectImage = data.mediaType == MediaType.IMAGE &&
-                data.width > 0 &&
-                data.height > 0 &&
-                (max(data.width, data.height).toFloat() / min(data.width, data.height).toFloat()) >=
-                EXTREME_ASPECT_RATIO
-
-            if (isExtremeAspectImage) {
-                val cropped = decodeExtremeAspectCenterCrop(uri, dim, signal)
-                if (signal.isCanceled) {
-                    cropped?.recycle()
-                    return@withContext null
-                }
-                if (cropped != null) {
-                    return@withContext cropped
-                }
-            }
-
             // Videos: the system thumbnail is a mid-stream representative
             // frame, which visibly jumps to frame 0 when playback starts.
             // Extract the actual first frame instead and only fall back to
@@ -287,6 +225,19 @@ class MediaStoreThumbnailFetcher(
                 if (firstFrame != null) {
                     return@withContext firstFrame
                 }
+            } else if (data.mediaType == MediaType.IMAGE) {
+                // Decode directly from the primary image stream via ImageDecoder so cropped,
+                // digitally zoomed, or lens-corrected JPEG files never surface a wider/blurred
+                // embedded IFD1 EXIF thumbnail. Falls back to loadThumbnail only when ImageDecoder
+                // cannot handle the format (e.g., certain RAW files).
+                val primary = decodeImageFallback(uri, dim, signal)
+                if (signal.isCanceled) {
+                    primary?.recycle()
+                    return@withContext null
+                }
+                if (primary != null) {
+                    return@withContext primary
+                }
             }
 
             val osThumb = try {
@@ -300,19 +251,7 @@ class MediaStoreThumbnailFetcher(
             } catch (_: RuntimeException) {
                 null
             }
-            if (signal.isCanceled) {
-                osThumb?.recycle()
-                return@withContext null
-            }
-            if (osThumb != null) {
-                return@withContext osThumb
-            }
-
-            if (data.mediaType == MediaType.VIDEO) {
-                null
-            } else {
-                finishDecodedBitmapOrRecycle(decodeImageFallback(uri, dim, signal), signal)
-            }
+            finishDecodedBitmapOrRecycle(osThumb, signal)
         } finally {
             handle.dispose()
         }
@@ -364,67 +303,40 @@ class MediaStoreThumbnailFetcher(
         return finishDecodedBitmapOrRecycle(frame, signal)
     }
 
-    private fun decodeExtremeAspectCenterCrop(
-        uri: Uri,
-        dim: Int,
-        signal: CancellationSignal,
-    ): Bitmap? {
-        if (signal.isCanceled) return null
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        val decoded = try {
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val srcW = info.size.width.coerceAtLeast(1)
-                val srcH = info.size.height.coerceAtLeast(1)
-                val minEdge = min(srcW, srcH)
-                val targetShort = min(dim, minEdge).coerceAtLeast(1)
-                val scale = targetShort.toFloat() / minEdge.toFloat()
-                val scaledW = (srcW * scale).roundToInt().coerceAtLeast(targetShort)
-                val scaledH = (srcH * scale).roundToInt().coerceAtLeast(targetShort)
-                decoder.setTargetSize(scaledW, scaledH)
-                val cropSize = min(scaledW, scaledH).coerceAtLeast(1)
-                val left = ((scaledW - cropSize) / 2).coerceAtLeast(0)
-                val top = ((scaledH - cropSize) / 2).coerceAtLeast(0)
-                decoder.crop = Rect(left, top, left + cropSize, top + cropSize)
-            }
-        } catch (_: IOException) {
-            null
-        } catch (_: RuntimeException) {
-            null
-        }
-        return finishDecodedBitmapOrRecycle(decoded, signal)
-    }
-
+    /**
+     * Decodes a grid thumbnail directly from the primary image stream via [ImageDecoder] rather
+     * than EXIF IFD1 thumbnails, honoring [signal]. Uses [ImageDecoder.MEMORY_POLICY_LOW_RAM] and
+     * integer DCT sample sizes where effective, with [ImageDecoder.ALLOCATOR_SOFTWARE] so disk
+     * persistence compresses directly without a hardware-to-software copy.
+     */
     private fun decodeImageFallback(
         uri: Uri,
         dim: Int,
         signal: CancellationSignal,
     ): Bitmap? {
         if (signal.isCanceled) return null
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
         val decoded = try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                if (signal.isCanceled) throw OperationCanceledException()
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val srcW = info.size.width.coerceAtLeast(1)
-                val srcH = info.size.height.coerceAtLeast(1)
-                val minEdge = min(srcW, srcH)
-                val maxEdge = max(srcW, srcH)
-                if (maxEdge.toFloat() / minEdge.toFloat() >= EXTREME_ASPECT_RATIO) {
-                    val targetShort = min(dim, minEdge).coerceAtLeast(1)
-                    val scale = targetShort.toFloat() / minEdge.toFloat()
-                    val scaledW = (srcW * scale).roundToInt().coerceAtLeast(targetShort)
-                    val scaledH = (srcH * scale).roundToInt().coerceAtLeast(targetShort)
-                    decoder.setTargetSize(scaledW, scaledH)
-                    val cropSize = min(scaledW, scaledH).coerceAtLeast(1)
-                    val left = ((scaledW - cropSize) / 2).coerceAtLeast(0)
-                    val top = ((scaledH - cropSize) / 2).coerceAtLeast(0)
-                    decoder.crop = Rect(left, top, left + cropSize, top + cropSize)
-                } else if (maxEdge > dim) {
-                    val scale = dim.toFloat() / maxEdge.toFloat()
-                    decoder.setTargetSize(
-                        (srcW * scale).roundToInt().coerceAtLeast(1),
-                        (srcH * scale).roundToInt().coerceAtLeast(1),
+                decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
+                when (
+                    val plan = resolvePrimaryImageDecodePlan(
+                        srcWidth = info.size.width,
+                        srcHeight = info.size.height,
+                        dim = dim,
+                        extremeAspectRatio = EXTREME_ASPECT_RATIO,
                     )
+                ) {
+                    PrimaryImageDecodePlan.Original -> Unit
+                    is PrimaryImageDecodePlan.SampleSize -> {
+                        decoder.setTargetSampleSize(plan.sampleSize)
+                    }
+                    is PrimaryImageDecodePlan.TargetSize -> {
+                        decoder.setTargetSize(plan.width, plan.height)
+                        plan.crop?.let { decoder.crop = it }
+                    }
                 }
             }
         } catch (_: IOException) {
@@ -452,26 +364,166 @@ class MediaStoreThumbnailFetcher(
         )
     }
 
+    private data class DiskWriteRequest(
+        val key: String,
+        val diskCache: DiskCache,
+        val bitmap: Bitmap,
+    )
+
     private companion object {
-        val imageSemaphore = Semaphore(permits = 5)
+        val imageSemaphore = Semaphore(
+            permits = Runtime.getRuntime().availableProcessors().coerceIn(4, 6),
+        )
         val videoFallbackSemaphore = Semaphore(permits = 2)
 
-        /** Caps thumbnail compression writes so a fast fling cannot pile decoded bitmaps on disk IO. */
-        val diskWriteSemaphore = Semaphore(permits = 2)
+        private const val DISK_WRITE_QUEUE_CAPACITY = 64
+        private const val DISK_WRITE_WORKERS = 3
 
         /**
          * Thumbnails above this aspect ratio (true panoramas / long screenshots) are center-cropped
-         * with a software decode; regular 19.5:9–20:9 phone screenshots (~2.16–2.22) stay on the
-         * hardware-cached [android.content.ContentResolver.loadThumbnail] path.
+         * during [ImageDecoder] downsampling; regular 19.5:9–20:9 phone screenshots (~2.16–2.22)
+         * preserve their full aspect ratio.
          */
         const val EXTREME_ASPECT_RATIO = 2.6f
 
-        const val THUMBNAIL_COMPRESS_QUALITY = 86
-        val THUMBNAIL_COMPRESS_FORMAT: Bitmap.CompressFormat = Bitmap.CompressFormat.WEBP_LOSSY
-
-        /** Unstructured IO scope so disk writes never extend the current fetch result latency. */
+        /** Unstructured IO scope + bounded buffer so queued disk writes never stall callers or leak bitmaps. */
         val diskWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val diskWriteChannel = Channel<DiskWriteRequest>(
+            capacity = DISK_WRITE_QUEUE_CAPACITY,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+        init {
+            repeat(DISK_WRITE_WORKERS) {
+                diskWriteScope.launch {
+                    for (request in diskWriteChannel) {
+                        persistThumbnailToDiskCache(request)
+                    }
+                }
+            }
+        }
+
+        private fun persistThumbnailToDiskCache(request: DiskWriteRequest) {
+            val sourceBitmap = request.bitmap
+            if (sourceBitmap.isRecycled) return
+            // Hardware bitmaps cannot be compressed directly; copy only on the consuming worker
+            // and recycle that temporary copy so dropped queue items never leak or touch Coil's bitmap.
+            val compressible = if (sourceBitmap.config == Bitmap.Config.HARDWARE) {
+                try {
+                    sourceBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } catch (_: RuntimeException) {
+                    null
+                }
+            } else {
+                sourceBitmap
+            } ?: return
+
+            var committed = false
+            var editor: DiskCache.Editor? = null
+            try {
+                if (compressible.isRecycled) return
+                val (format, quality) = resolveThumbnailCompressSpec(compressible)
+                editor = try {
+                    request.diskCache.openEditor(request.key)
+                } catch (_: IOException) {
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                } ?: return
+                val written = FileOutputStream(editor.data.toFile()).use { out ->
+                    compressible.compress(format, quality, out)
+                }
+                if (written) {
+                    editor.commit()
+                    committed = true
+                }
+            } catch (_: IOException) {
+                // Fall through to abort so a partially written entry never poisons the cache.
+            } catch (_: RuntimeException) {
+                // Corrupt/closed editor or recycled bitmap state; abort below.
+            } finally {
+                if (!committed && editor != null) {
+                    try {
+                        editor.abort()
+                    } catch (_: RuntimeException) {
+                        // Editor already closed.
+                    }
+                }
+                if (compressible !== sourceBitmap && !compressible.isRecycled) {
+                    compressible.recycle()
+                }
+            }
+        }
     }
+}
+
+internal const val THUMBNAIL_JPEG_QUALITY = 84
+internal const val THUMBNAIL_WEBP_QUALITY = 86
+
+/**
+ * Selects JPEG (fast libjpeg-turbo SIMD path) for opaque bitmaps and lossless-alpha WebP when
+ * transparency is present.
+ */
+internal fun resolveThumbnailCompressSpec(bitmap: Bitmap): Pair<Bitmap.CompressFormat, Int> =
+    if (bitmap.hasAlpha()) {
+        Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_QUALITY
+    } else {
+        Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY
+    }
+
+internal sealed interface PrimaryImageDecodePlan {
+    data object Original : PrimaryImageDecodePlan
+    data class SampleSize(val sampleSize: Int) : PrimaryImageDecodePlan
+    data class TargetSize(val width: Int, val height: Int, val crop: Rect? = null) : PrimaryImageDecodePlan
+}
+
+/**
+ * Picks the fastest [ImageDecoder] downsampling strategy for [srcWidth]x[srcHeight] toward [dim]:
+ * extreme aspect ratios center-crop to square, regular high-res images prefer power-of-two DCT
+ * [PrimaryImageDecodePlan.SampleSize] (`1/2/4/8`), and oversized multi-megapixel inputs fall
+ * back to [PrimaryImageDecodePlan.TargetSize] when `maxEdge / sampleSize > dim * 2`.
+ */
+internal fun resolvePrimaryImageDecodePlan(
+    srcWidth: Int,
+    srcHeight: Int,
+    dim: Int,
+    extremeAspectRatio: Float = 2.6f,
+): PrimaryImageDecodePlan {
+    val safeW = srcWidth.coerceAtLeast(1)
+    val safeH = srcHeight.coerceAtLeast(1)
+    val minEdge = min(safeW, safeH)
+    val maxEdge = max(safeW, safeH)
+
+    if (maxEdge.toFloat() / minEdge.toFloat() >= extremeAspectRatio) {
+        val targetShort = min(dim, minEdge).coerceAtLeast(1)
+        val scale = targetShort.toFloat() / minEdge.toFloat()
+        val scaledW = (safeW * scale).roundToInt().coerceAtLeast(targetShort)
+        val scaledH = (safeH * scale).roundToInt().coerceAtLeast(targetShort)
+        val cropSize = min(scaledW, scaledH).coerceAtLeast(1)
+        val left = ((scaledW - cropSize) / 2).coerceAtLeast(0)
+        val top = ((scaledH - cropSize) / 2).coerceAtLeast(0)
+        return PrimaryImageDecodePlan.TargetSize(
+            width = scaledW,
+            height = scaledH,
+            crop = Rect(left, top, left + cropSize, top + cropSize),
+        )
+    }
+
+    if (maxEdge <= dim) {
+        return PrimaryImageDecodePlan.Original
+    }
+
+    val rawSample = (minEdge / dim).coerceAtLeast(1)
+    val sampleSize = Integer.highestOneBit(rawSample).coerceIn(1, 8)
+    if (sampleSize > 1 && maxEdge / sampleSize <= dim * 2) {
+        return PrimaryImageDecodePlan.SampleSize(sampleSize)
+    }
+
+    val scale = dim.toFloat() / maxEdge.toFloat()
+    return PrimaryImageDecodePlan.TargetSize(
+        width = (safeW * scale).roundToInt().coerceAtLeast(1),
+        height = (safeH * scale).roundToInt().coerceAtLeast(1),
+    )
 }
 
 internal fun finishDecodedBitmapOrRecycle(bitmap: Bitmap?, signal: CancellationSignal): Bitmap? {
