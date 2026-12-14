@@ -19,7 +19,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,30 +46,38 @@ private const val MOTION_PROBE_DEBOUNCE_MS = 380L
 internal fun resolveViewerScopeFlow(
     sourceScope: String,
     mediaRepository: MediaRepository,
-): Flow<List<MediaItem>> = when {
-    sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
-    sourceScope == "all" -> mediaRepository.observeActiveMedia()
-    sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia()
-    sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
-    sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO)
-    sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia()
-    sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia()
-    sourceScope == "QUICK_DOWNLOADS" -> mediaRepository.observeDownloadsMedia()
-    sourceScope.startsWith("place_") -> {
-        val placeKey = sourceScope.removePrefix("place_")
-        mediaRepository.observeGeotaggedMedia().map { items ->
-            LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+    hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet()),
+): Flow<List<MediaItem>> {
+    fun Flow<List<MediaItem>>.excludingHiddenBuckets(): Flow<List<MediaItem>> =
+        combine(this, hiddenBucketIds.distinctUntilChanged()) { items, hiddenIds ->
+            if (hiddenIds.isEmpty()) items else items.filter { it.bucketId !in hiddenIds }
         }
-    }
-    sourceScope.startsWith("bucket_") -> {
-        val bucketId = sourceScope.removePrefix("bucket_").toLongOrNull()
-        if (bucketId != null) {
-            mediaRepository.observeMediaByBucket(bucketId)
-        } else {
-            mediaRepository.observeActiveMedia()
+
+    return when {
+        sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
+        sourceScope == "all" -> mediaRepository.observeActiveMedia().excludingHiddenBuckets()
+        sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia().excludingHiddenBuckets()
+        sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
+        sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO).excludingHiddenBuckets()
+        sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia().excludingHiddenBuckets()
+        sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia().excludingHiddenBuckets()
+        sourceScope == "QUICK_DOWNLOADS" -> mediaRepository.observeDownloadsMedia().excludingHiddenBuckets()
+        sourceScope.startsWith("place_") -> {
+            val placeKey = sourceScope.removePrefix("place_")
+            mediaRepository.observeGeotaggedMedia().map { items ->
+                LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+            }.excludingHiddenBuckets()
         }
+        sourceScope.startsWith("bucket_") -> {
+            val bucketId = sourceScope.removePrefix("bucket_").toLongOrNull()
+            if (bucketId != null) {
+                mediaRepository.observeMediaByBucket(bucketId)
+            } else {
+                mediaRepository.observeActiveMedia().excludingHiddenBuckets()
+            }
+        }
+        else -> mediaRepository.observeActiveMedia().excludingHiddenBuckets()
     }
-    else -> mediaRepository.observeActiveMedia()
 }
 
 /**
@@ -123,7 +134,11 @@ class MediaViewerViewModel(
 
     private fun observeLibrary() {
         viewModelScope.launch {
-            val flow = resolveViewerScopeFlow(sourceScope, mediaRepository)
+            val flow = resolveViewerScopeFlow(
+                sourceScope = sourceScope,
+                mediaRepository = mediaRepository,
+                hiddenBucketIds = preferencesRepository.hiddenBucketIds,
+            )
             flow.collect { items ->
                 if (items.isEmpty()) {
                     pendingAnchorId = null
@@ -647,6 +662,7 @@ class MediaViewerViewModel(
 
     private fun selectNeighborAnchorBeforeRemoval(targetId: Long): Long? {
         val idx = currentState.items.indexOfFirst { it.id == targetId }
+        if (idx < 0) return null
         val nextAnchor = currentState.items.getOrNull(idx + 1)
             ?: currentState.items.getOrNull(idx - 1)
         if (nextAnchor != null) {
@@ -658,13 +674,16 @@ class MediaViewerViewModel(
 
     private fun handleSystemWriteResult(intent: MediaViewerIntent.SystemWriteCompleted) {
         if (!intent.approved) {
+            if (intent.action == ViewerWriteAction.RESTORE && pendingRestoreTargetId == intent.targetId) {
+                pendingRestoreTargetId = null
+            }
             return
         }
         viewModelScope.launch {
-            if (intent.action == ViewerWriteAction.TRASH ||
-                intent.action == ViewerWriteAction.RESTORE ||
-                intent.action == ViewerWriteAction.DELETE_FOREVER
-            ) {
+            val isRemovingTarget = intent.action == ViewerWriteAction.TRASH ||
+                intent.action == ViewerWriteAction.DELETE_FOREVER ||
+                (intent.action == ViewerWriteAction.RESTORE && currentState.isTrashScope)
+            if (isRemovingTarget) {
                 selectNeighborAnchorBeforeRemoval(intent.targetId)
             }
             val nextAnchorId = MediaViewerHelpers.applySystemWriteResult(

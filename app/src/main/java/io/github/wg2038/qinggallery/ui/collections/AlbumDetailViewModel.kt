@@ -24,7 +24,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -109,29 +112,73 @@ class AlbumDetailViewModel internal constructor(
         )
     }
 
+    private data class TargetEmission(
+        val items: List<MediaItem>,
+        val isPartialPreview: Boolean,
+    )
+
+    private data class DetailSnapshot(
+        val items: List<MediaItem>,
+        val sections: List<io.github.wg2038.qinggallery.domain.usecase.FastScrollSection>,
+        val isPartialPreview: Boolean,
+    )
+
     private fun observeCollectionItems() {
         viewModelScope.launch {
+            val targetStream = flow {
+                if (target == CollectionTarget.BUCKET) {
+                    val head = mediaRepository.getMediaByBucketHead(bucketId, INITIAL_BUCKET_HEAD_LIMIT)
+                    if (head.isNotEmpty()) {
+                        emit(
+                            TargetEmission(
+                                items = head,
+                                isPartialPreview = head.size >= INITIAL_BUCKET_HEAD_LIMIT,
+                            ),
+                        )
+                    }
+                }
+                emitAll(
+                    observeTargetFlow().map { items ->
+                        TargetEmission(items = items, isPartialPreview = false)
+                    },
+                )
+            }.distinctUntilChanged()
+
             // Locale changes and item updates are combined into one pipeline so the formatter and
             // fast-scroll sections are produced from a single immutable snapshot on one worker.
             combine(
-                observeTargetFlow(),
+                targetStream,
                 localeFormatterSpec,
-            ) { items, formatterSpec ->
-                val formatter = DefaultTimelineDateFormatter(
-                    todayLabel = formatterSpec.todayLabel,
-                    yesterdayLabel = formatterSpec.yesterdayLabel,
-                    locale = formatterSpec.locale,
-                )
-                items to groupingUseCase.buildFastScrollSections(
-                    items = items,
-                    formatter = formatter,
+            ) { emission, formatterSpec ->
+                val sections = if (emission.isPartialPreview) {
+                    emptyList()
+                } else {
+                    val formatter = DefaultTimelineDateFormatter(
+                        todayLabel = formatterSpec.todayLabel,
+                        yesterdayLabel = formatterSpec.yesterdayLabel,
+                        locale = formatterSpec.locale,
+                    )
+                    groupingUseCase.buildFastScrollSections(
+                        items = emission.items,
+                        formatter = formatter,
+                    )
+                }
+                DetailSnapshot(
+                    items = emission.items,
+                    sections = sections,
+                    isPartialPreview = emission.isPartialPreview,
                 )
             }
                 // Room already emits `effectiveDateMillis DESC, id DESC`; only derive
                 // the fast-scroll anchors so the grid never re-sorts on the main thread.
                 .flowOn(dispatchers.default)
-                .collect { (items, sections) ->
-                    val validIds = items.asSequence().map { it.id }.toHashSet()
+                .collect { snapshot ->
+                    val items = snapshot.items
+                    val validIds = if (currentState.selectedIds.isEmpty()) {
+                        null
+                    } else {
+                        items.asSequence().map { it.id }.toHashSet()
+                    }
                     setState {
                         val resolvedTitle = if (target == CollectionTarget.BUCKET && items.isNotEmpty()) {
                             items.first().bucketName
@@ -141,9 +188,14 @@ class AlbumDetailViewModel internal constructor(
                         copy(
                             title = resolvedTitle,
                             hasLoaded = true,
+                            isPartialPreview = snapshot.isPartialPreview,
                             items = items,
-                            fastScrollSections = sections,
-                            selectedIds = selectedIds.intersect(validIds),
+                            fastScrollSections = snapshot.sections,
+                            selectedIds = if (validIds == null || selectedIds.isEmpty()) {
+                                emptySet()
+                            } else {
+                                selectedIds.intersect(validIds)
+                            },
                             isSelectionActive = if (items.isEmpty()) false else isSelectionActive,
                         )
                     }
@@ -151,17 +203,25 @@ class AlbumDetailViewModel internal constructor(
         }
     }
 
-    private fun observeTargetFlow(): Flow<List<MediaItem>> = when (target) {
-        CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()
-        CollectionTarget.QUICK_TRASH -> mediaRepository.observeTrashedMedia()
-        CollectionTarget.QUICK_VIDEOS -> mediaRepository.observeMediaByType(MediaType.VIDEO)
-        CollectionTarget.QUICK_SCREENSHOTS -> mediaRepository.observeScreenshotsMedia()
-        CollectionTarget.QUICK_GIFS -> mediaRepository.observeGifsMedia()
-        CollectionTarget.QUICK_DOWNLOADS -> mediaRepository.observeDownloadsMedia()
-        CollectionTarget.PLACE -> mediaRepository.observeGeotaggedMedia().map { items ->
-            LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+    private fun observeTargetFlow(): Flow<List<MediaItem>> {
+        val visibleStream = when (target) {
+            CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()
+            CollectionTarget.QUICK_TRASH -> return mediaRepository.observeTrashedMedia()
+            CollectionTarget.QUICK_VIDEOS -> mediaRepository.observeMediaByType(MediaType.VIDEO)
+            CollectionTarget.QUICK_SCREENSHOTS -> mediaRepository.observeScreenshotsMedia()
+            CollectionTarget.QUICK_GIFS -> mediaRepository.observeGifsMedia()
+            CollectionTarget.QUICK_DOWNLOADS -> mediaRepository.observeDownloadsMedia()
+            CollectionTarget.PLACE -> mediaRepository.observeGeotaggedMedia().map { items ->
+                LocationClusterUseCase.filterByPlaceKey(items, placeKey)
+            }
+            CollectionTarget.BUCKET -> return mediaRepository.observeMediaByBucket(bucketId)
         }
-        CollectionTarget.BUCKET -> mediaRepository.observeMediaByBucket(bucketId)
+        return combine(
+            visibleStream,
+            preferencesRepository.hiddenBucketIds.distinctUntilChanged(),
+        ) { items, hiddenIds ->
+            if (hiddenIds.isEmpty()) items else items.filter { it.bucketId !in hiddenIds }
+        }
     }
 
     override fun onIntent(intent: AlbumDetailIntent) {
@@ -596,4 +656,8 @@ class AlbumDetailViewModel internal constructor(
 
     private fun selectedItems(): List<MediaItem> =
         if (currentState.selectedIds.isEmpty()) emptyList() else currentState.items.filter { it.id in currentState.selectedIds }
+
+    private companion object {
+        const val INITIAL_BUCKET_HEAD_LIMIT = 90
+    }
 }

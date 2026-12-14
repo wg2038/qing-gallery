@@ -62,8 +62,10 @@ internal object MediaViewerHelpers {
 
             ViewerWriteAction.RESTORE -> {
                 val idx = currentItems.indexOfFirst { it.id == targetId }
-                val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
-                nextAnchorId = nextAnchor?.id
+                if (idx >= 0) {
+                    val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
+                    nextAnchorId = nextAnchor?.id
+                }
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = false)
             }
 

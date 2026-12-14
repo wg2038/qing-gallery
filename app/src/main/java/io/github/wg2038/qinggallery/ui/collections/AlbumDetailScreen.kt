@@ -8,9 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -58,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -124,13 +120,6 @@ fun AlbumDetailScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // Fade the grid & count gently once loaded instead of running a second conflicting
-    // scale/Y-slide inside the NavHost forward push.
-    val contentRevealAlpha by animateFloatAsState(
-        targetValue = if (state.hasLoaded) 1f else 0f,
-        animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
-        label = "album_detail_content_alpha",
-    )
     val configuration = LocalConfiguration.current
     val todayLabel = stringResource(R.string.timeline_today)
     val yesterdayLabel = stringResource(R.string.timeline_yesterday)
@@ -272,14 +261,13 @@ fun AlbumDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (state.hasLoaded) {
+                            text = if (state.hasLoaded && !state.isPartialPreview) {
                                 pluralStringResource(R.plurals.album_items_count, state.items.size, state.items.size)
                             } else {
                                 ""
                             },
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { alpha = contentRevealAlpha },
                         )
                     }
                     if (state.isTrash && state.items.isNotEmpty()) {
@@ -317,10 +305,7 @@ fun AlbumDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding)
-                            .graphicsLayer {
-                                alpha = contentRevealAlpha
-                            },
+                            .padding(innerPadding),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -337,11 +322,7 @@ fun AlbumDetailScreen(
                     val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     val gridBottomPadding = navBottomPadding + if (state.isSelectionMode) 88.dp else 12.dp
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = contentRevealAlpha
-                            },
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),

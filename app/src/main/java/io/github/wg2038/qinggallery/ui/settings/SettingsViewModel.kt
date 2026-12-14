@@ -190,9 +190,10 @@ class SettingsViewModel(
                     setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = true) }
                 } else {
                     viewModelScope.launch {
-                        securityStore.setAppLockEnabled(intent.enabled)
-                        if (!intent.enabled) {
-                            securityStore.clearPin()
+                        if (intent.enabled) {
+                            securityStore.setAppLockEnabled(true)
+                        } else {
+                            securityStore.disableAppLockAndClearPin()
                             setState { copy(pendingEnableAppLockAfterPin = false) }
                         }
                     }

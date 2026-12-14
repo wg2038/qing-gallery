@@ -67,9 +67,9 @@ class MediaStoreThumbnailFetcherTest {
         assertNull(res2)
         assertTrue(rawLargeFrame.isRecycled)
 
-        // 3. Active decode scales down oversized raw frame and recycles raw source.
+        // 3. Active decode scales down oversized raw frame to target short edge and recycles raw source.
         val activeSignal = CancellationSignal()
-        val rawSource = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888)
+        val rawSource = Bitmap.createBitmap(1280, 640, Bitmap.Config.ARGB_8888)
         val res3 = resolveVideoFirstFrame(
             dim = 320,
             signal = activeSignal,
@@ -79,13 +79,17 @@ class MediaStoreThumbnailFetcherTest {
         assertNotNull(res3)
         assertTrue(rawSource.isRecycled)
         assertFalse(res3!!.isRecycled)
-        assertEquals(320, res3.width)
-        assertEquals(160, res3.height)
+        assertEquals(640, res3.width)
+        assertEquals(320, res3.height)
         res3.recycle()
+
+        // 4. Video scaled decode box preserves short edge for tall 20:9 screen recordings.
+        assertEquals(978, resolveVideoScaledDecodeBox(dim = 440, srcWidth = 1080, srcHeight = 2400))
+        assertEquals(440, resolveVideoScaledDecodeBox(dim = 440, srcWidth = 1080, srcHeight = 1080))
     }
 
     @Test
-    fun `resolvePrimaryImageDecodePlan prefers power-of-two DCT sampleSize and falls back safely`() {
+    fun `resolvePrimaryImageDecodePlan prefers power-of-two DCT sampleSize and aligns short edge on fallback`() {
         assertEquals(
             PrimaryImageDecodePlan.SampleSize(8),
             resolvePrimaryImageDecodePlan(srcWidth = 3000, srcHeight = 4000, dim = 320),
@@ -94,10 +98,20 @@ class MediaStoreThumbnailFetcherTest {
             PrimaryImageDecodePlan.SampleSize(4),
             resolvePrimaryImageDecodePlan(srcWidth = 1440, srcHeight = 1920, dim = 320),
         )
-        // Ultra-high-res where maxEdge / 8 > dim * 2 falls back to exact target bounds.
+        // Ultra-high-res where maxEdge / 8 > dim * 2 aligns the short edge to `dim`.
         assertEquals(
-            PrimaryImageDecodePlan.TargetSize(width = 320, height = 240),
+            PrimaryImageDecodePlan.TargetSize(width = 427, height = 320),
             resolvePrimaryImageDecodePlan(srcWidth = 8000, srcHeight = 6000, dim = 320),
+        )
+        // 20:9 phone screenshots preserve full aspect ratio with full short-edge pixels.
+        assertEquals(
+            PrimaryImageDecodePlan.TargetSize(width = 440, height = 978),
+            resolvePrimaryImageDecodePlan(srcWidth = 1080, srcHeight = 2400, dim = 440),
+        )
+        // 16:9 widescreen images keep short edge at `dim`.
+        assertEquals(
+            PrimaryImageDecodePlan.TargetSize(width = 782, height = 440),
+            resolvePrimaryImageDecodePlan(srcWidth = 1920, srcHeight = 1080, dim = 440),
         )
         // Small images avoid scaling overhead.
         assertEquals(

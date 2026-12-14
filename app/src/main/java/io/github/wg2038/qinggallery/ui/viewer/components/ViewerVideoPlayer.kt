@@ -77,7 +77,9 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
+import io.github.wg2038.qinggallery.data.media.findCachedThumbnailKey
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
@@ -117,15 +119,17 @@ fun ViewerVideoPlayer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val thumbCacheKey = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
-        val key320 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 320, media.mediaType)
-        val key360 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 360, media.mediaType)
-        val key240 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 240, media.mediaType)
-        when {
-            memoryCache?.get(MemoryCache.Key(key320)) != null -> key320
-            memoryCache?.get(MemoryCache.Key(key360)) != null -> key360
-            memoryCache?.get(MemoryCache.Key(key240)) != null -> key240
-            else -> key320
-        }
+        findCachedThumbnailKey(
+            memoryCache = memoryCache,
+            mediaId = media.id,
+            dateModifiedSeconds = media.dateModifiedSeconds,
+            mediaType = media.mediaType,
+        ) ?: mediaThumbnailCacheKey(
+            mediaId = media.id,
+            dateModifiedSeconds = media.dateModifiedSeconds,
+            targetPx = GRID_THUMBNAIL_TARGET_PX,
+            mediaType = media.mediaType,
+        )
     }
 
     // The shared player is prepared off the composition path; until it exists we render the
@@ -181,7 +185,7 @@ fun ViewerVideoPlayer(
                             contentUri = media.contentUri,
                             mediaType = media.mediaType,
                             dateModifiedSeconds = media.dateModifiedSeconds,
-                            targetPx = 320,
+                            targetPx = GRID_THUMBNAIL_TARGET_PX,
                             width = media.width,
                             height = media.height,
                         ),

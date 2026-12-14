@@ -63,6 +63,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.findCachedThumbnailKey
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -295,17 +297,21 @@ fun ZoomableMediaPage(
 
     val cachedThumb = remember(media.id, media.dateModifiedSeconds) {
         val memoryCache = SingletonImageLoader.get(context).memoryCache
-        val key320 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 320, media.mediaType)
-        val key360 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 360, media.mediaType)
-        val key240 = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, 240, media.mediaType)
-        val entry320 = memoryCache?.get(MemoryCache.Key(key320))
-        val entry360 = memoryCache?.get(MemoryCache.Key(key360))
-        val entry240 = memoryCache?.get(MemoryCache.Key(key240))
-        when {
-            entry320 != null -> key320 to entry320.image
-            entry360 != null -> key360 to entry360.image
-            entry240 != null -> key240 to entry240.image
-            else -> key320 to null
+        val matchedKey = findCachedThumbnailKey(
+            memoryCache = memoryCache,
+            mediaId = media.id,
+            dateModifiedSeconds = media.dateModifiedSeconds,
+            mediaType = media.mediaType,
+        )
+        if (matchedKey != null) {
+            matchedKey to memoryCache?.get(MemoryCache.Key(matchedKey))?.image
+        } else {
+            mediaThumbnailCacheKey(
+                mediaId = media.id,
+                dateModifiedSeconds = media.dateModifiedSeconds,
+                targetPx = GRID_THUMBNAIL_TARGET_PX,
+                mediaType = media.mediaType,
+            ) to null
         }
     }
 

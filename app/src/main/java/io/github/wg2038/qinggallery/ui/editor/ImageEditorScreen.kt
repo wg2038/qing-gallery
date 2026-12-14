@@ -73,7 +73,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.rememberStageGes
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
-import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.data.media.findCachedThumbnailKey
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
@@ -341,15 +341,12 @@ fun ImageEditorScreen(
                     val viewerPrefix = "viewer_${mediaId}_"
                     memoryCache.keys.firstOrNull { it.key.startsWith(viewerPrefix) }?.key
                         ?: previewMedia?.let { media ->
-                            listOf(320, 360, 240).firstNotNullOfOrNull { targetPx ->
-                                val key = mediaThumbnailCacheKey(
-                                    mediaId = media.id,
-                                    dateModifiedSeconds = media.dateModifiedSeconds,
-                                    targetPx = targetPx,
-                                    mediaType = MediaType.IMAGE,
-                                )
-                                key.takeIf { memoryCache[MemoryCache.Key(it)] != null }
-                            }
+                            findCachedThumbnailKey(
+                                memoryCache = memoryCache,
+                                mediaId = media.id,
+                                dateModifiedSeconds = media.dateModifiedSeconds,
+                                mediaType = MediaType.IMAGE,
+                            )
                         }
                         ?: memoryCache.keys.firstOrNull { it.key.contains("_${mediaId}_") }?.key
                 }

@@ -90,7 +90,10 @@ class QingDatabaseMigration7To8Test {
         try {
             val dao = roomDb.mediaDao()
 
-            val emptySummary = dao.observeQuickCollectionSummary().first()
+            val emptySummary = dao.observeQuickCollectionSummary(
+                hasHidden = 0,
+                hiddenBucketIds = listOf(Long.MIN_VALUE),
+            ).first()
             assertEquals(0, emptySummary.favoritesCount)
             assertNull(emptySummary.favoritesCover)
             assertEquals(0, emptySummary.trashCount)
@@ -153,7 +156,10 @@ class QingDatabaseMigration7To8Test {
                 ),
             )
 
-            val summary = dao.observeQuickCollectionSummary().first()
+            val summary = dao.observeQuickCollectionSummary(
+                hasHidden = 0,
+                hiddenBucketIds = listOf(Long.MIN_VALUE),
+            ).first()
             assertEquals(2, summary.favoritesCount)
             assertEquals("content://media/external/images/media/20", summary.favoritesCover)
             assertEquals(1, summary.trashCount)

@@ -20,6 +20,7 @@ import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.key.Keyer
+import coil3.memory.MemoryCache
 import coil3.request.Options
 import coil3.size.pxOrElse
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -60,12 +61,22 @@ class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
         mediaThumbnailCacheKey(data.mediaId, data.dateModifiedSeconds, data.targetPx, data.mediaType)
 }
 
+const val GRID_THUMBNAIL_TARGET_PX = 440
+const val COMPACT_THUMBNAIL_TARGET_PX = 280
+const val ALBUM_COVER_TARGET_PX = GRID_THUMBNAIL_TARGET_PX
+const val PLACES_COVER_TARGET_PX = 240
+
+private val PLACEHOLDER_TARGET_PX_CANDIDATES = intArrayOf(
+    GRID_THUMBNAIL_TARGET_PX,
+    COMPACT_THUMBNAIL_TARGET_PX,
+    PLACES_COVER_TARGET_PX,
+)
+
 /**
  * Single source of truth for thumbnail memory/disk keys across the grid,
- * album covers, and viewer placeholders. Image keys carry the `v2` version
- * marker so persisted legacy EXIF-thumbnail cache entries are bypassed after
- * switching image thumbnails to decode directly from the primary bitstream;
- * video keys carry `f0` for extracted first frames.
+ * album covers, and viewer placeholders. Image keys carry the `v3` version
+ * marker so legacy long-edge-capped thumbnails in disk cache are bypassed after
+ * switching to short-edge-aligned decoding; video keys carry `f1`.
  */
 fun mediaThumbnailCacheKey(
     mediaId: Long,
@@ -74,10 +85,27 @@ fun mediaThumbnailCacheKey(
     mediaType: MediaType,
 ): String =
     if (mediaType == MediaType.VIDEO) {
-        "ms_vthumb_f0_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_vthumb_f1_${mediaId}_${dateModifiedSeconds}_$targetPx"
     } else {
-        "ms_thumb_v2_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_thumb_v3_${mediaId}_${dateModifiedSeconds}_$targetPx"
     }
+
+/** Resolves the sharpest cached grid/cover thumbnail key currently resident in [memoryCache]. */
+fun findCachedThumbnailKey(
+    memoryCache: MemoryCache?,
+    mediaId: Long,
+    dateModifiedSeconds: Long,
+    mediaType: MediaType,
+): String? {
+    if (memoryCache == null) return null
+    for (targetPx in PLACEHOLDER_TARGET_PX_CANDIDATES) {
+        val candidate = mediaThumbnailCacheKey(mediaId, dateModifiedSeconds, targetPx, mediaType)
+        if (memoryCache[MemoryCache.Key(candidate)] != null) {
+            return candidate
+        }
+    }
+    return null
+}
 
 /**
  * High-throughput Coil 3 [Fetcher] for gallery thumbnails with cancellation propagation,
@@ -269,6 +297,12 @@ class MediaStoreThumbnailFetcher(
     ): Bitmap? {
         if (signal.isCanceled) return null
         val retriever = MediaMetadataRetriever()
+        val scaledBox = resolveVideoScaledDecodeBox(
+            dim = dim,
+            srcWidth = data.width,
+            srcHeight = data.height,
+            extremeAspectRatio = EXTREME_ASPECT_RATIO,
+        )
         val frame = try {
             retriever.setDataSource(context, uri)
             resolveVideoFirstFrame(
@@ -278,8 +312,8 @@ class MediaStoreThumbnailFetcher(
                     retriever.getScaledFrameAtTime(
                         0L,
                         MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        dim,
-                        dim,
+                        scaledBox,
+                        scaledBox,
                     )
                 },
                 decodeRaw = {
@@ -457,8 +491,8 @@ class MediaStoreThumbnailFetcher(
     }
 }
 
-internal const val THUMBNAIL_JPEG_QUALITY = 84
-internal const val THUMBNAIL_WEBP_QUALITY = 86
+internal const val THUMBNAIL_JPEG_QUALITY = 90
+internal const val THUMBNAIL_WEBP_QUALITY = 90
 
 /**
  * Selects JPEG (fast libjpeg-turbo SIMD path) for opaque bitmaps and lossless-alpha WebP when
@@ -509,7 +543,7 @@ internal fun resolvePrimaryImageDecodePlan(
         )
     }
 
-    if (maxEdge <= dim) {
+    if (minEdge <= dim) {
         return PrimaryImageDecodePlan.Original
     }
 
@@ -519,7 +553,9 @@ internal fun resolvePrimaryImageDecodePlan(
         return PrimaryImageDecodePlan.SampleSize(sampleSize)
     }
 
-    val scale = dim.toFloat() / maxEdge.toFloat()
+    // Align the short edge to `dim` so tall screenshots and 16:9 images keep crisp horizontal
+    // pixels inside 1:1 `ContentScale.Crop` tiles without cropping out their full aspect ratio.
+    val scale = dim.toFloat() / minEdge.toFloat()
     return PrimaryImageDecodePlan.TargetSize(
         width = (safeW * scale).roundToInt().coerceAtLeast(1),
         height = (safeH * scale).roundToInt().coerceAtLeast(1),
@@ -533,6 +569,19 @@ internal fun finishDecodedBitmapOrRecycle(bitmap: Bitmap?, signal: CancellationS
         return null
     }
     return bitmap
+}
+
+internal fun resolveVideoScaledDecodeBox(
+    dim: Int,
+    srcWidth: Int,
+    srcHeight: Int,
+    extremeAspectRatio: Float = 2.6f,
+): Int {
+    if (srcWidth <= 0 || srcHeight <= 0) return dim
+    val minEdge = min(srcWidth, srcHeight)
+    val maxEdge = max(srcWidth, srcHeight)
+    val aspect = (maxEdge.toFloat() / minEdge.toFloat()).coerceIn(1f, extremeAspectRatio)
+    return (dim * aspect).roundToInt().coerceAtLeast(dim)
 }
 
 internal inline fun resolveVideoFirstFrame(
@@ -552,7 +601,10 @@ internal inline fun resolveVideoFirstFrame(
         if (!raw.isRecycled) raw.recycle()
         return null
     }
-    val scaleFactor = dim.toFloat() / max(raw.width, raw.height).toFloat()
+    val minEdge = min(raw.width, raw.height).coerceAtLeast(1)
+    val maxEdge = max(raw.width, raw.height).coerceAtLeast(1)
+    val cappedLongScale = (dim * 2.6f) / maxEdge.toFloat()
+    val scaleFactor = min(dim.toFloat() / minEdge.toFloat(), cappedLongScale)
     if (scaleFactor >= 1f) {
         return raw
     }

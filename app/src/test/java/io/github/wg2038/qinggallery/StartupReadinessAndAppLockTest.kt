@@ -279,4 +279,28 @@ class StartupReadinessAndAppLockTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `disableAppLockAndClearPin atomically disables lock and wipes pin credential`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = SecurityPreferencesStore(context)
+        assertTrue(store.saveNewPin("4826"))
+        store.setAppLockEnabled(true)
+
+        val enabledSettings = store.privacySettings.first()
+        assertTrue(enabledSettings.appLockEnabled)
+        assertTrue(enabledSettings.hasPin)
+
+        store.disableAppLockAndClearPin()
+
+        val disabledSettings = store.privacySettings.first()
+        assertFalse(disabledSettings.appLockEnabled)
+        assertFalse(disabledSettings.hasPin)
+
+        // Turning lock back on without setting a new PIN must keep appLockEnabled false.
+        store.setAppLockEnabled(true)
+        val reenabledWithoutPin = store.privacySettings.first()
+        assertFalse(reenabledWithoutPin.appLockEnabled)
+        assertFalse(reenabledWithoutPin.hasPin)
+    }
 }

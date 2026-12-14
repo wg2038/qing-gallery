@@ -47,11 +47,25 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
+        WHERE isTrashed = 0 AND bucketId = :bucketId
+        ORDER BY effectiveDateMillis DESC, id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getMediaByBucketHead(bucketId: Long, limit: Int): List<MediaEntity>
+
+    @Query(
+        """
+        SELECT * FROM media_items
         WHERE isTrashed = 0 AND isFavorite = 1
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeFavoritesMedia(): Flow<List<MediaEntity>>
+    fun observeFavoritesMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -66,10 +80,15 @@ interface MediaDao {
         """
         SELECT * FROM media_items
         WHERE isTrashed = 0 AND mediaType = :mediaType
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeMediaByType(mediaType: String): Flow<List<MediaEntity>>
+    fun observeMediaByType(
+        mediaType: String,
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -81,10 +100,14 @@ interface MediaDao {
             OR bucketName LIKE '%截图%'
             OR LOWER(displayName) LIKE 'screenshot%'
         )
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeScreenshotsMedia(): Flow<List<MediaEntity>>
+    fun observeScreenshotsMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -93,10 +116,14 @@ interface MediaDao {
             LOWER(mimeType) = 'image/gif'
             OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
         )
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeGifsMedia(): Flow<List<MediaEntity>>
+    fun observeGifsMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -108,10 +135,14 @@ interface MediaDao {
             OR bucketName LIKE '%下载%'
             OR bucketName LIKE '%下載%'
         )
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeDownloadsMedia(): Flow<List<MediaEntity>>
+    fun observeDownloadsMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -120,10 +151,14 @@ interface MediaDao {
             (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
             OR (latitude IS NOT NULL AND longitude IS NOT NULL)
         )
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeGeotaggedMedia(): Flow<List<MediaEntity>>
+    fun observeGeotaggedMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -141,42 +176,42 @@ interface MediaDao {
     @Query(
         """
         SELECT
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
             COALESCE(SUM(CASE WHEN isTrashed = 1 THEN 1 ELSE 0 END), 0) AS trashCount,
             substr(MAX(CASE WHEN isTrashed = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
             ) THEN 1 ELSE 0 END), 0) AS screenshotsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
             ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS screenshotsCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
             ) THEN 1 ELSE 0 END), 0) AS gifsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
             ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS gifsCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
                 OR bucketName LIKE '%下载%'
                 OR bucketName LIKE '%下載%'
             ) THEN 1 ELSE 0 END), 0) AS downloadsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
@@ -186,7 +221,10 @@ interface MediaDao {
         FROM media_items
         """,
     )
-    fun observeQuickCollectionSummary(): Flow<QuickCollectionSummaryRow>
+    fun observeQuickCollectionSummary(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<QuickCollectionSummaryRow>
 
     @Query(
         """
@@ -196,9 +234,13 @@ interface MediaDao {
             (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
             OR (latitude IS NOT NULL AND longitude IS NOT NULL)
         )
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         """,
     )
-    fun observeGeotagProjections(): Flow<List<MediaGeotagProjection>>
+    fun observeGeotagProjections(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaGeotagProjection>>
 
     @Query(
         """

@@ -52,7 +52,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 viewModel = searchViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenMediaViewer = { mediaId ->
-                    onOpenMediaViewer(mediaId, "all")
+                    onOpenMediaViewer(mediaId, "timeline")
                 },
                 onOpenCategory = { type ->
                     val title = resources.getString(quickCollectionTitleRes(type))
@@ -140,6 +140,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 mediaRepository = appContainer.mediaRepository,
                 fallbackCityLabelRes = R.string.map_unknown_city,
                 dispatchers = appContainer.dispatchers,
+                hiddenBucketIds = appContainer.preferencesRepository.hiddenBucketIds,
             )
         }
         QingPredictiveBackRouteContainer {

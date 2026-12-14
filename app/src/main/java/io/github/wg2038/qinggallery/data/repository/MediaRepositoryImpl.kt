@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -63,10 +64,18 @@ class MediaRepositoryImpl(
             .launchIn(scope)
     }
 
-    override fun observeTimelineMedia(): Flow<List<MediaItem>> =
-        preferencesRepository.hiddenBucketIds.flatMapLatest { hiddenIds ->
+    private inline fun <T> withHiddenBucketFilter(
+        crossinline block: (hasHidden: Int, hiddenBucketIds: List<Long>) -> Flow<T>,
+    ): Flow<T> = preferencesRepository.hiddenBucketIds
+        .distinctUntilChanged()
+        .flatMapLatest { hiddenIds ->
             val hasHidden = if (hiddenIds.isEmpty()) 0 else 1
             val safeHidden = hiddenIds.toList().ifEmpty { listOf(Long.MIN_VALUE) }
+            block(hasHidden, safeHidden)
+        }
+
+    override fun observeTimelineMedia(): Flow<List<MediaItem>> =
+        withHiddenBucketFilter { hasHidden, safeHidden ->
             mediaDao.observeTimelineMedia(hasHidden, safeHidden)
                 .map { entities -> entities.map(MediaEntity::toDomain) }
         }.flowOn(dispatchers.default)
@@ -86,10 +95,16 @@ class MediaRepositoryImpl(
             .map { entities -> entities.map(MediaEntity::toDomain) }
             .flowOn(dispatchers.default)
 
+    override suspend fun getMediaByBucketHead(bucketId: Long, limit: Int): List<MediaItem> =
+        withContext(dispatchers.io) {
+            mediaDao.getMediaByBucketHead(bucketId, limit).map(MediaEntity::toDomain)
+        }
+
     override fun observeFavoritesMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeFavoritesMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeFavoritesMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeTrashedMedia(): Flow<List<MediaItem>> =
         mediaDao.observeTrashedMedia()
@@ -97,29 +112,34 @@ class MediaRepositoryImpl(
             .flowOn(dispatchers.default)
 
     override fun observeMediaByType(mediaType: MediaType): Flow<List<MediaItem>> =
-        mediaDao.observeMediaByType(mediaType.name)
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeMediaByType(mediaType.name, hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeScreenshotsMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeScreenshotsMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeScreenshotsMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeGifsMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeGifsMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeGifsMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeGeotaggedMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeGeotaggedMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeGeotaggedMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeDownloadsMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeDownloadsMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeDownloadsMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeAlbumBucketSummaries(): Flow<List<AlbumBucket>> =
         mediaDao.observeAlbumBucketRows()
@@ -140,60 +160,62 @@ class MediaRepositoryImpl(
             .flowOn(dispatchers.default)
 
     override fun observeQuickCollectionSummaries(): Flow<List<QuickCollectionSummary>> =
-        mediaDao.observeQuickCollectionSummary()
-            .map { row ->
-                listOf(
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.FAVORITES,
-                        count = row.favoritesCount,
-                        coverUri = row.favoritesCover,
-                    ),
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.TRASH,
-                        count = row.trashCount,
-                        coverUri = row.trashCover,
-                    ),
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.VIDEOS,
-                        count = row.videosCount,
-                        coverUri = row.videosCover,
-                    ),
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.SCREENSHOTS,
-                        count = row.screenshotsCount,
-                        coverUri = row.screenshotsCover,
-                    ),
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.GIFS,
-                        count = row.gifsCount,
-                        coverUri = row.gifsCover,
-                    ),
-                    QuickCollectionSummary(
-                        type = QuickCollectionType.DOWNLOADS,
-                        count = row.downloadsCount,
-                        coverUri = row.downloadsCover,
-                    ),
-                )
-            }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeQuickCollectionSummary(hasHidden, safeHidden)
+                .map { row ->
+                    listOf(
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.FAVORITES,
+                            count = row.favoritesCount,
+                            coverUri = row.favoritesCover,
+                        ),
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.TRASH,
+                            count = row.trashCount,
+                            coverUri = row.trashCover,
+                        ),
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.VIDEOS,
+                            count = row.videosCount,
+                            coverUri = row.videosCover,
+                        ),
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.SCREENSHOTS,
+                            count = row.screenshotsCount,
+                            coverUri = row.screenshotsCover,
+                        ),
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.GIFS,
+                            count = row.gifsCount,
+                            coverUri = row.gifsCover,
+                        ),
+                        QuickCollectionSummary(
+                            type = QuickCollectionType.DOWNLOADS,
+                            count = row.downloadsCount,
+                            coverUri = row.downloadsCover,
+                        ),
+                    )
+                }
+        }.flowOn(dispatchers.default)
 
     override fun observePlacesCount(): Flow<Int> =
-        mediaDao.observeGeotagProjections()
-            .map { rows ->
-                val keys = HashSet<String>()
-                for (row in rows) {
-                    val key = LocationClusterUseCase.resolvePlaceKey(
-                        latitude = row.latitude,
-                        longitude = row.longitude,
-                        locationLabel = row.locationLabel,
-                    )
-                    if (key != null) {
-                        keys.add(key)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeGeotagProjections(hasHidden, safeHidden)
+                .map { rows ->
+                    val keys = HashSet<String>()
+                    for (row in rows) {
+                        val key = LocationClusterUseCase.resolvePlaceKey(
+                            latitude = row.latitude,
+                            longitude = row.longitude,
+                            locationLabel = row.locationLabel,
+                        )
+                        if (key != null) {
+                            keys.add(key)
+                        }
                     }
+                    keys.size
                 }
-                keys.size
-            }
-            .flowOn(dispatchers.default)
+        }.flowOn(dispatchers.default)
 
     override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
         val clean = rawQuery.trim()

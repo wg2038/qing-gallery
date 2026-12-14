@@ -211,14 +211,21 @@ object ExifStripper {
         // after EOI/IEND. Only share the in-place copy when the segment-level
         // pass proves it clean; otherwise fall through to the JPEG re-encode
         // rather than sharing an unproven copy with metadata intact.
-        val strippedLosslessly = when {
-            hasJpegMagic(destFile) -> stripJpegNonImageSegments(destFile)
-            hasPngMagic(destFile) -> stripPngMetadataChunks(destFile)
-            hasWebpMagic(destFile) -> stripWebpMetadataChunks(destFile)
-            else -> false
+        val (containerExt, strippedLosslessly) = when {
+            hasJpegMagic(destFile) -> "jpg" to stripJpegNonImageSegments(destFile)
+            hasPngMagic(destFile) -> "png" to stripPngMetadataChunks(destFile)
+            hasWebpMagic(destFile) -> "webp" to stripWebpMetadataChunks(destFile)
+            else -> ext to false
         }
         if (strippedLosslessly) {
-            return@withContext fileProviderUriOrDelete(context, destFile)
+            val finalFile = alignCleanFileExtension(
+                cleanDir = cleanDir,
+                mediaId = item.id,
+                sourceFile = destFile,
+                currentExt = ext,
+                targetExt = containerExt,
+            )
+            return@withContext fileProviderUriOrDelete(context, finalFile)
         }
 
         // Segment-level stripping failed or the format cannot be stripped
@@ -281,14 +288,17 @@ object ExifStripper {
      */
     internal fun shareItemWithAdjustedMime(item: MediaItem, uri: Uri): MediaItem {
         val segment = uri.lastPathSegment ?: return item
-        return when {
-            segment.endsWith(".jpg", ignoreCase = true) &&
-                !item.mimeType.equals("image/jpeg", ignoreCase = true) ->
-                item.copy(mimeType = "image/jpeg")
-            segment.endsWith(".mp4", ignoreCase = true) &&
-                !item.mimeType.equals("video/mp4", ignoreCase = true) ->
-                item.copy(mimeType = "video/mp4")
-            else -> item
+        val targetMime = when {
+            segment.endsWith(".jpg", ignoreCase = true) -> "image/jpeg"
+            segment.endsWith(".png", ignoreCase = true) -> "image/png"
+            segment.endsWith(".webp", ignoreCase = true) -> "image/webp"
+            segment.endsWith(".mp4", ignoreCase = true) -> "video/mp4"
+            else -> null
+        } ?: return item
+        return if (!item.mimeType.equals(targetMime, ignoreCase = true)) {
+            item.copy(mimeType = targetMime)
+        } else {
+            item
         }
     }
 
@@ -421,10 +431,10 @@ object ExifStripper {
                     val destTrack = trackIndexMap[extractor.sampleTrackIndex]
                     if (destTrack != null) {
                         val sampleTime = extractor.sampleTime
-                        if (ptsOffsetUs == null && sampleTime < 0L) {
-                            ptsOffsetUs = -sampleTime
+                        if (ptsOffsetUs == null) {
+                            ptsOffsetUs = if (sampleTime < 0L) -sampleTime else 0L
                         }
-                        val shiftedPts = (sampleTime + (ptsOffsetUs ?: 0L)).coerceAtLeast(0L)
+                        val shiftedPts = (sampleTime + ptsOffsetUs).coerceAtLeast(0L)
                         bufferInfo.offset = 0
                         bufferInfo.size = sampleSize
                         bufferInfo.presentationTimeUs = shiftedPts
@@ -1517,6 +1527,27 @@ object ExifStripper {
         -1L
     } catch (_: RuntimeException) {
         -1L
+    }
+
+    private fun alignCleanFileExtension(
+        cleanDir: File,
+        mediaId: Long,
+        sourceFile: File,
+        currentExt: String,
+        targetExt: String,
+    ): File {
+        if (currentExt.equals(targetExt, ignoreCase = true)) return sourceFile
+        val renamed = try {
+            File.createTempFile("clean_${mediaId}_", ".$targetExt", cleanDir)
+        } catch (_: IOException) {
+            return sourceFile
+        }
+        return if (sourceFile.renameTo(renamed)) {
+            renamed
+        } else {
+            renamed.delete()
+            sourceFile
+        }
     }
 
     private fun fileProviderUriOrDelete(context: Context, file: File): Uri? =

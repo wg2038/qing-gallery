@@ -57,14 +57,12 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.ALBUM_COVER_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.MediaType
-
-/** Album covers are drawn roughly square at 2-5 columns; 480px covers the largest card crisp. */
-private const val ALBUM_COVER_TARGET_PX = 480
 
 private data class AlbumCardVisualSpec(
     val outerShape: RoundedCornerShape,

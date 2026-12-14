@@ -696,11 +696,16 @@ private fun AnimatedVisibilityScope.SyncOverlayReveal(revealState: OverlayReveal
  */
 @Composable
 private fun SecondaryNavBackdrop(navController: NavHostController) {
-    val currentBackStack by navController.currentBackStack.collectAsStateWithLifecycle()
+    val currentEntry by navController.currentBackStackEntryFlow.collectAsStateWithLifecycle(
+        initialValue = navController.currentBackStackEntry,
+    )
     val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
-    val showBackdrop = remember(currentBackStack, visibleEntries) {
+    val currentRoute = currentEntry?.destination?.route
+    val previousRoute = navController.previousBackStackEntry?.destination?.route
+    val showBackdrop = remember(currentRoute, previousRoute, visibleEntries) {
         shouldRenderSecondaryNavBackdrop(
-            currentBackStackRoutes = currentBackStack.map { it.destination.route },
+            currentRoute = currentRoute,
+            previousRoute = previousRoute,
             visibleRoutes = visibleEntries.map { it.destination.route },
         )
     }
@@ -714,10 +719,11 @@ private fun SecondaryNavBackdrop(navController: NavHostController) {
 }
 
 internal fun shouldRenderSecondaryNavBackdrop(
-    currentBackStackRoutes: List<String?>,
+    currentRoute: String?,
+    previousRoute: String?,
     visibleRoutes: List<String?>,
 ): Boolean =
-    currentBackStackRoutes.count(::isOverlayRoute) >= 2 ||
+    (isOverlayRoute(currentRoute) && isOverlayRoute(previousRoute)) ||
         visibleRoutes.count(::isOverlayRoute) >= 2
 
 /** The transparent route that owns no pixels, and therefore never animates on the way back. */

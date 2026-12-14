@@ -235,33 +235,47 @@ class QingPredictiveBackTest {
     fun `secondary nav backdrop shows only while two non-transparent routes hand off`() {
         assertFalse(
             shouldRenderSecondaryNavBackdrop(
-                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY),
+                currentRoute = QingRoute.OVERLAY_EMPTY,
+                previousRoute = null,
                 visibleRoutes = listOf(QingRoute.OVERLAY_EMPTY),
             ),
         )
         assertFalse(
             shouldRenderSecondaryNavBackdrop(
-                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                currentRoute = QingRoute.ABOUT,
+                previousRoute = QingRoute.OVERLAY_EMPTY,
                 visibleRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
             ),
         )
+        // Predictive back drag on UPDATE_LOG: visibleEntries still only has UPDATE_LOG before commit,
+        // so currentRoute + previousRoute must keep the backdrop mounted from the very first drag pixel.
         assertTrue(
             shouldRenderSecondaryNavBackdrop(
-                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT, QingRoute.UPDATE_LOG),
+                currentRoute = QingRoute.UPDATE_LOG,
+                previousRoute = QingRoute.ABOUT,
+                visibleRoutes = listOf(QingRoute.UPDATE_LOG),
+            ),
+        )
+        assertTrue(
+            shouldRenderSecondaryNavBackdrop(
+                currentRoute = QingRoute.UPDATE_LOG,
+                previousRoute = QingRoute.ABOUT,
                 visibleRoutes = listOf(QingRoute.ABOUT, QingRoute.UPDATE_LOG),
             ),
         )
-        // Committed pop: currentBackStack already removed UPDATE_LOG, but visibleEntries keeps both
-        // until the 260ms fade-through finishes so the 35% midpoint never exposes the shell.
+        // Committed pop back to the first overlay route: previousRoute becomes OVERLAY_EMPTY, while
+        // visibleEntries keeps both overlay entries until the 260ms fade-through finishes.
         assertTrue(
             shouldRenderSecondaryNavBackdrop(
-                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                currentRoute = QingRoute.ABOUT,
+                previousRoute = QingRoute.OVERLAY_EMPTY,
                 visibleRoutes = listOf(QingRoute.ABOUT, QingRoute.UPDATE_LOG),
             ),
         )
         assertFalse(
             shouldRenderSecondaryNavBackdrop(
-                currentBackStackRoutes = listOf(QingRoute.OVERLAY_EMPTY, QingRoute.ABOUT),
+                currentRoute = QingRoute.ABOUT,
+                previousRoute = QingRoute.OVERLAY_EMPTY,
                 visibleRoutes = listOf(QingRoute.ABOUT),
             ),
         )

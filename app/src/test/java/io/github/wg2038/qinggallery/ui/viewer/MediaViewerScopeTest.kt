@@ -81,4 +81,36 @@ class MediaViewerScopeTest {
         assertEquals(listOf(1L), resolveViewerScopeFlow("all", repo).first().map { it.id })
         assertEquals(listOf(1L), resolveViewerScopeFlow("unknown_scope", repo).first().map { it.id })
     }
+
+    @Test
+    fun `resolveViewerScopeFlow filters hidden buckets for active and quick scopes but keeps bucket and trash scopes`() = runTest {
+        val visible = item(1L, "Camera").copy(bucketId = 10L, isFavorite = true, locationLabel = "Shanghai")
+        val hidden = item(2L, "Secret").copy(bucketId = 99L, isFavorite = true, locationLabel = "Tokyo")
+        val trashedHidden = item(3L, "Secret").copy(bucketId = 99L, isTrashed = true)
+        val repo = object : MediaRepository {
+            private val all = MutableStateFlow(listOf(visible, hidden, trashedHidden))
+            override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
+            override fun observeTimelineMedia(): Flow<List<MediaItem>> = flowOf(listOf(visible))
+            override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = all
+            override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = flowOf(emptyList())
+            override suspend fun syncWithMediaStore(forceFullScan: Boolean) {}
+            override suspend fun applyFavoriteState(ids: List<Long>, isFavorite: Boolean) {}
+            override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {}
+            override suspend fun removeDeletedIds(ids: List<Long>) {}
+            override suspend fun updateLocationMetadata(id: Long, latitude: Double?, longitude: Double?, locationLabel: String?) {}
+            override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> = emptyList()
+            override suspend fun updateLocationScanResult(id: Long, latitude: Double?, longitude: Double?, locationLabel: String?, geocodeStatus: Int) {}
+            override suspend fun resetMissingLocationFlags() {}
+            override suspend fun markLocationLabelsStale() {}
+            override suspend fun getTrashedMedia(): List<MediaItem> = listOf(trashedHidden)
+            override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = emptyList()
+        }
+        val hiddenFlow = flowOf(setOf(99L))
+
+        assertEquals(listOf(1L), resolveViewerScopeFlow("all", repo, hiddenFlow).first().map { it.id })
+        assertEquals(listOf(1L), resolveViewerScopeFlow("QUICK_FAVORITES", repo, hiddenFlow).first().map { it.id })
+        assertEquals(emptyList<Long>(), resolveViewerScopeFlow("place_city:tokyo", repo, hiddenFlow).first().map { it.id })
+        assertEquals(listOf(2L), resolveViewerScopeFlow("bucket_99", repo, hiddenFlow).first().map { it.id })
+        assertEquals(listOf(3L), resolveViewerScopeFlow("QUICK_TRASH", repo, hiddenFlow).first().map { it.id })
+    }
 }

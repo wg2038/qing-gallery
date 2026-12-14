@@ -7,18 +7,18 @@ import org.junit.Test
 class MediaThumbnailCacheKeyTest {
 
     @Test
-    fun `image keys carry v2 prefix to bypass stale EXIF thumbnail cache entries`() {
+    fun `image keys carry v3 prefix to bypass stale long-edge-capped cache entries`() {
         assertEquals(
-            "ms_thumb_v2_42_1700000000_320",
-            mediaThumbnailCacheKey(42L, 1_700_000_000L, 320, MediaType.IMAGE),
+            "ms_thumb_v3_42_1700000000_440",
+            mediaThumbnailCacheKey(42L, 1_700_000_000L, 440, MediaType.IMAGE),
         )
     }
 
     @Test
     fun `video keys are versioned first-frame keys that never collide with system thumbnails`() {
         assertEquals(
-            "ms_vthumb_f0_42_1700000000_320",
-            mediaThumbnailCacheKey(42L, 1_700_000_000L, 320, MediaType.VIDEO),
+            "ms_vthumb_f1_42_1700000000_440",
+            mediaThumbnailCacheKey(42L, 1_700_000_000L, 440, MediaType.VIDEO),
         )
     }
 }

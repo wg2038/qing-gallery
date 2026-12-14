@@ -32,6 +32,9 @@ interface MediaRepository {
     fun observeMediaByBucket(bucketId: Long): Flow<List<MediaItem>> =
         observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.bucketId == bucketId } }
 
+    /** Fast top-K head query for large folders so the first grid screen renders before full hydration. */
+    suspend fun getMediaByBucketHead(bucketId: Long, limit: Int): List<MediaItem> = emptyList()
+
     fun observeFavoritesMedia(): Flow<List<MediaItem>> =
         observeAllIndexedMedia().map { items -> items.filter { !it.isTrashed && it.isFavorite } }
 

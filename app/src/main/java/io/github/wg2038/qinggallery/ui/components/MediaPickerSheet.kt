@@ -35,6 +35,7 @@ import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
@@ -111,7 +112,7 @@ private fun MediaPickerTile(
             ImageRequest.Builder(context)
                 .data(item.contentUri)
                 .crossfade(true)
-                .size(320)
+                .size(GRID_THUMBNAIL_TARGET_PX)
                 .build()
         }
         AsyncImage(

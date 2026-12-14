@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -142,5 +143,33 @@ class PlacesMapViewModelTest {
         )
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun `excludes geotagged items belonging to hidden buckets`() = runTest(testDispatcher) {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val repo = FakeMediaRepo(
+            listOf(
+                geoItem(id = 1L, label = "杭州市 · 西湖区 · 中国").copy(bucketId = 10L),
+                geoItem(id = 2L, label = "Tokyo · Japan", lat = 35.68, lon = 139.69).copy(bucketId = 99L),
+            ),
+        )
+        val hiddenFlow = MutableStateFlow(setOf(99L))
+        val vm = PlacesMapViewModel(
+            appContext = context,
+            mediaRepository = repo,
+            fallbackCityLabelRes = R.string.map_unknown_city,
+            dispatchers = testDispatchers(),
+            hiddenBucketIds = hiddenFlow,
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.totalGeotaggedCount)
+        assertEquals(listOf("杭州市"), vm.uiState.value.cityPlaces.map { it.cityName })
+
+        hiddenFlow.value = setOf(10L, 99L)
+        advanceUntilIdle()
+        assertEquals(0, vm.uiState.value.totalGeotaggedCount)
+        assertEquals(0, vm.uiState.value.cityPlaces.size)
     }
 }

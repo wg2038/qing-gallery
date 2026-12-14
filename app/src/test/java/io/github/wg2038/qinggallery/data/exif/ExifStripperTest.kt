@@ -186,6 +186,7 @@ class ExifStripperTest {
         val motionSrcFile = File.createTempFile("exif_motion_src_", ".jpg", context.cacheDir)
         val gifSrcFile = File.createTempFile("exif_gif_src_", ".gif", context.cacheDir)
         val corruptGifFile = File.createTempFile("exif_gif_corrupt_", ".gif", context.cacheDir)
+        val misnamedPngFile = File.createTempFile("exif_misnamed_png_", ".jpg", context.cacheDir)
         try {
             val bmpJpeg = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
             FileOutputStream(jpegSrcFile).use { out ->
@@ -248,6 +249,13 @@ class ExifStripperTest {
                     ints(0x3B),
             )
             corruptGifFile.writeBytes(ascii("GIF89a") + ints(0x01, 0x00, 0x99))
+            misnamedPngFile.writeBytes(
+                ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) +
+                    pngChunk("IHDR", ints(0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0)) +
+                    pngChunk("tEXt", ascii("Comment\u0000SECRET_PNG_GPS")) +
+                    pngChunk("IDAT", ints(0x78, 0x9C, 0x63, 0x60, 0x60, 0x60, 0, 0, 0, 4, 0, 1)) +
+                    pngChunk("IEND", ByteArray(0)),
+            )
 
             val authority = "test.qing.exif.share"
             registerFileBackedProvider(
@@ -261,6 +269,7 @@ class ExifStripperTest {
                     "motion1" to motionSrcFile,
                     "goodgif" to gifSrcFile,
                     "badgif" to corruptGifFile,
+                    "misnamedpng" to misnamedPngFile,
                 ),
             )
 
@@ -512,6 +521,26 @@ class ExifStripperTest {
             assertEquals(listOf(gifItem.id), gifSelection.items.map { it.id })
             assertEquals(1, gifSelection.uris.size)
             assertEquals("image/gif", gifSelection.items.single().mimeType)
+
+            // 8. Misnamed PNG (.jpg filename containing PNG bytes) is rewritten with .png extension and image/png MIME.
+            val misnamedPngItem = sampleItem(
+                id = 208L,
+                uri = "content://$authority/misnamedpng",
+                displayName = "screenshot.jpg",
+                mimeType = "image/jpeg",
+            )
+            val misnamedShareUri = ExifStripper.createShareUri(
+                context = context,
+                item = misnamedPngItem,
+                stripMetadata = true,
+                dispatchers = testDispatchers(),
+            )
+            assertNotNull(misnamedShareUri)
+            val resolvedPngUri = misnamedShareUri!!
+            assertTrue(resolvedPngUri.toString().endsWith(".png"))
+            assertEquals("image/png", ExifStripper.shareItemWithAdjustedMime(misnamedPngItem, resolvedPngUri).mimeType)
+            val cleanedMisnamedPng = File(cleanDir, resolvedPngUri.lastPathSegment!!)
+            assertFalse(containsBytes(cleanedMisnamedPng.readBytes(), ascii("SECRET_PNG_GPS")))
         } finally {
             jpegSrcFile.delete()
             decodableHeicFile.delete()
@@ -520,6 +549,7 @@ class ExifStripperTest {
             motionSrcFile.delete()
             gifSrcFile.delete()
             corruptGifFile.delete()
+            misnamedPngFile.delete()
             cleanDir.deleteRecursively()
         }
     }
@@ -1105,5 +1135,25 @@ class ExifStripperTest {
             gif87File.delete()
             noImageFile.delete()
         }
+    }
+
+    @Test
+    fun `shareItemWithAdjustedMime aligns png and webp container extensions`() {
+        val mislabeled = sampleItem(9L, "content://media/9", "photo.jpg", "image/jpeg")
+        assertEquals(
+            "image/png",
+            ExifStripper.shareItemWithAdjustedMime(mislabeled, "content://authority/shared_clean/clean_9.png".toUri()).mimeType,
+        )
+        assertEquals(
+            "image/webp",
+            ExifStripper.shareItemWithAdjustedMime(mislabeled, "content://authority/shared_clean/clean_9.webp".toUri()).mimeType,
+        )
+        assertEquals(
+            "image/jpeg",
+            ExifStripper.shareItemWithAdjustedMime(
+                mislabeled.copy(mimeType = "image/heic"),
+                "content://authority/shared_clean/clean_9.jpg".toUri(),
+            ).mimeType,
+        )
     }
 }

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -258,7 +259,23 @@ class SecurityPreferencesStore internal constructor(
     }
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
+        pinMutex.withLock {
+            dataStore.edit { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
+        }
+    }
+
+    /**
+     * Atomically disables App Lock and wipes the stored PIN credential + throttle metadata
+     * in a single DataStore transaction so a process death or rapid toggle cannot leave
+     * an orphaned PIN behind.
+     */
+    suspend fun disableAppLockAndClearPin() {
+        pinMutex.withLock {
+            dataStore.edit { prefs ->
+                prefs[KEY_APP_LOCK_ENABLED] = false
+                prefs.clearPinKeys()
+            }
+        }
     }
 
     /**
@@ -268,15 +285,19 @@ class SecurityPreferencesStore internal constructor(
     suspend fun clearPin() {
         pinMutex.withLock {
             dataStore.edit { prefs ->
-                prefs.remove(KEY_PIN_SALT)
-                prefs.remove(KEY_PIN_HASH)
-                prefs.remove(KEY_PIN_FAILED_ATTEMPTS)
-                prefs.remove(KEY_PIN_LOCKOUT_UNTIL)
-                prefs.remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED)
-                prefs.remove(KEY_PIN_LOCKOUT_STARTED_ELAPSED)
-                prefs.remove(KEY_PIN_LOCKOUT_DURATION)
+                prefs.clearPinKeys()
             }
         }
+    }
+
+    private fun MutablePreferences.clearPinKeys() {
+        remove(KEY_PIN_SALT)
+        remove(KEY_PIN_HASH)
+        remove(KEY_PIN_FAILED_ATTEMPTS)
+        remove(KEY_PIN_LOCKOUT_UNTIL)
+        remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED)
+        remove(KEY_PIN_LOCKOUT_STARTED_ELAPSED)
+        remove(KEY_PIN_LOCKOUT_DURATION)
     }
 
     suspend fun setAppLockTimeout(timeout: AppLockTimeout) {

@@ -8,9 +8,12 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 /**
@@ -21,25 +24,33 @@ class PlacesMapViewModel(
     mediaRepository: MediaRepository,
     @param:StringRes private val fallbackCityLabelRes: Int,
     dispatchers: DispatcherProvider,
+    hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet()),
 ) : MviViewModel<PlacesMapUiState, PlacesMapIntent, PlacesMapEffect>(
     PlacesMapUiState(),
 ) {
     init {
-        mediaRepository.observeGeotaggedMedia()
-            .map { geotaggedMedia ->
-                val cities = LocationClusterUseCase.buildCityPlaces(
-                    items = geotaggedMedia,
-                    // Resolved per emission so a language switch does not leave stale labels behind.
-                    coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
-                )
-                val totalGeoCount = geotaggedMedia.count {
-                    !it.isTrashed && (
-                        !it.locationLabel.isNullOrBlank() ||
-                            LocationNormalizer.isValidCoordinate(it.latitude, it.longitude)
-                        )
-                }
-                cities to totalGeoCount
+        combine(
+            mediaRepository.observeGeotaggedMedia(),
+            hiddenBucketIds.distinctUntilChanged(),
+        ) { geotaggedMedia, hiddenIds ->
+            val visibleMedia = if (hiddenIds.isEmpty()) {
+                geotaggedMedia
+            } else {
+                geotaggedMedia.filter { it.bucketId !in hiddenIds }
             }
+            val cities = LocationClusterUseCase.buildCityPlaces(
+                items = visibleMedia,
+                // Resolved per emission so a language switch does not leave stale labels behind.
+                coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
+            )
+            val totalGeoCount = visibleMedia.count {
+                !it.isTrashed && (
+                    !it.locationLabel.isNullOrBlank() ||
+                        LocationNormalizer.isValidCoordinate(it.latitude, it.longitude)
+                    )
+            }
+            cities to totalGeoCount
+        }
             .flowOn(dispatchers.default)
             .onEach { (cities, totalGeoCount) ->
                 setState {

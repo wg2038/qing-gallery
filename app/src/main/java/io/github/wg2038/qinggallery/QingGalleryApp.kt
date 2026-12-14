@@ -20,6 +20,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.designsystem.theme.prewarmPrimaryFonts
 import io.github.wg2038.qinggallery.core.dispatchers.DefaultDispatcherProvider
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
@@ -114,7 +115,13 @@ class QingAppContainer internal constructor(
             dispatchers = dispatchers,
             canBrowseLibrary = { MediaPermissionChecker.readSnapshot(appContext).canBrowseLibrary },
             mediaStoreGenerationProvider = {
-                runCatching { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+                // Partial photo grants can be edited in system Settings without advancing the
+                // volume-wide MediaStore generation, so always run an incremental stamp diff.
+                if (MediaPermissionChecker.readSnapshot(appContext).accessLevel == MediaAccessLevel.PARTIAL) {
+                    null
+                } else {
+                    runCatching { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
+                }
             },
         )
     }

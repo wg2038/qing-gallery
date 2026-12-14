@@ -530,4 +530,38 @@ class TrashConfirmAndRestoreTest {
         assertTrue(emptyVm.uiState.value.hasLoaded)
         assertTrue(emptyVm.uiState.value.items.isEmpty())
     }
+
+    @Test
+    fun `bucket detail emits fast head preview before full bucket stream finishes`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val dispatchers = testDispatchers()
+        val headItems = (1L..90L).map { item(it, trashed = false) }
+        val fullItems = (1L..150L).map { item(it, trashed = false) }
+        val fullFlow = kotlinx.coroutines.flow.MutableSharedFlow<List<MediaItem>>()
+        val mediaRepo = object : MediaRepository by FakeMediaRepo(emptyList()) {
+            override suspend fun getMediaByBucketHead(bucketId: Long, limit: Int): List<MediaItem> =
+                headItems.take(limit)
+
+            override fun observeMediaByBucket(bucketId: Long): Flow<List<MediaItem>> = fullFlow
+        }
+        val vm = AlbumDetailViewModel(
+            target = CollectionTarget.BUCKET,
+            bucketId = 10L,
+            initialTitle = "Camera",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            preferencesRepository = FakePrefsRepo(),
+            dispatchers = dispatchers,
+        )
+
+        runCurrent()
+        assertTrue(vm.uiState.value.hasLoaded)
+        assertTrue(vm.uiState.value.isPartialPreview)
+        assertEquals(90, vm.uiState.value.items.size)
+
+        fullFlow.emit(fullItems)
+        runCurrent()
+        assertFalse(vm.uiState.value.isPartialPreview)
+        assertEquals(150, vm.uiState.value.items.size)
+    }
 }

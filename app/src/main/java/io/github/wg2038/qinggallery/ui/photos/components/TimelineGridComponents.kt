@@ -58,6 +58,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.media.COMPACT_THUMBNAIL_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
@@ -66,10 +68,6 @@ import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import java.util.Locale
 
 private val BadgeScrimColor = Color(0x8A000000)
-
-/** 3/4-column tiles decode 320px; the dense 5-column timeline only needs 240px. */
-private const val GRID_THUMBNAIL_TARGET_PX = 320
-private const val COMPACT_THUMBNAIL_TARGET_PX = 240
 
 @Composable
 fun TimelineDateHeaderRow(

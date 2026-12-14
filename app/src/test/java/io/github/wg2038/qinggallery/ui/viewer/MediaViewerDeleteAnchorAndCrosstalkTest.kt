@@ -371,4 +371,80 @@ class MediaViewerDeleteAnchorAndCrosstalkTest {
             staticFile.delete()
         }
     }
+
+    @Test
+    fun `undo trash via system restore prompt stays on restored photo across subsequent library emissions`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val authority = "test.qing.viewer.undo_restore"
+        registerMediaProvider(context, authority)
+
+        val item1 = item(1L, "content://$authority/1")
+        val item2 = item(2L, "content://$authority/2")
+        val item3 = item(3L, "content://$authority/3")
+        val repo = FakeMediaRepo(listOf(item1, item2, item3))
+        val vm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = repo,
+            preferencesRepository = FakePrefsRepo(),
+            exifResolver = LocalExifResolver(context, testDispatchers()),
+            motionPhotoExtractor = MotionPhotoExtractor(context, testDispatchers()),
+            dispatchers = testDispatchers(),
+        )
+        runCurrent()
+        assertEquals(2L, vm.uiState.value.currentMedia?.id)
+
+        // Trash item 2 without MANAGE_MEDIA: viewer advances to item 3.
+        vm.onIntent(MediaViewerIntent.TrashCurrentClicked)
+        runCurrent()
+        vm.onIntent(MediaViewerIntent.SystemWriteCompleted(ViewerWriteAction.TRASH, 2L, approved = true))
+        runCurrent()
+        assertEquals(3L, vm.uiState.value.currentMedia?.id)
+
+        // Tap Undo on the snackbar and approve the OS restore prompt.
+        vm.onIntent(MediaViewerIntent.UndoTrashClicked(listOf(item2)))
+        runCurrent()
+        vm.onIntent(MediaViewerIntent.SystemWriteCompleted(ViewerWriteAction.RESTORE, 2L, approved = true))
+        runCurrent()
+        assertEquals(2L, vm.uiState.value.currentMedia?.id)
+
+        // A follow-up library emission (e.g. EXIF/location sync) must NOT jump back to item 1.
+        repo.itemsFlow.value = listOf(item1, item2.copy(locationLabel = "Shanghai"), item3)
+        runCurrent()
+        assertEquals(2L, vm.uiState.value.currentMedia?.id)
+        assertEquals(1, vm.uiState.value.currentIndex)
+    }
+
+    @Test
+    fun `restoring an item inside trash viewer still anchors to neighbor`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val authority = "test.qing.viewer.trash_restore"
+        registerMediaProvider(context, authority)
+
+        val t1 = item(1L, "content://$authority/1").copy(isTrashed = true)
+        val t2 = item(2L, "content://$authority/2").copy(isTrashed = true)
+        val t3 = item(3L, "content://$authority/3").copy(isTrashed = true)
+        val repo = FakeMediaRepo(listOf(t1, t2, t3))
+        val vm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "QUICK_TRASH",
+            appContext = context,
+            mediaRepository = repo,
+            preferencesRepository = FakePrefsRepo(),
+            exifResolver = LocalExifResolver(context, testDispatchers()),
+            motionPhotoExtractor = MotionPhotoExtractor(context, testDispatchers()),
+            dispatchers = testDispatchers(),
+        )
+        runCurrent()
+        assertEquals(2L, vm.uiState.value.currentMedia?.id)
+
+        vm.onIntent(MediaViewerIntent.RestoreCurrentClicked)
+        runCurrent()
+        vm.onIntent(MediaViewerIntent.SystemWriteCompleted(ViewerWriteAction.RESTORE, 2L, approved = true))
+        runCurrent()
+
+        assertEquals(listOf(1L, 3L), vm.uiState.value.items.map { it.id })
+        assertEquals(3L, vm.uiState.value.currentMedia?.id)
+    }
 }

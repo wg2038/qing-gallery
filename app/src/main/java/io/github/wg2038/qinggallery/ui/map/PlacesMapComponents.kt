@@ -38,6 +38,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
+import io.github.wg2038.qinggallery.data.media.PLACES_COVER_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
 
@@ -89,7 +90,7 @@ fun CityPlacesListView(
                         val cacheKey = mediaThumbnailCacheKey(
                             mediaId = coverItem.id,
                             dateModifiedSeconds = coverItem.dateModifiedSeconds,
-                            targetPx = 240,
+                            targetPx = PLACES_COVER_TARGET_PX,
                             mediaType = coverItem.mediaType,
                         )
                         val request = remember(cacheKey, coverItem.contentUri) {
@@ -100,12 +101,12 @@ fun CityPlacesListView(
                                         contentUri = coverItem.contentUri,
                                         mediaType = coverItem.mediaType,
                                         dateModifiedSeconds = coverItem.dateModifiedSeconds,
-                                        targetPx = 240,
+                                        targetPx = PLACES_COVER_TARGET_PX,
                                         width = coverItem.width,
                                         height = coverItem.height,
                                     ),
                                 )
-                                .size(240, 240)
+                                .size(PLACES_COVER_TARGET_PX, PLACES_COVER_TARGET_PX)
                                 .precision(Precision.INEXACT)
                                 .memoryCacheKey(cacheKey)
                                 .diskCacheKey(cacheKey)
