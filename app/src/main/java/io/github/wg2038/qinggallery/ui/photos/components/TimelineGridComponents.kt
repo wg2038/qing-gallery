@@ -157,22 +157,25 @@ fun MediaGridTile(
 
     val tileSelected = isSelectionMode && isSelected
     // Drive scale and corner radius from a single spring animation state to halve per-tile
-    // Animatable allocations and frame-tick updates during multi-select transitions.
-    val selectionProgress by animateFloatAsState(
+    // Animatable allocations and frame-tick updates during multi-select transitions. The
+    // progress is read inside the layer block so animation frames invalidate only the layer,
+    // not the whole tile composition.
+    val selectionProgress = animateFloatAsState(
         targetValue = if (tileSelected) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "tile_selection_progress",
     )
-    val tileScale = 1f - 0.12f * selectionProgress
     val cornerMaxPx = with(LocalDensity.current) { 16.dp.toPx() }
     // Keep the graphicsLayer chain constant across selection toggles so exiting selection mode
     // springs smoothly back to full scale without tearing down the layer node in one frame.
     val tileTransformModifier = Modifier
         .fillMaxSize()
         .graphicsLayer {
-            scaleX = tileScale
-            scaleY = tileScale
-            val radiusPx = cornerMaxPx * selectionProgress
+            val progress = selectionProgress.value
+            val scale = 1f - 0.12f * progress
+            scaleX = scale
+            scaleY = scale
+            val radiusPx = cornerMaxPx * progress
             if (radiusPx > 0.5f) {
                 shape = RoundedCornerShape(radiusPx)
                 clip = true

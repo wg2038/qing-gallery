@@ -36,6 +36,7 @@ import androidx.core.view.WindowCompat
 import android.os.SystemClock
 import androidx.fragment.app.FragmentActivity
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.findHostActivity
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
@@ -62,7 +63,7 @@ fun AppLockOverlay(
     val context = LocalContext.current
     val resources = LocalResources.current
     val isDarkTheme = LocalQingIsDarkTheme.current
-    val activity = context as? FragmentActivity
+    val activity = context.findHostActivity() as? FragmentActivity
     val coroutineScope = rememberCoroutineScope()
     val canBiometric = remember(biometricEnabled, context) {
         biometricEnabled && BiometricAuthHelper.canUseBiometric(context)

@@ -114,6 +114,11 @@ class QingAppContainer internal constructor(
             preferencesRepository = preferencesRepository,
             dispatchers = dispatchers,
             canBrowseLibrary = { MediaPermissionChecker.readSnapshot(appContext).canBrowseLibrary },
+            appLocaleProvider = {
+                appContext.resources.configuration.locales.let { locales ->
+                    if (locales.isEmpty) java.util.Locale.getDefault() else locales[0]
+                }
+            },
             mediaStoreGenerationProvider = {
                 // Partial photo grants can be edited in system Settings without advancing the
                 // volume-wide MediaStore generation, so always run an incremental stamp diff.

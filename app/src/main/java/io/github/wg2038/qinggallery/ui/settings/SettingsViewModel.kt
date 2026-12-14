@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,7 +43,7 @@ class SettingsViewModel(
 
     private var hiddenAlbumsJob: Job? = null
     private val themeWriteMutex = Mutex()
-    private var lastPersistedThemeConfig: QingThemeConfig? = null
+    private var lastPersistedThemeConfig: QingThemeConfig? = initialSettings.themeConfig
     private var pendingThemeConfig: QingThemeConfig? = null
     private var latestThemeRequestId: Long = 0L
 
@@ -249,11 +250,15 @@ class SettingsViewModel(
                     if (latestThemeRequestId == requestId && lastPersistedThemeConfig == updated) {
                         pendingThemeConfig = null
                     }
-                } catch (t: Throwable) {
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                     if (latestThemeRequestId == requestId) {
                         pendingThemeConfig = null
+                        lastPersistedThemeConfig?.let { persisted ->
+                            setState { copy(settings = settings.copy(themeConfig = persisted)) }
+                        }
                     }
-                    throw t
                 }
             }
         }

@@ -47,6 +47,7 @@ class MediaRepositoryImpl(
     private val dispatchers: DispatcherProvider,
     private val canBrowseLibrary: () -> Boolean = { true },
     private val mediaStoreGenerationProvider: (() -> Long?)? = null,
+    private val appLocaleProvider: () -> java.util.Locale = { java.util.Locale.getDefault() },
 ) : MediaRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
@@ -362,7 +363,7 @@ class MediaRepositoryImpl(
         locationLabel: String?,
     ) {
         val resolvedLocale = if (!locationLabel.isNullOrBlank()) {
-            io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer.localeTag(java.util.Locale.getDefault())
+            io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer.localeTag(appLocaleProvider())
         } else {
             null
         }

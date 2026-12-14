@@ -51,7 +51,7 @@ internal object MediaViewerHelpers {
                 val targetItem = currentItems.getOrNull(idx)
                 val nextAnchor = currentItems.getOrNull(idx + 1) ?: currentItems.getOrNull(idx - 1)
                 nextAnchorId = nextAnchor?.id
-                if (nextAnchor != null && targetItem != null) {
+                if (targetItem != null) {
                     onEmitEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(targetItem)))
                 }
                 mediaRepository.applyTrashedState(listOf(targetId), isTrashed = true)

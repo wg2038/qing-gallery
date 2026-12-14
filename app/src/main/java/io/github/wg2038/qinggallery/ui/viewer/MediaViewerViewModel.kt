@@ -391,7 +391,10 @@ class MediaViewerViewModel(
                         context = appContext,
                         uris = failedUris,
                         isTrashed = false,
-                    ) ?: return@launch
+                    ) ?: run {
+                        pendingRestoreTargetId = null
+                        return@launch
+                    }
                     sendEffect(
                         MediaViewerEffect.LaunchSystemIntentSender(
                             intentSender = sender,
@@ -463,10 +466,8 @@ class MediaViewerViewModel(
                 uris
             }
             if (failedUris.isEmpty()) {
-                val nextAnchorId = selectNeighborAnchorBeforeRemoval(item.id)
-                if (nextAnchorId != null) {
-                    sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
-                }
+                selectNeighborAnchorBeforeRemoval(item.id)
+                sendEffect(MediaViewerEffect.ShowTrashUndoSnackbar(listOf(item)))
                 mediaRepository.applyTrashedState(listOf(item.id), isTrashed = true)
                 mediaRepository.syncWithMediaStore(forceFullScan = false)
                 return@launch

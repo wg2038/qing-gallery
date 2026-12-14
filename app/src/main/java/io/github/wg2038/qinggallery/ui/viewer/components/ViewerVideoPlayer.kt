@@ -72,6 +72,7 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
+import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingDarkOverlayTheme
@@ -142,13 +143,23 @@ fun ViewerVideoPlayer(
     // page's cover before this item renders its own first frame.
     var hasRenderedFirstFrame by remember(media.id) { mutableStateOf(false) }
     val targetUri = remember(media.id) { media.contentUri.toUri() }
-    val showThumbnail = !isActivePage || awaitingSharedPlayer || !hasRenderedFirstFrame || preferThumbnailSurface
+    // Closing keeps the frozen texture mounted underneath while the cached grid thumbnail is
+    // already in place beneath it; fading the texture out cross-dissolves to the exact image the
+    // grid tile will reveal, so the hero return never swaps to a different video frame at landing.
+    val hideVideoSurface = isClosing || preferThumbnailSurface
+    val showThumbnail = !isActivePage || awaitingSharedPlayer || !hasRenderedFirstFrame || hideVideoSurface
     // Short fade instead of a hard swap: the first decoded frame and the
     // thumbnail still differ slightly in resolution/color range.
-    val thumbnailAlpha by animateFloatAsState(
+    val thumbnailAlphaAnimated by animateFloatAsState(
         targetValue = if (showThumbnail) 1f else 0f,
         animationSpec = tween(100),
         label = "videoThumbnailFade",
+    )
+    val thumbnailAlpha = if (hideVideoSurface) 1f else thumbnailAlphaAnimated
+    val videoSurfaceAlpha by animateFloatAsState(
+        targetValue = if (hideVideoSurface) 0f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "videoSurfaceCloseFade",
     )
 
     // Playback flags hoisted out of the player branch so the always-mounted
@@ -190,6 +201,8 @@ fun ViewerVideoPlayer(
                             height = media.height,
                         ),
                     )
+                    .size(GRID_THUMBNAIL_TARGET_PX, GRID_THUMBNAIL_TARGET_PX)
+                    .precision(Precision.INEXACT)
                     .memoryCacheKey(thumbCacheKey)
                     .diskCacheKey(thumbCacheKey)
                     .placeholderMemoryCacheKey(thumbCacheKey)
@@ -332,12 +345,13 @@ fun ViewerVideoPlayer(
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            if (isActivePage && !awaitingSharedPlayer && !preferThumbnailSurface && isMediaBoundToPlayer) {
+            if (isActivePage && !awaitingSharedPlayer && isMediaBoundToPlayer) {
                 ViewerVideoSurface(
                     exoPlayer = exoPlayer,
                     videoWidth = videoWidth,
                     videoHeight = videoHeight,
                     unappliedRotationDegrees = unappliedRotationDegrees,
+                    surfaceAlpha = videoSurfaceAlpha,
                 )
             }
 
@@ -434,6 +448,7 @@ private fun ViewerVideoSurface(
     videoWidth: Float,
     videoHeight: Float,
     unappliedRotationDegrees: Int,
+    surfaceAlpha: Float,
 ) {
     val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
     Box(
@@ -444,6 +459,7 @@ private fun ViewerVideoSurface(
             factory = { ctx ->
                 TouchPassthroughTextureView(ctx).apply {
                     unappliedRotation = unappliedRotationDegrees
+                    alpha = surfaceAlpha
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -453,6 +469,7 @@ private fun ViewerVideoSurface(
             },
             update = { view ->
                 view.unappliedRotation = unappliedRotationDegrees
+                view.alpha = surfaceAlpha
                 view.bindPlayer(exoPlayer)
             },
             onRelease = { view ->

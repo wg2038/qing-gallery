@@ -8,6 +8,7 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.CollectionsSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -136,11 +137,15 @@ class CollectionsViewModel(
                     if (latestColumnsRequestId == requestId && lastPersistedColumns == columns) {
                         pendingColumnsTarget = null
                     }
-                } catch (t: Throwable) {
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                     if (latestColumnsRequestId == requestId) {
                         pendingColumnsTarget = null
+                        lastPersistedColumns?.let { persisted ->
+                            setState { copy(albumGridColumns = persisted) }
+                        }
                     }
-                    throw t
                 }
             }
         }

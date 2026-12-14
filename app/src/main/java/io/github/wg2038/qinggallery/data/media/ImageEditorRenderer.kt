@@ -146,15 +146,19 @@ object ImageEditorRenderer {
         var out: Bitmap? = null
         try {
             val (mosaicStrokes, overlayStrokes) = strokes.partition { it.tool == MarkupTool.MOSAIC_BLUR }
-            // Align with preview (rebuildStagePreview + ImageEditorCanvas): mosaic strokes
-            // bake onto the stage before the colour/optical pass, while non-mosaic markup
-            // strokes render unfiltered on top after tone rolloff and grain.
+            // Align with preview (rebuildStagePreview + ImageEditorCanvas): sharpening runs on the
+            // transformed stage before mosaic and the colour/optical pass, mosaic strokes bake onto
+            // the stage before the colour matrix, and non-mosaic markup strokes render unfiltered on
+            // top after tone rolloff and grain.
+            if (adjustments.sharpness > 0.02f) {
+                applyUnsharpMaskInPlace(stage, adjustments.sharpness)
+            }
             if (mosaicStrokes.isNotEmpty()) {
                 drawMarkupStrokes(Canvas(stage), stage, mosaicStrokes)
             }
             // Optical shader order: vignette multiplies RGB before the colour
-            // matrix, unsharp mask runs before tone rolloff and grain so film
-            // grain isn't artificially sharpened, and overlay strokes render last.
+            // matrix, unsharp already ran before vignette so film grain isn't
+            // artificially sharpened, and overlay strokes render last.
             val opticalSpec = ImageEditorMath.effectiveOpticalSpec(preset, filterIntensity)
             if (opticalSpec != null) {
                 applyVignetteInPlace(stage, opticalSpec)
@@ -169,9 +173,6 @@ object ImageEditorRenderer {
             canvas.drawBitmap(stage, 0f, 0f, paint)
             if (stage !== result && !stage.isRecycled) {
                 stage.recycle()
-            }
-            if (adjustments.sharpness > 0.02f) {
-                applyUnsharpMaskInPlace(result, adjustments.sharpness)
             }
             if (opticalSpec != null) {
                 applyToneRolloffAndGrainInPlace(result, opticalSpec)

@@ -438,18 +438,26 @@ class ImageEditorViewModel(
                 transform = snapshot.transform,
                 applyCrop = applyCrop,
             )
-            if (snapshot.adjustments.sharpness > 0.02f && applyCrop) {
-                ImageEditorRenderer.applyUnsharpMaskInPlace(stage, snapshot.adjustments.sharpness)
+            var published = false
+            try {
+                if (snapshot.adjustments.sharpness > 0.02f && applyCrop) {
+                    ImageEditorRenderer.applyUnsharpMaskInPlace(stage, snapshot.adjustments.sharpness)
+                }
+                if (mosaicStrokes.isNotEmpty() && applyCrop) {
+                    ImageEditorRenderer.drawMarkupStrokes(Canvas(stage), stage, mosaicStrokes)
+                }
+                // Bitmap rendering is not cancellable mid-flight, so a superseded job must not publish
+                // its stale stage over the newer preview.
+                if (!isActive) {
+                    return@launch
+                }
+                setState { copy(stageBitmap = stage) }
+                published = true
+            } finally {
+                if (!published && stage !== orig && !stage.isRecycled) {
+                    stage.recycle()
+                }
             }
-            if (mosaicStrokes.isNotEmpty() && applyCrop) {
-                ImageEditorRenderer.drawMarkupStrokes(Canvas(stage), stage, mosaicStrokes)
-            }
-            // Bitmap rendering is not cancellable mid-flight, so a superseded job must not publish
-            // its stale stage over the newer preview.
-            if (!isActive) {
-                return@launch
-            }
-            setState { copy(stageBitmap = stage) }
         }
     }
 

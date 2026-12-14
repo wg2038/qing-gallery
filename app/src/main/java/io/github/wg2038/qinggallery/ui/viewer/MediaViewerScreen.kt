@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -48,6 +49,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -119,6 +122,20 @@ private data class PendingViewerWrite(
     val targetId: Long,
 )
 
+private val PendingViewerWriteSaver = Saver<MutableState<PendingViewerWrite?>, String>(
+    save = { state ->
+        state.value?.let { pending -> "${pending.action.name}|${pending.targetId}" }
+    },
+    restore = { saved ->
+        val parts = saved.split('|')
+        val action = ViewerWriteAction.entries.firstOrNull { it.name == parts.firstOrNull() }
+        val targetId = parts.getOrNull(1)?.toLongOrNull()
+        mutableStateOf(
+            if (action != null && targetId != null) PendingViewerWrite(action, targetId) else null,
+        )
+    },
+)
+
 internal fun shouldResumeVideoAfterSystemWrite(
     action: ViewerWriteAction,
     targetId: Long,
@@ -178,8 +195,11 @@ fun MediaViewerScreen(
 
     var dragDismissProgress by remember { mutableFloatStateOf(0f) }
     var currentDisplayedMediaId by remember { mutableStateOf<Long?>(null) }
-    var pendingWrite by remember { mutableStateOf<PendingViewerWrite?>(null) }
+    var pendingWrite by rememberSaveable(saver = PendingViewerWriteSaver) {
+        mutableStateOf<PendingViewerWrite?>(null)
+    }
     var resumeVideoIdAfterFavoriteWrite by remember { mutableStateOf<Long?>(null) }
+    var dismissDragResumeVideoId by remember { mutableStateOf<Long?>(null) }
     var isApplyingWallpaper by remember { mutableStateOf(false) }
     val sharedPlayerHolder = remember(context) {
         object {
@@ -204,6 +224,32 @@ fun MediaViewerScreen(
     DisposableEffect(sharedPlayerHolder) {
         onDispose {
             sharedPlayerHolder.release()
+        }
+    }
+
+    val handleDismissDragStateChanged: (Long, Boolean) -> Unit = { mediaId, dragging ->
+        val player = sharedPlayerHolder.player
+        if (dragging) {
+            if (player != null &&
+                player.currentMediaItem?.mediaId == mediaId.toString() &&
+                player.playWhenReady &&
+                player.playbackState != Player.STATE_ENDED &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                dismissDragResumeVideoId = mediaId
+                player.pause()
+            }
+        } else if (dismissDragResumeVideoId == mediaId) {
+            dismissDragResumeVideoId = null
+            if (player != null &&
+                !heroState.isClosing &&
+                !isCoveredByEditor &&
+                player.currentMediaItem?.mediaId == mediaId.toString() &&
+                player.playbackState != Player.STATE_ENDED &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                player.play()
+            }
         }
     }
 
@@ -659,16 +705,34 @@ fun MediaViewerScreen(
         val prevStatusLight = remember(controller) { controller?.isAppearanceLightStatusBars ?: false }
         val prevNavLight = remember(controller) { controller?.isAppearanceLightNavigationBars ?: false }
 
-        val showLightSystemBars = isCoveredByEditor ||
-            heroState.isClosing ||
-            dragDismissProgress > 0.55f ||
-            heroState.predictiveBackProgress.value > 0.55f
-        val hideSystemBars = !state.showChrome &&
-            !state.showExifSheet &&
-            !isCoveredByEditor &&
-            state.wallpaperPreviewItem == null &&
-            dragDismissProgress <= 0.05f &&
-            heroState.predictiveBackProgress.value <= 0.05f
+        // Keep progress-driven threshold checks out of composition: drag/predictive-back
+        // progress changes every frame, but these booleans only flip at their thresholds.
+        val showLightSystemBars by remember(
+            isCoveredByEditor,
+            heroState.isClosing,
+        ) {
+            derivedStateOf {
+                isCoveredByEditor ||
+                    heroState.isClosing ||
+                    dragDismissProgress > 0.55f ||
+                    heroState.predictiveBackProgress.value > 0.55f
+            }
+        }
+        val hideSystemBars by remember(
+            state.showChrome,
+            state.showExifSheet,
+            isCoveredByEditor,
+            state.wallpaperPreviewItem,
+        ) {
+            derivedStateOf {
+                !state.showChrome &&
+                    !state.showExifSheet &&
+                    !isCoveredByEditor &&
+                    state.wallpaperPreviewItem == null &&
+                    dragDismissProgress <= 0.05f &&
+                    heroState.predictiveBackProgress.value <= 0.05f
+            }
+        }
 
         LaunchedEffect(controller) {
             controller?.systemBarsBehavior =
@@ -760,7 +824,21 @@ fun MediaViewerScreen(
                     } else {
                         null
                     }
-                    intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
+                    runCatching {
+                        intentSenderLauncher.launch(
+                            IntentSenderRequest.Builder(effect.intentSender).build(),
+                        )
+                    }.onFailure {
+                        pendingWrite = null
+                        resumeVideoIdAfterFavoriteWrite = null
+                        viewModel.onIntent(
+                            MediaViewerIntent.SystemWriteCompleted(
+                                action = effect.action,
+                                targetId = effect.targetId,
+                                approved = false,
+                            ),
+                        )
+                    }
                 }
                 is MediaViewerEffect.CopyToClipboard -> {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -976,7 +1054,7 @@ fun MediaViewerScreen(
                 // out and the new page keeps showing its first-frame thumbnail.
                 val isPreparedVideoPage = item.mediaType == MediaType.VIDEO && preparedVideoPage == page
                 val pageExoPlayer = if (isPreparedVideoPage) preparedVideoPlayer else null
-                val isVideoPlayerPending = isPreparedVideoPage && pageExoPlayer == null
+                val isVideoPlayerPending = item.mediaType == MediaType.VIDEO && pageExoPlayer == null
                 val isCurrentVideoPage = isPreparedVideoPage && !isCoveredByEditor
                 val isMotionOwner = isCurrent && item.id == state.currentMotionMediaId
                 ZoomableMediaPage(
@@ -994,6 +1072,11 @@ fun MediaViewerScreen(
                     onDragDismissProgress = { progress ->
                         if (isCurrent && !heroState.isClosing) {
                             dragDismissProgress = progress
+                        }
+                    },
+                    onDismissDragStateChanged = { dragging ->
+                        if (isCurrent) {
+                            handleDismissDragStateChanged(item.id, dragging)
                         }
                     },
                     onDismiss = { requestHeroDismiss(trigger = null) },

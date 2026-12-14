@@ -6,6 +6,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
@@ -126,17 +128,24 @@ fun ExifInfoBottomSheet(
     val density = LocalDensity.current
     val dismissThresholdCapPx = with(density) { 108.dp.toPx() }
     val flingVelocityThresholdPx = with(density) { 650.dp.toPx() }
-    val dragOffsetY = remember { Animatable(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragResetJob by remember { mutableStateOf<Job?>(null) }
     val predictiveBackProgress = remember { Animatable(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
 
     // Reset offset cleanly when the sheet becomes visible or finishes exiting.
     LaunchedEffect(visible, visibilityState.currentState, visibilityState.targetState) {
         if (visible) {
-            if (dragOffsetY.value != 0f) dragOffsetY.snapTo(0f)
+            if (dragOffsetY != 0f) {
+                dragResetJob?.cancel()
+                dragResetJob = null
+                dragOffsetY = 0f
+            }
             if (predictiveBackProgress.value != 0f) predictiveBackProgress.snapTo(0f)
         } else if (!visibilityState.currentState && !visibilityState.targetState) {
-            dragOffsetY.snapTo(0f)
+            dragResetJob?.cancel()
+            dragResetJob = null
+            dragOffsetY = 0f
             predictiveBackProgress.snapTo(0f)
         }
     }
@@ -188,14 +197,26 @@ fun ExifInfoBottomSheet(
         } else {
             dismissThresholdCapPx
         }
-        if (velocityY > flingVelocityThresholdPx || dragOffsetY.value > threshold) {
+        if (velocityY > flingVelocityThresholdPx || dragOffsetY > threshold) {
+            dragResetJob?.cancel()
+            dragResetJob = null
             latestOnDismiss()
         } else {
-            coroutineScope.launch {
-                dragOffsetY.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 200, easing = HeroEnterEasing),
-                )
+            dragResetJob?.cancel()
+            val startOffset = dragOffsetY
+            if (startOffset == 0f) {
+                dragResetJob = null
+            } else {
+                dragResetJob = coroutineScope.launch {
+                    animate(
+                        initialValue = startOffset,
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 200, easing = HeroEnterEasing),
+                    ) { value, _ ->
+                        dragOffsetY = value.coerceAtLeast(0f)
+                    }
+                    dragOffsetY = 0f
+                }
             }
         }
     }
@@ -204,11 +225,11 @@ fun ExifInfoBottomSheet(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val deltaY = available.y
-                if (deltaY < 0f && dragOffsetY.value > 0f) {
-                    val consumed = maxOf(deltaY, -dragOffsetY.value)
-                    coroutineScope.launch {
-                        dragOffsetY.snapTo((dragOffsetY.value + consumed).coerceAtLeast(0f))
-                    }
+                if (deltaY < 0f && dragOffsetY > 0f) {
+                    val consumed = maxOf(deltaY, -dragOffsetY)
+                    dragResetJob?.cancel()
+                    dragResetJob = null
+                    dragOffsetY = (dragOffsetY + consumed).coerceAtLeast(0f)
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -221,16 +242,16 @@ fun ExifInfoBottomSheet(
             ): Offset {
                 val deltaY = available.y
                 if (deltaY > 0f && source == NestedScrollSource.UserInput) {
-                    coroutineScope.launch {
-                        dragOffsetY.snapTo((dragOffsetY.value + deltaY).coerceAtLeast(0f))
-                    }
+                    dragResetJob?.cancel()
+                    dragResetJob = null
+                    dragOffsetY = (dragOffsetY + deltaY).coerceAtLeast(0f)
                     return Offset(0f, deltaY)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (dragOffsetY.value > 0f) {
+                if (dragOffsetY > 0f) {
                     settleOrDismiss(available.y)
                     return available
                 }
@@ -256,7 +277,7 @@ fun ExifInfoBottomSheet(
                     .fillMaxSize()
                     .drawBehind {
                         val dragFade = if (sheetHeightPx > 0f) {
-                            (1f - (dragOffsetY.value / sheetHeightPx)).coerceIn(0f, 1f)
+                            (1f - (dragOffsetY / sheetHeightPx)).coerceIn(0f, 1f)
                         } else {
                             1f
                         }
@@ -316,7 +337,7 @@ fun ExifInfoBottomSheet(
                         val pbEased = QingPredictiveBackDefaults.StandardDecelerateEasing.transform(
                             predictiveBackProgress.value.coerceIn(0f, 1f),
                         )
-                        translationY = dragOffsetY.value.coerceAtLeast(0f)
+                        translationY = dragOffsetY.coerceAtLeast(0f)
                         if (pbEased > 0f) {
                             transformOrigin = TransformOrigin(0.5f, 1f)
                             scaleX = 1f - pbEased * 0.04f
@@ -330,9 +351,9 @@ fun ExifInfoBottomSheet(
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta ->
-                            coroutineScope.launch {
-                                dragOffsetY.snapTo((dragOffsetY.value + delta).coerceAtLeast(0f))
-                            }
+                            dragResetJob?.cancel()
+                            dragResetJob = null
+                            dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
                         },
                         onDragStopped = { velocity -> settleOrDismiss(velocity) },
                     ),

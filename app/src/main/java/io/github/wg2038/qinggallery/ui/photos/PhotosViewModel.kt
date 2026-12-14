@@ -20,6 +20,7 @@ import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -550,11 +551,16 @@ class PhotosViewModel internal constructor(
                     if (latestDensityRequestId == requestId && lastPersistedDensityMode == mode) {
                         pendingDensityTarget = null
                     }
-                } catch (t: Throwable) {
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                     if (latestDensityRequestId == requestId) {
                         pendingDensityTarget = null
+                        lastPersistedDensityMode?.let { persisted ->
+                            optimisticDensityMode.value = persisted
+                            setState { copy(densityMode = persisted) }
+                        }
                     }
-                    throw t
                 }
             }
         }

@@ -187,7 +187,16 @@ fun AlbumDetailScreen(
                         intentSenderLauncher.launch(
                             IntentSenderRequest.Builder(effect.intentSender).build(),
                         )
-                    }.onFailure { pendingWrite = null }
+                    }.onFailure {
+                        pendingWrite = null
+                        viewModel.onIntent(
+                            AlbumDetailIntent.SystemWriteCompleted(
+                                action = effect.action,
+                                targetIds = effect.targetIds,
+                                approved = false,
+                            ),
+                        )
+                    }
                 }
 
 

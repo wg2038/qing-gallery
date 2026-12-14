@@ -274,7 +274,16 @@ fun PhotosScreen(
                     pendingAction = PendingSystemAction(effect.action, effect.targetIds)
                     runCatching {
                         intentSenderLauncher.launch(IntentSenderRequest.Builder(effect.intentSender).build())
-                    }.onFailure { pendingAction = null }
+                    }.onFailure {
+                        pendingAction = null
+                        viewModel.onIntent(
+                            PhotosIntent.SystemWriteCompleted(
+                                action = effect.action,
+                                targetIds = effect.targetIds,
+                                approved = false,
+                            ),
+                        )
+                    }
                 }
                 is PhotosEffect.ShowTrashUndoSnackbar -> {
                     onShowUndoSnackbar(

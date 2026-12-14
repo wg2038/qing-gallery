@@ -5,8 +5,8 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 import androidx.activity.BackEventCompat
 import androidx.compose.material3.MotionScheme
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -290,6 +290,7 @@ fun ZoomableMediaPage(
     isVideoPlayerPending: Boolean = false,
     sharedExoPlayer: ExoPlayer? = null,
     isPagerScrolling: () -> Boolean = { false },
+    onDismissDragStateChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -334,10 +335,13 @@ fun ZoomableMediaPage(
     var transform by remember(media.id) { mutableStateOf(ViewerTransform()) }
     var isDismissCommitted by remember(media.id) { mutableStateOf(false) }
 
-    val animScale = remember(media.id) { Animatable(1f) }
-    val animOffset = remember(media.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val animDismiss = remember(media.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // Live gesture values are plain snapshot state so pointer events update them directly
+    // without allocating a coroutine per frame. Animated transitions still use coroutine jobs.
+    var animScale by remember(media.id) { mutableFloatStateOf(1f) }
+    var animOffset by remember(media.id) { mutableStateOf(Offset.Zero) }
+    var animDismiss by remember(media.id) { mutableStateOf(Offset.Zero) }
     var zoomAnimJob by remember(media.id) { mutableStateOf<Job?>(null) }
+    var dismissAnimJob by remember(media.id) { mutableStateOf<Job?>(null) }
 
     val dismissThresholdPx = with(density) { 150.dp.toPx() }
     val exifSwipeThresholdPx = with(density) { 64.dp.toPx() }
@@ -352,6 +356,7 @@ fun ZoomableMediaPage(
     val latestMotionEnd by rememberUpdatedState(onMotionLongPressEnd)
     val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
     val latestIsPagerScrolling by rememberUpdatedState(isPagerScrolling)
+    val latestDismissDragStateChanged by rememberUpdatedState(onDismissDragStateChanged)
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
     var suppressTapAfterHold by remember(media.id) { mutableStateOf(false) }
 
@@ -381,9 +386,9 @@ fun ZoomableMediaPage(
                 viewportWidth = viewportW.toFloat(),
                 viewportHeight = viewportH.toFloat(),
                 verticalSystemInsetsPx = verticalSystemInsetsPx,
-                effectiveScale = animScale.value,
-                effectivePanOffset = animOffset.value,
-                dismissOffset = animDismiss.value,
+                effectiveScale = animScale,
+                effectivePanOffset = animOffset,
+                dismissOffset = animDismiss,
                 dismissThresholdPx = dismissThresholdPx,
                 isActivePage = isActivePage,
                 heroTransition = heroTransition,
@@ -397,32 +402,35 @@ fun ZoomableMediaPage(
     }
 
     fun snapDismissTo(offset: Offset) {
-        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animDismiss.snapTo(offset)
-        }
+        dismissAnimJob?.cancel()
+        dismissAnimJob = null
+        animDismiss = offset
         reportDismissProgress(offset.y)
     }
 
     fun springBackDismiss(startOffset: Offset) {
-        if (animDismiss.value == Offset.Zero && startOffset == Offset.Zero) {
+        if (animDismiss == Offset.Zero && startOffset == Offset.Zero) {
             reportDismissProgress(0f)
             return
         }
-        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (animDismiss.value != startOffset) {
-                animDismiss.snapTo(startOffset)
-            }
-            // Non-overshooting spring: the image behind the EXIF drawer must settle once instead of
-            // bouncing back and forth while the sheet is open.
-            animDismiss.animateTo(
+        dismissAnimJob?.cancel()
+        if (animDismiss != startOffset) {
+            animDismiss = startOffset
+        }
+        // Non-overshooting spring: the image behind the EXIF drawer must settle once instead of
+        // bouncing back and forth while the sheet is open.
+        dismissAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            Animatable(startOffset, Offset.VectorConverter).animateTo(
                 targetValue = Offset.Zero,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
             ) {
+                animDismiss = value
                 reportDismissProgress(value.y)
             }
+            animDismiss = Offset.Zero
             reportDismissProgress(0f)
         }
     }
@@ -440,9 +448,11 @@ fun ZoomableMediaPage(
         isDismissCommitted = true
         zoomAnimJob?.cancel()
         zoomAnimJob = null
+        dismissAnimJob?.cancel()
+        dismissAnimJob = null
         val visuals = DragDismissMath.visualsForOffset(finalOffset.y, dismissThresholdPx)
-        val currentScale = animScale.value * visuals.contentScale
-        val currentPan = animOffset.value
+        val currentScale = animScale * visuals.contentScale
+        val currentPan = animOffset
         val commitHandler = latestCommitHeroDismiss
         if (commitHandler != null) {
             commitHandler(
@@ -471,6 +481,8 @@ fun ZoomableMediaPage(
         if (effectiveClosing) {
             zoomAnimJob?.cancel()
             zoomAnimJob = null
+            dismissAnimJob?.cancel()
+            dismissAnimJob = null
         }
     }
 
@@ -479,16 +491,23 @@ fun ZoomableMediaPage(
         if (!isActivePage && !effectiveClosing) {
             zoomAnimJob?.cancel()
             zoomAnimJob = null
-            if (transform.isZoomed || animScale.value > 1.001f || animOffset.value != Offset.Zero) {
+            if (transform.isZoomed || animScale > 1.001f || animOffset != Offset.Zero) {
                 transform = ViewerTransform()
-                animScale.snapTo(1f)
-                animOffset.snapTo(Offset.Zero)
+                animScale = 1f
+                animOffset = Offset.Zero
             }
-            if (animDismiss.value != Offset.Zero) {
-                animDismiss.animateTo(
-                    targetValue = Offset.Zero,
-                    animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
-                )
+            if (animDismiss != Offset.Zero) {
+                dismissAnimJob?.cancel()
+                val startOffset = animDismiss
+                dismissAnimJob = coroutineScope.launch {
+                    Animatable(startOffset, Offset.VectorConverter).animateTo(
+                        targetValue = Offset.Zero,
+                        animationSpec = MotionScheme.expressive().defaultSpatialSpec(),
+                    ) {
+                        animDismiss = value
+                    }
+                    animDismiss = Offset.Zero
+                }
             }
         }
     }
@@ -543,8 +562,8 @@ fun ZoomableMediaPage(
                     onDoubleTap = { tapOffset ->
                         finishEarlyEnterIfNeeded()
                         zoomAnimJob?.cancel()
-                        val liveScale = animScale.value
-                        val liveOffset = animOffset.value
+                        val liveScale = animScale
+                        val liveOffset = animOffset
                         val target = ViewerGestureMath.onDoubleTap(
                             current = ViewerTransform(
                                 scale = liveScale,
@@ -559,14 +578,20 @@ fun ZoomableMediaPage(
                             mediaHeight = resolvedMediaH,
                         )
                         transform = target
+                        val scaleAnimation = Animatable(animScale)
+                        val offsetAnimation = Animatable(animOffset, Offset.VectorConverter)
+                        val targetOffset = Offset(target.offsetX, target.offsetY)
                         zoomAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             coroutineScope {
-                                launch { animScale.animateTo(target.scale, doubleTapScaleSpec) }
                                 launch {
-                                    animOffset.animateTo(
-                                        Offset(target.offsetX, target.offsetY),
-                                        doubleTapOffsetSpec,
-                                    )
+                                    scaleAnimation.animateTo(target.scale, doubleTapScaleSpec) {
+                                        animScale = value
+                                    }
+                                }
+                                launch {
+                                    offsetAnimation.animateTo(targetOffset, doubleTapOffsetSpec) {
+                                        animOffset = value
+                                    }
                                 }
                             }
                         }
@@ -577,10 +602,9 @@ fun ZoomableMediaPage(
                 awaitEachGesture {
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
 
-                    if (animDismiss.isRunning) {
-                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            animDismiss.stop()
-                        }
+                    if (dismissAnimJob?.isActive == true) {
+                        dismissAnimJob?.cancel()
+                        dismissAnimJob = null
                     }
 
                     // Motion photo hold-to-play, timed here so it never competes for the pointer
@@ -592,7 +616,7 @@ fun ZoomableMediaPage(
                         coroutineScope.launch {
                             delay(longPressTimeout)
                             if (!motionHoldActive &&
-                                animScale.value <= 1.02f &&
+                                animScale <= 1.02f &&
                                 !transform.isZoomed
                             ) {
                                 finishEarlyEnterIfNeeded()
@@ -613,8 +637,16 @@ fun ZoomableMediaPage(
                     var totalDy = 0f
                     var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up, -1=horizontal/pinch
                     var exifTriggered = false
-                    var trackedDismissOffset = animDismiss.value
+                    var trackedDismissOffset = animDismiss
+                    var dismissDragActive = false
+                    fun updateDismissDragState(active: Boolean) {
+                        if (dismissDragActive != active) {
+                            dismissDragActive = active
+                            latestDismissDragStateChanged(active)
+                        }
+                    }
 
+                    try {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val pressed = event.changes.filter { it.pressed }
@@ -630,10 +662,13 @@ fun ZoomableMediaPage(
                                 zoomAnimJob?.cancel()
                                 zoomAnimJob = null
                                 transform = ViewerTransform(
-                                    scale = animScale.value,
-                                    offsetX = animOffset.value.x,
-                                    offsetY = animOffset.value.y,
+                                    scale = animScale,
+                                    offsetX = animOffset.x,
+                                    offsetY = animOffset.y,
                                 )
+                            }
+                            if (verticalGestureMode == 1) {
+                                updateDismissDragState(false)
                             }
                             if (verticalGestureMode == 1 || verticalGestureMode == 2) {
                                 springBackDismiss(trackedDismissOffset)
@@ -662,10 +697,8 @@ fun ZoomableMediaPage(
                                     mediaHeight = resolvedMediaH,
                                 )
                                 transform = next
-                                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                    animScale.snapTo(next.scale)
-                                    animOffset.snapTo(Offset(next.offsetX, next.offsetY))
-                                }
+                                animScale = next.scale
+                                animOffset = Offset(next.offsetX, next.offsetY)
                                 event.changes.forEach { it.consume() }
                             }
                         } else if (pressed.size == 1) {
@@ -674,15 +707,15 @@ fun ZoomableMediaPage(
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
 
                             val isCurrentlyZoomed = transform.isZoomed ||
-                                (zoomAnimJob?.isActive == true && animScale.value > 1.02f)
+                                (zoomAnimJob?.isActive == true && animScale > 1.02f)
                             if (isCurrentlyZoomed) {
                                 if (zoomAnimJob?.isActive == true) {
                                     zoomAnimJob?.cancel()
                                     zoomAnimJob = null
                                     transform = ViewerTransform(
-                                        scale = animScale.value,
-                                        offsetX = animOffset.value.x,
-                                        offsetY = animOffset.value.y,
+                                        scale = animScale,
+                                        offsetX = animOffset.x,
+                                        offsetY = animOffset.y,
                                     )
                                 }
                                 val panResult = ViewerGestureMath.onZoomedPan(
@@ -695,11 +728,10 @@ fun ZoomableMediaPage(
                                     mediaHeight = resolvedMediaH,
                                 )
                                 transform = panResult.transform
-                                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                    animOffset.snapTo(
-                                        Offset(panResult.transform.offsetX, panResult.transform.offsetY),
-                                    )
-                                }
+                                animOffset = Offset(
+                                    panResult.transform.offsetX,
+                                    panResult.transform.offsetY,
+                                )
                                 if (panResult.consumedHorizontal || panResult.consumedVertical) {
                                     change.consume()
                                 }
@@ -738,6 +770,9 @@ fun ZoomableMediaPage(
                                     if (enteredModeThisEvent) {
                                         finishEarlyEnterIfNeeded()
                                     }
+                                    if (verticalGestureMode == 1) {
+                                        updateDismissDragState(true)
+                                    }
                                 }
 
                                 // Once horizontal travel overtakes a started vertical gesture, release
@@ -745,6 +780,9 @@ fun ZoomableMediaPage(
                                 if ((verticalGestureMode == 1 || verticalGestureMode == 2) &&
                                     abs(totalDx) > abs(totalDy)
                                 ) {
+                                    if (verticalGestureMode == 1) {
+                                        updateDismissDragState(false)
+                                    }
                                     verticalGestureMode = -1
                                     if (trackedDismissOffset != Offset.Zero) {
                                         springBackDismiss(trackedDismissOffset)
@@ -755,7 +793,7 @@ fun ZoomableMediaPage(
                                 when (verticalGestureMode) {
                                     1 -> {
                                         val baseOffset = if (enteredModeThisEvent) {
-                                            val current = animDismiss.value
+                                            val current = animDismiss
                                             Offset(current.x, current.y.coerceAtLeast(0f))
                                         } else {
                                             trackedDismissOffset
@@ -800,6 +838,7 @@ fun ZoomableMediaPage(
                             if (DragDismissMath.shouldDismiss(finalOffset.y, velocity.y, dismissThresholdPx)) {
                                 commitHeroDismiss(finalOffset, velocity)
                             } else {
+                                updateDismissDragState(false)
                                 springBackDismiss(finalOffset)
                             }
                         }
@@ -821,9 +860,18 @@ fun ZoomableMediaPage(
                         }
 
                         else -> {
-                            if (!isDismissCommitted && animDismiss.value != Offset.Zero) {
-                                springBackDismiss(animDismiss.value)
+                            updateDismissDragState(false)
+                            if (!isDismissCommitted && animDismiss != Offset.Zero) {
+                                springBackDismiss(animDismiss)
                             }
+                        }
+                    }
+                    } finally {
+                        motionHoldJob?.cancel()
+                        motionHoldJob = null
+                        if (dismissDragActive && !isDismissCommitted) {
+                            dismissDragActive = false
+                            latestDismissDragStateChanged(false)
                         }
                     }
                 }
@@ -1097,8 +1145,8 @@ fun ZoomableMediaPage(
                         // tears down a native BitmapRegionDecoder mid-gesture.
                         TiledRegionImageLayer(
                             media = media,
-                            scaleProvider = { animScale.value },
-                            offsetProvider = { animOffset.value },
+                            scaleProvider = { animScale },
+                            offsetProvider = { animOffset },
                             viewportWidth = viewportW,
                             viewportHeight = viewportH,
                             isActivePage = isActivePage,

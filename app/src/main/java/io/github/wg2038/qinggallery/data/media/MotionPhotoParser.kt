@@ -95,6 +95,8 @@ object MotionPhotoDetector {
     private const val HEADER_SCAN_BYTES = 256 * 1024
     private const val SCAN_CHUNK_BYTES = 64 * 1024
     private const val SCAN_TAIL_BYTES = 32
+    private const val TAIL_SCAN_BYTES = 64
+    private const val MAX_JPEG_EOI_TRAILING_ZEROS = 8
 
     fun detect(fileBytes: ByteArray): MotionPhotoInfo? {
         if (fileBytes.size < 64) return null
@@ -108,7 +110,8 @@ object MotionPhotoDetector {
         val headerText = String(fileBytes, 0, headerLimit, Charsets.ISO_8859_1)
         val timestampUs = TIMESTAMP_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
 
-        if (MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)) {
+        val hasMotionFlagInHeader = MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)
+        if (hasMotionFlagInHeader) {
             val xmpSlice = parseContainerDirectoryMotionPhoto(headerText)
             if (xmpSlice != null &&
                 xmpSlice.motionLength in 1024L until totalLen &&
@@ -128,6 +131,8 @@ object MotionPhotoDetector {
                 }
             }
         }
+
+        if (!hasMotionFlagInHeader && hasJpegEoiAtTail(fileBytes)) return null
 
         // 2. Samsung `MotionPhoto_Data` marker immediately preceding embedded MP4
         val samsungIdx = indexOfBytes(fileBytes, SAMSUNG_MARKER, 0)
@@ -195,13 +200,16 @@ object MotionPhotoDetector {
         ) {
             return null
         }
-        // A short header read means EOF was reached: the actual length is known.
-        val effectiveTotalLen = if (header.size < HEADER_SCAN_BYTES) header.size.toLong() else totalLen
+        // A short header read means EOF was reached: the actual length is known and the whole
+        // file is already in memory, so the JPEG-tail fast path needs no extra stream read.
+        val fileFullyInHeader = header.size < HEADER_SCAN_BYTES
+        val effectiveTotalLen = if (fileFullyInHeader) header.size.toLong() else totalLen
         if (effectiveTotalLen < 64) return null
         val headerText = String(header, Charsets.ISO_8859_1)
         val timestampUs = TIMESTAMP_REGEX.find(headerText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
 
-        if (MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)) {
+        val hasMotionFlagInHeader = MICRO_VIDEO_FLAG_REGEX.containsMatchIn(headerText)
+        if (hasMotionFlagInHeader) {
             val xmpSlice = parseContainerDirectoryMotionPhoto(headerText)
             if (xmpSlice != null &&
                 xmpSlice.motionLength in 1024L until effectiveTotalLen &&
@@ -220,6 +228,15 @@ object MotionPhotoDetector {
                     return MotionPhotoInfo(offset, microOffset, timestampUs)
                 }
             }
+        }
+
+        if (!hasMotionFlagInHeader) {
+            val endsAtJpegEoi = if (fileFullyInHeader) {
+                hasJpegEoiAtTail(header)
+            } else {
+                hasJpegEoiAtStreamTail(openStream, effectiveTotalLen)
+            }
+            if (endsAtJpegEoi) return null
         }
 
         var samsungCandidate: Long? = null
@@ -340,6 +357,60 @@ object MotionPhotoDetector {
             return MotionPhotoInfo(ftypCandidate, actualTotalLen - ftypCandidate, timestampUs)
         }
         return null
+    }
+
+    /**
+     * True when the file's final non-zero bytes are a JPEG EOI marker (`FF D9`). A standard
+     * JPEG ending at EOI (with optional zero padding) cannot carry an appended MP4 payload, so
+     * the caller can skip the full-file scan. Returns false conservatively whenever the tail
+     * does not prove this, keeping the complete detection path for real motion photos.
+     */
+    internal fun hasJpegEoiAtTail(bytes: ByteArray): Boolean {
+        var end = bytes.size - 1
+        var trailingZeros = 0
+        while (end > 0 && bytes[end].toInt() == 0 && trailingZeros < MAX_JPEG_EOI_TRAILING_ZEROS) {
+            end--
+            trailingZeros++
+        }
+        // Only accept EOI within the tiny zero-padding window; if more bytes follow EOI there is
+        // room for a valid MP4 box (>= 16 bytes), so fall back to full detection instead.
+        if (end == bytes.size - 1 - MAX_JPEG_EOI_TRAILING_ZEROS && bytes[end].toInt() == 0) {
+            return false
+        }
+        return end >= 1 &&
+            (bytes[end].toInt() and 0xFF) == 0xD9 &&
+            (bytes[end - 1].toInt() and 0xFF) == 0xFF
+    }
+
+    private fun hasJpegEoiAtStreamTail(openStream: () -> InputStream?, totalLen: Long): Boolean {
+        if (totalLen < 4L) return false
+        val tailLen = minOf(TAIL_SCAN_BYTES.toLong(), totalLen).toInt()
+        val tail = openStream()?.use { stream ->
+            val targetSkip = totalLen - tailLen
+            var skipped = 0L
+            while (skipped < targetSkip) {
+                val skippedNow = stream.skip(targetSkip - skipped)
+                if (skippedNow > 0L) {
+                    skipped += skippedNow
+                } else {
+                    if (stream.read() < 0) return@use null
+                    skipped++
+                }
+            }
+            val buffer = ByteArray(tailLen)
+            var read = 0
+            while (read < tailLen) {
+                val n = stream.read(buffer, read, tailLen - read)
+                if (n < 0) break
+                read += n
+            }
+            if (read != tailLen) return@use null
+            // If the stream has bytes past the reported length, the length is stale: do not
+            // shortcut based on a tail that may not actually be the end of the file.
+            if (stream.read() != -1) return@use null
+            buffer
+        } ?: return false
+        return hasJpegEoiAtTail(tail)
     }
 
     private fun readUpTo(input: InputStream, maxBytes: Int): ByteArray {
