@@ -78,6 +78,7 @@ import io.github.wg2038.qinggallery.ui.viewer.LocalViewerBoundsRegistry
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerScreen
 import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 import io.github.wg2038.qinggallery.ui.viewer.ViewerSharedBoundsRegistry
+import io.github.wg2038.qinggallery.ui.viewer.sharePointerInputWithSiblings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
@@ -447,9 +448,32 @@ private fun ViewerSessionHost(
     modifier: Modifier = Modifier,
 ) {
     val session = sessionState.value ?: return
+    var isClosing by remember(session.sessionId) { mutableStateOf(false) }
+    var closingInterrupted by remember(session.sessionId) { mutableStateOf(false) }
+    val closeSession = {
+        if (sessionState.value?.sessionId == session.sessionId) {
+            sessionState.value = null
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (isClosing) {
+                    // While the hero return runs, the first new pointer down on the gallery hands
+                    // control back immediately: hide the return layer (keeping it composed so the
+                    // active grid gesture is not cancelled) and close the session once that gesture
+                    // lifts. Natural animation completion is suppressed once interrupted.
+                    Modifier.sharePointerInputWithSiblings(
+                        onPointerDown = { closingInterrupted = true },
+                        onPointerUp = {
+                            if (closingInterrupted) closeSession()
+                        },
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .drawBehind {
                 if (revealState.activeAlphaProvider != null) {
                     drawRect(Color.Black)
@@ -462,9 +486,12 @@ private fun ViewerSessionHost(
             appContainer = appContainer,
             boundsRegistry = boundsRegistry,
             revealState = revealState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (closingInterrupted) 0f else 1f },
+            onClosingChanged = { isClosing = it },
             onClose = { closedSessionId ->
-                if (sessionState.value?.sessionId == closedSessionId) {
+                if (!closingInterrupted && sessionState.value?.sessionId == closedSessionId) {
                     sessionState.value = null
                 }
             },
@@ -527,6 +554,7 @@ private fun ViewerSessionOverlay(
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
     modifier: Modifier = Modifier,
+    onClosingChanged: (Boolean) -> Unit = {},
     onClose: (Long) -> Unit,
 ) {
     val context = LocalContext.current
@@ -589,6 +617,7 @@ private fun ViewerSessionOverlay(
                     viewModel = viewerViewModel,
                     skipEnterAnimation = false,
                     isCoveredByEditor = isEditorOnTop,
+                    onClosingChanged = onClosingChanged,
                     onNavigateBack = { onClose(session.sessionId) },
                     onEditMedia = { targetId, mediaType ->
                         if (mediaType == MediaType.VIDEO) {

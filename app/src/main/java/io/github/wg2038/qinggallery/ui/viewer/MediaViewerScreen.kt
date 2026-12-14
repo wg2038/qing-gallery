@@ -172,6 +172,7 @@ fun MediaViewerScreen(
     // handed to the editor layer, so a predictive swipe shrinks the editor onto this surface
     // instead of driving the viewer's own hero-dismiss underneath it.
     isCoveredByEditor: Boolean = false,
+    onClosingChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -290,6 +291,7 @@ fun MediaViewerScreen(
 
     val latestState by rememberUpdatedState(state)
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val latestOnClosingChanged by rememberUpdatedState(onClosingChanged)
     val verticalSystemInsetsPx by rememberUpdatedState(
         with(WindowInsets.systemBarsIgnoringVisibility) {
             getTop(density).toFloat() + getBottom(density).toFloat()
@@ -302,6 +304,7 @@ fun MediaViewerScreen(
     ) {
         if (heroState.isClosing) return
         heroState.isClosing = true
+        latestOnClosingChanged(true)
 
         val vw = viewportSize.width.toFloat()
         val vh = viewportSize.height.toFloat()
