@@ -327,7 +327,13 @@ class MediaViewerViewModel(
 
             MediaViewerIntent.DeleteForeverCurrentClicked -> {
                 val item = currentState.currentMedia ?: return
-                setState { copy(pendingPermanentDeleteItem = item) }
+                // Only show the in-app confirmation when MANAGE_MEDIA allows silent deletion;
+                // otherwise MediaStore.createDeleteRequest already presents the OS prompt.
+                if (SystemMediaRequests.canManageMedia(appContext)) {
+                    setState { copy(pendingPermanentDeleteItem = item) }
+                } else {
+                    executeDeleteForeverCurrent(item)
+                }
             }
 
             MediaViewerIntent.ConfirmPermanentDeleteCurrentClicked -> {

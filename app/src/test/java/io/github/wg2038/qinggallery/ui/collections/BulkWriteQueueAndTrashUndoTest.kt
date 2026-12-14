@@ -318,4 +318,48 @@ class BulkWriteQueueAndTrashUndoTest {
         assertEquals(2, mediaRepo.trashCalls)
         collectJob.cancel()
     }
+
+    @Test
+    fun `trash permanent delete skips in-app dialog without MANAGE_MEDIA and prompts with MANAGE_MEDIA`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val dispatchers = testDispatchers()
+        val mediaRepo = FakeMediaRepo(listOf(item(1L).copy(isTrashed = true), item(2L).copy(isTrashed = true)))
+        val prefsRepo = FakePrefsRepo()
+        val gateway = FakeWriteGateway(context, directGranted = false)
+        val vm = AlbumDetailViewModel(
+            target = CollectionTarget.QUICK_TRASH,
+            bucketId = -1L,
+            initialTitle = "Trash",
+            appContext = context,
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = dispatchers,
+            writeGateway = gateway,
+        )
+        val effects = mutableListOf<AlbumDetailEffect>()
+        val collectJob = launch { vm.effects.collect { effects += it } }
+        runCurrent()
+
+        // Without MANAGE_MEDIA: skip the in-app dialog and launch the OS delete confirmation directly.
+        vm.onIntent(AlbumDetailIntent.EmptyTrashClicked)
+        assertTrue(vm.uiState.value.pendingPermanentDeleteItems.isEmpty())
+        runCurrent()
+        assertEquals(1, gateway.deleteSenderCalls)
+        val deleteLaunch = effects.filterIsInstance<AlbumDetailEffect.LaunchSystemIntentSender>().single()
+        assertEquals(DetailWriteAction.DELETE_FOREVER, deleteLaunch.action)
+        vm.onIntent(AlbumDetailIntent.SystemWriteCompleted(DetailWriteAction.DELETE_FOREVER, deleteLaunch.targetIds, approved = false))
+        runCurrent()
+        assertEquals(0, mediaRepo.deleteCalls)
+
+        // With MANAGE_MEDIA: show the in-app confirmation first and delete only after confirmation.
+        gateway.directGranted = true
+        vm.onIntent(AlbumDetailIntent.EmptyTrashClicked)
+        assertEquals(listOf(1L, 2L), vm.uiState.value.pendingPermanentDeleteItems.map { it.id })
+        assertEquals(0, mediaRepo.deleteCalls)
+        vm.onIntent(AlbumDetailIntent.ConfirmPermanentDelete)
+        assertTrue(vm.uiState.value.pendingPermanentDeleteItems.isEmpty())
+        runCurrent()
+        assertEquals(1, mediaRepo.deleteCalls)
+        collectJob.cancel()
+    }
 }

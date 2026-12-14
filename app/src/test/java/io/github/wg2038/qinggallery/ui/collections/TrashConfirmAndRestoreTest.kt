@@ -393,10 +393,40 @@ class TrashConfirmAndRestoreTest {
         runCurrent()
 
         assertTrue(viewerVm.uiState.value.isTrashViewer)
+        // Without MANAGE_MEDIA (explicitly denied in AppOps since Robolectric defaults ops to
+        // MODE_ALLOWED), permanent delete skips the redundant in-app dialog and relies on OS prompt.
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val manageMediaOp = AppOpsManager.permissionToOp(Manifest.permission.MANAGE_MEDIA) ?: "android:manage_media"
+        shadowOf(appOps).setMode(
+            manageMediaOp,
+            Process.myUid(),
+            context.packageName,
+            AppOpsManager.MODE_ERRORED,
+        )
+        viewerVm.onIntent(MediaViewerIntent.DeleteForeverCurrentClicked)
+        assertNull(viewerVm.uiState.value.pendingPermanentDeleteItem)
+        trashDetailVm.onIntent(AlbumDetailIntent.EmptyTrashClicked)
+        assertTrue(trashDetailVm.uiState.value.pendingPermanentDeleteItems.isEmpty())
+        runCurrent()
+
+        // With MANAGE_MEDIA granted, no OS confirmation dialog appears, so the in-app dialog guards
+        // irreversible deletion until confirmed or dismissed.
+        shadowOf(context).grantPermissions(Manifest.permission.MANAGE_MEDIA)
+        shadowOf(appOps).setMode(
+            manageMediaOp,
+            Process.myUid(),
+            context.packageName,
+            AppOpsManager.MODE_ALLOWED,
+        )
         viewerVm.onIntent(MediaViewerIntent.DeleteForeverCurrentClicked)
         assertNotNull(viewerVm.uiState.value.pendingPermanentDeleteItem)
         viewerVm.onIntent(MediaViewerIntent.DismissPermanentDeleteDialog)
         assertNull(viewerVm.uiState.value.pendingPermanentDeleteItem)
+
+        trashDetailVm.onIntent(AlbumDetailIntent.EmptyTrashClicked)
+        assertEquals(listOf(10L, 11L), trashDetailVm.uiState.value.pendingPermanentDeleteItems.map { it.id })
+        trashDetailVm.onIntent(AlbumDetailIntent.DismissPermanentDeleteDialog)
+        assertTrue(trashDetailVm.uiState.value.pendingPermanentDeleteItems.isEmpty())
 
         // Simulate approved OS restore write for item 10 -> advances to item 11 and emits message
         viewerVm.onIntent(

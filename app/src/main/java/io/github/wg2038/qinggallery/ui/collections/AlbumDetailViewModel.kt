@@ -306,20 +306,7 @@ class AlbumDetailViewModel internal constructor(
             AlbumDetailIntent.ConfirmPermanentDelete -> {
                 val items = currentState.pendingPermanentDeleteItems
                 setState { copy(pendingPermanentDeleteItems = emptyList()) }
-                if (items.isEmpty() || isBulkWriteInFlight()) return
-                launchBulkWrite(
-                    items = items,
-                    action = DetailWriteAction.DELETE_FOREVER,
-                    runDirectFailedUris = { uris ->
-                        writeGateway.tryDirectDeleteFailedUris(appContext, uris)
-                    },
-                    applyDirectSuccess = { ids ->
-                        mediaRepository.removeDeletedIds(ids)
-                    },
-                    onAllDirectSucceeded = {
-                        setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                    },
-                )
+                executePermanentDelete(items)
             }
 
             AlbumDetailIntent.DismissPermanentDeleteDialog -> {
@@ -413,7 +400,30 @@ class AlbumDetailViewModel internal constructor(
 
     private fun launchPermanentDelete(items: List<MediaItem>) {
         if (items.isEmpty() || isBulkWriteInFlight()) return
-        setState { copy(pendingPermanentDeleteItems = items) }
+        // Only show the in-app confirmation when MANAGE_MEDIA allows silent deletion;
+        // otherwise MediaStore.createDeleteRequest already presents the OS prompt.
+        if (writeGateway.canManageMedia(appContext)) {
+            setState { copy(pendingPermanentDeleteItems = items) }
+        } else {
+            executePermanentDelete(items)
+        }
+    }
+
+    private fun executePermanentDelete(items: List<MediaItem>) {
+        if (items.isEmpty() || isBulkWriteInFlight()) return
+        launchBulkWrite(
+            items = items,
+            action = DetailWriteAction.DELETE_FOREVER,
+            runDirectFailedUris = { uris ->
+                writeGateway.tryDirectDeleteFailedUris(appContext, uris)
+            },
+            applyDirectSuccess = { ids ->
+                mediaRepository.removeDeletedIds(ids)
+            },
+            onAllDirectSucceeded = {
+                setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
+            },
+        )
     }
 
     private fun enqueueAndLaunchSystemWrite(
