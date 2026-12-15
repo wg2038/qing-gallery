@@ -916,6 +916,49 @@ class LocalProvenanceResolverTest {
     }
 
     @Test
+    fun `older parent manifests do not invalidate the active manifest`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val base = manifestBytes()
+        val storeHeader = base.copyOfRange(0, 38)
+        val manifestBox = base.copyOfRange(38, base.size)
+        val tamperedParent = manifestBox.copyOf()
+        // Corrupt a claim byte in the earlier (parent) manifest; the last manifest is active.
+        tamperedParent[3400 - 38] = (tamperedParent[3400 - 38].toInt() xor 0x01).toByte()
+        val totalSize = 38 + manifestBox.size * 2
+        val multiStore = ByteArray(totalSize)
+        multiStore[0] = ((totalSize ushr 24) and 0xFF).toByte()
+        multiStore[1] = ((totalSize ushr 16) and 0xFF).toByte()
+        multiStore[2] = ((totalSize ushr 8) and 0xFF).toByte()
+        multiStore[3] = (totalSize and 0xFF).toByte()
+        storeHeader.copyInto(multiStore, 4, 4, storeHeader.size)
+        tamperedParent.copyInto(multiStore, 38)
+        manifestBox.copyInto(multiStore, 38 + manifestBox.size)
+
+        val result = C2paVerifier.verify(
+            multiStore,
+            C2paTrustStore.anchors(),
+            nowMillis = FIXTURE_NOW_MILLIS,
+        )
+        assertEquals(ProvenanceTrust.TRUSTED, result.trust)
+        assertEquals("OpenAI OpCo, LLC", result.signerName)
+    }
+
+    @Test
+    fun `unsupported claim CBOR encoding is not reported as tampering`() {
+        // Indefinite-length CBOR map (0xbf ... 0xff): valid C2PA v1 claims can use this encoding
+        // that the minimal decoder rejects, and it must not flip trust to INVALID.
+        val indefiniteClaim = byteArrayOf(0xbf.toByte(), 0x61, 0x61, 0x01, 0xff.toByte())
+        assertTrue(
+            C2paVerifier.verifyClaimAssertionHashes(
+                C2paVerifier.Manifest(
+                    claim = indefiniteClaim,
+                    signature = ByteArray(0),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `manifest transplanted onto a different asset fails hard binding`() {
         C2paTrustStore.loadFrom(anchorStream())
         val result = C2paVerifier.verify(

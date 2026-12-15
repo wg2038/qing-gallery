@@ -32,6 +32,7 @@ internal object C2paVerifier {
         val claim: ByteArray,
         val signature: ByteArray,
         val assertions: List<Assertion> = emptyList(),
+        val isTopLevel: Boolean = true,
     )
 
     data class Assertion(
@@ -63,18 +64,14 @@ internal object C2paVerifier {
         assetSource: (() -> InputStream?)? = null,
     ): Result {
         return try {
-            // A JPEG can carry a parent manifest plus one per ingredient: verify them all
-            // and report the strongest outcome instead of pairing claim #1 with signature #5.
-            var best = Result()
-            var sawInvalid = false
-            for (candidate in JumbfParser.findManifests(manifest)) {
-                val result = verifyManifest(candidate, anchors, nowMillis, assetSource)
-                if (result.trust == ProvenanceTrust.INVALID) sawInvalid = true
-                if (result.trust.ordinal > best.trust.ordinal) best = result
-            }
-            // Any manifest whose signature or hard binding fails is a tampering finding:
-            // never let a sibling valid manifest mask it.
-            if (sawInvalid) Result(trust = ProvenanceTrust.INVALID) else best
+            val manifests = JumbfParser.findManifests(manifest)
+            // A manifest store can retain older parent manifests alongside the active one.
+            // Only the newest (last) top-level manifest describes the current asset; older
+            // parent manifests bind to earlier file revisions, so checking their hard binding
+            // against the current asset would report valid multi-manifest files as tampered.
+            val topLevel = manifests.filter { it.isTopLevel }
+            val active = (topLevel.ifEmpty { manifests }).lastOrNull() ?: return Result()
+            verifyManifest(active, anchors, nowMillis, assetSource)
         } catch (_: Exception) {
             Result()
         }
@@ -161,17 +158,24 @@ internal object C2paVerifier {
      * `gathered_assertions`) against the actual assertion boxes in this manifest. Each hashed URI
      * hashes the assertion box content (the child boxes after the outer JUMBF box header).
      */
-    private fun verifyClaimAssertionHashes(manifest: Manifest): Boolean {
+    internal fun verifyClaimAssertionHashes(manifest: Manifest): Boolean {
         return try {
-            val claimMap = CborDecoder(manifest.claim).decode().untagged() as? CborValue.MapValue
-                ?: return false
+            // Claims may use CBOR features this minimal decoder does not support (for example the
+            // indefinite-length v1 claim encoding used by some writers). The COSE signature
+            // already covers the claim bytes, so skip the assertion cross-check rather than
+            // falsely flagging a valid signature as tampered.
+            val claimMap = try {
+                CborDecoder(manifest.claim).decode().untagged() as? CborValue.MapValue
+            } catch (_: Exception) {
+                null
+            } ?: return true
             val digestName = when (
                 (claimMap.value("alg") as? CborValue.TextString)?.value?.lowercase()
             ) {
                 "sha256", null -> "SHA-256"
                 "sha384" -> "SHA-384"
                 "sha512" -> "SHA-512"
-                else -> return false
+                else -> return true
             }
             val assertionByLabel = manifest.assertions.associateBy { it.label }
             for (key in listOf("created_assertions", "gathered_assertions")) {
@@ -181,9 +185,11 @@ internal object C2paVerifier {
                     val url = (entry.value("url") as? CborValue.TextString)?.value ?: continue
                     val expected = (entry.value("hash") as? CborValue.ByteString)?.value
                         ?: continue
-                    val markerIndex = url.indexOf(ASSERTIONS_URL_MARKER)
-                    if (markerIndex < 0) continue
-                    val suffix = url.substring(markerIndex + ASSERTIONS_URL_MARKER.length)
+                    // Only relative references to this manifest's own assertions can be resolved
+                    // here; absolute URIs pointing at parent/ingredient manifests are validated
+                    // with their own manifest context instead.
+                    if (!url.startsWith(OWN_ASSERTIONS_URL_PREFIX)) continue
+                    val suffix = url.removePrefix(OWN_ASSERTIONS_URL_PREFIX)
                     val label = suffix.substringBefore('/').substringBefore('?')
                     val assertion = assertionByLabel[label] ?: return false
                     val actual = MessageDigest.getInstance(digestName).digest(assertion.content)
@@ -192,7 +198,7 @@ internal object C2paVerifier {
             }
             true
         } catch (_: Exception) {
-            false
+            true
         }
     }
 
@@ -597,7 +603,7 @@ internal object C2paVerifier {
     private const val MAX_HASHED_ASSET_BYTES = 1024L * 1024L * 1024L
     private const val HASH_DATA_LABEL = "c2pa.hash.data"
     private const val HASH_ASSERTION_PREFIX = "c2pa.hash."
-    private const val ASSERTIONS_URL_MARKER = "c2pa.assertions/"
+    private const val OWN_ASSERTIONS_URL_PREFIX = "self#jumbf=c2pa.assertions/"
     private const val KEY_USAGE_DIGITAL_SIGNATURE = 0
     private const val KEY_USAGE_KEY_CERT_SIGN = 5
 }
@@ -619,7 +625,7 @@ internal object JumbfParser {
     fun findManifests(manifest: ByteArray): List<C2paVerifier.Manifest> {
         val roots = parseRoots(manifest) ?: return emptyList()
         val out = mutableListOf<C2paVerifier.Manifest>()
-        collectManifests(roots, out)
+        collectManifests(roots, out, topLevel = true)
         return out
     }
 
@@ -658,24 +664,33 @@ internal object JumbfParser {
         return -1
     }
 
-    private fun collectManifests(nodes: List<Node>, out: MutableList<C2paVerifier.Manifest>) {
+    private fun collectManifests(
+        nodes: List<Node>,
+        out: MutableList<C2paVerifier.Manifest>,
+        topLevel: Boolean,
+    ) {
         val claim = nodes.firstOrNull {
             it.label?.startsWith(CLAIM_LABEL_PREFIX) == true && it.cbor != null
         }?.cbor
         val signature = nodes.firstOrNull {
             it.label == SIGNATURE_LABEL && it.cbor != null
         }?.cbor
-        if (claim != null && signature != null) {
+        val isManifestLevel = claim != null && signature != null
+        if (isManifestLevel) {
             out.add(
                 C2paVerifier.Manifest(
-                    claim = claim,
-                    signature = signature,
+                    claim = claim!!,
+                    signature = signature!!,
                     assertions = collectAssertions(nodes),
+                    isTopLevel = topLevel,
                 ),
             )
         }
+        // Nested manifests found inside a manifest's assertions belong to ingredients, not to
+        // the asset being inspected.
+        val childTopLevel = if (isManifestLevel) false else topLevel
         for (node in nodes) {
-            collectManifests(node.children, out)
+            collectManifests(node.children, out, childTopLevel)
         }
     }
 

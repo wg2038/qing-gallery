@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.MediaStore
+import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.model.ProvenanceSignal
@@ -83,7 +84,12 @@ object LocalProvenanceResolver {
         val externalXmpProvenance = parseXmpProvenance(externalXmp)
         val resolver = context.contentResolver
         val assetStreamProvider: () -> InputStream? = {
-            runCatching { resolver.openInputStream(contentUri) }.getOrNull()
+            val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
+                runCatching { MediaStore.setRequireOriginal(contentUri) }.getOrDefault(contentUri)
+            } else {
+                contentUri
+            }
+            runCatching { resolver.openInputStream(targetUri) }.getOrNull()
         }
         val containerProvenance = try {
             resolver.openInputStream(contentUri)?.use { stream ->
