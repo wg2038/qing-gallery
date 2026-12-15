@@ -83,18 +83,9 @@ open class UpdateChecker(
     open suspend fun checkLatestReleaseCachedOnly(
         currentVersion: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult? = withContext(dispatchers.io) {
-        readCachedText(latestReleaseCache)?.let { cached ->
-            GitHubJsonParser.parseRelease(cached)?.let { release ->
-                return@withContext evaluateRelease(release, currentVersion, fromCache = true)
-            }
+        readBestCachedRelease()?.let { release ->
+            evaluateRelease(release, currentVersion, fromCache = true)
         }
-        readCachedText(releasesCache)?.let { cachedList ->
-            val first = GitHubJsonParser.parseReleasesList(cachedList).firstOrNull { !it.prerelease }
-            if (first != null) {
-                return@withContext evaluateRelease(first, currentVersion, fromCache = true)
-            }
-        }
-        null
     }
 
     /**
@@ -160,6 +151,9 @@ open class UpdateChecker(
                 if (trimmedList.startsWith("[") && trimmedList.endsWith("]")) {
                     val releases = GitHubJsonParser.parseReleasesList(listRaw)
                     writeCachedText(releasesCache, listRaw)
+                    // Clear stale latest_release.json so subsequent cached checks do not
+                    // regress to an older version cached before this fallback succeeded.
+                    deleteCachedFile(latestReleaseCache)
                     val first = releases.firstOrNull { !it.prerelease }
                     if (first != null) {
                         return@withContext evaluateRelease(first, currentVersion, fromCache = false)
@@ -173,13 +167,9 @@ open class UpdateChecker(
             }
         }
 
-        // Offline / transport-failure chain: latest-release cache first, then the releases list
-        // cache, so one missing/corrupt cache file does not lose the update. With nothing cached
-        // and no usable network answer the check has genuinely failed.
-        val cached = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
-            ?: readCachedText(releasesCache)?.let {
-                GitHubJsonParser.parseReleasesList(it).firstOrNull { release -> !release.prerelease }
-            }
+        // Offline / transport-failure chain: pick the freshest usable cached release across
+        // latest_release.json and releases.json so fallback updates are never shadowed.
+        val cached = readBestCachedRelease()
         if (cached != null) {
             evaluateRelease(cached, currentVersion, fromCache = true)
         } else {
@@ -206,9 +196,17 @@ open class UpdateChecker(
         if (canReachNetwork()) {
             val raw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (raw != null) {
+                val releases = GitHubJsonParser.parseReleasesList(raw)
                 writeCachedText(releasesCache, raw)
+                val newestStable = releases.firstOrNull { !it.prerelease }
+                val cachedLatest = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
+                if (newestStable != null && cachedLatest != null &&
+                    SemanticVersion.isNewer(newestStable.tagName, cachedLatest.tagName)
+                ) {
+                    deleteCachedFile(latestReleaseCache)
+                }
                 return@withContext ReleasesFetchResult(
-                    releases = GitHubJsonParser.parseReleasesList(raw),
+                    releases = releases,
                     fromCache = false,
                 )
             }
@@ -217,12 +215,35 @@ open class UpdateChecker(
         ReleasesFetchResult(releases = cached, fromCache = cached.isNotEmpty())
     }
 
+    private fun readBestCachedRelease(): GitHubReleaseInfo? {
+        val latestRelease = readCachedText(latestReleaseCache)?.let { GitHubJsonParser.parseRelease(it) }
+        val listRelease = readCachedText(releasesCache)?.let {
+            GitHubJsonParser.parseReleasesList(it).firstOrNull { release -> !release.prerelease }
+        }
+        return when {
+            latestRelease == null -> listRelease
+            listRelease == null -> latestRelease
+            releasesCache.lastModified() > latestReleaseCache.lastModified() -> listRelease
+            else -> latestRelease
+        }
+    }
+
     private fun readCachedCommits(): List<GitHubCommitEntry> =
         readCachedText(commitsCache)?.let { GitHubJsonParser.parseCommitsList(it) }.orEmpty()
 
     private suspend fun writeCachedText(file: File, text: String) {
         cacheWriteMutex.withLock {
             runCatching { writeTextAtomically(file, text) }
+        }
+    }
+
+    private suspend fun deleteCachedFile(file: File) {
+        cacheWriteMutex.withLock {
+            runCatching {
+                if (file.exists()) {
+                    file.delete()
+                }
+            }
         }
     }
 

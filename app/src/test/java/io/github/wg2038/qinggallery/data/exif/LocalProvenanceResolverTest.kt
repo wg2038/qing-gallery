@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery.data.exif
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
+import io.github.wg2038.qinggallery.ui.viewer.components.formatAiProvenanceSubtitle
 import io.github.wg2038.qinggallery.ui.viewer.components.formatDimensionSubtitle
 import io.github.wg2038.qinggallery.ui.viewer.components.formatStorageDirectory
 import org.junit.Assert.assertEquals
@@ -42,7 +43,7 @@ class LocalProvenanceResolverTest {
         assertNotNull(merged)
         assertTrue(merged!!.hasContentCredentials)
         assertEquals(AiMediaKind.GENERATED, merged.aiKind)
-        assertEquals("Google LLC", merged.generatorName)
+        assertEquals("Google", merged.generatorName)
     }
 
     @Test
@@ -64,7 +65,7 @@ class LocalProvenanceResolverTest {
 
         val container = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(jpegBytes))
         assertEquals(AiMediaKind.EDITED, container.xmpAiKind)
-        assertEquals("Adobe Photoshop 26.0", container.xmpGenerator)
+        assertEquals("Adobe Photoshop", container.xmpGenerator)
         assertFalse(container.hasContentCredentials)
 
         val xmpElementXml = """
@@ -80,7 +81,7 @@ class LocalProvenanceResolverTest {
         """.trimIndent()
         val elementParsed = LocalProvenanceResolver.parseXmpProvenance(xmpElementXml)
         assertEquals(AiMediaKind.GENERATED, elementParsed.aiKind)
-        assertEquals("Google AI", elementParsed.generatorName)
+        assertEquals("Google", elementParsed.generatorName)
     }
 
     @Test
@@ -164,13 +165,39 @@ class LocalProvenanceResolverTest {
             listOf(
                 "IHDR" to ByteArray(13),
                 "IDAT" to byteArrayOf(1, 2),
-                "tEXt" to "prompt\u0000{\"3\":{\"class_type\":\"KSampler\"}}".toByteArray(Charsets.UTF_8),
+                "tEXt" to "prompt\u0000{\"3\":{\"class_type\":\"KSampler\",\"inputs\":{\"seed\":42}}}".toByteArray(Charsets.UTF_8),
                 "IEND" to ByteArray(0),
             ),
         )
         val comfyResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(comfyPng))
         assertEquals(AiMediaKind.GENERATED, comfyResult.pngToolAiKind)
         assertEquals("ComfyUI", comfyResult.pngToolGenerator)
+
+        val comfyWorkflowPng = buildPng(
+            listOf(
+                "IHDR" to ByteArray(13),
+                "IDAT" to byteArrayOf(1, 2),
+                "tEXt" to "workflow\u0000{\"nodes\":[{\"id\":1}],\"links\":[[1,0,2,0]]}".toByteArray(Charsets.UTF_8),
+                "IEND" to ByteArray(0),
+            ),
+        )
+        val comfyWorkflowResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(comfyWorkflowPng))
+        assertEquals(AiMediaKind.GENERATED, comfyWorkflowResult.pngToolAiKind)
+        assertEquals("ComfyUI", comfyWorkflowResult.pngToolGenerator)
+
+        val archivalNotePng = buildPng(
+            listOf(
+                "IHDR" to ByteArray(13),
+                "tEXt" to "workflow\u0000reviewed by editorial team".toByteArray(Charsets.UTF_8),
+                "tEXt" to "prompt\u0000holiday sunset archive".toByteArray(Charsets.UTF_8),
+                "tEXt" to "parameters\u0000export=srgb, quality=high".toByteArray(Charsets.UTF_8),
+                "IDAT" to byteArrayOf(1, 2),
+                "IEND" to ByteArray(0),
+            ),
+        )
+        val archivalResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(archivalNotePng))
+        assertNull(archivalResult.pngToolAiKind)
+        assertNull(archivalResult.pngToolGenerator)
 
         val novelAiPng = buildPng(
             listOf(
@@ -293,12 +320,12 @@ class LocalProvenanceResolverTest {
         """.trimIndent()
         val geminiXmpParsed = LocalProvenanceResolver.parseXmpProvenance(geminiXmp)
         assertEquals(AiMediaKind.GENERATED, geminiXmpParsed.aiKind)
-        assertEquals("Made with Google AI", geminiXmpParsed.generatorName)
+        assertEquals("Google", geminiXmpParsed.generatorName)
 
         val geminiProvenance = MediaProvenance(
             aiKind = AiMediaKind.GENERATED,
             hasContentCredentials = true,
-            generatorName = "Google LLC",
+            generatorName = "Google",
         )
         assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("Picasa", geminiProvenance))
         assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("picasa", geminiProvenance))
@@ -343,6 +370,13 @@ class LocalProvenanceResolverTest {
         val ordinaryPngResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(ordinaryPng))
         assertNull(ordinaryPngResult.pngToolAiKind)
         assertNull(ordinaryPngResult.pngToolGenerator)
+
+        // Generic JPEG XT JUMBF APP11 box without C2PA marker must not claim Content Credentials
+        val genericJumbfJpeg = buildJpeg(
+            segments = listOf(0xEB to "JP\u0000\u0001\u0000\u0000\u0000\u0001jumbhdr_gainmap".toByteArray(Charsets.UTF_8)),
+        )
+        val genericJumbfResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(genericJumbfJpeg))
+        assertFalse(genericJumbfResult.hasContentCredentials)
     }
 
     @Test
@@ -493,6 +527,88 @@ class LocalProvenanceResolverTest {
         assertEquals("DCIM/Screenshots", formatStorageDirectory("DCIM/Screenshots/Screenshot_2026.png"))
         assertEquals("Download", formatStorageDirectory("Download/video.mp4"))
         assertNull(formatStorageDirectory("file_only.jpg"))
+    }
+
+    @Test
+    fun `generator name normalization strips sdk suffixes and maps known brands`() {
+        assertEquals(
+            "Google",
+            LocalProvenanceResolver.normalizeGeneratorName("Google C2PA Core Generator Library"),
+        )
+        assertEquals(
+            "Google",
+            LocalProvenanceResolver.normalizeGeneratorName("Google LLC"),
+        )
+        assertEquals(
+            "ChatGPT",
+            LocalProvenanceResolver.normalizeGeneratorName("ChatGPT/1.0"),
+        )
+        assertEquals(
+            "OpenAI",
+            LocalProvenanceResolver.normalizeGeneratorName("OpenAI DALL-E 3"),
+        )
+        assertEquals(
+            "Adobe Photoshop",
+            LocalProvenanceResolver.normalizeGeneratorName("Adobe_Photoshop/25.0"),
+        )
+        assertEquals(
+            "Adobe",
+            LocalProvenanceResolver.normalizeGeneratorName("Adobe C2PA Core Generator Library"),
+        )
+        assertEquals(
+            "Midjourney",
+            LocalProvenanceResolver.normalizeGeneratorName("Midjourney v6.1"),
+        )
+        assertEquals(
+            "AcmeStudio",
+            LocalProvenanceResolver.normalizeGeneratorName("AcmeStudio C2PA Core Generator Library/1.4.2"),
+        )
+        assertNull(LocalProvenanceResolver.normalizeGeneratorName("C2PA Core Generator Library"))
+        assertNull(LocalProvenanceResolver.normalizeGeneratorName("c2pa-rs/0.31.0"))
+        assertNull(LocalProvenanceResolver.normalizeGeneratorName("Picasa"))
+    }
+
+    @Test
+    fun `ai provenance subtitle stays concise without Info from prefix`() {
+        assertEquals(
+            "Google · Content Credentials",
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = AiMediaKind.GENERATED,
+                    hasContentCredentials = true,
+                    generatorName = "Google",
+                ),
+            ),
+        )
+        assertEquals(
+            "ComfyUI",
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = AiMediaKind.GENERATED,
+                    hasContentCredentials = false,
+                    generatorName = "ComfyUI",
+                ),
+            ),
+        )
+        assertEquals(
+            "Content Credentials",
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = AiMediaKind.GENERATED,
+                    hasContentCredentials = true,
+                    generatorName = null,
+                ),
+            ),
+        )
+        assertNull(
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = null,
+                    hasContentCredentials = true,
+                    generatorName = null,
+                ),
+            ),
+        )
     }
 
     private fun buildJpeg(

@@ -87,10 +87,12 @@ object LocalProvenanceResolver {
             ?: externalXmp.aiKind
             ?: container.xmpAiKind
             ?: container.pngToolAiKind
-        val generatorName = container.c2paGenerator
-            ?: externalXmp.generatorName
-            ?: container.xmpGenerator
-            ?: container.pngToolGenerator
+        val generatorName = normalizeGeneratorName(
+            container.c2paGenerator
+                ?: externalXmp.generatorName
+                ?: container.xmpGenerator
+                ?: container.pngToolGenerator,
+        )
         val hasContentCredentials = container.hasContentCredentials
 
         if (sourceAppName == null &&
@@ -248,7 +250,7 @@ object LocalProvenanceResolver {
                 metadataBytesRead += payload.size
 
                 if (isApp11) {
-                    if (isC2paOrJumbfPayload(payload) || (sawC2paApp11 && isJpegXtPacket(payload))) {
+                    if (isC2paApp11Payload(payload) || (sawC2paApp11 && isJpegXtPacket(payload))) {
                         sawC2paApp11 = true
                         c2pa = mergeC2pa(c2pa, parseC2paPayload(payload))
                     }
@@ -546,12 +548,20 @@ object LocalProvenanceResolver {
 
         return when {
             keyword.equals("parameters", ignoreCase = true) -> {
-                val generator = detectKnownPngAiGenerator(cleanText) ?: "Stable Diffusion WebUI"
-                AiMediaKind.GENERATED to generator
+                val knownGenerator = detectKnownPngAiGenerator(cleanText)
+                if (knownGenerator != null || looksLikeSdWebUiParameters(cleanText)) {
+                    AiMediaKind.GENERATED to (knownGenerator ?: "Stable Diffusion WebUI")
+                } else {
+                    null to null
+                }
             }
             keyword.equals("prompt", ignoreCase = true) ||
                 keyword.equals("workflow", ignoreCase = true) -> {
-                AiMediaKind.GENERATED to "ComfyUI"
+                if (looksLikeComfyUiPayload(keyword, cleanText)) {
+                    AiMediaKind.GENERATED to "ComfyUI"
+                } else {
+                    null to null
+                }
             }
             keyword.equals("Comment", ignoreCase = true) ||
                 keyword.equals("Description", ignoreCase = true) ||
@@ -565,6 +575,25 @@ object LocalProvenanceResolver {
                 }
             }
             else -> null to null
+        }
+    }
+
+    private fun looksLikeSdWebUiParameters(text: String): Boolean {
+        if (!text.contains("Steps:", ignoreCase = true)) return false
+        return text.contains("Sampler:", ignoreCase = true) ||
+            text.contains("CFG scale:", ignoreCase = true) ||
+            text.contains("Seed:", ignoreCase = true) ||
+            text.contains("Negative prompt:", ignoreCase = true) ||
+            text.contains("Model:", ignoreCase = true)
+    }
+
+    private fun looksLikeComfyUiPayload(keyword: String, text: String): Boolean {
+        if (!text.startsWith("{") || !text.endsWith("}")) return false
+        return if (keyword.equals("prompt", ignoreCase = true)) {
+            text.contains("\"class_type\"") && text.contains("\"inputs\"")
+        } else {
+            text.contains("\"nodes\"") &&
+                (text.contains("\"links\"") || text.contains("\"last_node_id\"") || text.contains("\"version\""))
         }
     }
 
@@ -665,7 +694,9 @@ object LocalProvenanceResolver {
         return stripped.takeIf { it.isNotEmpty() }
     }
 
-    private fun cleanGeneratorCandidate(raw: String?): String? {
+    private fun cleanGeneratorCandidate(raw: String?): String? = normalizeGeneratorName(raw)
+
+    internal fun normalizeGeneratorName(raw: String?): String? {
         val cleaned = raw
             ?.replace('\u0000', ' ')
             ?.replace(WHITESPACE_REGEX, " ")
@@ -678,13 +709,37 @@ object LocalProvenanceResolver {
         ) {
             return null
         }
-        return cleaned
+        if (isGenericC2paLibraryName(cleaned)) return null
+
+        return when {
+            cleaned.contains("Google", ignoreCase = true) -> "Google"
+            cleaned.contains("ChatGPT", ignoreCase = true) -> "ChatGPT"
+            cleaned.contains("OpenAI", ignoreCase = true) ||
+                cleaned.contains("DALL-E", ignoreCase = true) ||
+                cleaned.contains("DALL·E", ignoreCase = true) -> "OpenAI"
+            cleaned.contains("Photoshop", ignoreCase = true) -> "Adobe Photoshop"
+            cleaned.contains("Firefly", ignoreCase = true) -> "Adobe Firefly"
+            cleaned.contains("Adobe", ignoreCase = true) -> "Adobe"
+            cleaned.contains("Midjourney", ignoreCase = true) -> "Midjourney"
+            else -> stripTechnicalGeneratorSuffixes(cleaned)
+        }
     }
 
-    private fun isC2paOrJumbfPayload(payload: ByteArray): Boolean {
+    private fun stripTechnicalGeneratorSuffixes(value: String): String? {
+        val stripped = value
+            .replace(GENERATOR_VERSION_SUFFIX_REGEX, "")
+            .replace(GENERATOR_SDK_SUFFIX_REGEX, "")
+            .replace(GENERATOR_VERSION_SUFFIX_REGEX, "")
+            .replace('_', ' ')
+            .replace(WHITESPACE_REGEX, " ")
+            .trim(' ', '-', '_', '/', ':', ';', ',')
+        if (stripped.isEmpty() || isGenericC2paLibraryName(stripped)) return null
+        return stripped
+    }
+
+    private fun isC2paApp11Payload(payload: ByteArray): Boolean {
         val text = String(payload, Charsets.ISO_8859_1)
-        return text.contains("c2pa", ignoreCase = true) ||
-            text.contains("jumb", ignoreCase = true)
+        return text.contains("c2pa", ignoreCase = true)
     }
 
     private fun isJpegXtPacket(payload: ByteArray): Boolean {
@@ -868,11 +923,19 @@ object LocalProvenanceResolver {
         RegexOption.IGNORE_CASE,
     )
 
+    private val GENERATOR_VERSION_SUFFIX_REGEX = Regex(
+        """\s*/\s*v?\d+(?:\.\d+)*(?:-[A-Za-z0-9._-]+)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GENERATOR_SDK_SUFFIX_REGEX = Regex(
+        """\b(?:Core\s+Generator\s+Library|Generator\s+Library|Core\s+Generator|C2PA)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val KNOWN_C2PA_ISSUERS = listOf(
         "ChatGPT" to "ChatGPT",
         "OpenAI" to "OpenAI",
-        "Google LLC" to "Google LLC",
-        "Google AI" to "Google AI",
+        "Google" to "Google",
         "Gemini" to "Gemini",
         "Adobe Firefly" to "Adobe Firefly",
         "Adobe Photoshop" to "Adobe Photoshop",
@@ -893,9 +956,9 @@ object LocalProvenanceResolver {
         "InvokeAI" to "InvokeAI",
         "ChatGPT" to "ChatGPT",
         "OpenAI" to "OpenAI",
-        "DALL-E" to "DALL-E",
-        "DALL·E" to "DALL-E",
-        "Google AI" to "Google AI",
+        "DALL-E" to "OpenAI",
+        "DALL·E" to "OpenAI",
+        "Google" to "Google",
         "Gemini" to "Gemini",
     )
 }

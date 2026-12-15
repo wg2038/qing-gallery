@@ -203,4 +203,57 @@ class SearchQueryParserTest {
         assertEquals("杭州市 · 西湖区", places.first().label)
         assertFalse(places.first().coverUri.isBlank())
     }
+
+    @Test
+    fun `does not strip dates embedded inside filenames and matches full filename`() {
+        for (filename in listOf(
+            "IMG_2025-10-15.jpg",
+            "2025-10-15.jpg",
+            "IMG_2025-10.jpg",
+            "IMG_2024.jpg",
+            "Screenshot_2025-10-15_120000.png",
+        )) {
+            val parsed = SearchQueryParser.parse(filename)
+            assertNull("year should stay null for $filename", parsed.year)
+            assertNull("month should stay null for $filename", parsed.month)
+            assertNull("day should stay null for $filename", parsed.day)
+            assertEquals(listOf(filename), parsed.textTerms)
+        }
+
+        val itemSavedDifferentDay = MediaItem(
+            id = 55L,
+            contentUri = "content://media/external/images/media/55",
+            displayName = "IMG_2025-10-15.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = LocalDate.of(2025, 10, 14).atTime(10, 0).toInstant(zone).toEpochMilli(),
+            dateAddedSeconds = 100L,
+            dateModifiedSeconds = 100L,
+            sizeBytes = 5000L,
+            width = 1920,
+            height = 1080,
+            durationMillis = 0L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+        )
+        val matches = SearchMediaMatcher.filter(
+            items = listOf(itemSavedDifferentDay),
+            parsed = SearchQueryParser.parse("IMG_2025-10-15.jpg"),
+            zoneId = zone,
+        )
+        assertEquals(listOf(55L), matches.map { it.id })
+
+        val combined = SearchQueryParser.parse("2025-10-14 IMG_2025-10-15.jpg")
+        assertEquals(2025, combined.year)
+        assertEquals(10, combined.month)
+        assertEquals(14, combined.day)
+        assertEquals(listOf("IMG_2025-10-15.jpg"), combined.textTerms)
+        assertEquals(
+            listOf(55L),
+            SearchMediaMatcher.filter(listOf(itemSavedDifferentDay), combined, zone).map { it.id },
+        )
+    }
 }

@@ -212,4 +212,37 @@ class UpdateCheckerTest {
             lastAutoCheck.delete()
         }
     }
+
+    @Test
+    fun `cached check prefers newer releases cache over stale latest release cache`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val metaDir = File(context.cacheDir, "github_meta").apply { mkdirs() }
+        val latestCache = File(metaDir, "latest_release.json")
+        val releasesCache = File(metaDir, "releases.json")
+        val lastAutoCheck = File(metaDir, "last_auto_check_ms.txt")
+        try {
+            latestCache.writeText(releaseJson("v1.0.2"), Charsets.UTF_8)
+            latestCache.setLastModified(1_700_000_000_000L)
+            releasesCache.writeText("[" + releaseJson("v1.0.3") + "," + releaseJson("v1.0.2") + "]", Charsets.UTF_8)
+            releasesCache.setLastModified(1_700_000_060_000L)
+            val nowMs = 1_700_000_120_000L
+            lastAutoCheck.writeText(nowMs.toString(), Charsets.UTF_8)
+
+            val checker = UpdateChecker(context, testDispatchers())
+            val cachedOnly = checker.checkLatestReleaseCachedOnly(currentVersion = "1.0.1")
+            assertEquals("v1.0.3", cachedOnly?.release?.tagName)
+            assertTrue(cachedOnly?.isUpdateAvailable == true)
+
+            val dailyWithinWindow = checker.checkLatestReleaseIfDailyDue(
+                currentVersion = "1.0.1",
+                nowEpochMillis = nowMs + 60_000L,
+            )
+            assertTrue(dailyWithinWindow.fromCache)
+            assertEquals("v1.0.3", dailyWithinWindow.release?.tagName)
+        } finally {
+            latestCache.delete()
+            releasesCache.delete()
+            lastAutoCheck.delete()
+        }
+    }
 }

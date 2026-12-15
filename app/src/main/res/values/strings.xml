@@ -75,8 +75,6 @@
     <string name="exif_ai_generated_title">Made with AI</string>
     <string name="exif_ai_edited_title">Edited with AI tools</string>
     <string name="exif_content_credentials_title">Includes Content Credentials</string>
-    <string name="exif_ai_credit">Info from %1$s</string>
-    <string name="exif_ai_credit_c2pa">Info from %1$s · Content Credentials</string>
     <string name="exif_content_credentials_label" translatable="false">Content Credentials</string>
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>

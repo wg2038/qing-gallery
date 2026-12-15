@@ -98,6 +98,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ImageHistogram
+import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
@@ -587,28 +588,17 @@ private fun ExifInfoSheetContent(
                                 AiMediaKind.EDITED -> stringResource(R.string.exif_ai_edited_title)
                                 null -> stringResource(R.string.exif_content_credentials_title)
                             }
-                            val aiSubtitle = when {
-                                provenance.generatorName != null &&
-                                    provenance.hasContentCredentials &&
-                                    provenance.aiKind != null -> stringResource(
-                                    R.string.exif_ai_credit_c2pa,
-                                    provenance.generatorName,
-                                )
-                                provenance.generatorName != null -> stringResource(
-                                    R.string.exif_ai_credit,
-                                    provenance.generatorName,
-                                )
-                                provenance.hasContentCredentials && provenance.aiKind != null -> stringResource(
-                                    R.string.exif_content_credentials_label,
-                                )
-                                else -> null
-                            }
+                            val ccLabel = stringResource(R.string.exif_content_credentials_label)
+                            val aiSubtitle = formatAiProvenanceSubtitle(
+                                provenance = provenance,
+                                contentCredentialsLabel = ccLabel,
+                            )
                             CompactMetadataRowCard(
                                 shape = shape,
                                 icon = QingIcons.Sparkle,
                                 title = aiTitle,
                                 subtitle = aiSubtitle,
-                                subtitleMaxLines = 2,
+                                subtitleMaxLines = 1,
                             )
                         }
                     }
@@ -994,4 +984,19 @@ internal fun formatStorageDirectory(storagePathText: String): String? {
     val lastSlash = clean.lastIndexOf('/')
     if (lastSlash <= 0) return null
     return clean.substring(0, lastSlash).trimEnd('/').takeIf { it.isNotEmpty() }
+}
+
+internal fun formatAiProvenanceSubtitle(
+    provenance: MediaProvenance,
+    contentCredentialsLabel: String = "Content Credentials",
+): String? {
+    val generator = provenance.generatorName?.takeIf { it.isNotBlank() }
+    return when {
+        generator != null && provenance.hasContentCredentials ->
+            "$generator · $contentCredentialsLabel"
+        generator != null -> generator
+        provenance.hasContentCredentials && provenance.aiKind != null ->
+            contentCredentialsLabel
+        else -> null
+    }
 }

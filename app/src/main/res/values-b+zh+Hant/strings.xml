@@ -70,9 +70,7 @@
     <string name="exif_path_from_app">來自 %1$s</string>
     <string name="exif_ai_generated_title">利用 AI 製作的媒體內容</string>
     <string name="exif_ai_edited_title">使用 AI 工具編輯</string>
-    <string name="exif_content_credentials_title">包含 Content Credentials</string>
-    <string name="exif_ai_credit">資訊來源：%1$s</string>
-    <string name="exif_ai_credit_c2pa">資訊來源：%1$s · Content Credentials</string>
+    <string name="exif_content_credentials_title">包含 Content Credentials 中繼資料</string>
     <string name="exif_copy_info">複製資訊</string>
     <string name="exif_copy_path">複製路徑</string>
     <string name="exif_set_wallpaper">設為桌布</string>

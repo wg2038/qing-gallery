@@ -73,7 +73,7 @@ object SearchQueryParser {
         var month: Int? = null
         var day: Int? = null
 
-        val fullDateMatch = fullDateRegex.find(remaining)
+        val fullDateMatch = findStandaloneDateMatch(remaining, fullDateRegex)
         val parsedDay = fullDateMatch?.groupValues?.get(3)?.toIntOrNull()
         if (fullDateMatch != null && parsedDay != null && parsedDay in 1..31) {
             year = fullDateMatch.groupValues[1].toIntOrNull()
@@ -81,18 +81,18 @@ object SearchQueryParser {
             day = parsedDay
             remaining = remaining.removeRange(fullDateMatch.range)
         } else {
-            val ymMatch = yearMonthRegex.find(remaining)
+            val ymMatch = findStandaloneDateMatch(remaining, yearMonthRegex)
             if (ymMatch != null) {
                 year = ymMatch.groupValues[1].toIntOrNull()
                 month = ymMatch.groupValues[2].toIntOrNull()
                 remaining = remaining.removeRange(ymMatch.range)
             } else {
-                val yMatch = yearOnlyRegex.find(remaining)
+                val yMatch = findStandaloneDateMatch(remaining, yearOnlyRegex)
                 if (yMatch != null) {
                     year = yMatch.groupValues[1].toIntOrNull()
                     remaining = remaining.removeRange(yMatch.range)
                 }
-                val mMatch = monthOnlyRegex.find(remaining)
+                val mMatch = findStandaloneDateMatch(remaining, monthOnlyRegex)
                 if (mMatch != null) {
                     month = mMatch.groupValues[1].toIntOrNull()
                     remaining = remaining.removeRange(mMatch.range)
@@ -149,6 +149,27 @@ object SearchQueryParser {
             onlyRaw = onlyRaw,
             textTerms = freeTokens,
         )
+    }
+
+    private fun findStandaloneDateMatch(text: String, regex: Regex): MatchResult? {
+        return regex.findAll(text).firstOrNull { match ->
+            val start = match.range.first
+            val end = match.range.last
+            val prevIsIdentifier = start > 0 && isIdentifierOrPathChar(text[start - 1])
+            val nextIsIdentifier = end < text.lastIndex && isIdentifierOrPathChar(text[end + 1])
+            !prevIsIdentifier && !nextIsIdentifier
+        }
+    }
+
+    private fun isIdentifierOrPathChar(ch: Char): Boolean {
+        return ch in 'a'..'z' ||
+            ch in 'A'..'Z' ||
+            ch in '0'..'9' ||
+            ch == '_' ||
+            ch == '-' ||
+            ch == '.' ||
+            ch == '/' ||
+            ch == '\\'
     }
 }
 
