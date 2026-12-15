@@ -1,0 +1,485 @@
+package io.github.wg2038.qinggallery.data.exif
+
+import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
+import java.io.ByteArrayOutputStream
+import java.security.Signature
+import java.security.spec.MGF1ParameterSpec
+import java.security.spec.PSSParameterSpec
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.security.auth.x500.X500Principal
+
+/**
+ * Parses a C2PA/JUMBF manifest, verifies the COSE_Sign1 claim signature and, when the
+ * signing certificate chains to the bundled C2PA trust list, reports the claim as trusted.
+ *
+ * Everything here is offline and dependency-free: JUMBF boxes are walked by hand, CBOR
+ * comes from [CborDecoder], and certificates are parsed by the platform
+ * [java.security.cert.CertificateFactory].
+ */
+internal object C2paVerifier {
+
+    data class Result(
+        val signerName: String? = null,
+        val signerBrandName: String? = null,
+        val trust: ProvenanceTrust = ProvenanceTrust.UNVERIFIED,
+    )
+
+    data class Manifest(
+        val claim: ByteArray,
+        val signature: ByteArray,
+    )
+
+    fun verify(manifest: ByteArray, anchors: List<X509Certificate>): Result {
+        return try {
+            // A JPEG can carry a parent manifest plus one per ingredient: verify them all
+            // and report the strongest outcome instead of pairing claim #1 with signature #5.
+            var best = Result()
+            for (candidate in JumbfParser.findManifests(manifest)) {
+                val result = verifyManifest(candidate, anchors)
+                if (result.trust.ordinal > best.trust.ordinal) best = result
+            }
+            best
+        } catch (_: Exception) {
+            Result()
+        }
+    }
+
+    private fun verifyManifest(manifest: Manifest, anchors: List<X509Certificate>): Result {
+        val cose = CborDecoder(manifest.signature).decode().untagged()
+        val items = (cose as? CborValue.ArrayValue)?.items ?: return Result()
+        if (items.size < 4) return Result()
+
+        val protectedHeaders = items[0].asBytes() ?: return Result()
+        val signature = items[3].asBytes() ?: return Result()
+
+        val header = CborDecoder(protectedHeaders).decode() as? CborValue.MapValue
+            ?: return Result()
+        val algorithm = header.value(HEADER_ALG)?.asLong() ?: return Result()
+        val chain = header.value(HEADER_X5CHAIN).readCertificateChain()
+        val leaf = chain.firstOrNull() ?: return Result()
+
+        if (!verifyCoseSignature(algorithm, leaf, protectedHeaders, manifest.claim, signature)) {
+            // Claim and certificate are both readable, so the mismatch itself is the finding.
+            return Result(trust = ProvenanceTrust.INVALID)
+        }
+
+        val signerName = certificateDisplayName(leaf)
+        val trust = if (verifyCertificateChain(chain, anchors)) {
+            ProvenanceTrust.TRUSTED
+        } else {
+            ProvenanceTrust.SIGNED
+        }
+        return Result(
+            signerName = signerName,
+            signerBrandName = signerName?.let { AiGeneratorCatalog.findSigner(it)?.displayName },
+            trust = trust,
+        )
+    }
+
+    private fun CborValue?.readCertificateChain(): List<X509Certificate> {
+        val raw = when (val value = this?.untagged()) {
+            is CborValue.ByteString -> listOf(value.value)
+            is CborValue.ArrayValue -> value.items.mapNotNull { it.asBytes() }
+            else -> emptyList()
+        }
+        return raw.mapNotNull(::decodeCertificate)
+    }
+
+    private fun decodeCertificate(der: ByteArray): X509Certificate? = try {
+        CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream()) as? X509Certificate
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun verifyCoseSignature(
+        algorithm: Long,
+        leaf: X509Certificate,
+        protectedHeaders: ByteArray,
+        claim: ByteArray,
+        signature: ByteArray,
+    ): Boolean {
+        val signedBytes = CborEncoder.signatureStructure(protectedHeaders, claim)
+        val candidates = signatureAlgorithms(algorithm) ?: return false
+        val rawSignatures = signatureCandidates(algorithm, signature)
+
+        for (candidate in candidates) {
+            for (raw in rawSignatures) {
+                try {
+                    val verifier = Signature.getInstance(candidate.name)
+                    candidate.parameters?.let(verifier::setParameter)
+                    verifier.initVerify(leaf.publicKey)
+                    verifier.update(signedBytes)
+                    if (verifier.verify(raw)) return true
+                } catch (_: Exception) {
+                    // Try the next provider spelling or signature encoding.
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * COSE encodes ECDSA signatures as raw `r || s`, while JCA expects DER. RSA signatures
+     * are byte-identical in both worlds, so they pass through untouched.
+     */
+    private fun signatureCandidates(algorithm: Long, signature: ByteArray): List<ByteArray> {
+        val isEcdsa = algorithm == -7L || algorithm == -35L || algorithm == -36L
+        if (!isEcdsa || signature.size < 2 || signature[0] == DER_SEQUENCE_TAG) {
+            return listOf(signature)
+        }
+        return listOf(ecdsaSignatureToDer(signature), signature)
+    }
+
+    internal fun ecdsaSignatureToDer(raw: ByteArray): ByteArray {
+        if (raw.size < 2 || raw.size % 2 != 0) return raw
+        val half = raw.size / 2
+        val body = derInteger(raw.copyOfRange(0, half)) +
+            derInteger(raw.copyOfRange(half, raw.size))
+        val out = ByteArrayOutputStream(body.size + 4)
+        out.write(DER_SEQUENCE_TAG.toInt())
+        writeDerLength(out, body.size)
+        out.write(body)
+        return out.toByteArray()
+    }
+
+    private fun derInteger(value: ByteArray): ByteArray {
+        var start = 0
+        while (start < value.size - 1 && value[start] == 0.toByte()) start++
+        val trimmed = value.copyOfRange(start, value.size)
+        val needsPad = (trimmed[0].toInt() and 0x80) != 0
+        val out = ByteArrayOutputStream(trimmed.size + 3)
+        out.write(DER_INTEGER_TAG)
+        writeDerLength(out, trimmed.size + if (needsPad) 1 else 0)
+        if (needsPad) out.write(0)
+        out.write(trimmed)
+        return out.toByteArray()
+    }
+
+    private fun writeDerLength(out: ByteArrayOutputStream, length: Int) {
+        when {
+            length < 0x80 -> out.write(length)
+            length < 0x100 -> {
+                out.write(0x81)
+                out.write(length)
+            }
+            else -> {
+                out.write(0x82)
+                out.write((length ushr 8) and 0xFF)
+                out.write(length and 0xFF)
+            }
+        }
+    }
+
+    private data class SignatureAlgorithm(
+        val name: String,
+        val parameters: PSSParameterSpec? = null,
+    )
+
+    /**
+     * Android ships `SHA256withRSA/PSS`, every desktop JVM only ships `RSASSA-PSS` with
+     * explicit parameters, so both spellings are offered.
+     */
+    private fun signatureAlgorithms(algorithm: Long): List<SignatureAlgorithm>? = when (algorithm) {
+        -7L -> listOf(SignatureAlgorithm("SHA256withECDSA"))
+        -35L -> listOf(SignatureAlgorithm("SHA384withECDSA"))
+        -36L -> listOf(SignatureAlgorithm("SHA512withECDSA"))
+        -257L -> listOf(SignatureAlgorithm("SHA256withRSA"))
+        -258L -> listOf(SignatureAlgorithm("SHA384withRSA"))
+        -259L -> listOf(SignatureAlgorithm("SHA512withRSA"))
+        -37L -> pssAlgorithms("SHA-256", 32, "SHA256withRSA/PSS")
+        -38L -> pssAlgorithms("SHA-384", 48, "SHA384withRSA/PSS")
+        -39L -> pssAlgorithms("SHA-512", 64, "SHA512withRSA/PSS")
+        else -> null
+    }
+
+    private fun pssAlgorithms(
+        digest: String,
+        saltLength: Int,
+        providerName: String,
+    ): List<SignatureAlgorithm> {
+        val mgf = when (digest) {
+            "SHA-384" -> MGF1ParameterSpec.SHA384
+            "SHA-512" -> MGF1ParameterSpec.SHA512
+            else -> MGF1ParameterSpec.SHA256
+        }
+        return listOf(
+            SignatureAlgorithm(providerName),
+            SignatureAlgorithm(
+                name = "RSASSA-PSS",
+                parameters = PSSParameterSpec(digest, "MGF1", mgf, saltLength, 1),
+            ),
+        )
+    }
+
+    private fun verifyCertificateChain(
+        chain: List<X509Certificate>,
+        anchors: List<X509Certificate>,
+    ): Boolean {
+        var current = chain.firstOrNull() ?: return false
+        val remaining = chain.drop(1).toMutableList()
+        var depth = 0
+
+        while (depth++ < MAX_CHAIN_DEPTH) {
+            val issuerName = current.issuerX500Principal
+            val intermediate = remaining.firstOrNull { it.subjectX500Principal == issuerName }
+            if (intermediate != null) {
+                if (!verifySignedBy(current, intermediate)) return false
+                current = intermediate
+                remaining.remove(intermediate)
+                continue
+            }
+            val anchor = anchors.firstOrNull { it.subjectX500Principal == issuerName }
+            if (anchor != null) return verifySignedBy(current, anchor)
+            // A self-signed root that is itself on the trust list.
+            return current.subjectX500Principal == issuerName &&
+                anchors.any { it.encoded.contentEquals(current.encoded) }
+        }
+        return false
+    }
+
+    private fun verifySignedBy(certificate: X509Certificate, issuer: X509Certificate): Boolean = try {
+        certificate.verify(issuer.publicKey)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Legal entity from the signing certificate: organization first, common name second. */
+    internal fun certificateDisplayName(certificate: X509Certificate): String? {
+        val dn = runCatching {
+            certificate.subjectX500Principal.getName(X500Principal.RFC2253)
+        }.getOrNull() ?: return null
+        return dnAttribute(dn, "O") ?: dnAttribute(dn, "CN")
+    }
+
+    internal fun dnAttribute(dn: String, type: String): String? {
+        var start = 0
+        var index = 0
+        while (index <= dn.length) {
+            val atEnd = index == dn.length
+            val isSeparator = !atEnd && dn[index] == ',' && (index == 0 || dn[index - 1] != '\\')
+            if (atEnd || isSeparator) {
+                val part = dn.substring(start, index)
+                val equals = part.indexOf('=')
+                if (equals > 0 && part.substring(0, equals).trim().equals(type, ignoreCase = true)) {
+                    return unescapeDnValue(part.substring(equals + 1)).takeIf { it.isNotBlank() }
+                }
+                start = index + 1
+            }
+            index++
+        }
+        return null
+    }
+
+    private fun unescapeDnValue(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var index = 0
+        while (index < raw.length) {
+            val char = raw[index]
+            if (char == '\\' && index + 1 < raw.length) {
+                val next = raw[index + 1]
+                if (isHexDigit(next) && index + 2 < raw.length && isHexDigit(raw[index + 2])) {
+                    out.append(((hexDigit(next) shl 4) or hexDigit(raw[index + 2])).toChar())
+                    index += 3
+                    continue
+                }
+                out.append(next)
+                index += 2
+                continue
+            }
+            out.append(char)
+            index++
+        }
+        return out.toString().trim()
+    }
+
+    private fun isHexDigit(char: Char): Boolean =
+        char in '0'..'9' || char in 'a'..'f' || char in 'A'..'F'
+
+    private fun hexDigit(char: Char): Int = when (char) {
+        in '0'..'9' -> char - '0'
+        in 'a'..'f' -> char - 'a' + 10
+        in 'A'..'F' -> char - 'A' + 10
+        else -> 0
+    }
+
+    private const val HEADER_ALG = 1L
+    private const val HEADER_X5CHAIN = 33L
+    private const val MAX_CHAIN_DEPTH = 8
+    private const val DER_SEQUENCE_TAG = 0x30.toByte()
+    private const val DER_INTEGER_TAG = 0x02
+}
+
+/**
+ * Minimal JUMBF walker. A C2PA store nests manifests, and each manifest keeps its claim
+ * and signature in sibling superboxes, so pairing has to happen per manifest level.
+ */
+internal object JumbfParser {
+
+    data class Node(
+        val label: String?,
+        val cbor: ByteArray?,
+        val children: List<Node>,
+    )
+
+    fun findManifests(manifest: ByteArray): List<C2paVerifier.Manifest> {
+        val roots = parseRoots(manifest) ?: return emptyList()
+        val out = mutableListOf<C2paVerifier.Manifest>()
+        collectManifests(roots, out)
+        return out
+    }
+
+    private fun parseRoots(data: ByteArray): List<Node>? {
+        for (offset in FIXED_OFFSETS) {
+            if (!isSuperBox(data, offset)) continue
+            val nodes = parseBoxes(data, offset, data.size, depth = 0)
+            if (nodes.isNotEmpty()) return nodes
+        }
+        val scanned = scanForSuperBox(data)
+        if (scanned >= 0) {
+            val nodes = parseBoxes(data, scanned, data.size, depth = 0)
+            if (nodes.isNotEmpty()) return nodes
+        }
+        return null
+    }
+
+    /**
+     * JUMBF normally starts at 0; ISO-BMFF `uuid` boxes prefix 16 bytes and unassembled
+     * JPEG XT packets prefix 8. Anything else gets a bounded scan for an embedded store.
+     */
+    private fun scanForSuperBox(data: ByteArray): Int {
+        val scanLimit = minOf(data.size - 8, MAX_EMBEDDED_SCAN_BYTES)
+        var index = 0
+        while (index < scanLimit) {
+            if (data[index] == 'j'.code.toByte() &&
+                data[index + 1] == 'u'.code.toByte() &&
+                data[index + 2] == 'm'.code.toByte() &&
+                data[index + 3] == 'b'.code.toByte()
+            ) {
+                val start = index - 4
+                if (start >= 0 && isSuperBox(data, start)) return start
+            }
+            index++
+        }
+        return -1
+    }
+
+    private fun collectManifests(nodes: List<Node>, out: MutableList<C2paVerifier.Manifest>) {
+        val claim = nodes.firstOrNull {
+            it.label?.startsWith(CLAIM_LABEL_PREFIX) == true && it.cbor != null
+        }?.cbor
+        val signature = nodes.firstOrNull {
+            it.label == SIGNATURE_LABEL && it.cbor != null
+        }?.cbor
+        if (claim != null && signature != null) {
+            out.add(C2paVerifier.Manifest(claim, signature))
+        }
+        for (node in nodes) {
+            collectManifests(node.children, out)
+        }
+    }
+
+    private fun isSuperBox(data: ByteArray, offset: Int): Boolean {
+        if (offset < 0 || offset + 8 > data.size) return false
+        val type = String(data, offset + 4, 4, Charsets.ISO_8859_1)
+        return type == "jumb" || type == "c2pa"
+    }
+
+    private fun parseBoxes(
+        data: ByteArray,
+        start: Int,
+        end: Int,
+        depth: Int,
+    ): List<Node> {
+        if (depth > MAX_DEPTH) return emptyList()
+        val nodes = mutableListOf<Node>()
+        var index = start
+        while (index + 8 <= end) {
+            val declaredSize = uint32(data, index)
+            val type = String(data, index + 4, 4, Charsets.ISO_8859_1)
+            var headerLength = 8
+            var size = declaredSize
+            if (declaredSize == 1L) {
+                if (index + 16 > end) break
+                size = uint64(data, index + 8)
+                headerLength = 16
+            } else if (declaredSize == 0L) {
+                size = (end - index).toLong()
+            }
+            if (size < headerLength || index + size > end) break
+            val boxEnd = (index + size).toInt()
+
+            if (type == "jumb" || type == "c2pa") {
+                var label: String? = null
+                var cbor: ByteArray? = null
+                val children = mutableListOf<Node>()
+                var child = index + headerLength
+                while (child + 8 <= boxEnd) {
+                    val childSize = uint32(data, child)
+                    val childType = String(data, child + 4, 4, Charsets.ISO_8859_1)
+                    var childHeader = 8
+                    var resolved = childSize
+                    if (childSize == 1L) {
+                        if (child + 16 > boxEnd) break
+                        resolved = uint64(data, child + 8)
+                        childHeader = 16
+                    } else if (childSize == 0L) {
+                        resolved = (boxEnd - child).toLong()
+                    }
+                    if (resolved < childHeader || child + resolved > boxEnd) break
+                    val childEnd = (child + resolved).toInt()
+
+                    when (childType) {
+                        "jumd" -> label = readLabel(data, child + childHeader, childEnd)
+                        "cbor" -> cbor = data.copyOfRange(child + childHeader, childEnd)
+                        "jumb" -> children.addAll(
+                            parseBoxes(data, child, childEnd, depth + 1),
+                        )
+                    }
+                    child = childEnd
+                }
+                nodes.add(Node(label = label, cbor = cbor, children = children))
+            }
+            index = boxEnd
+        }
+        return nodes
+    }
+
+    /** `jumd` payload: 16-byte type UUID, label/ID presence bits, then a NUL-terminated label. */
+    private fun readLabel(data: ByteArray, start: Int, end: Int): String? {
+        if (start + 17 > end) return null
+        val presence = data[start + 16].toInt() and 0xFF
+        if (presence and LABEL_PRESENT_BIT == 0) return null
+        var cursor = start + 17
+        val bytes = ByteArray(end - cursor)
+        var length = 0
+        while (cursor < end && data[cursor] != 0.toByte()) {
+            bytes[length++] = data[cursor]
+            cursor++
+        }
+        if (length == 0) return null
+        return String(bytes, 0, length, Charsets.UTF_8)
+    }
+
+    private fun uint32(data: ByteArray, offset: Int): Long =
+        ((data[offset].toInt() and 0xFF).toLong() shl 24) or
+            ((data[offset + 1].toInt() and 0xFF).toLong() shl 16) or
+            ((data[offset + 2].toInt() and 0xFF).toLong() shl 8) or
+            (data[offset + 3].toInt() and 0xFF).toLong()
+
+    private fun uint64(data: ByteArray, offset: Int): Long {
+        var value = 0L
+        for (index in offset until offset + 8) {
+            value = (value shl 8) or (data[index].toLong() and 0xFF)
+        }
+        return value
+    }
+
+    private val FIXED_OFFSETS = intArrayOf(0, 8, 16)
+    private const val MAX_DEPTH = 6
+    private const val LABEL_PRESENT_BIT = 0x02
+    private const val MAX_EMBEDDED_SCAN_BYTES = 1024 * 1024
+    private const val CLAIM_LABEL_PREFIX = "c2pa.claim"
+    private const val SIGNATURE_LABEL = "c2pa.signature"
+}

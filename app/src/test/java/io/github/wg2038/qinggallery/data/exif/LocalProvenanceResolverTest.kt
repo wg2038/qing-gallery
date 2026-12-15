@@ -3,6 +3,8 @@ package io.github.wg2038.qinggallery.data.exif
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
+import io.github.wg2038.qinggallery.domain.model.ProvenanceSignal
+import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
 import io.github.wg2038.qinggallery.ui.viewer.components.formatAiProvenanceSubtitle
 import io.github.wg2038.qinggallery.ui.viewer.components.formatDimensionSubtitle
 import io.github.wg2038.qinggallery.ui.viewer.components.formatStorageDirectory
@@ -611,6 +613,495 @@ class LocalProvenanceResolverTest {
         )
     }
 
+    @Test
+    fun `generator catalog resolves modern brands with longest match and word boundaries`() {
+        fun display(value: String?) = AiGeneratorCatalog.find(value)?.displayName
+
+        assertEquals("ChatGPT", display("ChatGPT"))
+        assertEquals("OpenAI", display("OpenAI DALL·E 3"))
+        assertEquals("Sora", display("Sora"))
+        assertEquals("Google", display("Google LLC"))
+        assertEquals("Gemini", display("Google Gemini 2.5"))
+        assertEquals("Gemini", display("Nano Banana"))
+        assertEquals("Imagen", display("Google Imagen 3"))
+        assertEquals("Veo", display("Veo 3"))
+        assertEquals("Midjourney", display("Midjourney v7"))
+        assertEquals("Stable Diffusion WebUI", display("AUTOMATIC1111 webui"))
+        assertEquals("Stable Diffusion", display("Stable Diffusion XL"))
+        assertEquals("ComfyUI", display("ComfyUI"))
+        assertEquals("FLUX", display("FLUX.1-dev"))
+        assertEquals("Runway", display("Runway Gen-3"))
+        assertEquals("Kling", display("可灵 1.6"))
+        assertEquals("Hailuo", display("海螺 02"))
+        assertEquals("豆包", display("豆包"))
+        assertEquals("即梦", display("Dreamina"))
+        assertEquals("Adobe Firefly", display("Adobe Firefly"))
+        assertEquals("Adobe Photoshop", display("Adobe Photoshop 27.0"))
+        assertEquals("Adobe Lightroom", display("Adobe Lightroom 14"))
+        assertEquals("Adobe", display("Adobe C2PA Core Generator Library"))
+        assertEquals("Microsoft Designer", display("Microsoft Designer"))
+        assertEquals("Copilot", display("Copilot"))
+        assertEquals("Meta AI", display("Meta AI"))
+        assertEquals("Grok", display("Grok Imagine"))
+        assertEquals("Apple Intelligence", display("Image Playground"))
+        assertEquals("Galaxy AI", display("Galaxy AI"))
+        assertEquals("GIMP", display("GIMP 2.10"))
+
+        // Word boundaries keep ordinary words out of the catalog.
+        assertNull(display("Googleplex"))
+        assertNull(display("Metaverse"))
+        assertNull(display("Pikachu"))
+        assertNull(display("Canonical Ltd"))
+        assertNull(display("Canvas export"))
+        assertNull(display("LumaFusion"))
+        assertNull(display("Fluxcapacitor"))
+
+        // Editors and ordinary software must never prove generation on a bare name.
+        assertNull(AiGeneratorCatalog.findGenerativeTool("Adobe Photoshop 27.0"))
+        assertNull(AiGeneratorCatalog.findGenerativeTool("GIMP 2.10"))
+        assertEquals(
+            "Adobe Firefly",
+            AiGeneratorCatalog.findGenerativeTool("Adobe Firefly")?.displayName,
+        )
+    }
+
+    @Test
+    fun `jpeg com segment surfaces generator notes but not plain editors`() {
+        val fireflyJpeg = buildJpeg(
+            segments = listOf(
+                0xFE to "Generated with Adobe Firefly".toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val firefly = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(fireflyJpeg))
+        assertEquals(AiMediaKind.GENERATED, firefly.pngToolAiKind)
+        assertEquals("Adobe Firefly", firefly.pngToolGenerator)
+
+        val editorJpeg = buildJpeg(
+            segments = listOf(
+                0xFE to "Edited in Adobe Photoshop".toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val editor = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(editorJpeg))
+        assertNull(editor.pngToolAiKind)
+        assertNull(editor.pngToolGenerator)
+    }
+
+    @Test
+    fun `xmp history software agent is used when creator tool is missing`() {
+        val xmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description
+                  xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+                  xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+                  xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#"
+                  Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia">
+                  <xmpMM:History>
+                    <rdf:Seq>
+                      <rdf:li stEvt:action="saved" stEvt:softwareAgent="Adobe Photoshop 26.0 (Windows)" />
+                    </rdf:Seq>
+                  </xmpMM:History>
+                </rdf:Description>
+              </rdf:RDF>
+            </x:xmpmeta>
+        """.trimIndent()
+
+        val parsed = LocalProvenanceResolver.parseXmpProvenance(xmp)
+        assertEquals(AiMediaKind.EDITED, parsed.aiKind)
+        assertEquals("Adobe Photoshop", parsed.generatorName)
+    }
+
+    @Test
+    fun `mp4 uuid c2pa manifest yields generator and kind`() {
+        val c2paPayload = ByteArray(16) { 0x11 } +
+            "jumbc2pa".toByteArray(Charsets.US_ASCII) +
+            "claim_generator=\"Sora\"".toByteArray(Charsets.US_ASCII) +
+            "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+                .toByteArray(Charsets.US_ASCII)
+        val mp4 = buildIsoFile(
+            buildIsoBmffBox("ftyp", "isom\u0000\u0000\u0002\u0000isomiso2".toByteArray(Charsets.ISO_8859_1)),
+            buildIsoBmffBox("mdat", ByteArray(4096) { 0x55 }),
+            buildIsoBmffBox("uuid", c2paPayload),
+        )
+
+        val container = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(mp4))
+        assertTrue(container.hasContentCredentials)
+        assertEquals(AiMediaKind.GENERATED, container.c2paAiKind)
+        assertEquals("Sora", container.c2paGenerator)
+
+        val merged = LocalProvenanceResolver.mergeProvenance(
+            sourceAppName = null,
+            externalXmp = LocalProvenanceResolver.XmpProvenance(),
+            container = container,
+        )
+        assertNotNull(merged)
+        assertEquals("Sora", merged!!.generatorName)
+        assertEquals(ProvenanceSignal.CONTENT_CREDENTIALS, merged.signal)
+    }
+
+    @Test
+    fun `heic meta box xmp is detected`() {
+        val xmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description
+                  xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+                  xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+                  iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
+                  xmp:CreatorTool="Gemini" />
+              </rdf:RDF>
+            </x:xmpmeta>
+        """.trimIndent()
+        val heic = buildIsoFile(
+            buildIsoBmffBox("ftyp", "heic\u0000\u0000\u0000\u0000heicmif1".toByteArray(Charsets.ISO_8859_1)),
+            buildIsoBmffBox("meta", xmp.toByteArray(Charsets.UTF_8)),
+        )
+
+        val container = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(heic))
+        assertEquals(AiMediaKind.GENERATED, container.xmpAiKind)
+        assertEquals("Gemini", container.xmpGenerator)
+        assertFalse(container.hasContentCredentials)
+    }
+
+    @Test
+    fun `mp4 movie software atom names the generating tool`() {
+        val dataBox = buildIsoBmffBox(
+            "data",
+            ByteArray(8) + "Sora".toByteArray(Charsets.UTF_8),
+        )
+        val moov = buildIsoBmffBox(
+            "moov",
+            buildIsoBmffBox("udta", buildIsoBmffBox("©swr", dataBox)),
+        )
+        val mp4 = buildIsoFile(
+            buildIsoBmffBox("ftyp", "isom\u0000\u0000\u0002\u0000isomiso2".toByteArray(Charsets.ISO_8859_1)),
+            moov,
+        )
+
+        val container = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(mp4))
+        assertEquals("Sora", container.pngToolGenerator)
+        assertEquals(AiMediaKind.GENERATED, container.pngToolAiKind)
+    }
+
+    @Test
+    fun `malformed isobmff boxes do not throw`() {
+        val hugeBox = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+            write("ftyp".toByteArray(Charsets.US_ASCII))
+            write(byteArrayOf(1, 2, 3))
+        }.toByteArray()
+        val hugeResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(hugeBox))
+        assertFalse(hugeResult.hasContentCredentials)
+
+        val truncatedUuid = ByteArrayOutputStream().apply {
+            write(buildIsoBmffBox("ftyp", "isom\u0000\u0000\u0002\u0000isom".toByteArray(Charsets.ISO_8859_1)))
+            write(byteArrayOf(0x00, 0x00, 0x40, 0x00))
+            write("uuid".toByteArray(Charsets.US_ASCII))
+            write(ByteArray(16))
+        }.toByteArray()
+        val truncatedResult = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(truncatedUuid))
+        assertFalse(truncatedResult.hasContentCredentials)
+        assertNull(truncatedResult.pngToolGenerator)
+    }
+
+    @Test
+    fun `merge provenance reports the winning signal channel`() {
+        val xmpMerged = LocalProvenanceResolver.mergeProvenance(
+            sourceAppName = null,
+            externalXmp = LocalProvenanceResolver.XmpProvenance(
+                aiKind = AiMediaKind.GENERATED,
+                generatorName = "Gemini",
+            ),
+            container = LocalProvenanceResolver.ContainerProvenance(),
+        )
+        assertEquals(ProvenanceSignal.XMP, xmpMerged!!.signal)
+
+        val parametersMerged = LocalProvenanceResolver.mergeProvenance(
+            sourceAppName = null,
+            externalXmp = LocalProvenanceResolver.XmpProvenance(),
+            container = LocalProvenanceResolver.ContainerProvenance(
+                pngToolAiKind = AiMediaKind.GENERATED,
+                pngToolGenerator = "ComfyUI",
+            ),
+        )
+        assertEquals(ProvenanceSignal.GENERATION_PARAMETERS, parametersMerged!!.signal)
+
+        assertEquals(
+            "ComfyUI · Generation parameters",
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = AiMediaKind.GENERATED,
+                    generatorName = "ComfyUI",
+                    signal = ProvenanceSignal.GENERATION_PARAMETERS,
+                ),
+            ),
+        )
+        assertEquals(
+            "Gemini · XMP metadata",
+            formatAiProvenanceSubtitle(
+                MediaProvenance(
+                    aiKind = AiMediaKind.GENERATED,
+                    generatorName = "Gemini",
+                    signal = ProvenanceSignal.XMP,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `real openai manifest verifies against the bundled trust anchors`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val anchors = C2paTrustStore.anchors()
+        assertTrue("expected bundled C2PA anchors", anchors.size > 20)
+
+        val result = C2paVerifier.verify(manifestBytes(), anchors)
+        assertEquals(ProvenanceTrust.TRUSTED, result.trust)
+        assertEquals("OpenAI OpCo, LLC", result.signerName)
+        assertEquals("OpenAI", result.signerBrandName)
+    }
+
+    @Test
+    fun `valid signature without a trust anchor is signed but untrusted`() {
+        val result = C2paVerifier.verify(manifestBytes(), emptyList())
+        assertEquals(ProvenanceTrust.SIGNED, result.trust)
+        assertEquals("OpenAI OpCo, LLC", result.signerName)
+    }
+
+    @Test
+    fun `tampered claim fails verification and hides the signer`() {
+        val tampered = manifestBytes()
+        // The claim lives at a fixed offset inside this fixture; flip one payload byte.
+        tampered[3400] = (tampered[3400].toInt() xor 0x01).toByte()
+
+        val result = C2paVerifier.verify(tampered, C2paTrustStore.anchors())
+        assertEquals(ProvenanceTrust.INVALID, result.trust)
+        assertNull(result.signerName)
+    }
+
+    @Test
+    fun `png c2pa manifest surfaces signer trust and generator`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val png = buildPng(
+            listOf(
+                "IHDR" to ByteArray(13),
+                "caBX" to manifestBytes(),
+                "IDAT" to byteArrayOf(1, 2, 3),
+                "IEND" to ByteArray(0),
+            ),
+        )
+
+        val container = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(png))
+        assertTrue(container.hasContentCredentials)
+        assertEquals(AiMediaKind.GENERATED, container.c2paAiKind)
+        assertEquals("OpenAI OpCo, LLC", container.c2paSigner)
+        assertEquals(ProvenanceTrust.TRUSTED, container.c2paTrust)
+        assertEquals("OpenAI", container.c2paGenerator)
+
+        val merged = LocalProvenanceResolver.mergeProvenance(
+            sourceAppName = null,
+            externalXmp = LocalProvenanceResolver.XmpProvenance(),
+            container = container,
+        )
+        assertNotNull(merged)
+        assertEquals("OpenAI OpCo, LLC", merged!!.signerName)
+        assertEquals(ProvenanceTrust.TRUSTED, merged.trust)
+        assertEquals(
+            "OpenAI OpCo, LLC",
+            formatAiProvenanceSubtitle(
+                merged,
+                signerLabel = "OpenAI OpCo, LLC",
+                signerBrand = "OpenAI",
+            ),
+        )
+    }
+
+    @Test
+    fun `subtitle drops a generator brand that repeats the signer brand`() {
+        val provenance = MediaProvenance(
+            aiKind = AiMediaKind.GENERATED,
+            hasContentCredentials = true,
+            generatorName = "OpenAI",
+            signerName = "OpenAI OpCo, LLC",
+            trust = ProvenanceTrust.TRUSTED,
+        )
+
+        assertEquals(
+            "OpenAI OpCo, LLC",
+            formatAiProvenanceSubtitle(
+                provenance,
+                signerLabel = "OpenAI OpCo, LLC",
+                signerBrand = "OpenAI",
+            ),
+        )
+        assertEquals(
+            "Adobe Firefly · Adobe Inc.",
+            formatAiProvenanceSubtitle(
+                provenance.copy(generatorName = "Adobe Firefly", signerName = "Adobe Inc."),
+                signerLabel = "Adobe Inc.",
+                signerBrand = "Adobe",
+            ),
+        )
+        assertEquals(
+            "signature check failed",
+            formatAiProvenanceSubtitle(
+                provenance.copy(trust = ProvenanceTrust.INVALID),
+                signerLabel = "signature check failed",
+                signerBrand = "OpenAI",
+            ),
+        )
+    }
+
+    @Test
+    fun `jpeg xt packets are reassembled before signature verification`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val manifest = manifestBytes()
+
+        fun packet(instance: Int, sequence: Int, body: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write("JP".toByteArray(Charsets.US_ASCII))
+            out.write((instance ushr 8) and 0xFF)
+            out.write(instance and 0xFF)
+            out.write((sequence ushr 24) and 0xFF)
+            out.write((sequence ushr 16) and 0xFF)
+            out.write((sequence ushr 8) and 0xFF)
+            out.write(sequence and 0xFF)
+            out.write(body)
+            return out.toByteArray()
+        }
+
+        val single = LocalProvenanceResolver.scanContainer(
+            ByteArrayInputStream(buildJpeg(listOf(0xEB to packet(1, 1, manifest)))),
+        )
+        assertTrue(single.hasContentCredentials)
+        assertEquals(ProvenanceTrust.TRUSTED, single.c2paTrust)
+        assertEquals("OpenAI OpCo, LLC", single.c2paSigner)
+
+        val half = manifest.size / 2
+        val split = LocalProvenanceResolver.scanContainer(
+            ByteArrayInputStream(
+                buildJpeg(
+                    listOf(
+                        0xEB to packet(1, 1, manifest.copyOfRange(0, half)),
+                        0xEB to packet(1, 2, manifest.copyOfRange(half, manifest.size)),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(ProvenanceTrust.TRUSTED, split.c2paTrust)
+        assertEquals("OpenAI OpCo, LLC", split.c2paSigner)
+    }
+
+    @Test
+    fun `jpeg xt library suffix is stripped from generator names`() {
+        assertEquals(
+            "AcmeStudio",
+            LocalProvenanceResolver.normalizeGeneratorName("AcmeStudio c2pa-rs/1.2.3"),
+        )
+    }
+
+    @Test
+    fun `long device models are dropped when the subtitle would overflow`() {
+        val provenance = MediaProvenance(
+            aiKind = AiMediaKind.GENERATED,
+            hasContentCredentials = true,
+            generatorName = "Galaxy S25 Edge",
+            signerName = "Samsung Galaxy",
+            trust = ProvenanceTrust.SIGNED,
+        )
+
+        // 15 + 3 + 14 columns does not fit, so the model goes and the signer stays.
+        assertEquals(
+            "Samsung Galaxy",
+            formatAiProvenanceSubtitle(
+                provenance,
+                signerLabel = "Samsung Galaxy",
+                signerBrand = "Samsung",
+            ),
+        )
+        // Short pairs keep both halves.
+        assertEquals(
+            "Pixel Camera · Google LLC",
+            formatAiProvenanceSubtitle(
+                provenance.copy(generatorName = "Pixel Camera", signerName = "Google LLC"),
+                signerLabel = "Google LLC",
+                signerBrand = "Google",
+            ),
+        )
+        // Without a signer the generator is all we have, overflowing or not.
+        assertEquals(
+            "Galaxy S25 Edge",
+            formatAiProvenanceSubtitle(
+                provenance.copy(hasContentCredentials = false, signerName = null),
+            ),
+        )
+    }
+
+    @Test
+    fun `cose ecdsa signatures are converted from raw r s to der`() {
+        val keyPair = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(256)
+        }.generateKeyPair()
+        val message = "c2pa claim bytes".toByteArray(Charsets.UTF_8)
+
+        val signer = java.security.Signature.getInstance("SHA256withECDSA").apply {
+            initSign(keyPair.private)
+            update(message)
+        }
+        val derSignature = signer.sign()
+        // COSE transmits ECDSA as raw r||s; JCA produces DER.
+        val rawSignature = derToRawSignature(derSignature, 32)
+        assertEquals(64, rawSignature.size)
+
+        val verifier = java.security.Signature.getInstance("SHA256withECDSA").apply {
+            initVerify(keyPair.public)
+            update(message)
+        }
+        assertTrue(verifier.verify(C2paVerifier.ecdsaSignatureToDer(rawSignature)))
+    }
+
+    private fun derToRawSignature(der: ByteArray, size: Int): ByteArray {
+        var index = 0
+        fun readLength(): Int {
+            var length = der[index++].toInt() and 0xFF
+            if (length and 0x80 != 0) {
+                val count = length and 0x7F
+                length = 0
+                repeat(count) { length = (length shl 8) or (der[index++].toInt() and 0xFF) }
+            }
+            return length
+        }
+        index++ // SEQUENCE tag
+        readLength()
+        index++ // INTEGER tag
+        val rLength = readLength()
+        val r = der.copyOfRange(index, index + rLength)
+        index += rLength
+        index++ // INTEGER tag
+        val sLength = readLength()
+        val s = der.copyOfRange(index, index + sLength)
+
+        fun pad(value: ByteArray): ByteArray {
+            var bytes = value
+            while (bytes.size > size && bytes[0] == 0.toByte()) bytes = bytes.copyOfRange(1, bytes.size)
+            if (bytes.size < size) bytes = ByteArray(size - bytes.size) + bytes
+            return bytes
+        }
+        return pad(r) + pad(s)
+    }
+
+    @Test
+    fun `cose signer name falls back to common name and parses escaped dns`() {
+        assertEquals(
+            "OpenAI OpCo, LLC",
+            C2paVerifier.dnAttribute("CN=OpenAI Media Service,O=OpenAI OpCo\\, LLC,C=US", "O"),
+        )
+        assertNull(C2paVerifier.dnAttribute("CN=Only Common Name,C=US", "O"))
+        assertEquals(
+            "Only Common Name",
+            C2paVerifier.dnAttribute("CN=Only Common Name,C=US", "CN"),
+        )
+    }
+
     private fun buildJpeg(
         segments: List<Pair<Int, ByteArray>>,
         sosPayload: ByteArray = byteArrayOf(0x00, 0x01),
@@ -635,6 +1126,29 @@ class LocalProvenanceResolverTest {
         out.write(sosPayload)
         out.write(0xFF)
         out.write(0xD9)
+        return out.toByteArray()
+    }
+
+    private fun manifestBytes(): ByteArray =
+        javaClass.classLoader!!.getResourceAsStream("c2pa/openai-manifest.bin")!!
+            .use { it.readBytes() }
+
+    private fun anchorStream(): java.io.InputStream =
+        java.io.File("src/main/assets/c2pa_trust_anchors.txt").inputStream()
+
+    private fun buildIsoBmffBox(type: String, payload: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.writeIntBE(payload.size + 8)
+        out.write(type.toByteArray(Charsets.ISO_8859_1))
+        out.write(payload)
+        return out.toByteArray()
+    }
+
+    private fun buildIsoFile(vararg boxes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        for (box in boxes) {
+            out.write(box)
+        }
         return out.toByteArray()
     }
 

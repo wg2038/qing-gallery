@@ -159,6 +159,12 @@ internal object LicenseAttributions {
             category = LicenseCategory.LIBRARY,
         ),
         LicenseAttributionItem(
+            name = "C2PA Trust List",
+            descriptionRes = R.string.licenses_desc_c2pa_trust_list,
+            licenseSpdx = "CC-BY-4.0",
+            category = LicenseCategory.LIBRARY,
+        ),
+        LicenseAttributionItem(
             name = "MaterialKolor",
             descriptionRes = R.string.licenses_desc_lib_materialkolor,
             licenseSpdx = "MIT",

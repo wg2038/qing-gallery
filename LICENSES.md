@@ -37,3 +37,4 @@ The bundled typography assets under `app/src/main/res/font/` are licensed under 
 - **AndroidX Media3** (`common`, `effect`, `exoplayer`, `transformer`) — Apache License 2.0
 - **Coil 3** (`coil-compose`, `coil-video`, `coil-gif`) — Apache License 2.0
 - **MaterialKolor** — MIT License
+- **C2PA Trust List** (bundled snapshot, `app/src/main/assets/c2pa_trust_anchors.txt`) — Creative Commons Attribution 4.0 International (CC BY 4.0), © C2PA contributors. Source: `c2pa-org/conformance-public`, `trust-list/C2PA-TRUST-LIST.json`.

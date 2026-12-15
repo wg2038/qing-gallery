@@ -47,6 +47,7 @@ class AboutScreenTest {
             "Kotlinx Coroutines" to "Apache-2.0",
             "AndroidX Media3" to "Apache-2.0",
             "Coil 3" to "Apache-2.0",
+            "C2PA Trust List" to "CC-BY-4.0",
             "MaterialKolor" to "MIT",
         )
         assertEquals(

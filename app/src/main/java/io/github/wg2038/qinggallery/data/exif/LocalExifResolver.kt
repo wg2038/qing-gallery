@@ -343,10 +343,11 @@ class LocalExifResolver(
                 runCatching { extractor.release() }
             }
 
-            provenance = LocalProvenanceResolver.resolveSourceAppName(
+            // Videos carry C2PA / XMP inside ISOBMFF boxes too (Sora, Veo, Kling, phones).
+            provenance = LocalProvenanceResolver.resolve(
                 context = context,
                 contentUri = sourceUri,
-            )?.let { MediaProvenance(sourceAppName = it) }
+            )
         }
 
         val safeLat = lat

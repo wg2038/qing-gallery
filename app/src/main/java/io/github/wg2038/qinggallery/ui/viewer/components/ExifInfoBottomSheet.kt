@@ -95,10 +95,13 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.data.exif.AiGeneratorCatalog
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
+import io.github.wg2038.qinggallery.domain.model.ProvenanceSignal
+import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.ui.settings.SettingsSegmentedCard
@@ -588,14 +591,46 @@ private fun ExifInfoSheetContent(
                                 AiMediaKind.EDITED -> stringResource(R.string.exif_ai_edited_title)
                                 null -> stringResource(R.string.exif_content_credentials_title)
                             }
-                            val ccLabel = stringResource(R.string.exif_content_credentials_label)
+                            val signerName = provenance.signerName?.takeIf { it.isNotBlank() }
+                            val signerLabel = when {
+                                provenance.hasContentCredentials &&
+                                    provenance.trust == ProvenanceTrust.INVALID ->
+                                    stringResource(R.string.exif_ai_signature_invalid)
+                                signerName == null -> null
+                                provenance.trust == ProvenanceTrust.TRUSTED ||
+                                    provenance.trust == ProvenanceTrust.SIGNED -> signerName
+                                else -> null
+                            }
+                            val trustIcon = when {
+                                !provenance.hasContentCredentials -> QingIcons.Sparkle
+                                provenance.trust == ProvenanceTrust.TRUSTED -> QingIcons.Verified
+                                provenance.trust == ProvenanceTrust.INVALID -> QingIcons.Warning
+                                else -> QingIcons.Shield
+                            }
+                            val trustIconDescription = when {
+                                !provenance.hasContentCredentials -> null
+                                provenance.trust == ProvenanceTrust.TRUSTED ->
+                                    stringResource(R.string.exif_ai_trust_verified)
+                                provenance.trust == ProvenanceTrust.INVALID ->
+                                    stringResource(R.string.exif_ai_signature_invalid)
+                                else -> stringResource(R.string.exif_ai_trust_untrusted)
+                            }
                             val aiSubtitle = formatAiProvenanceSubtitle(
                                 provenance = provenance,
-                                contentCredentialsLabel = ccLabel,
+                                contentCredentialsLabel = stringResource(
+                                    R.string.exif_content_credentials_label,
+                                ),
+                                xmpLabel = stringResource(R.string.exif_ai_signal_xmp),
+                                parametersLabel = stringResource(R.string.exif_ai_signal_parameters),
+                                signerLabel = signerLabel,
+                                signerBrand = signerName?.let {
+                                    AiGeneratorCatalog.findSigner(it)?.displayName
+                                },
                             )
                             CompactMetadataRowCard(
                                 shape = shape,
-                                icon = QingIcons.Sparkle,
+                                icon = trustIcon,
+                                iconContentDescription = trustIconDescription,
                                 title = aiTitle,
                                 subtitle = aiSubtitle,
                                 subtitleMaxLines = 1,
@@ -750,6 +785,7 @@ private fun CameraSpecsSegmentedCard(
 private fun CompactMetadataRowCard(
     shape: RoundedCornerShape,
     icon: ImageVector,
+    iconContentDescription: String? = null,
     title: String,
     subtitle: String? = null,
     titleTabular: Boolean = false,
@@ -779,7 +815,7 @@ private fun CompactMetadataRowCard(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = null,
+                        contentDescription = iconContentDescription,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -989,14 +1025,47 @@ internal fun formatStorageDirectory(storagePathText: String): String? {
 internal fun formatAiProvenanceSubtitle(
     provenance: MediaProvenance,
     contentCredentialsLabel: String = "Content Credentials",
+    xmpLabel: String = "XMP metadata",
+    parametersLabel: String = "Generation parameters",
+    signerLabel: String? = null,
+    signerBrand: String? = null,
 ): String? {
+    // A manifest whose signature does not verify cannot vouch for a generator.
     val generator = provenance.generatorName?.takeIf { it.isNotBlank() }
+        ?.takeUnless { provenance.trust == ProvenanceTrust.INVALID }
+    // "OpenAI · signed by OpenAI OpCo, LLC" says the same company twice: drop the brand.
+    val generatorSegment = generator?.takeUnless { brand ->
+        signerBrand != null && brand.equals(signerBrand, ignoreCase = true)
+    }
+    val channelLabel = when {
+        signerLabel != null -> null
+        provenance.hasContentCredentials -> contentCredentialsLabel
+        provenance.aiKind == null && generator == null -> null
+        provenance.signal == ProvenanceSignal.XMP -> xmpLabel
+        provenance.signal == ProvenanceSignal.GENERATION_PARAMETERS -> parametersLabel
+        provenance.signal == ProvenanceSignal.CONTENT_CREDENTIALS -> contentCredentialsLabel
+        else -> null
+    }
+    val detail = signerLabel ?: channelLabel
     return when {
-        generator != null && provenance.hasContentCredentials ->
-            "$generator · $contentCredentialsLabel"
-        generator != null -> generator
-        provenance.hasContentCredentials && provenance.aiKind != null ->
-            contentCredentialsLabel
+        generatorSegment != null && detail != null -> {
+            // Device models are long ("Galaxy S25 Edge"). Once a signing identity exists we
+            // can drop the model instead of overflowing; without one, the tool is all we have.
+            val fits = displayWidth(generatorSegment) + SEPARATOR_WIDTH +
+                displayWidth(detail) <= MAX_SUBTITLE_WIDTH
+            if (signerLabel != null && !fits) detail else "$generatorSegment · $detail"
+        }
+        generatorSegment != null -> generatorSegment
+        detail != null && (provenance.aiKind != null || signerLabel != null) -> detail
         else -> null
     }
 }
+
+/** Rough terminal width: CJK glyphs count double, everything else counts once. */
+private fun displayWidth(text: String): Int = text.sumOf { char ->
+    if (char.code >= WIDE_CHAR_START) 2 else 1
+}
+
+private const val MAX_SUBTITLE_WIDTH = 30
+private const val SEPARATOR_WIDTH = 3
+private const val WIDE_CHAR_START = 0x2E80

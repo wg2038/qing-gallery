@@ -28,12 +28,50 @@ enum class AiMediaKind {
     EDITED,
 }
 
+/**
+ * Which metadata channel proved the provenance entry, so the UI can explain itself.
+ */
+@Immutable
+enum class ProvenanceSignal {
+    /** C2PA / Content Credentials manifest. */
+    CONTENT_CREDENTIALS,
+
+    /** XMP or IPTC metadata (DigitalSourceType, CreatorTool, history). */
+    XMP,
+
+    /** Tool-specific parameters embedded by the generator itself (PNG/COM chunks). */
+    GENERATION_PARAMETERS,
+}
+
+/**
+ * How far a C2PA claim has been checked. Mirrors the vocabulary used by validators:
+ * a manifest can be present, signed, or signed by an issuer on the C2PA trust list.
+ */
+@Immutable
+enum class ProvenanceTrust {
+    /** Manifest found, signature not verified (or no readable certificate). */
+    UNVERIFIED,
+
+    /** Claim and certificate are present, but the signature does not match the claim. */
+    INVALID,
+
+    /** Claim signature is valid, but the certificate is not chained to a trusted anchor. */
+    SIGNED,
+
+    /** Claim signature is valid and the certificate chains into the C2PA trust list. */
+    TRUSTED,
+}
+
 @Immutable
 data class MediaProvenance(
     val sourceAppName: String? = null,
     val aiKind: AiMediaKind? = null,
     val hasContentCredentials: Boolean = false,
     val generatorName: String? = null,
+    val signal: ProvenanceSignal? = null,
+    /** Legal entity read from the signing certificate (`O=`, falling back to `CN=`). */
+    val signerName: String? = null,
+    val trust: ProvenanceTrust = ProvenanceTrust.UNVERIFIED,
 )
 
 /**

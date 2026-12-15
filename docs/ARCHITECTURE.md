@@ -26,7 +26,8 @@ app/src/main/java/io/github/wg2038/qinggallery/
 │   │                            # location normalization, image editor math)
 │   └── util/                    # Shared domain utilities
 ├── data/
-│   ├── exif/                    # EXIF metadata inspection and privacy-safe EXIF stripping
+│   ├── exif/                    # EXIF metadata inspection, offline AI provenance (C2PA signature
+│   │                            # verification against the bundled trust list, XMP), and EXIF stripping
 │   ├── local/                   # Room database (QingDatabase, schema v1-v7 migrations, FTS5/FTS4 triggers)
 │   ├── media/                   # Custom Coil MediaStore thumbnail fetcher and Motion Photo detector
 │   ├── mediastore/              # Scoped-storage MediaStore queries, batch requests, and media export
@@ -196,7 +197,7 @@ app/src/main/java/io/github/wg2038/qinggallery/
 │   │                            # 地点名称规范化、图片编辑矩阵计算）
 │   └── util/                    # 领域层通用工具
 ├── data/
-│   ├── exif/                    # EXIF 信息解析与导出时隐私 EXIF 擦除
+│   ├── exif/                    # EXIF 信息解析、离线 AI 来源识别（C2PA 验签 + 内置信任列表 / XMP）与隐私 EXIF 擦除
 │   ├── local/                   # Room 数据库（QingDatabase、v1-v7 无损迁移、FTS5/FTS4 同步触发器）
 │   ├── media/                   # 自定义 Coil MediaStore 缩略图加载器与动态照片（Motion Photo）检测
 │   ├── mediastore/              # 分区存储 MediaStore 查询、批量系统操作请求与媒体导出

@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
+import io.github.wg2038.qinggallery.domain.model.ProvenanceSignal
+import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
 import kotlinx.coroutines.CancellationException
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -14,12 +16,18 @@ import java.util.Locale
 import java.util.zip.InflaterInputStream
 
 /**
- * Purely offline, zero-dependency resolver for image provenance:
+ * Purely offline, zero-dependency resolver for media provenance:
  * 1. MediaStore `OWNER_PACKAGE_NAME` -> PackageManager application label.
- * 2. XMP / IPTC `DigitalSourceType`, `xmp:CreatorTool`, `photoshop:Credit`, `dc:creator`.
- * 3. Bounded binary container scan for JPEG (APP11 C2PA/JUMBF, APP1 XMP),
- *    PNG (`caBX`, `iTXt`/`tEXt` XMP and SD/ComfyUI/NovelAI/Midjourney chunks),
- *    and WebP (`C2PA` and `XMP ` RIFF chunks).
+ * 2. XMP / IPTC `DigitalSourceType`, `xmp:CreatorTool`, `photoshop:Credit`,
+ *    `xmpMM:History/stEvt:softwareAgent`, `dc:creator`.
+ * 3. Bounded binary container scan for
+ *    - JPEG (APP11 C2PA/JUMBF, APP1 XMP, COM tool notes),
+ *    - PNG (`caBX`, `iTXt`/`tEXt` XMP and SD/ComfyUI/NovelAI/Midjourney chunks),
+ *    - WebP (`C2PA` and `XMP ` RIFF chunks),
+ *    - ISOBMFF (MP4/MOV/HEIC/AVIF: `uuid` C2PA/XMP boxes, movie metadata atoms).
+ *
+ * Brand names come from [AiGeneratorCatalog]; this class only decides which metadata
+ * channel wins and whether the channel proves AI involvement.
  */
 object LocalProvenanceResolver {
 
@@ -42,6 +50,8 @@ object LocalProvenanceResolver {
         val hasContentCredentials: Boolean = false,
         val aiKind: AiMediaKind? = null,
         val generatorName: String? = null,
+        val signerName: String? = null,
+        val trust: ProvenanceTrust = ProvenanceTrust.UNVERIFIED,
     )
 
     internal data class ContainerProvenance(
@@ -52,6 +62,15 @@ object LocalProvenanceResolver {
         val xmpGenerator: String? = null,
         val pngToolAiKind: AiMediaKind? = null,
         val pngToolGenerator: String? = null,
+        val c2paSigner: String? = null,
+        val c2paTrust: ProvenanceTrust = ProvenanceTrust.UNVERIFIED,
+    )
+
+    private data class IsoBmffMetadata(
+        val c2pa: C2paProvenance = C2paProvenance(),
+        val xmp: XmpProvenance = XmpProvenance(),
+        val toolAiKind: AiMediaKind? = null,
+        val toolGenerator: String? = null,
     )
 
     fun resolve(
@@ -59,6 +78,7 @@ object LocalProvenanceResolver {
         contentUri: Uri,
         externalXmp: String? = null,
     ): MediaProvenance? {
+        C2paTrustStore.ensureLoaded(context)
         val sourceAppName = resolveSourceAppName(context, contentUri)
         val externalXmpProvenance = parseXmpProvenance(externalXmp)
         val containerProvenance = try {
@@ -103,11 +123,30 @@ object LocalProvenanceResolver {
             return null
         }
 
+        // Mirrors the field priority above so the UI can name the channel that proved it.
+        val signal = when {
+            hasContentCredentials -> ProvenanceSignal.CONTENT_CREDENTIALS
+            container.c2paAiKind != null || container.c2paGenerator != null ->
+                ProvenanceSignal.CONTENT_CREDENTIALS
+            externalXmp.aiKind != null || externalXmp.generatorName != null -> ProvenanceSignal.XMP
+            container.xmpAiKind != null || container.xmpGenerator != null -> ProvenanceSignal.XMP
+            container.pngToolAiKind != null || container.pngToolGenerator != null ->
+                ProvenanceSignal.GENERATION_PARAMETERS
+            else -> null
+        }
+
         return MediaProvenance(
             sourceAppName = sourceAppName,
             aiKind = aiKind,
             hasContentCredentials = hasContentCredentials,
             generatorName = generatorName,
+            signal = signal,
+            signerName = if (hasContentCredentials) container.c2paSigner else null,
+            trust = if (hasContentCredentials) {
+                container.c2paTrust
+            } else {
+                ProvenanceTrust.UNVERIFIED
+            },
         )
     }
 
@@ -169,6 +208,7 @@ object LocalProvenanceResolver {
 
         val generatorName = extractXmpCandidate(xmpXml, XMP_CREATOR_TOOL_NAMES)
             ?: extractXmpCandidate(xmpXml, XMP_CREDIT_NAMES)
+            ?: extractXmpCandidate(xmpXml, XMP_SOFTWARE_AGENT_NAMES)
             ?: extractXmpCandidate(xmpXml, XMP_DC_CREATOR_NAMES)
 
         return XmpProvenance(
@@ -201,6 +241,8 @@ object LocalProvenanceResolver {
                 headerLen == 12 &&
                     String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
                     String(header, 8, 4, Charsets.US_ASCII) == "WEBP" -> scanWebp(buffered, externalXmp)
+                headerLen == 12 &&
+                    String(header, 4, 4, Charsets.US_ASCII) == "ftyp" -> scanIsoBmff(buffered, externalXmp)
                 else -> ContainerProvenance()
             }
         } catch (ce: CancellationException) {
@@ -220,9 +262,12 @@ object LocalProvenanceResolver {
 
         var metadataBytesRead = 0
         var segments = 0
-        var sawC2paApp11 = false
+        var c2paInstance = NO_JPEG_XT_INSTANCE
+        val c2paManifest = ByteArrayOutputStream()
         var c2pa = C2paProvenance()
         var xmp = XmpProvenance()
+        var toolAiKind: AiMediaKind? = null
+        var toolGenerator: String? = null
         val shouldParseEmbeddedXmp = externalXmp.isNullOrBlank()
 
         while (segments++ < MAX_CHUNKS_OR_SEGMENTS) {
@@ -243,39 +288,73 @@ object LocalProvenanceResolver {
 
             val isApp11 = marker == 0xEB
             val isApp1XmpCandidate = marker == 0xE1 && shouldParseEmbeddedXmp
+            val isComment = marker == 0xFE
             val remainingBudget = MAX_METADATA_SCAN_BYTES - metadataBytesRead
 
-            if ((isApp11 || isApp1XmpCandidate) && payloadLength <= remainingBudget) {
+            if ((isApp11 || isApp1XmpCandidate || isComment) && payloadLength <= remainingBudget) {
                 val payload = readChunkBytesCapped(input, payloadLength) ?: break
                 metadataBytesRead += payload.size
 
-                if (isApp11) {
-                    if (isC2paApp11Payload(payload) || (sawC2paApp11 && isJpegXtPacket(payload))) {
-                        sawC2paApp11 = true
-                        c2pa = mergeC2pa(c2pa, parseC2paPayload(payload))
+                when {
+                    isApp11 -> {
+                        // JPEG XT splits a single JUMBF store over several APP11 packets, each
+                        // prefixed with an 8-byte header: "JP", box instance, packet sequence.
+                        val isJpegXt = isJpegXtPacket(payload)
+                        val instance = if (isJpegXt) jpegXtInstance(payload) else NON_JPEG_XT_INSTANCE
+                        val startsManifest = c2paInstance == NO_JPEG_XT_INSTANCE &&
+                            isC2paApp11Payload(payload)
+                        val continuesManifest = c2paInstance != NO_JPEG_XT_INSTANCE &&
+                            isJpegXt &&
+                            instance == c2paInstance
+                        if (startsManifest || continuesManifest) {
+                            if (startsManifest) c2paInstance = instance
+                            val body = if (isJpegXt) {
+                                payload.copyOfRange(JPEG_XT_HEADER_SIZE, payload.size)
+                            } else {
+                                payload
+                            }
+                            if (c2paManifest.size() + body.size <= MAX_METADATA_SCAN_BYTES) {
+                                c2paManifest.write(body)
+                            }
+                        }
                     }
-                } else if (isApp1XmpCandidate &&
+                    isComment -> {
+                        val commentText = decodeUtf8TrimNulls(payload, 0, payload.size)
+                        if (isLikelyText(commentText)) {
+                            val (kind, generator) = classifyToolText("Comment", commentText)
+                            if (toolAiKind == null && kind != null) toolAiKind = kind
+                            if (toolGenerator == null && generator != null) toolGenerator = generator
+                        }
+                    }
                     payload.size > XMP_APP1_PREFIX.size &&
-                    matchesPrefix(payload, XMP_APP1_PREFIX)
-                ) {
-                    val xmpText = decodeUtf8TrimNulls(
-                        payload,
-                        offset = XMP_APP1_PREFIX.size,
-                        length = payload.size - XMP_APP1_PREFIX.size,
-                    )
-                    xmp = mergeXmp(xmp, parseXmpProvenance(xmpText))
+                        matchesPrefix(payload, XMP_APP1_PREFIX) -> {
+                        val xmpText = decodeUtf8TrimNulls(
+                            payload,
+                            offset = XMP_APP1_PREFIX.size,
+                            length = payload.size - XMP_APP1_PREFIX.size,
+                        )
+                        xmp = mergeXmp(xmp, parseXmpProvenance(xmpText))
+                    }
                 }
             } else {
                 if (!skipExactly(input, payloadLength.toLong())) break
             }
         }
 
+        if (c2paInstance != NO_JPEG_XT_INSTANCE) {
+            c2pa = parseC2paPayload(c2paManifest.toByteArray())
+        }
+
         return ContainerProvenance(
             hasContentCredentials = c2pa.hasContentCredentials,
             c2paAiKind = c2pa.aiKind,
             c2paGenerator = c2pa.generatorName,
+            c2paSigner = c2pa.signerName,
+            c2paTrust = c2pa.trust,
             xmpAiKind = xmp.aiKind,
             xmpGenerator = xmp.generatorName,
+            pngToolAiKind = toolAiKind,
+            pngToolGenerator = toolGenerator,
         )
     }
 
@@ -335,7 +414,7 @@ object LocalProvenanceResolver {
                                 xmp = mergeXmp(xmp, parseXmpProvenance(text))
                             }
                         } else {
-                            val (toolKind, toolGen) = classifyPngTextKeyword(keyword, text)
+                            val (toolKind, toolGen) = classifyToolText(keyword, text)
                             if (pngToolAiKind == null && toolKind != null) {
                                 pngToolAiKind = toolKind
                             }
@@ -354,6 +433,8 @@ object LocalProvenanceResolver {
             hasContentCredentials = c2pa.hasContentCredentials,
             c2paAiKind = c2pa.aiKind,
             c2paGenerator = c2pa.generatorName,
+            c2paSigner = c2pa.signerName,
+            c2paTrust = c2pa.trust,
             xmpAiKind = xmp.aiKind,
             xmpGenerator = xmp.generatorName,
             pngToolAiKind = pngToolAiKind,
@@ -423,22 +504,200 @@ object LocalProvenanceResolver {
             hasContentCredentials = c2pa.hasContentCredentials,
             c2paAiKind = c2pa.aiKind,
             c2paGenerator = c2pa.generatorName,
+            c2paSigner = c2pa.signerName,
+            c2paTrust = c2pa.trust,
             xmpAiKind = xmp.aiKind,
             xmpGenerator = xmp.generatorName,
         )
+    }
+
+    /**
+     * Bounded ISOBMFF walker (MP4, MOV, HEIC, AVIF). Frame payloads are skipped, only
+     * `uuid` (C2PA / XMP), `moov`, `meta` and `udta` boxes are pulled into memory.
+     */
+    private fun scanIsoBmff(
+        input: InputStream,
+        externalXmp: String?,
+    ): ContainerProvenance {
+        val shouldParseEmbeddedXmp = externalXmp.isNullOrBlank()
+        var readBudget = MAX_METADATA_SCAN_BYTES.toLong()
+        var boxes = 0
+        var c2pa = C2paProvenance()
+        var xmp = XmpProvenance()
+        var toolAiKind: AiMediaKind? = null
+        var toolGenerator: String? = null
+        val header = ByteArray(8)
+
+        while (boxes++ < MAX_CHUNKS_OR_SEGMENTS && readBudget > 0L) {
+            if (!readFully(input, header)) break
+            readBudget -= 8L
+
+            val declaredSize = uint32BE(header)
+            val type = String(header, 4, 4, Charsets.ISO_8859_1)
+            var payloadLength = declaredSize - 8L
+            if (declaredSize == 1L) {
+                val largeSizeBytes = ByteArray(8)
+                if (!readFully(input, largeSizeBytes)) break
+                readBudget -= 8L
+                payloadLength = uint64BE(largeSizeBytes) - 16L
+            } else if (declaredSize == 0L) {
+                // Box runs to end of file: nothing declarative can follow it.
+                break
+            }
+            if (payloadLength < 0L) break
+
+            val isMetadataBox = type == "uuid" ||
+                type == "moov" ||
+                type == "meta" ||
+                type == "udta"
+            if (isMetadataBox && payloadLength > 0L) {
+                val readable = minOf(
+                    payloadLength,
+                    readBudget,
+                    MAX_METADATA_SCAN_BYTES.toLong(),
+                ).toInt()
+                val payload = if (readable > 0) {
+                    readChunkBytesCapped(input, readable)
+                } else {
+                    ByteArray(0)
+                } ?: break
+                readBudget -= payload.size
+
+                if (payload.isNotEmpty()) {
+                    val parsed = analyzeIsoBmffBlob(payload, shouldParseEmbeddedXmp)
+                    c2pa = mergeC2pa(c2pa, parsed.c2pa)
+                    xmp = mergeXmp(xmp, parsed.xmp)
+                    if (toolAiKind == null) toolAiKind = parsed.toolAiKind
+                    if (toolGenerator == null) toolGenerator = parsed.toolGenerator
+                }
+                val unread = payloadLength - payload.size
+                if (unread > 0L && !skipExactly(input, unread)) break
+            } else {
+                if (!skipExactly(input, payloadLength)) break
+            }
+
+            if (c2pa.hasContentCredentials && xmp.aiKind != null) break
+        }
+
+        return ContainerProvenance(
+            hasContentCredentials = c2pa.hasContentCredentials,
+            c2paAiKind = c2pa.aiKind,
+            c2paGenerator = c2pa.generatorName,
+            c2paSigner = c2pa.signerName,
+            c2paTrust = c2pa.trust,
+            xmpAiKind = xmp.aiKind,
+            xmpGenerator = xmp.generatorName,
+            pngToolAiKind = toolAiKind,
+            pngToolGenerator = toolGenerator,
+        )
+    }
+
+    private fun analyzeIsoBmffBlob(
+        blob: ByteArray,
+        shouldParseEmbeddedXmp: Boolean,
+    ): IsoBmffMetadata {
+        var c2pa = C2paProvenance()
+        var xmp = XmpProvenance()
+        var toolAiKind: AiMediaKind? = null
+        var toolGenerator: String? = null
+
+        if (looksLikeC2paBlob(blob)) {
+            c2pa = parseC2paPayload(blob)
+        }
+        if (shouldParseEmbeddedXmp) {
+            extractEmbeddedXmpXml(blob)?.let { xmp = parseXmpProvenance(it) }
+        }
+        for (atom in VIDEO_SOFTWARE_ATOMS) {
+            val value = extractAtomTextValue(blob, atom) ?: continue
+            val brand = AiGeneratorCatalog.findAiTool(value) ?: continue
+            toolGenerator = brand.displayName
+            if (brand.category == AiGeneratorCategory.GENERATIVE) {
+                toolAiKind = AiMediaKind.GENERATED
+            }
+            break
+        }
+
+        return IsoBmffMetadata(
+            c2pa = c2pa,
+            xmp = xmp,
+            toolAiKind = toolAiKind,
+            toolGenerator = toolGenerator,
+        )
+    }
+
+    private fun looksLikeC2paBlob(blob: ByteArray): Boolean {
+        if (!containsAsciiIgnoreCase(blob, "c2pa")) return false
+        return containsAsciiIgnoreCase(blob, "jumb") ||
+            containsAsciiIgnoreCase(blob, "claim_generator")
+    }
+
+    private fun extractEmbeddedXmpXml(blob: ByteArray): String? {
+        var start = indexOfBytes(blob, XMP_PACKET_MARKER, 0)
+        if (start < 0) start = indexOfBytes(blob, XMP_META_MARKER, 0)
+        if (start < 0) return null
+        val endMarkerIndex = indexOfBytes(blob, XMP_END_MARKER, start)
+        val end = if (endMarkerIndex >= 0) {
+            minOf(blob.size, endMarkerIndex + XMP_END_MARKER.size)
+        } else {
+            minOf(blob.size, start + MAX_INFLATED_ITXT_BYTES)
+        }
+        return String(blob, start, end - start, Charsets.UTF_8)
+    }
+
+    private fun extractAtomTextValue(blob: ByteArray, atom: String): String? {
+        val needle = atom.toByteArray(Charsets.ISO_8859_1)
+        var index = indexOfBytes(blob, needle, 0)
+        while (index >= 0) {
+            val sizeOffset = index - 4
+            if (sizeOffset >= 0) {
+                val boxSize = uint32BE(blob, sizeOffset)
+                if (boxSize in MIN_ATOM_BOX_SIZE..MAX_ATOM_BOX_SIZE) {
+                    val dataStart = index + 4
+                    val dataEnd = minOf(blob.size.toLong(), dataStart + boxSize - 8L).toInt()
+                    if (dataEnd > dataStart) {
+                        cleanAtomText(String(blob, dataStart, dataEnd - dataStart, Charsets.UTF_8))
+                            ?.let { return it }
+                    }
+                }
+            }
+            index = indexOfBytes(blob, needle, index + needle.size)
+        }
+        return null
+    }
+
+    /**
+     * ISO-BMFF items wrap their value in a `data` box: size(4) type(4) flags(4) locale(4).
+     * Strip that header plus any control bytes and keep a short printable label.
+     */
+    private fun cleanAtomText(raw: String): String? {
+        val dataIndex = raw.indexOf("data")
+        val start = if (dataIndex >= 0) minOf(raw.length, dataIndex + 12) else 0
+        val builder = StringBuilder()
+        for (index in start until raw.length) {
+            val char = raw[index]
+            builder.append(if (char.code in PRINTABLE_ASCII_RANGE) char else ' ')
+            if (builder.length >= MAX_ATOM_TEXT_LENGTH) break
+        }
+        return builder.toString()
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+            .takeIf { it.isNotEmpty() }
     }
 
     internal fun parseC2paPayload(payload: ByteArray): C2paProvenance {
         if (payload.isEmpty()) return C2paProvenance(hasContentCredentials = true)
         val text = String(payload, Charsets.UTF_8)
         val aiKind = classifyDigitalSourceType(text)
+        val verification = C2paVerifier.verify(payload, C2paTrustStore.anchors())
         val generator = extractC2paClaimGenerator(payload, text)
-            ?: detectKnownC2paIssuer(text)
+            ?: verification.signerBrandName
 
         return C2paProvenance(
             hasContentCredentials = true,
             aiKind = aiKind,
             generatorName = generator,
+            signerName = verification.signerName,
+            trust = verification.trust,
         )
     }
 
@@ -533,22 +792,13 @@ object LocalProvenanceResolver {
             lower.startsWith("truepic lens cli")
     }
 
-    private fun detectKnownC2paIssuer(text: String): String? {
-        for ((pattern, displayName) in KNOWN_C2PA_ISSUERS) {
-            if (text.contains(pattern, ignoreCase = true)) {
-                return displayName
-            }
-        }
-        return null
-    }
-
-    private fun classifyPngTextKeyword(keyword: String, text: String): Pair<AiMediaKind?, String?> {
+    private fun classifyToolText(keyword: String, text: String): Pair<AiMediaKind?, String?> {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) return null to null
 
         return when {
             keyword.equals("parameters", ignoreCase = true) -> {
-                val knownGenerator = detectKnownPngAiGenerator(cleanText)
+                val knownGenerator = detectGenerativeTool(cleanText)
                 if (knownGenerator != null || looksLikeSdWebUiParameters(cleanText)) {
                     AiMediaKind.GENERATED to (knownGenerator ?: "Stable Diffusion WebUI")
                 } else {
@@ -567,7 +817,7 @@ object LocalProvenanceResolver {
                 keyword.equals("Description", ignoreCase = true) ||
                 keyword.equals("Software", ignoreCase = true) ||
                 keyword.equals("Source", ignoreCase = true) -> {
-                val generator = detectKnownPngAiGenerator(cleanText) ?: detectPngAiPattern(cleanText)
+                val generator = detectGenerativeTool(cleanText) ?: detectPngAiPattern(cleanText)
                 if (generator != null) {
                     AiMediaKind.GENERATED to generator
                 } else {
@@ -597,14 +847,25 @@ object LocalProvenanceResolver {
         }
     }
 
-    private fun detectKnownPngAiGenerator(text: String): String? {
-        for ((pattern, displayName) in KNOWN_PNG_AI_GENERATORS) {
-            if (text.contains(pattern, ignoreCase = true)) {
-                return displayName
+    /**
+     * Comment segments are nominally text but some writers stuff binary payloads in them;
+     * require a printable majority before scanning for brand names.
+     */
+    private fun isLikelyText(value: String): Boolean {
+        if (value.isBlank()) return false
+        val sample = value.take(MAX_TEXT_PROBE_CHARS)
+        var printable = 0
+        for (char in sample) {
+            if (char.code in PRINTABLE_ASCII_RANGE || char.isWhitespace() || char.code > 0x7E) {
+                printable++
             }
         }
-        return null
+        return printable * 100 >= sample.length * MIN_PRINTABLE_PERCENT
     }
+
+    /** Brand name that is by itself proof of generation (Midjourney, ComfyUI, ...). */
+    private fun detectGenerativeTool(text: String): String? =
+        AiGeneratorCatalog.findGenerativeTool(text)?.displayName
 
     private fun detectPngAiPattern(text: String): String? {
         if (text.contains("Job ID:", ignoreCase = true) && text.contains("--")) {
@@ -711,18 +972,15 @@ object LocalProvenanceResolver {
         }
         if (isGenericC2paLibraryName(cleaned)) return null
 
-        return when {
-            cleaned.contains("Google", ignoreCase = true) -> "Google"
-            cleaned.contains("ChatGPT", ignoreCase = true) -> "ChatGPT"
-            cleaned.contains("OpenAI", ignoreCase = true) ||
-                cleaned.contains("DALL-E", ignoreCase = true) ||
-                cleaned.contains("DALL·E", ignoreCase = true) -> "OpenAI"
-            cleaned.contains("Photoshop", ignoreCase = true) -> "Adobe Photoshop"
-            cleaned.contains("Firefly", ignoreCase = true) -> "Adobe Firefly"
-            cleaned.contains("Adobe", ignoreCase = true) -> "Adobe"
-            cleaned.contains("Midjourney", ignoreCase = true) -> "Midjourney"
-            else -> stripTechnicalGeneratorSuffixes(cleaned)
+        val brand = AiGeneratorCatalog.find(cleaned)
+        if (brand != null) {
+            return when (brand.category) {
+                AiGeneratorCategory.NON_AI -> null
+                else -> brand.displayName
+            }
         }
+
+        return stripTechnicalGeneratorSuffixes(cleaned)
     }
 
     private fun stripTechnicalGeneratorSuffixes(value: String): String? {
@@ -743,16 +1001,22 @@ object LocalProvenanceResolver {
     }
 
     private fun isJpegXtPacket(payload: ByteArray): Boolean {
-        return payload.size >= 2 &&
+        return payload.size >= JPEG_XT_HEADER_SIZE &&
             payload[0] == 'J'.code.toByte() &&
             payload[1] == 'P'.code.toByte()
     }
 
+    private fun jpegXtInstance(payload: ByteArray): Int =
+        ((payload[2].toInt() and 0xFF) shl 8) or (payload[3].toInt() and 0xFF)
+
     private fun mergeC2pa(first: C2paProvenance, second: C2paProvenance): C2paProvenance {
+        val trust = maxOf(first.trust, second.trust)
         return C2paProvenance(
             hasContentCredentials = first.hasContentCredentials || second.hasContentCredentials,
             aiKind = first.aiKind ?: second.aiKind,
             generatorName = first.generatorName ?: second.generatorName,
+            signerName = first.signerName ?: second.signerName,
+            trust = trust,
         )
     }
 
@@ -852,11 +1116,11 @@ object LocalProvenanceResolver {
         return String(data, offset, end - offset, Charsets.UTF_8)
     }
 
-    private fun uint32BE(bytes: ByteArray): Long {
-        return ((bytes[0].toInt() and 0xFF).toLong() shl 24) or
-            ((bytes[1].toInt() and 0xFF).toLong() shl 16) or
-            ((bytes[2].toInt() and 0xFF).toLong() shl 8) or
-            (bytes[3].toInt() and 0xFF).toLong()
+    private fun uint32BE(bytes: ByteArray, offset: Int = 0): Long {
+        return ((bytes[offset].toInt() and 0xFF).toLong() shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF).toLong() shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF).toLong() shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF).toLong()
     }
 
     private fun uint32LE(bytes: ByteArray, offset: Int): Long {
@@ -864,6 +1128,14 @@ object LocalProvenanceResolver {
             ((bytes[offset + 1].toInt() and 0xFF).toLong() shl 8) or
             ((bytes[offset + 2].toInt() and 0xFF).toLong() shl 16) or
             ((bytes[offset + 3].toInt() and 0xFF).toLong() shl 24)
+    }
+
+    private fun uint64BE(bytes: ByteArray): Long {
+        var value = 0L
+        for (index in 0 until 8) {
+            value = (value shl 8) or (bytes[index].toLong() and 0xFF)
+        }
+        return value
     }
 
     private fun indexOfByte(data: ByteArray, target: Byte, startIndex: Int): Int {
@@ -881,6 +1153,14 @@ object LocalProvenanceResolver {
             return i
         }
         return -1
+    }
+
+    private fun containsAsciiIgnoreCase(data: ByteArray, needle: String): Boolean {
+        if (needle.isEmpty()) return false
+        val lower = needle.lowercase(Locale.US).toByteArray(Charsets.US_ASCII)
+        if (indexOfBytes(data, lower, 0) >= 0) return true
+        val upper = needle.uppercase(Locale.US).toByteArray(Charsets.US_ASCII)
+        return indexOfBytes(data, upper, 0) >= 0
     }
 
     private val IGNORED_EXACT_SOURCE_PACKAGES = setOf(
@@ -916,6 +1196,11 @@ object LocalProvenanceResolver {
 
     private val XMP_CREATOR_TOOL_NAMES = listOf("xmp:CreatorTool", "xap:CreatorTool")
     private val XMP_CREDIT_NAMES = listOf("photoshop:Credit")
+    private val XMP_SOFTWARE_AGENT_NAMES = listOf(
+        "stEvt:softwareAgent",
+        "xmpMM:SoftwareAgent",
+        "xmpMM:softwareAgent",
+    )
     private val XMP_DC_CREATOR_NAMES = listOf("dc:creator")
 
     private val CLAIM_GENERATOR_TEXT_REGEX = Regex(
@@ -928,37 +1213,24 @@ object LocalProvenanceResolver {
         RegexOption.IGNORE_CASE,
     )
     private val GENERATOR_SDK_SUFFIX_REGEX = Regex(
-        """\b(?:Core\s+Generator\s+Library|Generator\s+Library|Core\s+Generator|C2PA)\b""",
+        """\b(?:Core\s+Generator\s+Library|Generator\s+Library|Core\s+Generator|C2PA[-_ ]?rs|C2PA)\b""",
         RegexOption.IGNORE_CASE,
     )
 
-    private val KNOWN_C2PA_ISSUERS = listOf(
-        "ChatGPT" to "ChatGPT",
-        "OpenAI" to "OpenAI",
-        "Google" to "Google",
-        "Gemini" to "Gemini",
-        "Adobe Firefly" to "Adobe Firefly",
-        "Adobe Photoshop" to "Adobe Photoshop",
-        "Adobe" to "Adobe",
-        "Midjourney" to "Midjourney",
-        "Microsoft" to "Microsoft",
-        "Canva" to "Canva",
-        "ByteDance" to "ByteDance",
-    )
+    private val VIDEO_SOFTWARE_ATOMS = listOf("©too", "©swr", "©enc")
 
-    private val KNOWN_PNG_AI_GENERATORS = listOf(
-        "NovelAI" to "NovelAI",
-        "Midjourney" to "Midjourney",
-        "ComfyUI" to "ComfyUI",
-        "AUTOMATIC1111" to "Stable Diffusion WebUI",
-        "Stable Diffusion" to "Stable Diffusion",
-        "Fooocus" to "Fooocus",
-        "InvokeAI" to "InvokeAI",
-        "ChatGPT" to "ChatGPT",
-        "OpenAI" to "OpenAI",
-        "DALL-E" to "OpenAI",
-        "DALL·E" to "OpenAI",
-        "Google" to "Google",
-        "Gemini" to "Gemini",
-    )
+    private val XMP_PACKET_MARKER = "<?xpacket".toByteArray(Charsets.US_ASCII)
+    private val XMP_META_MARKER = "<x:xmpmeta".toByteArray(Charsets.US_ASCII)
+    private val XMP_END_MARKER = "</x:xmpmeta>".toByteArray(Charsets.US_ASCII)
+
+    private const val JPEG_XT_HEADER_SIZE = 8
+    private const val NO_JPEG_XT_INSTANCE = -1
+    private const val NON_JPEG_XT_INSTANCE = -2
+
+    private val PRINTABLE_ASCII_RANGE = 0x20..0x7E
+    private const val MAX_ATOM_TEXT_LENGTH = 160
+    private const val MAX_TEXT_PROBE_CHARS = 256
+    private const val MIN_PRINTABLE_PERCENT = 80
+    private const val MIN_ATOM_BOX_SIZE = 16L
+    private const val MAX_ATOM_BOX_SIZE = 1L shl 16
 }
