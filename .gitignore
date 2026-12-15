@@ -21,3 +21,4 @@ gen/
 out/
 release/
 app/schemas/
+.sakana/
