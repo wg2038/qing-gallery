@@ -31,12 +31,13 @@ internal object C2paVerifier {
     data class Manifest(
         val claim: ByteArray,
         val signature: ByteArray,
-        val hashAssertions: List<HashAssertion> = emptyList(),
+        val assertions: List<Assertion> = emptyList(),
     )
 
-    data class HashAssertion(
+    data class Assertion(
         val label: String,
-        val cbor: ByteArray,
+        val cbor: ByteArray?,
+        val content: ByteArray,
     )
 
     private enum class HardBinding {
@@ -103,6 +104,12 @@ internal object C2paVerifier {
             return Result(trust = ProvenanceTrust.INVALID)
         }
 
+        if (!verifyClaimAssertionHashes(manifest)) {
+            // The signed claim references assertion boxes whose bytes do not match the signed
+            // hashes (an assertion was swapped or removed after signing).
+            return Result(trust = ProvenanceTrust.INVALID)
+        }
+
         val hardBinding = evaluateHardBinding(manifest, assetSource)
         if (hardBinding == HardBinding.MISMATCH) {
             // The signed manifest does not describe this asset (e.g. a transplanted manifest).
@@ -134,16 +141,59 @@ internal object C2paVerifier {
         assetSource: (() -> InputStream?)?,
     ): HardBinding {
         if (assetSource == null) return HardBinding.NOT_APPLICABLE
-        if (manifest.hashAssertions.isEmpty()) return HardBinding.UNVERIFIED
-        val hashData = manifest.hashAssertions.firstOrNull { it.label == HASH_DATA_LABEL }
-        if (hashData == null) {
+        val hashAssertions = manifest.assertions.filter { it.label.startsWith(HASH_ASSERTION_PREFIX) }
+        if (hashAssertions.isEmpty()) return HardBinding.UNVERIFIED
+        val hashData = hashAssertions.firstOrNull {
+            it.label == HASH_DATA_LABEL && it.cbor != null
+        } ?: run {
             // Another hard-binding scheme (for example c2pa.hash.bmff) is present but cannot be
             // recomputed by this lightweight verifier.
             return HardBinding.NOT_APPLICABLE
         }
-        val spec = parseHashDataSpec(hashData.cbor) ?: return HardBinding.UNVERIFIED
+        val spec = parseHashDataSpec(hashData.cbor ?: return HardBinding.UNVERIFIED)
+            ?: return HardBinding.UNVERIFIED
         val matches = verifyAssetHash(spec, assetSource) ?: return HardBinding.UNVERIFIED
         return if (matches) HardBinding.VERIFIED else HardBinding.MISMATCH
+    }
+
+    /**
+     * Verifies the hashed URIs in the signed claim (`created_assertions` and
+     * `gathered_assertions`) against the actual assertion boxes in this manifest. Each hashed URI
+     * hashes the assertion box content (the child boxes after the outer JUMBF box header).
+     */
+    private fun verifyClaimAssertionHashes(manifest: Manifest): Boolean {
+        return try {
+            val claimMap = CborDecoder(manifest.claim).decode().untagged() as? CborValue.MapValue
+                ?: return false
+            val digestName = when (
+                (claimMap.value("alg") as? CborValue.TextString)?.value?.lowercase()
+            ) {
+                "sha256", null -> "SHA-256"
+                "sha384" -> "SHA-384"
+                "sha512" -> "SHA-512"
+                else -> return false
+            }
+            val assertionByLabel = manifest.assertions.associateBy { it.label }
+            for (key in listOf("created_assertions", "gathered_assertions")) {
+                val entries = claimMap.value(key) as? CborValue.ArrayValue ?: continue
+                for (item in entries.items) {
+                    val entry = item as? CborValue.MapValue ?: continue
+                    val url = (entry.value("url") as? CborValue.TextString)?.value ?: continue
+                    val expected = (entry.value("hash") as? CborValue.ByteString)?.value
+                        ?: continue
+                    val markerIndex = url.indexOf(ASSERTIONS_URL_MARKER)
+                    if (markerIndex < 0) continue
+                    val suffix = url.substring(markerIndex + ASSERTIONS_URL_MARKER.length)
+                    val label = suffix.substringBefore('/').substringBefore('?')
+                    val assertion = assertionByLabel[label] ?: return false
+                    val actual = MessageDigest.getInstance(digestName).digest(assertion.content)
+                    if (!MessageDigest.isEqual(actual, expected)) return false
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun parseHashDataSpec(cbor: ByteArray): HashDataSpec? = try {
@@ -546,6 +596,8 @@ internal object C2paVerifier {
     private const val DER_INTEGER_TAG = 0x02
     private const val MAX_HASHED_ASSET_BYTES = 1024L * 1024L * 1024L
     private const val HASH_DATA_LABEL = "c2pa.hash.data"
+    private const val HASH_ASSERTION_PREFIX = "c2pa.hash."
+    private const val ASSERTIONS_URL_MARKER = "c2pa.assertions/"
     private const val KEY_USAGE_DIGITAL_SIGNATURE = 0
     private const val KEY_USAGE_KEY_CERT_SIGN = 5
 }
@@ -560,6 +612,8 @@ internal object JumbfParser {
         val label: String?,
         val cbor: ByteArray?,
         val children: List<Node>,
+        /** Raw bytes of the box content (all child boxes, after the outer box header). */
+        val content: ByteArray? = null,
     )
 
     fun findManifests(manifest: ByteArray): List<C2paVerifier.Manifest> {
@@ -616,7 +670,7 @@ internal object JumbfParser {
                 C2paVerifier.Manifest(
                     claim = claim,
                     signature = signature,
-                    hashAssertions = collectHashAssertions(nodes),
+                    assertions = collectAssertions(nodes),
                 ),
             )
         }
@@ -626,28 +680,16 @@ internal object JumbfParser {
     }
 
     /**
-     * Collects the hard-binding assertions belonging to the manifest at this level, without
-     * descending into nested ingredient manifests.
+     * Collects the assertion boxes that are direct children of this manifest's `c2pa.assertions`
+     * container, preserving each assertion's raw content bytes for claim hash verification.
      */
-    private fun collectHashAssertions(nodes: List<Node>): List<C2paVerifier.HashAssertion> {
-        val out = mutableListOf<C2paVerifier.HashAssertion>()
-        fun visit(node: Node) {
-            val label = node.label
-            if (label != null && label.startsWith(HASH_ASSERTION_PREFIX) && node.cbor != null) {
-                out.add(C2paVerifier.HashAssertion(label = label, cbor = node.cbor))
-            }
-            val children = node.children
-            val containsNestedManifest = children.any {
-                it.label?.startsWith(CLAIM_LABEL_PREFIX) == true && it.cbor != null
-            } && children.any {
-                it.label == SIGNATURE_LABEL && it.cbor != null
-            }
-            if (!containsNestedManifest) {
-                children.forEach(::visit)
-            }
+    private fun collectAssertions(nodes: List<Node>): List<C2paVerifier.Assertion> {
+        val container = nodes.firstOrNull { it.label == ASSERTIONS_LABEL } ?: return emptyList()
+        return container.children.mapNotNull { child ->
+            val label = child.label ?: return@mapNotNull null
+            val content = child.content ?: return@mapNotNull null
+            C2paVerifier.Assertion(label = label, cbor = child.cbor, content = content)
         }
-        nodes.forEach(::visit)
-        return out
     }
 
     private fun isSuperBox(data: ByteArray, offset: Int): Boolean {
@@ -709,7 +751,14 @@ internal object JumbfParser {
                     }
                     child = childEnd
                 }
-                nodes.add(Node(label = label, cbor = cbor, children = children))
+                nodes.add(
+                    Node(
+                        label = label,
+                        cbor = cbor,
+                        children = children,
+                        content = data.copyOfRange(index + headerLength, boxEnd),
+                    ),
+                )
             }
             index = boxEnd
         }
@@ -752,5 +801,5 @@ internal object JumbfParser {
     private const val MAX_EMBEDDED_SCAN_BYTES = 1024 * 1024
     private const val CLAIM_LABEL_PREFIX = "c2pa.claim"
     private const val SIGNATURE_LABEL = "c2pa.signature"
-    private const val HASH_ASSERTION_PREFIX = "c2pa.hash."
+    private const val ASSERTIONS_LABEL = "c2pa.assertions"
 }

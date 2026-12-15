@@ -21,6 +21,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
+        WHERE partialHidden = 0
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
@@ -29,7 +30,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0
+        WHERE isTrashed = 0 AND partialHidden = 0
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
@@ -38,7 +39,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND bucketId = :bucketId
+        WHERE isTrashed = 0 AND partialHidden = 0 AND bucketId = :bucketId
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
@@ -47,7 +48,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND bucketId = :bucketId
+        WHERE isTrashed = 0 AND partialHidden = 0 AND bucketId = :bucketId
         ORDER BY effectiveDateMillis DESC, id DESC
         LIMIT :limit
         """,
@@ -57,7 +58,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND isFavorite = 1
+        WHERE isTrashed = 0 AND partialHidden = 0 AND isFavorite = 1
           AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
@@ -70,7 +71,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 1
+        WHERE isTrashed = 1 AND partialHidden = 0
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
@@ -79,7 +80,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND mediaType = :mediaType
+        WHERE isTrashed = 0 AND partialHidden = 0 AND mediaType = :mediaType
           AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
@@ -93,7 +94,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND (
+        WHERE isTrashed = 0 AND partialHidden = 0 AND (
             LOWER(relativePath) LIKE '%screenshots%'
             OR LOWER(bucketName) = 'screenshots'
             OR bucketName LIKE '%截屏%'
@@ -112,7 +113,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND (
+        WHERE isTrashed = 0 AND partialHidden = 0 AND (
             LOWER(mimeType) = 'image/gif'
             OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
         )
@@ -128,7 +129,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND (
+        WHERE isTrashed = 0 AND partialHidden = 0 AND (
             LOWER(relativePath) LIKE 'download/%'
             OR LOWER(relativePath) LIKE '%/download/%'
             OR LOWER(bucketName) = 'download'
@@ -147,7 +148,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND (
+        WHERE isTrashed = 0 AND partialHidden = 0 AND (
             (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
             OR (latitude IS NOT NULL AND longitude IS NOT NULL)
         )
@@ -168,7 +169,7 @@ interface MediaDao {
                MAX(effectiveDateMillis) AS latestDateMillis,
                dateModifiedSeconds AS coverDateModifiedSeconds
         FROM media_items
-        WHERE isTrashed = 0
+        WHERE isTrashed = 0 AND partialHidden = 0
         GROUP BY bucketId
         """,
     )
@@ -177,42 +178,42 @@ interface MediaDao {
     @Query(
         """
         SELECT
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 1 THEN 1 ELSE 0 END), 0) AS trashCount,
-            substr(MAX(CASE WHEN isTrashed = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 1 AND partialHidden = 0 THEN 1 ELSE 0 END), 0) AS trashCount,
+            substr(MAX(CASE WHEN isTrashed = 1 AND partialHidden = 0 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
+            substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
             ) THEN 1 ELSE 0 END), 0) AS screenshotsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE '%screenshots%'
                 OR LOWER(bucketName) = 'screenshots'
                 OR bucketName LIKE '%截屏%'
                 OR bucketName LIKE '%截图%'
                 OR LOWER(displayName) LIKE 'screenshot%'
             ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS screenshotsCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
             ) THEN 1 ELSE 0 END), 0) AS gifsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(mimeType) = 'image/gif'
                 OR (mediaType = 'IMAGE' AND LOWER(displayName) LIKE '%.gif')
             ) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS gifsCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
                 OR bucketName LIKE '%下载%'
                 OR bucketName LIKE '%下載%'
             ) THEN 1 ELSE 0 END), 0) AS downloadsCount,
-            substr(MAX(CASE WHEN isTrashed = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
+            substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
                 LOWER(relativePath) LIKE 'download/%'
                 OR LOWER(relativePath) LIKE '%/download/%'
                 OR LOWER(bucketName) = 'download'
@@ -231,7 +232,7 @@ interface MediaDao {
         """
         SELECT latitude, longitude, locationLabel
         FROM media_items
-        WHERE isTrashed = 0 AND (
+        WHERE isTrashed = 0 AND partialHidden = 0 AND (
             (locationLabel IS NOT NULL AND TRIM(locationLabel) != '')
             OR (latitude IS NOT NULL AND longitude IS NOT NULL)
         )
@@ -246,7 +247,7 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0
+        WHERE isTrashed = 0 AND partialHidden = 0
           AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
@@ -259,7 +260,8 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus
+               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
+               partialHidden
         FROM media_items
         """,
     )
@@ -268,7 +270,8 @@ interface MediaDao {
     @Query(
         """
         SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
-               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus
+               latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
+               partialHidden
         FROM media_items
         WHERE id IN (:ids)
         """,
@@ -278,21 +281,21 @@ interface MediaDao {
     @Query(
         """
         SELECT * FROM media_items
-        WHERE isTrashed = 0 AND geocodeStatus IN (0, 3)
+        WHERE isTrashed = 0 AND partialHidden = 0 AND geocodeStatus IN (0, 3)
         ORDER BY geocodeStatus ASC, effectiveDateMillis DESC
         LIMIT :limit
         """,
     )
     suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaEntity>
 
-    @Query("UPDATE media_items SET geocodeStatus = 0 WHERE isTrashed = 0 AND geocodeStatus = 2")
+    @Query("UPDATE media_items SET geocodeStatus = 0 WHERE isTrashed = 0 AND partialHidden = 0 AND geocodeStatus = 2")
     suspend fun resetMissingLocationFlags()
 
     @Query(
         """
         UPDATE media_items
         SET geocodeStatus = 0
-        WHERE isTrashed = 0 AND locationLabel IS NOT NULL
+        WHERE isTrashed = 0 AND partialHidden = 0 AND locationLabel IS NOT NULL
         """,
     )
     suspend fun markLocationLabelsStale()
@@ -301,7 +304,7 @@ interface MediaDao {
         """
         UPDATE media_items
         SET geocodeStatus = 0
-        WHERE isTrashed = 0
+        WHERE isTrashed = 0 AND partialHidden = 0
           AND geocodeStatus = 1
           AND locationLabel IS NOT NULL
           AND (locationLocale IS NULL OR locationLocale != :localeTag)
@@ -344,13 +347,13 @@ interface MediaDao {
         }
     }
 
-    @Query("SELECT * FROM media_items WHERE isTrashed = 1 ORDER BY effectiveDateMillis DESC")
+    @Query("SELECT * FROM media_items WHERE isTrashed = 1 AND partialHidden = 0 ORDER BY effectiveDateMillis DESC")
     suspend fun getTrashedMedia(): List<MediaEntity>
 
-    @Query("SELECT * FROM media_items WHERE id IN (:ids)")
+    @Query("SELECT * FROM media_items WHERE id IN (:ids) AND partialHidden = 0")
     suspend fun getMediaByIds(ids: List<Long>): List<MediaEntity>
 
-    @Query("SELECT COUNT(*) FROM media_items WHERE isTrashed = 0")
+    @Query("SELECT COUNT(*) FROM media_items WHERE isTrashed = 0 AND partialHidden = 0")
     suspend fun countActiveMedia(): Int
 
     @Upsert
@@ -358,6 +361,9 @@ interface MediaDao {
 
     @Query("DELETE FROM media_items WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE media_items SET partialHidden = 1 WHERE id IN (:ids)")
+    suspend fun markPartialHiddenByIds(ids: List<Long>)
 
     @Query("UPDATE media_items SET isFavorite = :isFavorite WHERE id IN (:ids)")
     suspend fun updateFavoriteByIds(ids: List<Long>, isFavorite: Boolean)
@@ -395,6 +401,7 @@ interface MediaDao {
         upserts: List<MediaItem>,
         removedIds: List<Long>,
         nowMillis: Long,
+        hiddenIds: List<Long> = emptyList(),
     ) {
         if (upserts.isNotEmpty()) {
             val preservedById = upserts.map { it.id }.chunked(400)
@@ -424,12 +431,15 @@ interface MediaDao {
                             prev?.geocodeStatus ?: item.geocodeStatus
                         },
                     ),
-                )
+                ).copy(partialHidden = false)
             }
             entities.chunked(400).forEach { chunk -> upsertAll(chunk) }
         }
         if (removedIds.isNotEmpty()) {
             removedIds.chunked(400).forEach { chunk -> deleteByIds(chunk) }
+        }
+        if (hiddenIds.isNotEmpty()) {
+            hiddenIds.chunked(400).forEach { chunk -> markPartialHiddenByIds(chunk) }
         }
     }
 

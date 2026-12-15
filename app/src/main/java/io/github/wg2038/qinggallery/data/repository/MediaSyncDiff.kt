@@ -35,7 +35,8 @@ object MediaSyncDiffCalculator {
                 existing == null ||
                 existing.dateModifiedSeconds != stamp.dateModifiedSeconds ||
                 existing.isFavorite != stamp.isFavorite ||
-                existing.isTrashed != stamp.isTrashed
+                existing.isTrashed != stamp.isTrashed ||
+                existing.partialHidden != stamp.partialHidden
             if (changed) {
                 upsertIds.add(stamp.id)
             }

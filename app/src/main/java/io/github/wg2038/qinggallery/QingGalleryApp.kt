@@ -128,6 +128,9 @@ class QingAppContainer internal constructor(
                     runCatching { MediaStore.getGeneration(appContext, MediaStore.VOLUME_EXTERNAL) }.getOrNull()
                 }
             },
+            isPartialAccessProvider = {
+                MediaPermissionChecker.readSnapshot(appContext).accessLevel == MediaAccessLevel.PARTIAL
+            },
         )
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {

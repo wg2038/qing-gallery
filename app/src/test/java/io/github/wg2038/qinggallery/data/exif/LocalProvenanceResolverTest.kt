@@ -899,6 +899,23 @@ class LocalProvenanceResolverTest {
     }
 
     @Test
+    fun `tampered assertion fails claim assertion hash binding`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val tampered = manifestBytes()
+        // Flip a byte inside the c2pa.actions.v2 assertion payload: the claim signature is still
+        // intact, but the signed hashed URI for that assertion no longer matches.
+        tampered[3100] = (tampered[3100].toInt() xor 0x01).toByte()
+
+        val result = C2paVerifier.verify(
+            tampered,
+            C2paTrustStore.anchors(),
+            nowMillis = FIXTURE_NOW_MILLIS,
+        )
+        assertEquals(ProvenanceTrust.INVALID, result.trust)
+        assertNull(result.signerName)
+    }
+
+    @Test
     fun `manifest transplanted onto a different asset fails hard binding`() {
         C2paTrustStore.loadFrom(anchorStream())
         val result = C2paVerifier.verify(

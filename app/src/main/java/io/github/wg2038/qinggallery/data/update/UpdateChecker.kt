@@ -125,15 +125,9 @@ open class UpdateChecker(
         currentVersion: String = BuildConfig.VERSION_NAME,
     ): UpdateCheckResult = withContext(dispatchers.io) {
         if (canReachNetwork()) {
-            var latestEndpointMissing = false
+            // GitHub answers 404 for /releases/latest while no stable release is published yet;
+            // the releases list endpoint below is the only definitive "no releases" source.
             val rawJson = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }
-                .onFailure { error ->
-                    // GitHub answers 404 for /releases/latest while nothing is published yet; that
-                    // is a definitive "no releases" signal, not a transport failure.
-                    if ((error as? HttpStatusException)?.code == HTTP_NOT_FOUND) {
-                        latestEndpointMissing = true
-                    }
-                }
                 .getOrNull()
             if (rawJson != null) {
                 val release = GitHubJsonParser.parseRelease(rawJson)
@@ -145,6 +139,8 @@ open class UpdateChecker(
             }
 
             // Fallback to the releases list endpoint while `/releases/latest` is not published yet.
+            // Only a successfully fetched, well-formed JSON array may classify the result as
+            // NO_RELEASES; a failed list request must stay CHECK_FAILED (or serve cached data).
             val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (listRaw != null) {
                 val trimmedList = listRaw.trim()
@@ -161,9 +157,6 @@ open class UpdateChecker(
                     // The server answered with a valid JSON array and published nothing.
                     return@withContext noReleasesResult(fromCache = false)
                 }
-            }
-            if (latestEndpointMissing) {
-                return@withContext noReleasesResult(fromCache = false)
             }
         }
 
@@ -342,7 +335,6 @@ open class UpdateChecker(
 
 private class HttpStatusException(val code: Int) : IllegalStateException("HTTP $code")
 
-private const val HTTP_NOT_FOUND = 404
 
 /** Upper bound for GitHub API payloads and their on-disk caches. */
 internal const val MAX_JSON_BYTES = 4 * 1024 * 1024

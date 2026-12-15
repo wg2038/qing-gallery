@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -46,6 +47,13 @@ data class MediaEntity(
     @Deprecated("Column retained for schema compatibility; no production code reads it.")
     val dHash: Long? = null,
     val geocodeStatus: Int = MediaItem.GEOCODE_UNCHECKED,
+    /**
+     * True when the row was indexed under fuller media access but is outside the current
+     * partial photo grant. Hidden rows keep their local favorite/trash/location metadata while
+     * staying out of every user-facing query.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val partialHidden: Boolean = false,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -111,6 +119,7 @@ data class MediaSyncStamp(
     val dateModifiedSeconds: Long,
     val isFavorite: Boolean,
     val isTrashed: Boolean,
+    val partialHidden: Boolean = false,
 )
 
 /**
@@ -127,12 +136,14 @@ data class MediaPreservedLocalFields(
     val locationLocale: String?,
     val trashedAtMillis: Long?,
     val geocodeStatus: Int,
+    val partialHidden: Boolean = false,
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
         id = id,
         dateModifiedSeconds = dateModifiedSeconds,
         isFavorite = isFavorite,
         isTrashed = isTrashed,
+        partialHidden = partialHidden,
     )
 }
 

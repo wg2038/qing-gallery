@@ -74,6 +74,13 @@ class StartupReadinessAndAppLockTest {
                 timeoutReached = false,
             ),
         )
+        assertFalse(
+            shouldMountGalleryContent(
+                isThemeLoaded = false,
+                isLockReady = true,
+                timeoutReached = true,
+            ),
+        )
         assertTrue(
             shouldMountGalleryContent(
                 isThemeLoaded = true,

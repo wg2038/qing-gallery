@@ -8,6 +8,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaEntity
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +73,17 @@ class MediaSyncDiffCalculatorTest {
     }
 
     @Test
+    fun `partial hidden rows are treated as changed when scanned again`() {
+        val scanned = listOf(stamp(id = 1L, modified = 100L))
+        val existing = listOf(stamp(id = 1L, modified = 100L, partialHidden = true))
+
+        val delta = MediaSyncDiffCalculator.calculate(scanned, existing)
+
+        assertEquals(listOf(1L), delta.upsertIds)
+        assertTrue(delta.removedIds.isEmpty())
+    }
+
+    @Test
     fun `force full replace upserts every scanned id`() {
         val scanned = listOf(stamp(id = 1L, modified = 1L), stamp(id = 2L, modified = 2L))
         val existing = listOf(stamp(id = 1L, modified = 1L), stamp(id = 2L, modified = 2L))
@@ -128,6 +140,51 @@ class MediaSyncDiffCalculatorTest {
         isFavorite = false,
         isTrashed = trashed,
     )
+
+    @Test
+    fun `partial access hides rows without losing local metadata and restores them on regrant`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val tagged = mediaItem(id = 11L, modified = 100L).copy(
+                isFavorite = true,
+                latitude = 31.2304,
+                longitude = 121.4737,
+                locationLabel = "Hangzhou",
+                geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+            )
+            dao.upsertAll(listOf(MediaEntity.fromDomain(tagged)))
+
+            // Partial access scan no longer returns this row: hide it instead of deleting.
+            dao.mergeAndApplySyncDelta(
+                upserts = emptyList(),
+                removedIds = emptyList(),
+                nowMillis = 5_000L,
+                hiddenIds = listOf(11L),
+            )
+            assertTrue(dao.observeActiveMedia().first().isEmpty())
+            assertTrue(dao.getMediaByIds(listOf(11L)).isEmpty())
+            val preserved = dao.getAllPreservedLocalFields().single()
+            assertTrue(preserved.partialHidden)
+            assertEquals(31.2304, preserved.latitude)
+            assertEquals("Hangzhou", preserved.locationLabel)
+            assertTrue(preserved.isFavorite)
+
+            // Re-granting access upserts the same media item and reveals it with metadata intact.
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(mediaItem(id = 11L, modified = 100L).copy(isFavorite = true)),
+                removedIds = emptyList(),
+                nowMillis = 6_000L,
+            )
+            val visible = dao.observeActiveMedia().first().single()
+            assertEquals(11L, visible.id)
+            assertFalse(visible.partialHidden)
+            assertEquals(31.2304, visible.latitude)
+            assertEquals("Hangzhou", visible.locationLabel)
+        } finally {
+            db.close()
+        }
+    }
 
     @Test
     fun `merge sync preserves location for unchanged files and resets it after external edits`() = runTest {
@@ -214,10 +271,12 @@ class MediaSyncDiffCalculatorTest {
         modified: Long,
         favorite: Boolean = false,
         trashed: Boolean = false,
+        partialHidden: Boolean = false,
     ): MediaSyncStamp = MediaSyncStamp(
         id = id,
         dateModifiedSeconds = modified,
         isFavorite = favorite,
         isTrashed = trashed,
+        partialHidden = partialHidden,
     )
 }

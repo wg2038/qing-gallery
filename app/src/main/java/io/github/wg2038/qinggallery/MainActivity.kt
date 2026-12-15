@@ -36,15 +36,16 @@ internal fun shouldAllowFirstDraw(
 ): Boolean = (isThemeLoaded && isLockReady) || timeoutReached
 
 /**
- * Gallery content may only be composed once the persisted App Lock state has been read.
- * A timed-out first frame may paint the plain surface mask, but never the media graph: while
- * [isLockReady] is false the locked flag still defaults to false and would expose the library.
+ * Gallery content may only be composed once both the persisted theme config and the App Lock state
+ * have been read. The startup timeout may paint the plain surface mask for a responsive first
+ * frame, but never mounts the media graph with default theming or an unread lock state.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun shouldMountGalleryContent(
     isThemeLoaded: Boolean,
     isLockReady: Boolean,
     timeoutReached: Boolean,
-): Boolean = shouldAllowFirstDraw(isThemeLoaded, isLockReady, timeoutReached) && isLockReady
+): Boolean = isThemeLoaded && isLockReady
 
 /**
  * Whether the main Activity window must carry [WindowManager.LayoutParams.FLAG_SECURE].

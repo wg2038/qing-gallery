@@ -207,7 +207,7 @@ fun PinVerifyDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isVerifying) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -250,7 +250,7 @@ fun PinVerifyDialog(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, enabled = !isVerifying) {
                         Icon(
                             imageVector = QingIcons.Close,
                             contentDescription = stringResource(R.string.action_cancel),
@@ -281,7 +281,7 @@ fun PinVerifyDialog(
                             pin = ""
                         },
                         onPinChange = { next ->
-                            if (lockoutSecondsLeft == 0) {
+                            if (!isVerifying && lockoutSecondsLeft == 0) {
                                 pin = next
                                 errorMessage = null
                             }

@@ -133,6 +133,18 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v9 tracks rows outside the current partial photo grant so their local metadata survives a
+     * full-to-partial permission downgrade without exposing them in any user-facing query.
+     */
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `media_items` ADD COLUMN `partialHidden` INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -141,5 +153,6 @@ object QingMigrations {
         MIGRATION_5_6,
         MIGRATION_6_7,
         MIGRATION_7_8,
+        MIGRATION_8_9,
     )
 }

@@ -48,6 +48,7 @@ class MediaRepositoryImpl(
     private val canBrowseLibrary: () -> Boolean = { true },
     private val mediaStoreGenerationProvider: (() -> Long?)? = null,
     private val appLocaleProvider: () -> java.util.Locale = { java.util.Locale.getDefault() },
+    private val isPartialAccessProvider: () -> Boolean = { false },
 ) : MediaRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
@@ -300,13 +301,21 @@ class MediaRepositoryImpl(
                             }
                             return@withLock
                         }
+                        // Under partial photo access the MediaStore query only returns the
+                        // user-selected subset. Rows outside that grant are hidden instead of
+                        // deleted so favorites, trash timestamps and location labels survive
+                        // until full access is granted again.
+                        val partialAccess = isPartialAccessProvider()
+                        val removedIds = if (partialAccess) emptyList() else delta.removedIds
+                        val hiddenIds = if (partialAccess) delta.removedIds else emptyList()
                         // Local fields are re-read inside the DAO transaction so a
                         // geocode/trash write that landed while MediaStore was
                         // being scanned is never overwritten by stale values.
                         mediaDao.mergeAndApplySyncDelta(
                             upserts = upsertItems,
-                            removedIds = delta.removedIds,
+                            removedIds = removedIds,
                             nowMillis = now,
+                            hiddenIds = hiddenIds,
                         )
                     }
                     lastSyncedGeneration = currentGeneration
@@ -521,7 +530,7 @@ class MediaRepositoryImpl(
             return MediaSearchSqlSpec(
                 sql = """
                 SELECT m.* FROM media_items m
-                WHERE m.isTrashed = 0 AND $tokenConditions
+                WHERE m.isTrashed = 0 AND m.partialHidden = 0 AND $tokenConditions
                 ORDER BY m.effectiveDateMillis DESC, m.id DESC
                 """.trimIndent(),
                 bindArgs = effectiveTokens.flatMap { token ->
@@ -559,7 +568,7 @@ class MediaRepositoryImpl(
                 MediaSearchSqlSpec(
                     sql = """
                     SELECT m.* FROM media_items m
-                    WHERE m.isTrashed = 0 AND
+                    WHERE m.isTrashed = 0 AND m.partialHidden = 0 AND
                         m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),

@@ -3,6 +3,7 @@
 package io.github.wg2038.qinggallery.ui.shell
 
 import android.Manifest
+import android.content.Context
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,6 +102,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MIN_RESUME_SYNC_COOLDOWN_MS = 3_000L
+private const val PERMISSION_PROMPT_PREFS = "qing_permission_prompts"
+private const val KEY_MEDIA_LOCATION_PROMPTED = "media_location_prompted"
 
 /** Settle time before the resume permission probe, so it never lands on a transition frame. */
 private const val RESUME_PERMISSION_SETTLE_MS = 150L
@@ -194,13 +197,23 @@ fun QingMainShell(
     }
 
     // Covers upgrades from older builds that completed onboarding before ACCESS_MEDIA_LOCATION
-    // was bundled into the initial visual media request.
+    // was bundled into the initial visual media request. Ask at most once so a permanent denial
+    // never triggers a silent permission request on every cold start.
+    val permissionPromptPrefs = remember(context) {
+        context.applicationContext
+            .getSharedPreferences(PERMISSION_PROMPT_PREFS, Context.MODE_PRIVATE)
+    }
     LaunchedEffect(permissionSnapshot.canBrowseLibrary) {
         if (permissionSnapshot.canBrowseLibrary) {
+            val alreadyPrompted = permissionPromptPrefs
+                .getBoolean(KEY_MEDIA_LOCATION_PROMPTED, false)
             val hasMediaLocation = withContext(Dispatchers.IO) {
                 MediaPermissionChecker.hasMediaLocationPermission(context)
             }
-            if (!hasMediaLocation) {
+            if (!hasMediaLocation && !alreadyPrompted) {
+                permissionPromptPrefs.edit()
+                    .putBoolean(KEY_MEDIA_LOCATION_PROMPTED, true)
+                    .apply()
                 mediaLocationSilentLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
             }
         }
