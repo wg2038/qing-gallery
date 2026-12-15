@@ -71,6 +71,13 @@
     <string name="exif_wb_manual">MWB</string>
     <string name="exif_location_section">Location</string>
     <string name="exif_path_section">Device folder</string>
+    <string name="exif_path_from_app">Saved by %1$s</string>
+    <string name="exif_ai_generated_title">Made with AI</string>
+    <string name="exif_ai_edited_title">Edited with AI tools</string>
+    <string name="exif_content_credentials_title">Includes Content Credentials</string>
+    <string name="exif_ai_credit">Info from %1$s</string>
+    <string name="exif_ai_credit_c2pa">Info from %1$s · Content Credentials</string>
+    <string name="exif_content_credentials_label" translatable="false">Content Credentials</string>
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>
     <string name="exif_set_wallpaper">Set wallpaper</string>
@@ -83,6 +90,7 @@
     <string name="wallpaper_reset_crop">Reset</string>
     <string name="badge_raw" translatable="false">RAW</string>
     <string name="badge_ultra_hdr" translatable="false">Ultra HDR</string>
+    <string name="badge_ai" translatable="false">AI</string>
     <string name="msg_moved_to_trash">Moved to Trash</string>
     <string name="action_undo">Undo</string>
     <string name="delete_forever_title_photo">Permanently delete this photo?</string>

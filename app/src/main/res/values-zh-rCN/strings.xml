@@ -67,6 +67,12 @@
     <string name="exif_wb_manual">MWB</string>
     <string name="exif_location_section">拍摄地点</string>
     <string name="exif_path_section">本机存储路径</string>
+    <string name="exif_path_from_app">来自 %1$s</string>
+    <string name="exif_ai_generated_title">利用 AI 制作的媒体内容</string>
+    <string name="exif_ai_edited_title">使用 AI 工具编辑</string>
+    <string name="exif_content_credentials_title">包含 Content Credentials</string>
+    <string name="exif_ai_credit">信息来源：%1$s</string>
+    <string name="exif_ai_credit_c2pa">信息来源：%1$s · Content Credentials</string>
     <string name="exif_copy_info">复制信息</string>
     <string name="exif_copy_path">复制路径</string>
     <string name="exif_set_wallpaper">设为壁纸</string>

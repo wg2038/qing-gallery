@@ -224,4 +224,42 @@ class ExifFormatterTest {
         assertNull(ExifFormatter.parseIso6709Location("not-a-location"))
         assertNull(ExifFormatter.parseIso6709Location("23.0274+113.9470"))
     }
+
+    @Test
+    fun `formats standard simplified and decimal aspect ratios`() {
+        assertEquals("1:1", ExifFormatter.formatAspectRatio(1080, 1080))
+        assertEquals("4:3", ExifFormatter.formatAspectRatio(4032, 3024))
+        assertEquals("3:4", ExifFormatter.formatAspectRatio(3024, 4032))
+        assertEquals("3:2", ExifFormatter.formatAspectRatio(6000, 4000))
+        assertEquals("2:3", ExifFormatter.formatAspectRatio(4000, 6000))
+        assertEquals("16:9", ExifFormatter.formatAspectRatio(1920, 1080))
+        assertEquals("9:16", ExifFormatter.formatAspectRatio(1080, 1920))
+        assertEquals("21:9", ExifFormatter.formatAspectRatio(2560, 1080))
+        assertEquals("9:21", ExifFormatter.formatAspectRatio(1080, 2520))
+        assertEquals("5:4", ExifFormatter.formatAspectRatio(1280, 1024))
+        assertEquals("4:5", ExifFormatter.formatAspectRatio(1024, 1280))
+        assertEquals("16:10", ExifFormatter.formatAspectRatio(2560, 1600))
+        assertEquals("10:16", ExifFormatter.formatAspectRatio(1600, 2560))
+
+        // Mainstream mobile screen presets take priority over reduced integer ratio (e.g. 1440x3120 -> 9:19.5 instead of 6:13)
+        assertEquals("9:19.5", ExifFormatter.formatAspectRatio(1440, 3120))
+        assertEquals("19.5:9", ExifFormatter.formatAspectRatio(3120, 1440))
+        assertEquals("9:20", ExifFormatter.formatAspectRatio(1080, 2400))
+        assertEquals("20:9", ExifFormatter.formatAspectRatio(2400, 1080))
+        assertEquals("9:19", ExifFormatter.formatAspectRatio(1080, 2280))
+        assertEquals("19:9", ExifFormatter.formatAspectRatio(2280, 1080))
+
+        // Near-standard rounding tolerance
+        assertEquals("4:3", ExifFormatter.formatAspectRatio(4000, 3008))
+        assertEquals("16:9", ExifFormatter.formatAspectRatio(1366, 768))
+        assertEquals("21:9", ExifFormatter.formatAspectRatio(3440, 1440))
+
+        // Simplified integer ratio & one-decimal fallback
+        assertEquals("10:17", ExifFormatter.formatAspectRatio(1000, 1700))
+        assertEquals("2:1", ExifFormatter.formatAspectRatio(2000, 1000))
+        assertEquals("9:15.3", ExifFormatter.formatAspectRatio(1001, 1700))
+
+        assertNull(ExifFormatter.formatAspectRatio(0, 1080))
+        assertNull(ExifFormatter.formatAspectRatio(1080, -1))
+    }
 }

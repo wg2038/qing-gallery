@@ -22,6 +22,20 @@ data class ImageHistogram(
     val blue: List<Float>,
 )
 
+@Immutable
+enum class AiMediaKind {
+    GENERATED,
+    EDITED,
+}
+
+@Immutable
+data class MediaProvenance(
+    val sourceAppName: String? = null,
+    val aiKind: AiMediaKind? = null,
+    val hasContentCredentials: Boolean = false,
+    val generatorName: String? = null,
+)
+
 /**
  * Rich local metadata extracted from MediaStore + AndroidX ExifInterface + local Geocoder.
  */
@@ -32,6 +46,7 @@ data class ExifMetadata(
     val mimeType: String,
     val dateTimeFormatted: String,
     val resolutionText: String,
+    val aspectRatioText: String? = null,
     val megapixelsText: String?,
     val fileSizeFormatted: String,
     val cameraName: String?,
@@ -61,6 +76,7 @@ data class ExifMetadata(
     val videoBitrateFormatted: String? = null,
     val videoHdrLabel: String? = null,
     val audioSpecFormatted: String? = null,
+    val provenance: MediaProvenance? = null,
 )
 
 /**
@@ -157,6 +173,53 @@ object ExifFormatter {
         val mp = (width.toLong() * height.toLong()) / 1_000_000.0
         if (mp < 0.1) return null
         return String.format(Locale.US, "%.1f MP", mp)
+    }
+
+    fun formatAspectRatio(width: Int, height: Int): String? {
+        if (width <= 0 || height <= 0) return null
+        val ratio = width.toDouble() / height.toDouble()
+
+        var bestLabel: String? = null
+        var bestError = Double.MAX_VALUE
+        for ((target, label) in STANDARD_ASPECT_RATIOS) {
+            val relativeError = abs(ratio - target) / target
+            if (relativeError <= ASPECT_RATIO_TOLERANCE && relativeError < bestError) {
+                bestError = relativeError
+                bestLabel = label
+            }
+        }
+        if (bestLabel != null) return bestLabel
+
+        val divisor = gcd(width, height)
+        val rw = width / divisor
+        val rh = height / divisor
+        if (maxOf(rw, rh) <= 20) {
+            return "$rw:$rh"
+        }
+
+        val base = if (ratio in 0.25..4.0) 9.0 else 1.0
+        return if (width >= height) {
+            val scaled = formatRatioComponent((width.toDouble() / height.toDouble()) * base)
+            val baseStr = formatRatioComponent(base)
+            "$scaled:$baseStr"
+        } else {
+            val scaled = formatRatioComponent((height.toDouble() / width.toDouble()) * base)
+            val baseStr = formatRatioComponent(base)
+            "$baseStr:$scaled"
+        }
+    }
+
+    private fun formatRatioComponent(value: Double): String {
+        val rounded = (value * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) {
+            rounded.toInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", rounded)
+        }
+    }
+
+    private tailrec fun gcd(a: Int, b: Int): Int {
+        return if (b == 0) a else gcd(b, a % b)
     }
 
     fun formatCoordinates(lat: Double, lon: Double): String {
@@ -357,6 +420,32 @@ object ExifFormatter {
     }
 
     private val ISO6709_REGEX = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?""")
+
+    private const val ASPECT_RATIO_TOLERANCE = 0.025
+
+    private data class AspectRatioPreset(val ratio: Double, val label: String)
+
+    private val STANDARD_ASPECT_RATIOS = listOf(
+        AspectRatioPreset(1.0 / 1.0, "1:1"),
+        AspectRatioPreset(4.0 / 3.0, "4:3"),
+        AspectRatioPreset(3.0 / 4.0, "3:4"),
+        AspectRatioPreset(3.0 / 2.0, "3:2"),
+        AspectRatioPreset(2.0 / 3.0, "2:3"),
+        AspectRatioPreset(16.0 / 9.0, "16:9"),
+        AspectRatioPreset(9.0 / 16.0, "9:16"),
+        AspectRatioPreset(21.0 / 9.0, "21:9"),
+        AspectRatioPreset(9.0 / 21.0, "9:21"),
+        AspectRatioPreset(5.0 / 4.0, "5:4"),
+        AspectRatioPreset(4.0 / 5.0, "4:5"),
+        AspectRatioPreset(16.0 / 10.0, "16:10"),
+        AspectRatioPreset(10.0 / 16.0, "10:16"),
+        AspectRatioPreset(19.5 / 9.0, "19.5:9"),
+        AspectRatioPreset(9.0 / 19.5, "9:19.5"),
+        AspectRatioPreset(20.0 / 9.0, "20:9"),
+        AspectRatioPreset(9.0 / 20.0, "9:20"),
+        AspectRatioPreset(19.0 / 9.0, "19:9"),
+        AspectRatioPreset(9.0 / 19.0, "9:19"),
+    )
 
     private val RAW_KEYWORDS = setOf("dng", "raw", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef")
     private val RAW_EXTENSIONS = RAW_KEYWORDS

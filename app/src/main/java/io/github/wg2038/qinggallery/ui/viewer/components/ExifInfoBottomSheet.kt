@@ -95,6 +95,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
@@ -465,13 +466,7 @@ private fun ExifInfoSheetContent(
                 }
             }
             val dimensionSubtitle = remember(metadata) {
-                if (metadata.isVideo) {
-                    metadata.colorSpaceLabel
-                } else {
-                    listOfNotNull(metadata.colorSpaceLabel, metadata.software)
-                        .joinToString(" · ")
-                        .takeIf { it.isNotEmpty() }
-                }
+                formatDimensionSubtitle(metadata)
             }
 
             Column(
@@ -498,7 +493,7 @@ private fun ExifInfoSheetContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = TextOverflow.MiddleEllipsis,
                         modifier = Modifier.weight(1f),
                     )
                     Row(
@@ -524,6 +519,13 @@ private fun ExifInfoSheetContent(
                                 text = stringResource(R.string.badge_ultra_hdr),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        if (metadata.provenance?.aiKind != null) {
+                            HeaderToneBadge(
+                                text = stringResource(R.string.badge_ai),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                         }
                         metadata.videoHdrLabel?.let { hdrLabel ->
@@ -577,6 +579,40 @@ private fun ExifInfoSheetContent(
                         )
                     }
 
+                    val provenance = metadata.provenance
+                    if (provenance != null && (provenance.aiKind != null || provenance.hasContentCredentials)) {
+                        item { shape ->
+                            val aiTitle = when (provenance.aiKind) {
+                                AiMediaKind.GENERATED -> stringResource(R.string.exif_ai_generated_title)
+                                AiMediaKind.EDITED -> stringResource(R.string.exif_ai_edited_title)
+                                null -> stringResource(R.string.exif_content_credentials_title)
+                            }
+                            val aiSubtitle = when {
+                                provenance.generatorName != null &&
+                                    provenance.hasContentCredentials &&
+                                    provenance.aiKind != null -> stringResource(
+                                    R.string.exif_ai_credit_c2pa,
+                                    provenance.generatorName,
+                                )
+                                provenance.generatorName != null -> stringResource(
+                                    R.string.exif_ai_credit,
+                                    provenance.generatorName,
+                                )
+                                provenance.hasContentCredentials && provenance.aiKind != null -> stringResource(
+                                    R.string.exif_content_credentials_label,
+                                )
+                                else -> null
+                            }
+                            CompactMetadataRowCard(
+                                shape = shape,
+                                icon = QingIcons.Sparkle,
+                                title = aiTitle,
+                                subtitle = aiSubtitle,
+                                subtitleMaxLines = 2,
+                            )
+                        }
+                    }
+
                     // No coordinates means there is nothing to say: keep the row out entirely.
                     if (metadata.coordinatesFormatted != null) {
                         item { shape ->
@@ -594,12 +630,18 @@ private fun ExifInfoSheetContent(
                     }
 
                     item { shape ->
+                        val sourceAppName = metadata.provenance?.sourceAppName?.takeIf { it.isNotBlank() }
+                        val pathTitle = if (sourceAppName != null) {
+                            stringResource(R.string.exif_path_from_app, sourceAppName)
+                        } else {
+                            stringResource(R.string.exif_path_section)
+                        }
                         CompactMetadataRowCard(
                             shape = shape,
                             icon = QingIcons.Folder,
-                            title = stringResource(R.string.exif_path_section),
-                            subtitle = metadata.storagePathText,
-                            subtitleMaxLines = 2,
+                            title = pathTitle,
+                            subtitle = formatStorageDirectory(metadata.storagePathText),
+                            subtitleMaxLines = 1,
                             copyContentDescription = stringResource(R.string.exif_copy_path),
                             onCopyClick = { onCopyPath(metadata.storagePathText) },
                         )
@@ -692,8 +734,12 @@ private fun CameraSpecsSegmentedCard(
                     cameraSpecs.forEach { spec ->
                         Surface(
                             shape = QingShapeTokens.ThumbnailChip,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(
+                                width = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                            ),
                         ) {
                             Text(
                                 text = spec,
@@ -925,4 +971,27 @@ private fun HistogramSparkline(
                 }
             },
     )
+}
+
+internal fun formatDimensionSubtitle(metadata: ExifMetadata): String? {
+    val parts = if (metadata.isVideo) {
+        listOfNotNull(
+            metadata.colorSpaceLabel?.takeIf { it.isNotBlank() },
+            metadata.aspectRatioText?.takeIf { it.isNotBlank() },
+        )
+    } else {
+        listOfNotNull(
+            metadata.colorSpaceLabel?.takeIf { it.isNotBlank() },
+            metadata.aspectRatioText?.takeIf { it.isNotBlank() },
+            metadata.software?.takeIf { it.isNotBlank() },
+        )
+    }
+    return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
+}
+
+internal fun formatStorageDirectory(storagePathText: String): String? {
+    val clean = storagePathText.trim()
+    val lastSlash = clean.lastIndexOf('/')
+    if (lastSlash <= 0) return null
+    return clean.substring(0, lastSlash).trimEnd('/').takeIf { it.isNotEmpty() }
 }

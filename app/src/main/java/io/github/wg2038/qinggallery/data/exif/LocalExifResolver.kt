@@ -19,6 +19,7 @@ import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
@@ -65,10 +66,11 @@ class LocalExifResolver(
         var videoBitrateValue: Long? = null
         var videoHdrLabel: String? = null
         var audioSpecFormatted: String? = null
+        var provenance: MediaProvenance? = null
 
         if (item.mediaType == MediaType.IMAGE) {
+            val sourceUri = item.contentUri.toUri()
             runCatching {
-                val sourceUri = item.contentUri.toUri()
                 // Without requireOriginal, MediaStore redacts GPS EXIF from the
                 // stream unless ACCESS_MEDIA_LOCATION was granted for this read.
                 val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
@@ -152,6 +154,13 @@ class LocalExifResolver(
                     }
                 }
             }
+
+            provenance = LocalProvenanceResolver.resolve(
+                context = context,
+                contentUri = sourceUri,
+                externalXmp = xmpData,
+            )
+            software = sanitizeSoftwareForProvenance(software, provenance)
 
             if (!item.isAnimatedOrGif && !isRaw) {
                 var probeBitmap: Bitmap? = null
@@ -333,6 +342,11 @@ class LocalExifResolver(
             } finally {
                 runCatching { extractor.release() }
             }
+
+            provenance = LocalProvenanceResolver.resolveSourceAppName(
+                context = context,
+                contentUri = sourceUri,
+            )?.let { MediaProvenance(sourceAppName = it) }
         }
 
         val safeLat = lat
@@ -363,6 +377,7 @@ class LocalExifResolver(
             mimeType = item.mimeType,
             dateTimeFormatted = ExifFormatter.formatDateTime(item.effectiveDateMillis),
             resolutionText = resolutionText,
+            aspectRatioText = ExifFormatter.formatAspectRatio(exifWidth, exifHeight),
             megapixelsText = ExifFormatter.formatMegapixels(exifWidth, exifHeight),
             fileSizeFormatted = ExifFormatter.formatFileSize(item.sizeBytes),
             cameraName = ExifFormatter.formatCameraName(make, model),
@@ -400,7 +415,24 @@ class LocalExifResolver(
             videoBitrateFormatted = ExifFormatter.formatBitrate(videoBitrateValue),
             videoHdrLabel = videoHdrLabel,
             audioSpecFormatted = audioSpecFormatted,
+            provenance = provenance,
         )
+    }
+
+    internal companion object {
+        internal fun sanitizeSoftwareForProvenance(
+            software: String?,
+            @Suppress("UNUSED_PARAMETER") provenance: MediaProvenance? = null,
+        ): String? {
+            val clean = software?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (clean.equals("Picasa", ignoreCase = true)) return null
+            if (clean.equals("Android", ignoreCase = true) ||
+                clean.startsWith("Android ", ignoreCase = true)
+            ) {
+                return null
+            }
+            return clean
+        }
     }
 
     private fun computeHistogram(bitmap: Bitmap, bins: Int = 64): ImageHistogram {
