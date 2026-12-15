@@ -223,6 +223,9 @@ class ExifFormatterTest {
         assertNull(ExifFormatter.parseIso6709Location(""))
         assertNull(ExifFormatter.parseIso6709Location("not-a-location"))
         assertNull(ExifFormatter.parseIso6709Location("23.0274+113.9470"))
+        assertNull(ExifFormatter.parseIso6709Location("prefix +23.0274+113.9470/"))
+        assertNull(ExifFormatter.parseIso6709Location("+95.0+113.9470/"))
+        assertNull(ExifFormatter.parseIso6709Location("+0.0-0.0/"))
     }
 
     @Test

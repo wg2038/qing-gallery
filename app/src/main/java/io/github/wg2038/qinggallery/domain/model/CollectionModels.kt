@@ -56,6 +56,8 @@ data class AlbumBucket(
     val latestDateMillis: Long,
     val isPinned: Boolean,
     val isHidden: Boolean,
+    /** MediaStore DATE_MODIFIED of the cover item, so cover cache keys match grid tiles. */
+    val coverDateModifiedSeconds: Long = 0L,
 )
 
 /**
@@ -80,5 +82,4 @@ data class UserGallerySettings(
     val hiddenBucketIds: Set<Long> = emptySet(),
     val trashRetentionDays: Int = 30,
     val stripExifOnShare: Boolean = true,
-    val pendingExpiredTrashCount: Int = 0,
 )

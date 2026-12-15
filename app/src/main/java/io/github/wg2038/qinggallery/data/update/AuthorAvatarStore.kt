@@ -174,7 +174,7 @@ class AuthorAvatarStore internal constructor(
                 } catch (_: Throwable) {
                     return@withContext null
                 }
-                if (!parsed.protocol.equals("https", ignoreCase = true)) {
+                if (runCatching { validateAllowedHttpsUrl(parsed) }.isFailure) {
                     return@withContext null
                 }
 
@@ -198,11 +198,9 @@ class AuthorAvatarStore internal constructor(
                     if (status in REDIRECT_CODES) {
                         val location = connection.getHeaderField("Location")?.takeIf { it.isNotBlank() }
                             ?: return@withContext null
-                        val nextUrl = URL(parsed, location)
-                        if (!nextUrl.protocol.equals("https", ignoreCase = true)) {
-                            return@withContext null
-                        }
-                        currentUrl = nextUrl.toString()
+                        currentUrl = runCatching {
+                            resolveHttpsRedirect(currentUrl, location)
+                        }.getOrNull() ?: return@withContext null
                         redirects++
                         continue
                     }

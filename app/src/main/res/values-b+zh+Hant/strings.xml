@@ -197,6 +197,8 @@
     <string name="security_pin_create_title">設定隱私密碼</string>
     <string name="security_pin_confirm_title">再次確認密碼</string>
     <string name="security_pin_error_mismatch">兩次輸入的密碼不一致</string>
+    <string name="settings_auth_title">驗證身分</string>
+    <string name="settings_auth_subtitle">輸入 PIN 或使用生物辨識驗證以變更隱私設定</string>
 
     <string name="settings_app_lock">應用程式鎖</string>
     <string name="settings_biometric_unlock">生物辨識解鎖</string>

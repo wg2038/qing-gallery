@@ -155,6 +155,7 @@ class MediaRepositoryImpl(
                         latestDateMillis = row.latestDateMillis,
                         isPinned = false,
                         isHidden = false,
+                        coverDateModifiedSeconds = row.coverDateModifiedSeconds,
                     )
                 }
             }

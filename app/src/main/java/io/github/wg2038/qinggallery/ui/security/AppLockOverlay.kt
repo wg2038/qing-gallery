@@ -42,9 +42,11 @@ import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Delay after the last digit so the filled dots finish their spring before verification starts. */
 private const val PIN_AUTO_SUBMIT_DELAY_MS = 100L
@@ -65,8 +67,17 @@ fun AppLockOverlay(
     val isDarkTheme = LocalQingIsDarkTheme.current
     val activity = context.findHostActivity() as? FragmentActivity
     val coroutineScope = rememberCoroutineScope()
-    val canBiometric = remember(biometricEnabled, context) {
-        biometricEnabled && BiometricAuthHelper.canUseBiometric(context)
+    // Biometric capability queries the platform over Binder; probe it off the
+    // main thread instead of blocking the composition that draws the lock shield.
+    var canBiometric by remember(biometricEnabled, context) { mutableStateOf(false) }
+    LaunchedEffect(biometricEnabled, context) {
+        canBiometric = if (!biometricEnabled) {
+            false
+        } else {
+            withContext(Dispatchers.IO) {
+                BiometricAuthHelper.canUseBiometric(context)
+            }
+        }
     }
 
     var pin by remember { mutableStateOf("") }

@@ -7,6 +7,8 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
+import io.github.wg2038.qinggallery.domain.model.PinAttemptState
+import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -15,6 +17,7 @@ import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -40,6 +43,15 @@ class SettingsViewModel(
         appLanguage = initialAppLanguage,
     ),
 ) {
+
+    /** Persisted PIN throttle state, shared with [PinVerifyDialog] so lockouts are never reset. */
+    val pinAttemptState: Flow<PinAttemptState> = securityStore.pinAttemptState
+
+    suspend fun verifySensitiveActionPin(pin: String): PinVerificationResult =
+        securityStore.verifyPin(pin)
+
+    suspend fun reanchorPinLockout(): PinAttemptState =
+        securityStore.reanchorLockoutIfFromPreviousBoot()
 
     private var hiddenAlbumsJob: Job? = null
     private val themeWriteMutex = Mutex()
@@ -187,26 +199,57 @@ class SettingsViewModel(
             }
 
             is SettingsIntent.AppLockChanged -> {
-                if (intent.enabled && !currentState.privacySettings.hasPin) {
-                    setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = true) }
-                } else {
-                    viewModelScope.launch {
-                        if (intent.enabled) {
-                            securityStore.setAppLockEnabled(true)
-                        } else {
-                            securityStore.disableAppLockAndClearPin()
-                            setState { copy(pendingEnableAppLockAfterPin = false) }
+                when {
+                    intent.enabled && !currentState.privacySettings.hasPin -> {
+                        setState { copy(showPinSetupDialog = true, pendingEnableAppLockAfterPin = true) }
+                    }
+
+                    !intent.enabled && currentState.privacySettings.hasPin -> {
+                        // Disabling App Lock wipes the PIN credential: require re-authentication.
+                        setState { copy(pendingAuthAction = SettingsAuthAction.DisableAppLock) }
+                    }
+
+                    else -> {
+                        viewModelScope.launch {
+                            if (intent.enabled) {
+                                securityStore.setAppLockEnabled(true)
+                            } else {
+                                securityStore.disableAppLockAndClearPin()
+                                setState { copy(pendingEnableAppLockAfterPin = false) }
+                            }
                         }
                     }
                 }
             }
 
             is SettingsIntent.BiometricChanged -> {
-                viewModelScope.launch { securityStore.setBiometricEnabled(intent.enabled) }
+                if (!intent.enabled && currentState.privacySettings.hasPin) {
+                    setState { copy(pendingAuthAction = SettingsAuthAction.DisableBiometric) }
+                } else {
+                    viewModelScope.launch { securityStore.setBiometricEnabled(intent.enabled) }
+                }
             }
 
             is SettingsIntent.AppLockTimeoutSelected -> {
-                viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
+                if (currentState.privacySettings.appLockEnabled &&
+                    intent.timeout != currentState.privacySettings.appLockTimeout
+                ) {
+                    setState {
+                        copy(pendingAuthAction = SettingsAuthAction.ChangeLockTimeout(intent.timeout))
+                    }
+                } else {
+                    viewModelScope.launch { securityStore.setAppLockTimeout(intent.timeout) }
+                }
+            }
+
+            SettingsIntent.AuthVerified -> {
+                val action = currentState.pendingAuthAction ?: return
+                setState { copy(pendingAuthAction = null) }
+                viewModelScope.launch { applyProtectedAction(action) }
+            }
+
+            SettingsIntent.DismissAuthPrompt -> {
+                setState { copy(pendingAuthAction = null) }
             }
 
             SettingsIntent.ClosePinSetupDialog -> {
@@ -232,6 +275,23 @@ class SettingsViewModel(
                 setState { copy(showHiddenSheet = true) }
             }
             SettingsIntent.CloseHiddenSheet -> setState { copy(showHiddenSheet = false) }
+        }
+    }
+
+    private suspend fun applyProtectedAction(action: SettingsAuthAction) {
+        when (action) {
+            SettingsAuthAction.DisableAppLock -> {
+                securityStore.disableAppLockAndClearPin()
+                setState { copy(pendingEnableAppLockAfterPin = false) }
+            }
+
+            SettingsAuthAction.DisableBiometric -> {
+                securityStore.setBiometricEnabled(false)
+            }
+
+            is SettingsAuthAction.ChangeLockTimeout -> {
+                securityStore.setAppLockTimeout(action.timeout)
+            }
         }
     }
 

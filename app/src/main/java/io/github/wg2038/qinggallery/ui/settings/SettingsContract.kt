@@ -10,6 +10,16 @@ import io.github.wg2038.qinggallery.domain.model.AppLockTimeout
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 
+/**
+ * Sensitive privacy settings changes that must be re-authenticated with the PIN or biometrics
+ * before they are applied.
+ */
+sealed interface SettingsAuthAction {
+    data object DisableAppLock : SettingsAuthAction
+    data object DisableBiometric : SettingsAuthAction
+    data class ChangeLockTimeout(val timeout: AppLockTimeout) : SettingsAuthAction
+}
+
 data class SettingsUiState(
     val settings: UserGallerySettings = UserGallerySettings(),
     val privacySettings: PrivacySettings = PrivacySettings(),
@@ -24,6 +34,7 @@ data class SettingsUiState(
     val showHiddenSheet: Boolean = false,
     val showPinSetupDialog: Boolean = false,
     val pendingEnableAppLockAfterPin: Boolean = false,
+    val pendingAuthAction: SettingsAuthAction? = null,
 ) : UiState
 
 sealed interface SettingsIntent : UiIntent {
@@ -43,6 +54,8 @@ sealed interface SettingsIntent : UiIntent {
     data class AppLockTimeoutSelected(val timeout: AppLockTimeout) : SettingsIntent
     data object ClosePinSetupDialog : SettingsIntent
     data class SavePin(val pin: String) : SettingsIntent
+    data object AuthVerified : SettingsIntent
+    data object DismissAuthPrompt : SettingsIntent
     data class UnhideBucket(val bucketId: Long) : SettingsIntent
     data object OpenHiddenSheet : SettingsIntent
     data object CloseHiddenSheet : SettingsIntent

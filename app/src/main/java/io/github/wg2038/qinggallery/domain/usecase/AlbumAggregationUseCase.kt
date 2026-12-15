@@ -74,6 +74,7 @@ class AlbumAggregationUseCase {
                     latestDateMillis = latest.effectiveDateMillis,
                     isPinned = bucketId in pinnedBucketIds,
                     isHidden = bucketId in hiddenBucketIds,
+                    coverDateModifiedSeconds = latest.dateModifiedSeconds,
                 )
             }
 

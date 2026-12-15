@@ -170,7 +170,7 @@ fun AlbumBucketCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
-                model = remember(context, album.bucketId, album.coverUri, album.latestDateMillis) {
+                model = remember(context, album.bucketId, album.coverUri, album.coverDateModifiedSeconds) {
                     val targetPx = ALBUM_COVER_TARGET_PX
                     // Covers are plain MediaStore items: route them through the shared thumbnail
                     // fetcher (system thumbnail + bounded IO lane + thumbnail disk cache) instead of
@@ -185,7 +185,7 @@ fun AlbumBucketCard(
                             } else {
                                 MediaType.IMAGE
                             },
-                            dateModifiedSeconds = album.latestDateMillis / 1_000L,
+                            dateModifiedSeconds = album.coverDateModifiedSeconds,
                             targetPx = targetPx,
                         )
                     }

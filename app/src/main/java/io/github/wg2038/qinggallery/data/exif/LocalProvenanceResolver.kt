@@ -81,9 +81,13 @@ object LocalProvenanceResolver {
         C2paTrustStore.ensureLoaded(context)
         val sourceAppName = resolveSourceAppName(context, contentUri)
         val externalXmpProvenance = parseXmpProvenance(externalXmp)
+        val resolver = context.contentResolver
+        val assetStreamProvider: () -> InputStream? = {
+            runCatching { resolver.openInputStream(contentUri) }.getOrNull()
+        }
         val containerProvenance = try {
-            context.contentResolver.openInputStream(contentUri)?.use { stream ->
-                scanContainer(stream, externalXmp = externalXmp)
+            resolver.openInputStream(contentUri)?.use { stream ->
+                scanContainer(stream, externalXmp = externalXmp, assetStreamProvider = assetStreamProvider)
             } ?: ContainerProvenance()
         } catch (ce: CancellationException) {
             throw ce
@@ -220,6 +224,7 @@ object LocalProvenanceResolver {
     internal fun scanContainer(
         stream: InputStream,
         externalXmp: String? = null,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): ContainerProvenance {
         return try {
             val buffered = if (stream is BufferedInputStream) {
@@ -235,14 +240,16 @@ object LocalProvenanceResolver {
             when {
                 headerLen >= 2 &&
                     header[0] == 0xFF.toByte() &&
-                    header[1] == 0xD8.toByte() -> scanJpeg(buffered, externalXmp)
+                    header[1] == 0xD8.toByte() -> scanJpeg(buffered, externalXmp, assetStreamProvider)
                 headerLen >= PNG_SIGNATURE.size &&
-                    matchesPrefix(header, PNG_SIGNATURE) -> scanPng(buffered, externalXmp)
+                    matchesPrefix(header, PNG_SIGNATURE) -> scanPng(buffered, externalXmp, assetStreamProvider)
                 headerLen == 12 &&
                     String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-                    String(header, 8, 4, Charsets.US_ASCII) == "WEBP" -> scanWebp(buffered, externalXmp)
+                    String(header, 8, 4, Charsets.US_ASCII) == "WEBP" ->
+                    scanWebp(buffered, externalXmp, assetStreamProvider)
                 headerLen == 12 &&
-                    String(header, 4, 4, Charsets.US_ASCII) == "ftyp" -> scanIsoBmff(buffered, externalXmp)
+                    String(header, 4, 4, Charsets.US_ASCII) == "ftyp" ->
+                    scanIsoBmff(buffered, externalXmp, assetStreamProvider)
                 else -> ContainerProvenance()
             }
         } catch (ce: CancellationException) {
@@ -255,6 +262,7 @@ object LocalProvenanceResolver {
     private fun scanJpeg(
         input: InputStream,
         externalXmp: String?,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): ContainerProvenance {
         if (input.read() != 0xFF || input.read() != 0xD8) {
             return ContainerProvenance()
@@ -342,7 +350,7 @@ object LocalProvenanceResolver {
         }
 
         if (c2paInstance != NO_JPEG_XT_INSTANCE) {
-            c2pa = parseC2paPayload(c2paManifest.toByteArray())
+            c2pa = parseC2paPayload(c2paManifest.toByteArray(), assetStreamProvider)
         }
 
         return ContainerProvenance(
@@ -361,6 +369,7 @@ object LocalProvenanceResolver {
     private fun scanPng(
         input: InputStream,
         externalXmp: String?,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): ContainerProvenance {
         val signature = ByteArray(PNG_SIGNATURE.size)
         if (!readFully(input, signature) || !signature.contentEquals(PNG_SIGNATURE)) {
@@ -400,7 +409,7 @@ object LocalProvenanceResolver {
 
                 when (chunkType) {
                     "caBX" -> {
-                        c2pa = mergeC2pa(c2pa, parseC2paPayload(payload))
+                        c2pa = mergeC2pa(c2pa, parseC2paPayload(payload, assetStreamProvider))
                     }
                     "tEXt", "iTXt" -> {
                         val (keyword, text) = if (chunkType == "tEXt") {
@@ -445,6 +454,7 @@ object LocalProvenanceResolver {
     private fun scanWebp(
         input: InputStream,
         externalXmp: String?,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): ContainerProvenance {
         val header = ByteArray(12)
         if (!readFully(input, header) ||
@@ -489,7 +499,7 @@ object LocalProvenanceResolver {
                 if (padding > 0L && !skipExactly(input, padding)) break
 
                 if (isC2pa) {
-                    c2pa = mergeC2pa(c2pa, parseC2paPayload(payload))
+                    c2pa = mergeC2pa(c2pa, parseC2paPayload(payload, assetStreamProvider))
                 } else {
                     val xmpText = decodeUtf8TrimNulls(payload, 0, payload.size)
                     xmp = mergeXmp(xmp, parseXmpProvenance(xmpText))
@@ -518,6 +528,7 @@ object LocalProvenanceResolver {
     private fun scanIsoBmff(
         input: InputStream,
         externalXmp: String?,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): ContainerProvenance {
         val shouldParseEmbeddedXmp = externalXmp.isNullOrBlank()
         var readBudget = MAX_METADATA_SCAN_BYTES.toLong()
@@ -564,7 +575,7 @@ object LocalProvenanceResolver {
                 readBudget -= payload.size
 
                 if (payload.isNotEmpty()) {
-                    val parsed = analyzeIsoBmffBlob(payload, shouldParseEmbeddedXmp)
+                    val parsed = analyzeIsoBmffBlob(payload, shouldParseEmbeddedXmp, assetStreamProvider)
                     c2pa = mergeC2pa(c2pa, parsed.c2pa)
                     xmp = mergeXmp(xmp, parsed.xmp)
                     if (toolAiKind == null) toolAiKind = parsed.toolAiKind
@@ -595,6 +606,7 @@ object LocalProvenanceResolver {
     private fun analyzeIsoBmffBlob(
         blob: ByteArray,
         shouldParseEmbeddedXmp: Boolean,
+        assetStreamProvider: (() -> InputStream?)? = null,
     ): IsoBmffMetadata {
         var c2pa = C2paProvenance()
         var xmp = XmpProvenance()
@@ -602,7 +614,7 @@ object LocalProvenanceResolver {
         var toolGenerator: String? = null
 
         if (looksLikeC2paBlob(blob)) {
-            c2pa = parseC2paPayload(blob)
+            c2pa = parseC2paPayload(blob, assetStreamProvider)
         }
         if (shouldParseEmbeddedXmp) {
             extractEmbeddedXmpXml(blob)?.let { xmp = parseXmpProvenance(it) }
@@ -684,11 +696,18 @@ object LocalProvenanceResolver {
             .takeIf { it.isNotEmpty() }
     }
 
-    internal fun parseC2paPayload(payload: ByteArray): C2paProvenance {
+    internal fun parseC2paPayload(
+        payload: ByteArray,
+        assetStreamProvider: (() -> InputStream?)? = null,
+    ): C2paProvenance {
         if (payload.isEmpty()) return C2paProvenance(hasContentCredentials = true)
         val text = String(payload, Charsets.UTF_8)
         val aiKind = classifyDigitalSourceType(text)
-        val verification = C2paVerifier.verify(payload, C2paTrustStore.anchors())
+        val verification = C2paVerifier.verify(
+            manifest = payload,
+            anchors = C2paTrustStore.anchors(),
+            assetSource = assetStreamProvider,
+        )
         val generator = extractC2paClaimGenerator(payload, text)
             ?: verification.signerBrandName
 
@@ -1010,13 +1029,19 @@ object LocalProvenanceResolver {
         ((payload[2].toInt() and 0xFF) shl 8) or (payload[3].toInt() and 0xFF)
 
     private fun mergeC2pa(first: C2paProvenance, second: C2paProvenance): C2paProvenance {
-        val trust = maxOf(first.trust, second.trust)
+        // Keep signer, generator and AI classification from the same (strongest) manifest: mixing
+        // fields across manifests of different trust levels would attribute an untrusted
+        // generator to a trusted signer.
+        val firstIsPrimary = first.trust.ordinal >= second.trust.ordinal
+        val primary = if (firstIsPrimary) first else second
+        val secondary = if (firstIsPrimary) second else first
+        val sameTrust = primary.trust == secondary.trust
         return C2paProvenance(
             hasContentCredentials = first.hasContentCredentials || second.hasContentCredentials,
-            aiKind = first.aiKind ?: second.aiKind,
-            generatorName = first.generatorName ?: second.generatorName,
-            signerName = first.signerName ?: second.signerName,
-            trust = trust,
+            aiKind = primary.aiKind ?: if (sameTrust) secondary.aiKind else null,
+            generatorName = primary.generatorName ?: if (sameTrust) secondary.generatorName else null,
+            signerName = primary.signerName ?: if (sameTrust) secondary.signerName else null,
+            trust = primary.trust,
         )
     }
 

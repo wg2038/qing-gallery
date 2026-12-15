@@ -140,6 +140,23 @@ object ExifStripper {
         stripMetadata: Boolean,
         dispatchers: DispatcherProvider,
     ): Uri? = withContext(dispatchers.io) {
+        try {
+            createShareUriInternal(context, item, stripMetadata, dispatchers)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: OutOfMemoryError) {
+            // Huge images can exhaust the heap while decoding/re-encoding; fail the
+            // share item cleanly instead of crashing the whole process.
+            null
+        }
+    }
+
+    private suspend fun createShareUriInternal(
+        context: Context,
+        item: MediaItem,
+        stripMetadata: Boolean,
+        dispatchers: DispatcherProvider,
+    ): Uri? = withContext(dispatchers.io) {
         val sourceUri = item.contentUri.toUri()
         if (!stripMetadata) {
             return@withContext sourceUri

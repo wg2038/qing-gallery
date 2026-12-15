@@ -1,9 +1,6 @@
 package io.github.wg2038.qinggallery.data.worker
 
-import android.content.ContentResolver
 import android.content.Context
-import android.net.Uri
-import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -41,7 +38,6 @@ class TrashCleanupWorker(
         val container = app.container
         val retentionDays = container.preferencesRepository.trashRetentionDays.first()
         if (retentionDays <= 0) {
-            container.preferencesRepository.setPendingExpiredTrashCount(0)
             return@withLock Result.success()
         }
 
@@ -53,12 +49,10 @@ class TrashCleanupWorker(
             nowMillis = System.currentTimeMillis(),
         )
         if (expired.isEmpty()) {
-            container.preferencesRepository.setPendingExpiredTrashCount(0)
             return@withLock Result.success()
         }
 
         val deletedIds = mutableListOf<Long>()
-        var pendingExternalCount = 0
         val resolver = applicationContext.contentResolver
         for (item in expired) {
             if (isStopped) break
@@ -67,49 +61,26 @@ class TrashCleanupWorker(
                 // Expired items are trashed by definition: the plain delete
                 // would match 0 rows. MATCH_ONLY restricts the delete to
                 // still-trashed rows, so an item restored externally since
-                // the last sync is never permanently deleted.
+                // the last sync is never permanently deleted. Items this app
+                // does not own require the system delete prompt, so leave
+                // them for MediaStore's own trash retention.
                 val affected = resolver.delete(itemUri, SystemMediaRequests.matchTrashedOnlyArgs())
                 if (affected > 0) {
                     deletedIds.add(item.id)
-                } else if (isStillTrashedInMediaStore(resolver, itemUri)) {
-                    pendingExternalCount++
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SecurityException) {
-                pendingExternalCount++
+                // Non-owned row: needs user confirmation; leave it in place.
             } catch (_: Exception) {
-                if (isStillTrashedInMediaStore(resolver, itemUri)) {
-                    pendingExternalCount++
-                }
+                // Transient provider failure; the next daily pass retries.
             }
         }
 
         if (deletedIds.isNotEmpty()) {
             container.mediaRepository.removeDeletedIds(deletedIds)
         }
-        if (!isStopped) {
-            container.preferencesRepository.setPendingExpiredTrashCount(pendingExternalCount)
-        }
         Result.success()
-    }
-
-    private fun isStillTrashedInMediaStore(
-        resolver: ContentResolver,
-        itemUri: Uri,
-    ): Boolean = try {
-        resolver.query(
-            itemUri,
-            arrayOf(MediaStore.MediaColumns._ID),
-            SystemMediaRequests.matchTrashedOnlyArgs(),
-            null,
-        )?.use { cursor ->
-            cursor.moveToFirst()
-        } ?: false
-    } catch (_: SecurityException) {
-        true
-    } catch (_: Exception) {
-        false
     }
 
     companion object {

@@ -197,6 +197,8 @@
     <string name="security_pin_create_title">设置隐私密码</string>
     <string name="security_pin_confirm_title">再次确认密码</string>
     <string name="security_pin_error_mismatch">两次输入的密码不一致</string>
+    <string name="settings_auth_title">验证身份</string>
+    <string name="settings_auth_subtitle">输入 PIN 或使用生物识别验证以更改隐私设置</string>
 
     <string name="settings_app_lock">应用锁</string>
     <string name="settings_biometric_unlock">生物识别解锁</string>

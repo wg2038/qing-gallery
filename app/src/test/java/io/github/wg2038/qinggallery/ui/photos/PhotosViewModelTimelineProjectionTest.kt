@@ -81,7 +81,6 @@ class PhotosViewModelTimelineProjectionTest {
         override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
         override suspend fun setTrashRetentionDays(days: Int) {}
         override suspend fun setStripExifOnShare(strip: Boolean) {}
-        override suspend fun setPendingExpiredTrashCount(count: Int) {}
     }
 
     private fun testDispatchers() = object : DispatcherProvider {

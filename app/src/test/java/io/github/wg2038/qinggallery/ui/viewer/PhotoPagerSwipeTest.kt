@@ -142,7 +142,6 @@ class PhotoPagerSwipeTest {
             override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
             override suspend fun setTrashRetentionDays(days: Int) {}
             override suspend fun setStripExifOnShare(strip: Boolean) {}
-            override suspend fun setPendingExpiredTrashCount(count: Int) {}
         }
         return MediaViewerViewModel(
             initialMediaId = items.first().id,

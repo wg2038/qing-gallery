@@ -28,6 +28,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeMode
 import io.github.wg2038.qinggallery.ui.collections.HiddenFoldersSheet
 import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
+import io.github.wg2038.qinggallery.ui.security.PinVerifyDialog
 
 private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
 
@@ -218,6 +219,17 @@ fun SettingsScreen(
         PinSetupDialog(
             onPinConfirmed = { pin -> viewModel.onIntent(SettingsIntent.SavePin(pin)) },
             onDismiss = { viewModel.onIntent(SettingsIntent.ClosePinSetupDialog) },
+        )
+    }
+
+    if (state.pendingAuthAction != null) {
+        PinVerifyDialog(
+            biometricEnabled = state.privacySettings.biometricEnabled && state.canUseBiometric,
+            pinAttemptState = viewModel.pinAttemptState,
+            onVerifyPin = { pin -> viewModel.verifySensitiveActionPin(pin) },
+            onReanchorLockout = { viewModel.reanchorPinLockout() },
+            onVerified = { viewModel.onIntent(SettingsIntent.AuthVerified) },
+            onDismiss = { viewModel.onIntent(SettingsIntent.DismissAuthPrompt) },
         )
     }
 }

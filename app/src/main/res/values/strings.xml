@@ -213,6 +213,8 @@
     <string name="security_pin_create_title">Create privacy PIN</string>
     <string name="security_pin_confirm_title">Confirm privacy PIN</string>
     <string name="security_pin_error_mismatch">PINs do not match</string>
+    <string name="settings_auth_title">Verify your identity</string>
+    <string name="settings_auth_subtitle">Enter your PIN or verify with biometrics to change privacy settings</string>
 
     <string name="settings_app_lock">App lock</string>
     <string name="settings_biometric_unlock">Biometric unlock</string>

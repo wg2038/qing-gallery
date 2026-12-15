@@ -146,6 +146,7 @@ data class AlbumBucketAggregateRow(
     val itemCount: Int,
     val coverUri: String?,
     val latestDateMillis: Long,
+    val coverDateModifiedSeconds: Long = 0L,
 )
 
 /**

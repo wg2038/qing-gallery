@@ -110,7 +110,6 @@ class PreferencesRepositoryImpl internal constructor(
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
             stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: true,
-            pendingExpiredTrashCount = prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] ?: 0,
         )
     }
 
@@ -181,12 +180,6 @@ class PreferencesRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setPendingExpiredTrashCount(count: Int) {
-        dataStore.edit { prefs ->
-            prefs[KEY_PENDING_EXPIRED_TRASH_COUNT] = count.coerceAtLeast(0)
-        }
-    }
-
     private suspend fun updateIdSet(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
@@ -213,7 +206,6 @@ class PreferencesRepositoryImpl internal constructor(
         val KEY_PINNED_BUCKETS = stringSetPreferencesKey("pinned_bucket_ids")
         val KEY_TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
-        val KEY_PENDING_EXPIRED_TRASH_COUNT = intPreferencesKey("pending_expired_trash_count")
         val KEY_PALETTE_DEFAULT_MIGRATED = booleanPreferencesKey("theme_palette_default_migrated")
     }
 }

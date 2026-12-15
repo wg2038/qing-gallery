@@ -449,15 +449,18 @@ object ExifFormatter {
     }
 
     fun parseIso6709Location(raw: String?): Triple<Double, Double, Double?>? {
-        if (raw.isNullOrBlank()) return null
-        val match = ISO6709_REGEX.find(raw) ?: return null
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val match = ISO6709_REGEX.matchEntire(trimmed) ?: return null
         val lat = match.groupValues.getOrNull(1)?.toDoubleOrNull() ?: return null
         val lon = match.groupValues.getOrNull(2)?.toDoubleOrNull() ?: return null
         val altitude = match.groupValues.getOrNull(3)?.toDoubleOrNull()
-        return Triple(lat, lon, altitude)
+        if (!lat.isFinite() || !lon.isFinite()) return null
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        if (abs(lat) < 1e-6 && abs(lon) < 1e-6) return null
+        return Triple(lat, lon, altitude?.takeIf { it.isFinite() })
     }
 
-    private val ISO6709_REGEX = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?""")
+    private val ISO6709_REGEX = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)(?:([+-]\d+(?:\.\d+)?))?/?""")
 
     private const val ASPECT_RATIO_TOLERANCE = 0.025
 

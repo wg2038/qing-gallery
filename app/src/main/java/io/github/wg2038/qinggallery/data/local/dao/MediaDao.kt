@@ -165,7 +165,8 @@ interface MediaDao {
         SELECT bucketId, bucketName, relativePath,
                COUNT(*) AS itemCount,
                contentUri AS coverUri,
-               MAX(effectiveDateMillis) AS latestDateMillis
+               MAX(effectiveDateMillis) AS latestDateMillis,
+               dateModifiedSeconds AS coverDateModifiedSeconds
         FROM media_items
         WHERE isTrashed = 0
         GROUP BY bucketId

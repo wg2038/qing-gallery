@@ -147,7 +147,9 @@ class LocalExifResolver(
                     }
 
                     exif.latLong?.let { coords ->
-                        if (coords.size >= 2) {
+                        if (coords.size >= 2 &&
+                            LocationNormalizer.isValidCoordinate(coords[0], coords[1])
+                        ) {
                             lat = coords[0]
                             lon = coords[1]
                         }

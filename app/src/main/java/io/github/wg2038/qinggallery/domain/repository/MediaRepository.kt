@@ -166,5 +166,4 @@ interface PreferencesRepository {
     suspend fun setVideoAutoPlay(autoPlay: Boolean)
     suspend fun setTrashRetentionDays(days: Int)
     suspend fun setStripExifOnShare(strip: Boolean)
-    suspend fun setPendingExpiredTrashCount(count: Int)
 }

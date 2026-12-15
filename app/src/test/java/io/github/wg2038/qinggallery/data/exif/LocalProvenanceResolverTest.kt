@@ -854,7 +854,7 @@ class LocalProvenanceResolverTest {
         val anchors = C2paTrustStore.anchors()
         assertTrue("expected bundled C2PA anchors", anchors.size > 20)
 
-        val result = C2paVerifier.verify(manifestBytes(), anchors)
+        val result = C2paVerifier.verify(manifestBytes(), anchors, nowMillis = FIXTURE_NOW_MILLIS)
         assertEquals(ProvenanceTrust.TRUSTED, result.trust)
         assertEquals("OpenAI OpCo, LLC", result.signerName)
         assertEquals("OpenAI", result.signerBrandName)
@@ -862,9 +862,25 @@ class LocalProvenanceResolverTest {
 
     @Test
     fun `valid signature without a trust anchor is signed but untrusted`() {
-        val result = C2paVerifier.verify(manifestBytes(), emptyList())
+        val result = C2paVerifier.verify(
+            manifestBytes(),
+            emptyList(),
+            nowMillis = FIXTURE_NOW_MILLIS,
+        )
         assertEquals(ProvenanceTrust.SIGNED, result.trust)
         assertEquals("OpenAI OpCo, LLC", result.signerName)
+    }
+
+    @Test
+    fun `expired signing certificate is not reported as trusted`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val expiredNow = FIXTURE_NOW_MILLIS + 730L * 24L * 60L * 60L * 1000L
+        val result = C2paVerifier.verify(
+            manifestBytes(),
+            C2paTrustStore.anchors(),
+            nowMillis = expiredNow,
+        )
+        assertEquals(ProvenanceTrust.SIGNED, result.trust)
     }
 
     @Test
@@ -873,7 +889,24 @@ class LocalProvenanceResolverTest {
         // The claim lives at a fixed offset inside this fixture; flip one payload byte.
         tampered[3400] = (tampered[3400].toInt() xor 0x01).toByte()
 
-        val result = C2paVerifier.verify(tampered, C2paTrustStore.anchors())
+        val result = C2paVerifier.verify(
+            tampered,
+            C2paTrustStore.anchors(),
+            nowMillis = FIXTURE_NOW_MILLIS,
+        )
+        assertEquals(ProvenanceTrust.INVALID, result.trust)
+        assertNull(result.signerName)
+    }
+
+    @Test
+    fun `manifest transplanted onto a different asset fails hard binding`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val result = C2paVerifier.verify(
+            manifest = manifestBytes(),
+            anchors = C2paTrustStore.anchors(),
+            nowMillis = FIXTURE_NOW_MILLIS,
+            assetSource = { ByteArrayInputStream(ByteArray(128) { 0x42 }) },
+        )
         assertEquals(ProvenanceTrust.INVALID, result.trust)
         assertNull(result.signerName)
     }
@@ -1127,6 +1160,11 @@ class LocalProvenanceResolverTest {
         out.write(0xFF)
         out.write(0xD9)
         return out.toByteArray()
+    }
+
+    private companion object {
+        /** Fixed validation clock inside the fixture certificates' validity window. */
+        const val FIXTURE_NOW_MILLIS = 1_797_292_800_000L
     }
 
     private fun manifestBytes(): ByteArray =
