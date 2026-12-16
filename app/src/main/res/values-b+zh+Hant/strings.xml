@@ -75,7 +75,7 @@
     <string name="exif_ai_signature_invalid">簽名校驗失敗</string>
     <string name="exif_ai_trust_verified">簽名已通過 C2PA 信任清單校驗</string>
     <string name="exif_ai_trust_untrusted">簽名有效，簽發者不在 C2PA 信任清單內</string>
-    <string name="licenses_desc_c2pa_trust_list">用於離線校驗 Content Credentials 的 C2PA 信任清單快照（c2pa-org/conformance-public）。© C2PA 貢獻者。</string>
+    <string name="licenses_desc_c2pa_trust_list">離線 C2PA 信任清單校驗</string>
     <string name="exif_copy_info">複製資訊</string>
     <string name="exif_copy_path">複製路徑</string>
     <string name="exif_set_wallpaper">設為桌布</string>

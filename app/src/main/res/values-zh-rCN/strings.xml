@@ -75,7 +75,7 @@
     <string name="exif_ai_signature_invalid">签名校验失败</string>
     <string name="exif_ai_trust_verified">签名已通过 C2PA 信任列表校验</string>
     <string name="exif_ai_trust_untrusted">签名有效，签发者不在 C2PA 信任列表内</string>
-    <string name="licenses_desc_c2pa_trust_list">用于离线校验 Content Credentials 的 C2PA 信任列表快照（c2pa-org/conformance-public）。© C2PA 贡献者。</string>
+    <string name="licenses_desc_c2pa_trust_list">离线 C2PA 信任列表校验</string>
     <string name="exif_copy_info">复制信息</string>
     <string name="exif_copy_path">复制路径</string>
     <string name="exif_set_wallpaper">设为壁纸</string>

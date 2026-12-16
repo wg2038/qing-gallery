@@ -80,7 +80,7 @@
     <string name="exif_ai_signature_invalid">signature check failed</string>
     <string name="exif_ai_trust_verified">Signature verified against the C2PA trust list</string>
     <string name="exif_ai_trust_untrusted">Signature valid, issuer not on the C2PA trust list</string>
-    <string name="licenses_desc_c2pa_trust_list">Bundled snapshot of the C2PA trust list (c2pa-org/conformance-public) used to validate Content Credentials offline. © C2PA contributors.</string>
+    <string name="licenses_desc_c2pa_trust_list">Offline C2PA trust-list validation</string>
     <string name="exif_copy_info">Copy details</string>
     <string name="exif_copy_path">Copy path</string>
     <string name="exif_set_wallpaper">Set wallpaper</string>
