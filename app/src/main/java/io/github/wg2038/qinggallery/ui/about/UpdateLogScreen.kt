@@ -39,6 +39,8 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.ui.settings.edgeToEdgeListPadding
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /**
  * Vertical M3E release changelog and live GitHub Commits timeline screen with local cache fallback.
@@ -141,7 +143,7 @@ fun UpdateLogScreen(
                                 TimelineNodeCard(
                                     index = idx,
                                     badgeText = rel.tagName,
-                                    dateText = rel.publishedAtIso.take(10),
+                                    dateText = formatGitHubDateLocal(rel.publishedAtIso),
                                     title = rel.name,
                                     body = rel.body.ifBlank { stringResource(R.string.update_dialog_no_notes) },
                                     isHighlightedNode = idx == 0,
@@ -200,7 +202,7 @@ fun UpdateLogScreen(
                                 TimelineNodeCard(
                                     index = idx,
                                     badgeText = commit.shortSha,
-                                    dateText = commit.dateIso.take(10),
+                                    dateText = formatGitHubDateLocal(commit.dateIso),
                                     title = commit.title,
                                     body = buildString {
                                         append(commit.authorLogin)
@@ -221,4 +223,18 @@ fun UpdateLogScreen(
             }
         }
     }
+}
+
+/** Formats GitHub's UTC ISO timestamps as a calendar date in the user's current timezone. */
+internal fun formatGitHubDateLocal(
+    iso: String,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    if (iso.isBlank()) return ""
+    return runCatching {
+        OffsetDateTime.parse(iso)
+            .atZoneSameInstant(zoneId)
+            .toLocalDate()
+            .toString()
+    }.getOrElse { iso.take(10) }
 }

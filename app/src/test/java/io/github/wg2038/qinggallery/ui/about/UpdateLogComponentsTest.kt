@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.ZoneId
 
 class UpdateLogComponentsTest {
 
@@ -43,6 +44,18 @@ class UpdateLogComponentsTest {
         )
         assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 0, count = 2, selected = true))
         assertEquals(fullCapsule, resolveUpdateLogTabTargetCorners(index = 1, count = 2, selected = true))
+    }
+
+    @Test
+    fun `github timestamps render in the user's local timezone`() {
+        val utc8 = ZoneId.of("Asia/Shanghai")
+        val utcMinus5 = ZoneId.of("America/New_York")
+        assertEquals("2026-12-17", formatGitHubDateLocal("2026-12-16T23:30:00Z", utc8))
+        assertEquals("2026-12-16", formatGitHubDateLocal("2026-12-16T15:59:59Z", utc8))
+        assertEquals("2026-12-17", formatGitHubDateLocal("2026-12-16T23:30:00+00:00", utc8))
+        assertEquals("2026-12-16", formatGitHubDateLocal("2026-12-16T23:30:00Z", utcMinus5))
+        assertEquals("2026-12-16", formatGitHubDateLocal("2026-12-16"))
+        assertEquals("", formatGitHubDateLocal(""))
     }
 
     @Test
