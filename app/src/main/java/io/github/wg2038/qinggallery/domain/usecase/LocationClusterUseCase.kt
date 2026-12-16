@@ -43,7 +43,8 @@ object LocationNormalizer {
     }
 
     /** Latin transliterations of Chinese administrative levels, e.g. "Dong Guan Shi". */
-    private val ADMIN_SUFFIX_TOKENS = setOf("shi", "sheng", "qu", "zhou", "xian", "zizhiqu")
+    private val PINYIN_ADMIN_SUFFIX_TOKENS = setOf("shi", "sheng", "qu", "zhou", "xian", "zizhiqu")
+    private val ENGLISH_ADMIN_SUFFIX_TOKENS = setOf("province")
 
     private val CHINA_ALIASES = setOf("china", "prc", "cn", "中国", "中國", "中华人民共和国", "中華人民共和國")
 
@@ -104,8 +105,7 @@ object LocationNormalizer {
     fun splitLabel(locationLabel: String?): List<String>? =
         locationLabel
             ?.split("·")
-            ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
+            ?.mapNotNull(::sanitizeComponent)
             ?.takeIf { it.isNotEmpty() }
 
     fun hasHanCharacters(text: String?): Boolean =
@@ -161,13 +161,48 @@ object LocationNormalizer {
         if (clean.any { it.code > 127 }) return clean
 
         val tokens = clean.split(' ').filter { it.isNotBlank() }
-        if (tokens.size < 2) return clean
-        if (tokens.last().lowercase(Locale.ROOT) !in ADMIN_SUFFIX_TOKENS) return clean
+        if (tokens.size < 2) return normalizeLatinCasing(clean)
+        val lastToken = tokens.last().lowercase(Locale.ROOT)
+        return when {
+            lastToken in PINYIN_ADMIN_SUFFIX_TOKENS -> {
+                tokens.dropLast(1).mapIndexed { index, token ->
+                    val lower = token.lowercase(Locale.ROOT)
+                    if (index == 0) {
+                        lower.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                    } else {
+                        lower
+                    }
+                }.joinToString("")
+            }
+            lastToken in ENGLISH_ADMIN_SUFFIX_TOKENS -> {
+                normalizeLatinCasing(tokens.dropLast(1).joinToString(" ") { normalizeLatinToken(it) })
+            }
+            else -> normalizeLatinCasing(clean)
+        }
+    }
 
-        return tokens.dropLast(1).mapIndexed { index, token ->
-            val lower = token.lowercase(Locale.ROOT)
-            if (index == 0) lower.replaceFirstChar { it.uppercase() } else lower
-        }.joinToString("")
+    private fun normalizeLatinCasing(text: String): String {
+        val letters = text.filter { it.isLetter() }
+        if (letters.isEmpty()) return text
+        val hasUpper = letters.any { it.isUpperCase() }
+        val hasLower = letters.any { it.isLowerCase() }
+        return if (!hasUpper || !hasLower) {
+            text.split(' ').joinToString(" ") { normalizeLatinToken(it) }
+        } else {
+            text
+        }
+    }
+
+    private fun normalizeLatinToken(token: String): String {
+        if (token.isEmpty()) return token
+        val letters = token.filter { it.isLetter() }
+        if (letters.isEmpty()) return token
+        val allLower = letters.none { it.isUpperCase() }
+        val allUpper = letters.none { it.isLowerCase() }
+        if (!allLower && !allUpper) return token
+        return token.lowercase(Locale.ROOT).replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+        }
     }
 
     fun extractCityTitle(locationLabel: String?): String? =

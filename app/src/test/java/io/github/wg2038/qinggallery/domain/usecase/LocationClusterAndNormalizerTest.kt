@@ -53,6 +53,38 @@ class LocationClusterAndNormalizerTest {
     }
 
     @Test
+    fun `normalizer strips english province suffix and normalizes casing`() {
+        assertEquals(
+            "Yunfu · Guangdong",
+            LocationNormalizer.formatComponents(
+                locality = "Yunfu",
+                subLocality = null,
+                adminArea = "Guangdong Province",
+                countryName = "China",
+            ),
+        )
+        assertEquals(
+            "Yunfu · Guangdong",
+            LocationNormalizer.formatComponents(
+                locality = "yunfu",
+                subLocality = null,
+                adminArea = "guangdong",
+                countryName = "China",
+            ),
+        )
+        assertEquals("Yunfu", LocationNormalizer.extractCityTitle("yunfu · Guangdong Province"))
+        assertEquals("Guangdong", LocationNormalizer.extractSecondaryRegion("Yunfu · Guangdong Province"))
+        assertEquals(
+            "Yunfu, Guangdong",
+            LocationNormalizer.formatForDisplay("Yunfu · Guangdong Province", Locale.US),
+        )
+        assertEquals(
+            "New York",
+            LocationNormalizer.extractCityTitle("New York · New York Province"),
+        )
+    }
+
+    @Test
     fun `normalizer keeps the country only when the city stands alone outside china`() {
         assertEquals(
             "Tokyo · Japan",

@@ -638,6 +638,7 @@ fun ZoomableMediaPage(
                     var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up, -1=horizontal/pinch
                     var exifTriggered = false
                     var trackedDismissOffset = animDismiss
+                    val dismissStartOffset = Offset(animDismiss.x, animDismiss.y.coerceAtLeast(0f))
                     var dismissDragActive = false
                     fun updateDismissDragState(active: Boolean) {
                         if (dismissDragActive != active) {
@@ -792,15 +793,15 @@ fun ZoomableMediaPage(
 
                                 when (verticalGestureMode) {
                                     1 -> {
-                                        val baseOffset = if (enteredModeThisEvent) {
-                                            val current = animDismiss
-                                            Offset(current.x, current.y.coerceAtLeast(0f))
-                                        } else {
-                                            trackedDismissOffset
-                                        }
+                                        // Use the same accumulated drag that the EXIF up-swipe uses
+                                        // instead of restarting from the activation frame: subtracting
+                                        // only the touch-slop threshold keeps the image following the
+                                        // finger continuously with no initial sticky lag.
+                                        val activationSlop = activeTouchSlop * 1.5f
+                                        val dragBeyondSlop = (totalDy - activationSlop).coerceAtLeast(0f)
                                         val nextOffset = Offset(
-                                            x = baseOffset.x + delta.x * 0.65f,
-                                            y = (baseOffset.y + delta.y).coerceAtLeast(0f),
+                                            x = dismissStartOffset.x + totalDx * 0.65f,
+                                            y = dismissStartOffset.y + dragBeyondSlop,
                                         )
                                         trackedDismissOffset = nextOffset
                                         snapDismissTo(nextOffset)

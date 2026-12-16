@@ -111,6 +111,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -707,26 +708,47 @@ fun MediaViewerScreen(
         val prevStatusLight = remember(controller) { controller?.isAppearanceLightStatusBars ?: false }
         val prevNavLight = remember(controller) { controller?.isAppearanceLightNavigationBars ?: false }
 
-        // Keep progress-driven threshold checks out of composition: drag/predictive-back
-        // progress changes every frame, but these booleans only flip at their thresholds.
-        val showLightSystemBars by remember(
+        LaunchedEffect(controller) {
+            controller?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        // Collect progress thresholds inside coroutines instead of reading derived state during
+        // composition: flipping the system-bar appearance midway through a drag used to trigger a
+        // viewer recomposition and a visible hitch at 55% progress.
+        LaunchedEffect(
+            controller,
             isCoveredByEditor,
             heroState.isClosing,
+            prevStatusLight,
+            prevNavLight,
         ) {
-            derivedStateOf {
+            snapshotFlow {
                 isCoveredByEditor ||
                     heroState.isClosing ||
                     dragDismissProgress > 0.55f ||
                     heroState.predictiveBackProgress.value > 0.55f
             }
+                .distinctUntilChanged()
+                .collect { showLightSystemBars ->
+                    if (showLightSystemBars) {
+                        controller?.isAppearanceLightStatusBars = prevStatusLight
+                        controller?.isAppearanceLightNavigationBars = prevNavLight
+                    } else {
+                        controller?.isAppearanceLightStatusBars = false
+                        controller?.isAppearanceLightNavigationBars = false
+                    }
+                }
         }
-        val hideSystemBars by remember(
+
+        LaunchedEffect(
+            controller,
             state.showChrome,
             state.showExifSheet,
             isCoveredByEditor,
             state.wallpaperPreviewItem,
         ) {
-            derivedStateOf {
+            snapshotFlow {
                 !state.showChrome &&
                     !state.showExifSheet &&
                     !isCoveredByEditor &&
@@ -734,29 +756,14 @@ fun MediaViewerScreen(
                     dragDismissProgress <= 0.05f &&
                     heroState.predictiveBackProgress.value <= 0.05f
             }
-        }
-
-        LaunchedEffect(controller) {
-            controller?.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-
-        LaunchedEffect(controller, showLightSystemBars, prevStatusLight, prevNavLight) {
-            if (showLightSystemBars) {
-                controller?.isAppearanceLightStatusBars = prevStatusLight
-                controller?.isAppearanceLightNavigationBars = prevNavLight
-            } else {
-                controller?.isAppearanceLightStatusBars = false
-                controller?.isAppearanceLightNavigationBars = false
-            }
-        }
-
-        LaunchedEffect(controller, hideSystemBars) {
-            if (hideSystemBars) {
-                controller?.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
-            }
+                .distinctUntilChanged()
+                .collect { hideSystemBars ->
+                    if (hideSystemBars) {
+                        controller?.hide(WindowInsetsCompat.Type.systemBars())
+                    } else {
+                        controller?.show(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
         }
 
         DisposableEffect(controller) {
