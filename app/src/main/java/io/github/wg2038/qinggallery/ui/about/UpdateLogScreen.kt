@@ -3,6 +3,7 @@
 package io.github.wg2038.qinggallery.ui.about
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.TextAutoSize
@@ -61,35 +63,41 @@ fun UpdateLogScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = QingIcons.Back,
-                        contentDescription = stringResource(R.string.viewer_back),
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = QingIcons.Back,
+                            contentDescription = stringResource(R.string.viewer_back),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    val titleStyle = QingTextStyles.mainScreenTitle()
+                    Text(
+                        text = stringResource(R.string.updatelog_title),
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 20.sp,
+                            maxFontSize = titleStyle.fontSize,
+                            stepSize = 1.sp,
+                        ),
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                val titleStyle = QingTextStyles.mainScreenTitle()
-                Text(
-                    text = stringResource(R.string.updatelog_title),
-                    style = titleStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(
-                        minFontSize = 20.sp,
-                        maxFontSize = titleStyle.fontSize,
-                        stepSize = 1.sp,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
             }
         },
     ) { innerPadding ->
@@ -104,10 +112,16 @@ fun UpdateLogScreen(
             // indicator fades in place at the header card title instead (see UpdateLogComponents).
             indicator = {},
         ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
             LazyColumn(
                 contentPadding = edgeToEdgeListPadding(innerPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxSize(),
             ) {
                 item(key = "header_gradient_card") {
                     UpdateLogGradientHeaderCard(
@@ -220,6 +234,7 @@ fun UpdateLogScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

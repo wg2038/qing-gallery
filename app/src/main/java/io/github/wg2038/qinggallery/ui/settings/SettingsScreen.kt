@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +33,9 @@ import io.github.wg2038.qinggallery.ui.security.PinSetupDialog
 import io.github.wg2038.qinggallery.ui.security.PinVerifyDialog
 
 private val SectionSpacingModifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+
+/** Keeps the single-column settings layout readable on wide phones and tablets. */
+private val SettingsContentMaxWidth = 600.dp
 
 /**
  * Streamlined Material 3 Expressive Settings screen organized into 4 clean segmented groups:
@@ -98,12 +103,18 @@ fun SettingsScreen(
             QingThemeMode.LIGHT -> false
             QingThemeMode.SYSTEM -> isSystemInDarkTheme()
         }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         LazyColumn(
             contentPadding = edgeToEdgeListPadding(innerPadding, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(SettingsGroupItemGap),
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .widthIn(max = SettingsContentMaxWidth)
+                .fillMaxSize(),
         ) {
             item(key = "section_appearance") {
                 SettingsSectionHeader(
@@ -204,6 +215,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 
