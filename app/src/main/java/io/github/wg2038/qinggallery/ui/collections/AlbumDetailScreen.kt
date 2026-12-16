@@ -78,10 +78,13 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
+import io.github.wg2038.qinggallery.data.media.COMPACT_THUMBNAIL_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
+import io.github.wg2038.qinggallery.ui.components.ThumbnailGridPrefetchEffect
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
@@ -157,6 +160,18 @@ fun AlbumDetailScreen(
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
     var pendingScrollAnchor by remember { mutableStateOf<DetailScrollAnchor?>(null) }
     var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
+    val prefetchTargetPx = if (displayedColumns >= 5) {
+        COMPACT_THUMBNAIL_TARGET_PX
+    } else {
+        GRID_THUMBNAIL_TARGET_PX
+    }
+    ThumbnailGridPrefetchEffect(
+        gridState = gridState,
+        targetPx = prefetchTargetPx,
+        resetKey = state.items.size,
+    ) { index ->
+        state.items.getOrNull(index)
+    }
 
     LaunchedEffect(state.densityMode) {
         pinchMachine.syncExternalMode(state.densityMode)

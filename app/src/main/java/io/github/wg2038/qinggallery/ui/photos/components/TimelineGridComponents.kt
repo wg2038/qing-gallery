@@ -47,9 +47,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.size.Precision
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.PartialAccessBanner
 import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
@@ -60,8 +57,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.COMPACT_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
-import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
-import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
@@ -134,25 +130,7 @@ fun MediaGridTile(
     // Dense 5-column grids decode ~44% fewer pixels per tile, which is the dominant scroll cost.
     val targetPx = if (compactMode) COMPACT_THUMBNAIL_TARGET_PX else GRID_THUMBNAIL_TARGET_PX
     val imageRequest = remember(media.id, media.dateModifiedSeconds, media.width, media.height, targetPx) {
-        val cacheKey = mediaThumbnailCacheKey(media.id, media.dateModifiedSeconds, targetPx, media.mediaType)
-        ImageRequest.Builder(context)
-            .data(
-                MediaThumbnailModel(
-                    mediaId = media.id,
-                    contentUri = media.contentUri,
-                    mediaType = media.mediaType,
-                    dateModifiedSeconds = media.dateModifiedSeconds,
-                    targetPx = targetPx,
-                    width = media.width,
-                    height = media.height,
-                ),
-            )
-            .size(targetPx, targetPx)
-            .precision(Precision.INEXACT)
-            .memoryCacheKey(cacheKey)
-            .diskCacheKey(cacheKey)
-            .crossfade(false)
-            .build()
+        buildMediaGridThumbnailRequest(context, media, targetPx)
     }
 
     val tileSelected = isSelectionMode && isSelected

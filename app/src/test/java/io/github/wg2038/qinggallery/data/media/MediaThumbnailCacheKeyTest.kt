@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.data.media
 
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class MediaThumbnailCacheKeyTest {
@@ -20,5 +21,19 @@ class MediaThumbnailCacheKeyTest {
             "ms_vthumb_f1_42_1700000000_440",
             mediaThumbnailCacheKey(42L, 1_700_000_000L, 440, MediaType.VIDEO),
         )
+    }
+
+    @Test
+    fun `in-flight coalesce keys separate media, modification time, type, and target size`() {
+        val base = resolveThumbnailCoalesceKey(
+            contentUri = "content://media/42",
+            dateModifiedSeconds = 1_700_000_000L,
+            mediaType = MediaType.IMAGE,
+            dim = 440,
+        )
+        assertEquals(base, resolveThumbnailCoalesceKey("content://media/42", 1_700_000_000L, MediaType.IMAGE, 440))
+        assertNotEquals(base, resolveThumbnailCoalesceKey("content://media/42", 1_700_000_001L, MediaType.IMAGE, 440))
+        assertNotEquals(base, resolveThumbnailCoalesceKey("content://media/42", 1_700_000_000L, MediaType.VIDEO, 440))
+        assertNotEquals(base, resolveThumbnailCoalesceKey("content://media/42", 1_700_000_000L, MediaType.IMAGE, 280))
     }
 }

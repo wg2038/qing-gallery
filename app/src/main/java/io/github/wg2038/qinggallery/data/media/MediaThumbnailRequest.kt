@@ -1,0 +1,42 @@
+package io.github.wg2038.qinggallery.data.media
+
+import android.content.Context
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+
+/**
+ * Builds the shared grid thumbnail request so visible tiles and background prefetching use the
+ * exact same model, target size, and memory/disk cache keys.
+ */
+fun buildMediaGridThumbnailRequest(
+    context: Context,
+    media: MediaItem,
+    targetPx: Int,
+): ImageRequest {
+    val cacheKey = mediaThumbnailCacheKey(
+        mediaId = media.id,
+        dateModifiedSeconds = media.dateModifiedSeconds,
+        targetPx = targetPx,
+        mediaType = media.mediaType,
+    )
+    return ImageRequest.Builder(context)
+        .data(
+            MediaThumbnailModel(
+                mediaId = media.id,
+                contentUri = media.contentUri,
+                mediaType = media.mediaType,
+                dateModifiedSeconds = media.dateModifiedSeconds,
+                targetPx = targetPx,
+                width = media.width,
+                height = media.height,
+            ),
+        )
+        .size(targetPx, targetPx)
+        .precision(Precision.INEXACT)
+        .memoryCacheKey(cacheKey)
+        .diskCacheKey(cacheKey)
+        .crossfade(false)
+        .build()
+}

@@ -5,6 +5,9 @@ package io.github.wg2038.qinggallery.ui.viewer.components
 import androidx.activity.BackEventCompat
 import androidx.compose.material3.MotionScheme
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -53,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.media3.exoplayer.ExoPlayer
@@ -91,6 +95,9 @@ private const val MIN_VIEWER_DECODE_PX = 512
 
 /** Vertical drag-to-dismiss / EXIF-swipe only wins when it dominates horizontal travel 2:1. */
 private const val VERTICAL_DOMINANCE_RATIO = 2.0f
+
+/** Minimum release speed for zoomed-image inertial panning. */
+private const val FLING_MIN_VELOCITY_PX_PER_SEC = 120f
 
 data class HeroDismissTrigger(
     val translationX: Float,
@@ -435,6 +442,46 @@ fun ZoomableMediaPage(
         }
     }
 
+    fun startZoomedFling(velocity: Velocity) {
+        val current = transform
+        if (!current.isZoomed || animScale <= 1.02f) return
+        zoomAnimJob?.cancel()
+        val scale = current.scale
+        val state = AnimationState(
+            typeConverter = Offset.VectorConverter,
+            initialValue = Offset(current.offsetX, current.offsetY),
+            initialVelocity = Offset(velocity.x, velocity.y),
+        )
+        zoomAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            state.animateDecay(
+                animationSpec = exponentialDecay<Offset>(
+                    frictionMultiplier = 1f,
+                    absVelocityThreshold = 1f,
+                ),
+            ) {
+                val clamped = ViewerGestureMath.clamp(
+                    scale = scale,
+                    offsetX = value.x,
+                    offsetY = value.y,
+                    viewportWidth = viewportW.toFloat(),
+                    viewportHeight = viewportH.toFloat(),
+                    mediaWidth = resolvedMediaW,
+                    mediaHeight = resolvedMediaH,
+                )
+                transform = clamped
+                animOffset = Offset(clamped.offsetX, clamped.offsetY)
+                // Only stop once decay is pinned on both axes. Cancelling when a single axis
+                // reaches its edge killed the remaining glide on the still-free axis (common for
+                // photos whose fitted height already matches the viewport, where maxY is 0).
+                if (abs(clamped.offsetX - value.x) > 0.01f &&
+                    abs(clamped.offsetY - value.y) > 0.01f
+                ) {
+                    cancelAnimation()
+                }
+            }
+        }
+    }
+
     fun finishEarlyEnterIfNeeded() {
         if (heroTransition != null && heroTransition.isEnterAnimating && !heroTransition.isClosing) {
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -606,6 +653,15 @@ fun ZoomableMediaPage(
                         dismissAnimJob?.cancel()
                         dismissAnimJob = null
                     }
+                    if (zoomAnimJob?.isActive == true) {
+                        zoomAnimJob?.cancel()
+                        zoomAnimJob = null
+                        transform = ViewerTransform(
+                            scale = animScale,
+                            offsetX = animOffset.x,
+                            offsetY = animOffset.y,
+                        )
+                    }
 
                     // Motion photo hold-to-play, timed here so it never competes for the pointer
                     // stream: the timer is dropped the moment the finger becomes a drag.
@@ -640,6 +696,7 @@ fun ZoomableMediaPage(
                     var trackedDismissOffset = animDismiss
                     val dismissStartOffset = Offset(animDismiss.x, animDismiss.y.coerceAtLeast(0f))
                     var dismissDragActive = false
+                    var zoomedPanActive = false
                     fun updateDismissDragState(active: Boolean) {
                         if (dismissDragActive != active) {
                             dismissDragActive = active
@@ -658,6 +715,7 @@ fun ZoomableMediaPage(
                             heroTransition.enterProgress.value < 0.85f
 
                         if (pressed.size >= 2 && !enterBlocking) {
+                            zoomedPanActive = false
                             finishEarlyEnterIfNeeded()
                             if (zoomAnimJob?.isActive == true) {
                                 zoomAnimJob?.cancel()
@@ -734,6 +792,7 @@ fun ZoomableMediaPage(
                                     panResult.transform.offsetY,
                                 )
                                 if (panResult.consumedHorizontal || panResult.consumedVertical) {
+                                    zoomedPanActive = true
                                     change.consume()
                                 }
                             } else {
@@ -831,6 +890,15 @@ fun ZoomableMediaPage(
 
                     motionHoldJob?.cancel()
                     motionHoldJob = null
+
+                    if (zoomedPanActive && !latestIsPagerScrolling()) {
+                        val velocity = velocityTracker.calculateVelocity()
+                        if (abs(velocity.x) >= FLING_MIN_VELOCITY_PX_PER_SEC ||
+                            abs(velocity.y) >= FLING_MIN_VELOCITY_PX_PER_SEC
+                        ) {
+                            startZoomedFling(velocity)
+                        }
+                    }
 
                     when (verticalGestureMode) {
                         1 -> {

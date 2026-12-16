@@ -56,11 +56,14 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndi
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
+import io.github.wg2038.qinggallery.data.media.COMPACT_THUMBNAIL_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
+import io.github.wg2038.qinggallery.ui.components.ThumbnailGridPrefetchEffect
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
@@ -199,6 +202,24 @@ fun PhotosScreen(
     }
 
     val gridIndexOffset = if (showPartialAccessBanner) 1 else 0
+    val prefetchTargetPx = if (displayedColumns >= 5) {
+        COMPACT_THUMBNAIL_TARGET_PX
+    } else {
+        GRID_THUMBNAIL_TARGET_PX
+    }
+    ThumbnailGridPrefetchEffect(
+        gridState = gridState,
+        targetPx = prefetchTargetPx,
+        resetKey = displayedColumns,
+    ) { gridIndex ->
+        val entryIndex = gridIndex - gridIndexOffset
+        val entries = state.timelineFeed.entries
+        if (entryIndex in entries.indices) {
+            (entries[entryIndex] as? TimelineEntry.MediaTile)?.media
+        } else {
+            null
+        }
+    }
 
     LaunchedEffect(displayedColumns, state.timelineFeed) {
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
