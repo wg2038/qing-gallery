@@ -14,6 +14,7 @@ import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -150,6 +151,10 @@ interface PreferencesRepository {
     val themeConfig: Flow<QingThemeConfig>
     val gridDensityMode: Flow<GridDensityMode>
     val albumGridColumns: Flow<AlbumGridColumns>
+
+    /** Density for media grids opened inside a folder, kept independent from the Photos timeline. */
+    val albumDetailGridDensity: Flow<GridDensityMode> get() = flowOf(GridDensityMode.STANDARD_3)
+
     val hiddenBucketIds: Flow<Set<Long>>
     val pinnedBucketIds: Flow<Set<Long>>
     val videoDefaultMuted: Flow<Boolean>
@@ -160,6 +165,7 @@ interface PreferencesRepository {
     suspend fun setThemeConfig(config: QingThemeConfig)
     suspend fun setGridDensityMode(mode: GridDensityMode)
     suspend fun setAlbumGridColumns(columns: AlbumGridColumns)
+    suspend fun setAlbumDetailGridDensity(mode: GridDensityMode) {}
     suspend fun setBucketHidden(bucketId: Long, hidden: Boolean)
     suspend fun setBucketPinned(bucketId: Long, pinned: Boolean)
     suspend fun setVideoDefaultMuted(muted: Boolean)

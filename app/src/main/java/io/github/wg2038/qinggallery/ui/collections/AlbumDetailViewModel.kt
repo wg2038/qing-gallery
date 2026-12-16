@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.data.mediastore.DefaultSystemMediaWriteGatew
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaWriteGateway
 import io.github.wg2038.qinggallery.data.mediastore.resolveConfirmedWriteItems
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -20,6 +21,7 @@ import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -91,6 +95,10 @@ class AlbumDetailViewModel internal constructor(
     private var activeSystemWriteBatch: PendingSystemWriteBatch? = null
     private val pendingSystemWriteQueue = ArrayDeque<PendingSystemWriteBatch>()
     private val confirmedTrashedItems = mutableListOf<MediaItem>()
+    private val densityWriteMutex = Mutex()
+    private var lastPersistedDensity: GridDensityMode? = null
+    private var pendingDensityTarget: GridDensityMode? = null
+    private var latestDensityRequestId: Long = 0L
 
     private data class PendingSystemWriteBatch(
         val action: DetailWriteAction,
@@ -101,6 +109,52 @@ class AlbumDetailViewModel internal constructor(
 
     init {
         observeCollectionItems()
+        observeGridDensity()
+    }
+
+    private fun observeGridDensity() {
+        viewModelScope.launch {
+            preferencesRepository.albumDetailGridDensity
+                .distinctUntilChanged()
+                .collect { persisted ->
+                    lastPersistedDensity = persisted
+                    val pending = pendingDensityTarget
+                    if (pending != null) {
+                        if (persisted == pending) {
+                            pendingDensityTarget = null
+                        }
+                        return@collect
+                    }
+                    setState { copy(densityMode = persisted) }
+                }
+        }
+    }
+
+    private fun updateDensityMode(mode: GridDensityMode) {
+        if (currentState.densityMode == mode) return
+        val requestId = ++latestDensityRequestId
+        pendingDensityTarget = mode
+        setState { copy(densityMode = mode) }
+        viewModelScope.launch {
+            densityWriteMutex.withLock {
+                if (requestId != latestDensityRequestId) return@withLock
+                try {
+                    preferencesRepository.setAlbumDetailGridDensity(mode)
+                    if (latestDensityRequestId == requestId && lastPersistedDensity == mode) {
+                        pendingDensityTarget = null
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    if (latestDensityRequestId == requestId) {
+                        pendingDensityTarget = null
+                        lastPersistedDensity?.let { persisted ->
+                            setState { copy(densityMode = persisted) }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun readLocaleFormatterSpec(): LocaleFormatterSpec {
@@ -236,6 +290,8 @@ class AlbumDetailViewModel internal constructor(
                 // The combine pipeline rebuilds fast-scroll sections with the new formatter.
                 localeFormatterSpec.value = next
             }
+
+            is AlbumDetailIntent.DensityModeChanged -> updateDensityMode(intent.mode)
 
             is AlbumDetailIntent.ItemTapped -> {
                 if (currentState.isSelectionMode) {

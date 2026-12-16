@@ -93,6 +93,9 @@ class PreferencesRepositoryImpl internal constructor(
         } ?: GridDensityMode.STANDARD_3
 
         val albumGridColumns = AlbumGridColumns.fromColumns(prefs[KEY_ALBUM_GRID_COLUMNS])
+        val albumDetailGridDensity = prefs[KEY_ALBUM_DETAIL_GRID_DENSITY]?.let { name ->
+            GridDensityMode.entries.firstOrNull { it.name == name }
+        } ?: GridDensityMode.STANDARD_3
 
         UserGallerySettings(
             themeConfig = QingThemeConfig(
@@ -104,6 +107,7 @@ class PreferencesRepositoryImpl internal constructor(
             ),
             gridDensityMode = gridDensity,
             albumGridColumns = albumGridColumns,
+            albumDetailGridDensity = albumDetailGridDensity,
             videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
             videoAutoPlay = prefs[KEY_VIDEO_AUTO_PLAY] ?: true,
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
@@ -116,6 +120,8 @@ class PreferencesRepositoryImpl internal constructor(
     override val themeConfig: Flow<QingThemeConfig> = settings.map { it.themeConfig }.distinctUntilChanged()
     override val gridDensityMode: Flow<GridDensityMode> = settings.map { it.gridDensityMode }.distinctUntilChanged()
     override val albumGridColumns: Flow<AlbumGridColumns> = settings.map { it.albumGridColumns }.distinctUntilChanged()
+    override val albumDetailGridDensity: Flow<GridDensityMode> =
+        settings.map { it.albumDetailGridDensity }.distinctUntilChanged()
     override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }.distinctUntilChanged()
     override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }.distinctUntilChanged()
     override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }.distinctUntilChanged()
@@ -145,6 +151,12 @@ class PreferencesRepositoryImpl internal constructor(
     override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {
         dataStore.edit { prefs ->
             prefs[KEY_ALBUM_GRID_COLUMNS] = columns.columns
+        }
+    }
+
+    override suspend fun setAlbumDetailGridDensity(mode: GridDensityMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ALBUM_DETAIL_GRID_DENSITY] = mode.name
         }
     }
 
@@ -200,6 +212,7 @@ class PreferencesRepositoryImpl internal constructor(
         val KEY_USE_SYSTEM_FONT = booleanPreferencesKey("theme_use_system_font")
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
         val KEY_ALBUM_GRID_COLUMNS = intPreferencesKey("album_grid_columns")
+        val KEY_ALBUM_DETAIL_GRID_DENSITY = stringPreferencesKey("album_detail_grid_density")
         val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
         val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")

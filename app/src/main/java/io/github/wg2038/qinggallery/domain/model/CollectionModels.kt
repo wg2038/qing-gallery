@@ -76,6 +76,7 @@ data class UserGallerySettings(
     val themeConfig: QingThemeConfig = QingThemeConfig(),
     val gridDensityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val albumGridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
+    val albumDetailGridDensity: GridDensityMode = GridDensityMode.STANDARD_3,
     val videoDefaultMuted: Boolean = true,
     val videoAutoPlay: Boolean = true,
     val pinnedBucketIds: Set<Long> = emptySet(),

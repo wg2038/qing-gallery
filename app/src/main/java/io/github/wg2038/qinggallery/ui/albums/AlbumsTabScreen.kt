@@ -2,6 +2,7 @@
 
 package io.github.wg2038.qinggallery.ui.albums
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +34,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
+import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
@@ -50,12 +53,14 @@ import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 
-private const val ALBUM_BUCKET_GRID_OFFSET = 2
-
 private data class AlbumScrollAnchor(
-    val bucketId: Long,
-    val wasAtTop: Boolean,
+    val itemIndex: Int,
     val scrollOffsetPx: Int,
+)
+
+private val AlbumItemPlacementSpec = tween<IntOffset>(
+    durationMillis = 240,
+    easing = HeroEnterEasing,
 )
 
 /**
@@ -91,19 +96,13 @@ fun AlbumsTabScreen(
         pinchMachine.syncExternalState(state.albumGridColumns)
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
         pendingScrollAnchor = null
-        if (anchor.wasAtTop) {
-            gridState.requestScrollToItem(0, 0)
-        } else {
-            val idx = state.visibleAlbums.indexOfFirst { it.bucketId == anchor.bucketId }
-            if (idx >= 0) {
-                // Applied during the next measure pass so the anchored card lands without the
-                // extra frame (and visual jump) of a suspend scrollToItem.
-                gridState.requestScrollToItem(
-                    index = ALBUM_BUCKET_GRID_OFFSET + idx,
-                    scrollOffset = anchor.scrollOffsetPx,
-                )
-            }
-        }
+        // Keep the exact first visible row (header, quick pills or album card) at the same
+        // viewport offset. Anchoring to a below-top album card previously clamped its offset to 0
+        // and dragged the header and quick pills upward on every column change.
+        gridState.requestScrollToItem(
+            index = anchor.itemIndex,
+            scrollOffset = anchor.scrollOffsetPx,
+        )
     }
 
     val (horizontalSpacing, verticalSpacing) = when (state.albumGridColumns) {
@@ -136,10 +135,7 @@ fun AlbumsTabScreen(
                         val previousColumns = pinchMachine.currentState.columns
                         val next = pinchMachine.onPinchDelta(zoom)
                         if (next != null) {
-                            pendingScrollAnchor = captureAlbumScrollAnchor(
-                                gridState = gridState,
-                                visibleAlbums = state.visibleAlbums,
-                            )
+                            pendingScrollAnchor = captureAlbumScrollAnchor(gridState = gridState)
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             pinchScaleState.animateTransition(
                                 previousColumns = previousColumns,
@@ -254,10 +250,7 @@ fun AlbumsTabScreen(
                     onCycleColumns = {
                         val currentCols = state.albumGridColumns
                         val nextCols = currentCols.nextCycle()
-                        pendingScrollAnchor = captureAlbumScrollAnchor(
-                            gridState = gridState,
-                            visibleAlbums = state.visibleAlbums,
-                        )
+                        pendingScrollAnchor = captureAlbumScrollAnchor(gridState = gridState)
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         pinchScaleState.animateTransition(
                             previousColumns = currentCols.columns,
@@ -278,7 +271,7 @@ fun AlbumsTabScreen(
                     gridColumns = state.albumGridColumns,
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        placementSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        placementSpec = AlbumItemPlacementSpec,
                         fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     ),
                     onClick = { onOpenAlbumBucket(album) },
@@ -301,28 +294,11 @@ fun AlbumsTabScreen(
 
 private fun captureAlbumScrollAnchor(
     gridState: LazyGridState,
-    visibleAlbums: List<AlbumBucket>,
 ): AlbumScrollAnchor? {
-    if (visibleAlbums.isEmpty()) return null
-    val wasAtTop = !gridState.canScrollBackward ||
-        (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0)
-    if (wasAtTop) {
-        return AlbumScrollAnchor(
-            bucketId = visibleAlbums.first().bucketId,
-            wasAtTop = true,
-            scrollOffsetPx = 0,
-        )
-    }
-    val visible = gridState.layoutInfo.visibleItemsInfo
-    val firstAlbumInfo = visible.firstOrNull { info ->
-        val albumIdx = info.index - ALBUM_BUCKET_GRID_OFFSET
-        albumIdx in visibleAlbums.indices && (info.offset.y + info.size.height) > 0
-    } ?: return null
-    val albumIdx = firstAlbumInfo.index - ALBUM_BUCKET_GRID_OFFSET
+    if (gridState.layoutInfo.totalItemsCount == 0) return null
     return AlbumScrollAnchor(
-        bucketId = visibleAlbums[albumIdx].bucketId,
-        wasAtTop = false,
-        scrollOffsetPx = (-firstAlbumInfo.offset.y).coerceAtLeast(0),
+        itemIndex = gridState.firstVisibleItemIndex,
+        scrollOffsetPx = gridState.firstVisibleItemScrollOffset,
     )
 }
 

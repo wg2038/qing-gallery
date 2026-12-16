@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -47,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +57,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,21 +76,29 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.core.mvi.resolveUiMessage
+import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
+import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
+import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 import java.util.Locale
 import kotlinx.coroutines.launch
 
 private data class PendingDetailWrite(
     val action: DetailWriteAction,
     val targetIds: List<Long>,
+)
+
+private data class DetailScrollAnchor(
+    val itemIndex: Int,
+    val scrollOffsetPx: Int,
 )
 
 private val PendingDetailWriteSaver = Saver<MutableState<PendingDetailWrite?>, String>(
@@ -135,8 +149,37 @@ fun AlbumDetailScreen(
     }
     val gridState = rememberLazyGridState()
     val throttleController = LocalScrollThrottleController.current
+    val haptics = LocalHapticFeedback.current
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
+
+    val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
+    val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
+    var pendingScrollAnchor by remember { mutableStateOf<DetailScrollAnchor?>(null) }
+    var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
+
+    LaunchedEffect(state.densityMode) {
+        pinchMachine.syncExternalMode(state.densityMode)
+        val targetColumns = state.densityMode.columns
+        if (displayedColumns != targetColumns) {
+            val previousColumns = displayedColumns
+            displayedColumns = targetColumns
+            pinchScaleState.animateTransition(
+                previousColumns = previousColumns,
+                nextColumns = targetColumns,
+                pivotOrigin = TransformOrigin.Center,
+            )
+        }
+    }
+
+    LaunchedEffect(displayedColumns) {
+        val anchor = pendingScrollAnchor ?: return@LaunchedEffect
+        pendingScrollAnchor = null
+        gridState.requestScrollToItem(
+            index = anchor.itemIndex,
+            scrollOffset = anchor.scrollOffsetPx,
+        )
+    }
 
     var pendingWrite by rememberSaveable(saver = PendingDetailWriteSaver) {
         mutableStateOf<PendingDetailWrite?>(null)
@@ -333,7 +376,7 @@ fun AlbumDetailScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
+                            columns = GridCells.Fixed(displayedColumns),
                             state = gridState,
                             contentPadding = PaddingValues(bottom = gridBottomPadding),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -344,7 +387,42 @@ fun AlbumDetailScreen(
                                     start = innerPadding.calculateStartPadding(layoutDirection),
                                     top = innerPadding.calculateTopPadding(),
                                     end = innerPadding.calculateEndPadding(layoutDirection),
-                                ),
+                                )
+                                .timelinePinchZoom(
+                                    enabled = !state.isSelectionMode,
+                                    onZoomDelta = { zoom, pivot ->
+                                        val previousColumns = pinchMachine.currentMode.columns
+                                        val next = pinchMachine.onPinchDelta(zoom)
+                                        if (next != null) {
+                                            pendingScrollAnchor = captureDetailScrollAnchor(gridState)
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            displayedColumns = next.columns
+                                            pinchScaleState.animateTransition(
+                                                previousColumns = previousColumns,
+                                                nextColumns = next.columns,
+                                                pivotOrigin = pivot,
+                                            )
+                                            viewModel.onIntent(AlbumDetailIntent.DensityModeChanged(next))
+                                            true
+                                        } else {
+                                            pinchScaleState.snapPreview(
+                                                visualScale = pinchMachine.visualScale,
+                                                pivotOrigin = pivot,
+                                            )
+                                            false
+                                        }
+                                    },
+                                    onPinchEnd = {
+                                        pinchMachine.onPinchEnd()
+                                        pinchScaleState.settleOnPinchEnd()
+                                    },
+                                )
+                                .graphicsLayer {
+                                    val scale = pinchScaleState.scale
+                                    scaleX = scale
+                                    scaleY = scale
+                                    transformOrigin = pinchScaleState.pivot
+                                },
                         ) {
                             items(
                                 items = state.items,
@@ -355,7 +433,7 @@ fun AlbumDetailScreen(
                                     media = media,
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = media.id in state.selectedIds,
-                                    compactMode = false,
+                                    compactMode = displayedColumns >= 5,
                                     onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
                                     onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
                                 )
@@ -438,4 +516,12 @@ fun AlbumDetailScreen(
             onDismiss = { viewModel.onIntent(AlbumDetailIntent.DismissPermanentDeleteDialog) },
         )
     }
+}
+
+private fun captureDetailScrollAnchor(gridState: LazyGridState): DetailScrollAnchor? {
+    if (gridState.layoutInfo.totalItemsCount == 0) return null
+    return DetailScrollAnchor(
+        itemIndex = gridState.firstVisibleItemIndex,
+        scrollOffsetPx = gridState.firstVisibleItemScrollOffset,
+    )
 }

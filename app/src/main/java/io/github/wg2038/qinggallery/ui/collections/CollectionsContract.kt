@@ -8,6 +8,7 @@ import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
@@ -66,6 +67,7 @@ enum class DetailWriteAction {
 data class AlbumDetailUiState(
     val title: String = "",
     val isTrash: Boolean = false,
+    val densityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val hasLoaded: Boolean = false,
     val isPartialPreview: Boolean = false,
     val items: List<MediaItem> = emptyList(),
@@ -83,6 +85,7 @@ sealed interface AlbumDetailIntent : UiIntent {
         val yesterdayLabel: String,
         val locale: Locale,
     ) : AlbumDetailIntent
+    data class DensityModeChanged(val mode: GridDensityMode) : AlbumDetailIntent
     data class ItemTapped(val media: MediaItem) : AlbumDetailIntent
     data class ToggleSelection(val mediaId: Long) : AlbumDetailIntent
     data object EnterSelectionModeClicked : AlbumDetailIntent

@@ -400,6 +400,7 @@ fun QingMainShell(
                         activeTab = selectedTab,
                         onSettingsClick = onOpenSettings,
                         hasUpdateBadge = hasUpdateBadge,
+                        showSettingsButton = !useNavigationRail,
                     )
                 }
             }
@@ -420,6 +421,7 @@ fun QingMainShell(
                     onTabSelected = { selectedTab = it },
                     onSearchClick = onOpenSearch,
                     onSettingsClick = onOpenSettings,
+                    hasUpdateBadge = hasUpdateBadge,
                 )
             }
             Box(

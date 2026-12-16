@@ -6,6 +6,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedContent
@@ -184,6 +185,7 @@ fun QingMainTopBar(
     activeTab: QingMainTab,
     onSettingsClick: () -> Unit,
     hasUpdateBadge: Boolean = false,
+    showSettingsButton: Boolean = true,
 ) {
     val titleShiftPx = with(LocalDensity.current) { 24.dp.roundToPx() }
     // Top-level tab switches are decisive: the title slides on a non-overshooting spring so it lands
@@ -227,16 +229,18 @@ fun QingMainTopBar(
             )
         }
 
-        FilledTonalIconButton(onClick = onSettingsClick) {
-            BadgedBox(
-                badge = {
-                    QingExpressiveBadge(visible = hasUpdateBadge)
-                },
-            ) {
-                Icon(
-                    imageVector = QingIcons.Settings,
-                    contentDescription = stringResource(R.string.action_settings),
-                )
+        if (showSettingsButton) {
+            FilledTonalIconButton(onClick = onSettingsClick) {
+                BadgedBox(
+                    badge = {
+                        QingExpressiveBadge(visible = hasUpdateBadge)
+                    },
+                ) {
+                    Icon(
+                        imageVector = QingIcons.Settings,
+                        contentDescription = stringResource(R.string.action_settings),
+                    )
+                }
             }
         }
     }
@@ -440,12 +444,14 @@ fun QingNavigationRail(
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hasUpdateBadge: Boolean = false,
 ) {
     NavigationRail(
         modifier = modifier
             .fillMaxHeight()
             .navigationBarsPadding(),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surface,
+        windowInsets = WindowInsets(0, 0, 0, 0),
         header = {
             FilledTonalIconButton(
                 onClick = onSearchClick,
@@ -483,10 +489,16 @@ fun QingNavigationRail(
             onClick = onSettingsClick,
             modifier = Modifier.size(48.dp),
         ) {
-            Icon(
-                imageVector = QingIcons.Settings,
-                contentDescription = stringResource(R.string.action_settings),
-            )
+            BadgedBox(
+                badge = {
+                    QingExpressiveBadge(visible = hasUpdateBadge)
+                },
+            ) {
+                Icon(
+                    imageVector = QingIcons.Settings,
+                    contentDescription = stringResource(R.string.action_settings),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
     }

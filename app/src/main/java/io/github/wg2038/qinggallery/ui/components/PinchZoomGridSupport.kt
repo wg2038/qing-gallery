@@ -3,8 +3,7 @@
 package io.github.wg2038.qinggallery.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -14,18 +13,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.TransformOrigin
+import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private const val PINCH_SETTLE_DURATION_MS = 220
+private const val STEP_ZOOM_DELTA = 0.03f
 
 /**
  * Coordinates 1:1 live pinch preview scaling, inverse-scale continuity across discrete
- * column-count transitions, and spring recovery on gesture end.
+ * column-count transitions, and smooth non-overshooting recovery on gesture end.
  *
  * The live preview is a plain [mutableFloatStateOf] read directly by `graphicsLayer`, so a
- * 60–120Hz pinch never allocates a coroutine per frame. A single [Animatable] spring is only
- * started on a column step or on pinch end.
+ * 60–120Hz pinch never allocates a coroutine per frame. A single [Animatable] tween is only
+ * started on a column step or on pinch end; it always moves one-way toward 1f with the
+ * emphasized-decelerate curve, so there is no spring overshoot/bounce.
  */
 @Stable
 internal class GridPinchScaleState(
@@ -62,9 +67,18 @@ internal class GridPinchScaleState(
     ) {
         if (previousColumns == nextColumns) return
         pivot = pivotOrigin
-        val startScale = if (nextColumns > previousColumns) 1.09f else 0.91f
+        // Continue from the live preview when pinching; for a button-driven column change start
+        // from a subtle directional offset so the layout step still reads as a smooth M3E zoom
+        // instead of a hard jump, while always landing on 1f without ever crossing it.
+        val startScale = if (abs(scale - 1f) > 0.001f) {
+            scale
+        } else if (nextColumns > previousColumns) {
+            1f + STEP_ZOOM_DELTA
+        } else {
+            1f - STEP_ZOOM_DELTA
+        }
         isStepAnimationRunning = true
-        springBack(fromScale = startScale, onFinished = { isStepAnimationRunning = false })
+        settleToRest(fromScale = startScale, onFinished = { isStepAnimationRunning = false })
     }
 
     fun settleOnPinchEnd() {
@@ -73,10 +87,10 @@ internal class GridPinchScaleState(
             isSettling = false
             return
         }
-        springBack(fromScale = scale, onFinished = null)
+        settleToRest(fromScale = scale, onFinished = null)
     }
 
-    private fun springBack(fromScale: Float, onFinished: (() -> Unit)?) {
+    private fun settleToRest(fromScale: Float, onFinished: (() -> Unit)?) {
         cancelSettleJob()
         val token = ++activeAnimToken
         isSettling = true
@@ -85,9 +99,9 @@ internal class GridPinchScaleState(
             try {
                 Animatable(fromScale).animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium,
+                    animationSpec = tween(
+                        durationMillis = PINCH_SETTLE_DURATION_MS,
+                        easing = HeroEnterEasing,
                     ),
                 ) {
                     scale = value
