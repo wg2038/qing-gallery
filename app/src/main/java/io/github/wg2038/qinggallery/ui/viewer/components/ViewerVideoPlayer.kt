@@ -70,7 +70,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
-import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import io.github.wg2038.qinggallery.R

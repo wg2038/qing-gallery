@@ -105,8 +105,6 @@ private class SerialRegionDecoder(private val context: Context) {
     @Volatile
     private var decoder: BitmapRegionDecoder? = null
 
-    val isOpen: Boolean get() = decoder != null
-
     suspend fun open(uri: Uri): OpenedRegionDecoder? = mutex.withLock {
         if (released) return@withLock null
         decoder?.let { existing ->
@@ -267,7 +265,7 @@ fun TiledRegionImageLayer(
     LaunchedEffect(decoderSession, isActivePage, isTileZoomActive) {
         if (!isActivePage || isDecoderReady) return@LaunchedEffect
         // Only wait out the settle delay while the page is still at rest; a pinch opens immediately.
-        // No isOpen early-outs: SerialRegionDecoder.open() caches an already-open
+        // SerialRegionDecoder.open() caches an already-open
         // decoder, so re-entering this effect after a cancellation safely reuses
         // it and still completes the isDecoderReady assignment below.
         if (!isTileZoomActive) delay(DECODER_PREWARM_DELAY_MS)

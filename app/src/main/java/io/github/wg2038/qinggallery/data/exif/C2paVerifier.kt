@@ -33,6 +33,7 @@ internal object C2paVerifier {
         val signature: ByteArray,
         val assertions: List<Assertion> = emptyList(),
         val isTopLevel: Boolean = true,
+        val label: String? = null,
     )
 
     data class Assertion(
@@ -175,21 +176,28 @@ internal object C2paVerifier {
                 "sha256", null -> "SHA-256"
                 "sha384" -> "SHA-384"
                 "sha512" -> "SHA-512"
-                else -> return true
+                else -> return false
+            }
+            val ownPrefixes = buildList {
+                add(OWN_ASSERTIONS_URL_PREFIX)
+                manifest.label?.takeIf { it.isNotEmpty() }?.let { label ->
+                    add("self#jumbf=/c2pa/$label/c2pa.assertions/")
+                }
             }
             val assertionByLabel = manifest.assertions.associateBy { it.label }
-            for (key in listOf("created_assertions", "gathered_assertions")) {
+            // v2 splits assertions into created/gathered; v1 stores a single assertions array.
+            for (key in listOf("created_assertions", "gathered_assertions", "assertions")) {
                 val entries = claimMap.value(key) as? CborValue.ArrayValue ?: continue
                 for (item in entries.items) {
                     val entry = item as? CborValue.MapValue ?: continue
                     val url = (entry.value("url") as? CborValue.TextString)?.value ?: continue
                     val expected = (entry.value("hash") as? CborValue.ByteString)?.value
                         ?: continue
-                    // Only relative references to this manifest's own assertions can be resolved
-                    // here; absolute URIs pointing at parent/ingredient manifests are validated
-                    // with their own manifest context instead.
-                    if (!url.startsWith(OWN_ASSERTIONS_URL_PREFIX)) continue
-                    val suffix = url.removePrefix(OWN_ASSERTIONS_URL_PREFIX)
+                    // Resolve both manifest-relative and store-relative references to this
+                    // manifest's own assertions. References into parent/ingredient manifests are
+                    // validated with their own manifest context instead.
+                    val prefix = ownPrefixes.firstOrNull { url.startsWith(it) } ?: continue
+                    val suffix = url.removePrefix(prefix)
                     val label = suffix.substringBefore('/').substringBefore('?')
                     val assertion = assertionByLabel[label] ?: return false
                     val actual = MessageDigest.getInstance(digestName).digest(assertion.content)
@@ -198,7 +206,7 @@ internal object C2paVerifier {
             }
             true
         } catch (_: Exception) {
-            true
+            false
         }
     }
 
@@ -668,6 +676,7 @@ internal object JumbfParser {
         nodes: List<Node>,
         out: MutableList<C2paVerifier.Manifest>,
         topLevel: Boolean,
+        ownerLabel: String? = null,
     ) {
         val claim = nodes.firstOrNull {
             it.label?.startsWith(CLAIM_LABEL_PREFIX) == true && it.cbor != null
@@ -679,10 +688,11 @@ internal object JumbfParser {
         if (isManifestLevel) {
             out.add(
                 C2paVerifier.Manifest(
-                    claim = claim!!,
-                    signature = signature!!,
+                    claim = claim,
+                    signature = signature,
                     assertions = collectAssertions(nodes),
                     isTopLevel = topLevel,
+                    label = ownerLabel,
                 ),
             )
         }
@@ -690,7 +700,7 @@ internal object JumbfParser {
         // the asset being inspected.
         val childTopLevel = if (isManifestLevel) false else topLevel
         for (node in nodes) {
-            collectManifests(node.children, out, childTopLevel)
+            collectManifests(node.children, out, childTopLevel, ownerLabel = node.label)
         }
     }
 

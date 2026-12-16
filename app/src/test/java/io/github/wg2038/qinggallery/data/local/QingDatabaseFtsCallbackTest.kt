@@ -23,7 +23,7 @@ class QingDatabaseFtsCallbackTest {
             ApplicationProvider.getApplicationContext(),
             QingDatabase::class.java,
         )
-            .addCallback(QingDatabase.ftsCallback())
+            .addCallback(QingDatabase.Companion.FtsSchemaCallback)
             .allowMainThreadQueries()
             .build()
 
@@ -89,7 +89,7 @@ class QingDatabaseFtsCallbackTest {
             assertEquals(emptyList<Long>(), ftsMatchRowIds(db, "hangzhou*"))
 
             // Re-opening must detect missing triggers, drop the stale table, reinstall atomically, and rebuild.
-            QingDatabase.ftsSchemaCallback().ensureFtsObjects(db, isCreate = false)
+            QingDatabase.Companion.FtsSchemaCallback.ensureFtsObjects(db, isCreate = false)
 
             assertTrue(QingDatabase.isFtsTableReady)
             assertTrue(tableExists(db, "media_fts"))
@@ -106,7 +106,7 @@ class QingDatabaseFtsCallbackTest {
         val roomDb = openInMemoryRoomDb()
         try {
             val db = roomDb.openHelper.writableDatabase
-            QingDatabase.ftsSchemaCallback().dropFtsObjects(db)
+            QingDatabase.Companion.FtsSchemaCallback.dropFtsObjects(db)
             assertFalse(tableExists(db, "media_fts"))
             assertTrue(triggerNames(db).isEmpty())
 
@@ -122,20 +122,20 @@ class QingDatabaseFtsCallbackTest {
             }
 
             // Direct FTS install must roll back both virtual table and all triggers on rebuild failure.
-            assertFalse(QingDatabase.ftsSchemaCallback().tryInstallFts4(failFts4RebuildDb, rebuild = true))
+            assertFalse(QingDatabase.Companion.FtsSchemaCallback.tryInstallFts4(failFts4RebuildDb, rebuild = true))
             assertFalse(tableExists(db, "media_fts"))
             assertTrue(triggerNames(db).isEmpty())
 
             // Full ensureFtsObjects degrades cleanly (FTS5 unavailable/failed -> FTS4) and indexes existing rows.
-            QingDatabase.ftsSchemaCallback().ensureFtsObjects(db, isCreate = false)
+            QingDatabase.Companion.FtsSchemaCallback.ensureFtsObjects(db, isCreate = false)
             assertTrue(QingDatabase.isFtsTableReady)
             assertTrue(tableExists(db, "media_fts"))
             assertTrue("media_items_fts_bd" in triggerNames(db))
             assertEquals(listOf(202L), ftsMatchRowIds(db, "kyoto*"))
 
             // When both FTS5 and FTS4 fail during rebuild, transaction rollback leaves no objects and ready=false.
-            QingDatabase.ftsSchemaCallback().dropFtsObjects(db)
-            QingDatabase.ftsSchemaCallback().ensureFtsObjects(failFts4RebuildDb, isCreate = false)
+            QingDatabase.Companion.FtsSchemaCallback.dropFtsObjects(db)
+            QingDatabase.Companion.FtsSchemaCallback.ensureFtsObjects(failFts4RebuildDb, isCreate = false)
             assertFalse(QingDatabase.isFtsTableReady)
             assertFalse(tableExists(db, "media_fts"))
             assertTrue(triggerNames(db).isEmpty())

@@ -197,11 +197,6 @@ class SearchQueryParserTest {
         assertTrue(queryGif.onlyGifs)
         val matchesGif = SearchMediaMatcher.filter(listOf(hangzhouVideo, gifItem), queryGif, zone)
         assertEquals(listOf(2L), matchesGif.map { it.id })
-
-        val places = SearchMediaMatcher.extractLocationClusters(listOf(hangzhouVideo, gifItem, trashedItem))
-        assertEquals(1, places.size)
-        assertEquals("杭州市 · 西湖区", places.first().label)
-        assertFalse(places.first().coverUri.isBlank())
     }
 
     @Test

@@ -40,11 +40,9 @@ internal fun shouldAllowFirstDraw(
  * have been read. The startup timeout may paint the plain surface mask for a responsive first
  * frame, but never mounts the media graph with default theming or an unread lock state.
  */
-@Suppress("UNUSED_PARAMETER")
 internal fun shouldMountGalleryContent(
     isThemeLoaded: Boolean,
     isLockReady: Boolean,
-    timeoutReached: Boolean,
 ): Boolean = isThemeLoaded && isLockReady
 
 /**
@@ -75,10 +73,9 @@ internal fun shouldEnableRecentsScreenshot(
 internal fun shouldMountNavGraph(
     isThemeLoaded: Boolean,
     isLockReady: Boolean,
-    timeoutReached: Boolean,
     isAppLocked: Boolean,
     hasUnlockedSinceLaunch: Boolean,
-): Boolean = shouldMountGalleryContent(isThemeLoaded, isLockReady, timeoutReached) &&
+): Boolean = shouldMountGalleryContent(isThemeLoaded, isLockReady) &&
     (!isAppLocked || hasUnlockedSinceLaunch)
 
 class MainActivity : FragmentActivity() {
@@ -217,12 +214,11 @@ class MainActivity : FragmentActivity() {
                     // While the lock store is still being read the box above stays a pure surface
                     // mask; the navigation graph is only mounted after readiness is confirmed and
                     // after the first unlock when starting locked.
-                    if (shouldMountGalleryContent(isThemeLoaded, isLockReady, timedOut)) {
+                    if (shouldMountGalleryContent(isThemeLoaded, isLockReady)) {
                         if (
                             shouldMountNavGraph(
                                 isThemeLoaded = isThemeLoaded,
                                 isLockReady = isLockReady,
-                                timeoutReached = timedOut,
                                 isAppLocked = isAppLocked,
                                 hasUnlockedSinceLaunch = hasUnlockedSinceLaunch,
                             )

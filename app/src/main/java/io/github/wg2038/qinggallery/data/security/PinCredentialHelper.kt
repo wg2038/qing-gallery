@@ -16,8 +16,6 @@ object PinCredentialHelper {
     private const val ITERATIONS = 100_000
     private const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
-    const val MIN_PIN_LENGTH = 4
-    const val MAX_PIN_LENGTH = 4
     const val REQUIRED_SETUP_PIN_LENGTH = 4
 
     data class HashedPin(

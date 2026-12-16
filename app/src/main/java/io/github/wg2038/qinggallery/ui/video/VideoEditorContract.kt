@@ -249,13 +249,6 @@ data class VideoEditorUiState(
             rotationQuarterTurns = rotationQuarterTurns,
         )
 
-    /**
-     * Crop actually applied to the preview: cleared to the full frame while the long-press
-     * compare pill is held, so comparing always shows the uncropped original orientation.
-     */
-    val previewCropRect: NormalizedCropRect?
-        get() = if (isComparingOriginal || cropRect.isFullFrame) null else cropRect
-
     val trimmedDurationMs: Long
         get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
 

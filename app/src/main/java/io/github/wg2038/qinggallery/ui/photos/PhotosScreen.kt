@@ -263,7 +263,6 @@ fun PhotosScreen(
                 is PhotosEffect.LaunchShareChooser -> {
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = effect.items,
-                        chooserTitle = resources.getString(R.string.share_chooser_title),
                         overrideUris = effect.uris,
                     )
                     if (shareIntent == null || !SystemMediaRequests.launchShareChooserSafely(context, shareIntent)) {

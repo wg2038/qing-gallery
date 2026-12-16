@@ -63,7 +63,6 @@ import android.content.ContentUris
 import androidx.core.net.toUri
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
-import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision

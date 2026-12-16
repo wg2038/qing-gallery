@@ -324,32 +324,18 @@ class LocalProvenanceResolverTest {
         assertEquals(AiMediaKind.GENERATED, geminiXmpParsed.aiKind)
         assertEquals("Google", geminiXmpParsed.generatorName)
 
-        val geminiProvenance = MediaProvenance(
-            aiKind = AiMediaKind.GENERATED,
-            hasContentCredentials = true,
-            generatorName = "Google",
-        )
-        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("Picasa", geminiProvenance))
-        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("picasa", geminiProvenance))
+        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("Picasa"))
+        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("picasa"))
 
         // Dirty EXIF software (Picasa / Android build fingerprint) is filtered while real editors stay intact
-        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("Picasa", null))
-        assertNull(
-            LocalExifResolver.sanitizeSoftwareForProvenance(
-                "Android CP2A.260605.016.A1",
-                null,
-            ),
-        )
+        assertNull(LocalExifResolver.sanitizeSoftwareForProvenance("Android CP2A.260605.016.A1"))
         assertEquals(
             "Lightroom 9.0",
-            LocalExifResolver.sanitizeSoftwareForProvenance(
-                "Lightroom 9.0",
-                MediaProvenance(sourceAppName = "Lightroom"),
-            ),
+            LocalExifResolver.sanitizeSoftwareForProvenance("Lightroom 9.0"),
         )
         assertEquals(
             "Snapseed",
-            LocalExifResolver.sanitizeSoftwareForProvenance("Snapseed", null),
+            LocalExifResolver.sanitizeSoftwareForProvenance("Snapseed"),
         )
 
         val ordinaryJpeg = buildJpeg(segments = emptyList(), sosPayload = byteArrayOf(0x01, 0x02))
@@ -959,6 +945,130 @@ class LocalProvenanceResolverTest {
     }
 
     @Test
+    fun `store relative own assertion URL detects tampered assertion`() {
+        val content = "c2pa assertion payload".toByteArray(Charsets.UTF_8)
+        val label = "urn:c2pa:11111111-2222-3333-4444-555555555555"
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(content)
+        val url = "self#jumbf=/c2pa/$label/c2pa.assertions/c2pa.hash.data"
+        val claim = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText(url),
+                                cborText("hash") to cborBytes(expected),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val manifest = C2paVerifier.Manifest(
+            claim = claim,
+            signature = ByteArray(0),
+            assertions = listOf(
+                C2paVerifier.Assertion("c2pa.hash.data", null, content),
+            ),
+            label = label,
+        )
+
+        assertTrue(C2paVerifier.verifyClaimAssertionHashes(manifest))
+        assertFalse(
+            C2paVerifier.verifyClaimAssertionHashes(
+                manifest.copy(
+                    assertions = listOf(
+                        C2paVerifier.Assertion(
+                            "c2pa.hash.data",
+                            null,
+                            content + 0x01.toByte(),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `v1 claim assertions array hashes are verified`() {
+        val content = "v1 assertion payload".toByteArray(Charsets.UTF_8)
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(content)
+        val claim = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("assertions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText(
+                                    "self#jumbf=c2pa.assertions/c2pa.hash.data",
+                                ),
+                                cborText("hash") to cborBytes(expected),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val manifest = C2paVerifier.Manifest(
+            claim = claim,
+            signature = ByteArray(0),
+            assertions = listOf(
+                C2paVerifier.Assertion("c2pa.hash.data", null, content),
+            ),
+        )
+
+        assertTrue(C2paVerifier.verifyClaimAssertionHashes(manifest))
+        assertFalse(
+            C2paVerifier.verifyClaimAssertionHashes(
+                manifest.copy(
+                    assertions = listOf(
+                        C2paVerifier.Assertion(
+                            "c2pa.hash.data",
+                            null,
+                            content + 0x01.toByte(),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `absolute assertion URL for another manifest is not treated as own`() {
+        val content = "own assertion".toByteArray(Charsets.UTF_8)
+        val foreignHash = ByteArray(32) { 0x7F }
+        val claim = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText(
+                                    "self#jumbf=/c2pa/urn:c2pa:other/c2pa.assertions/c2pa.hash.data",
+                                ),
+                                cborText("hash") to cborBytes(foreignHash),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val manifest = C2paVerifier.Manifest(
+            claim = claim,
+            signature = ByteArray(0),
+            assertions = listOf(
+                C2paVerifier.Assertion("c2pa.hash.data", null, content),
+            ),
+            label = "urn:c2pa:this",
+        )
+
+        assertTrue(C2paVerifier.verifyClaimAssertionHashes(manifest))
+    }
+
+    @Test
     fun `manifest transplanted onto a different asset fails hard binding`() {
         C2paTrustStore.loadFrom(anchorStream())
         val result = C2paVerifier.verify(
@@ -1322,5 +1432,40 @@ class LocalProvenanceResolverTest {
         write((value ushr 8) and 0xFF)
         write((value ushr 16) and 0xFF)
         write((value ushr 24) and 0xFF)
+    }
+
+    private fun cborHeader(major: Int, length: Int): ByteArray = when {
+        length < 24 -> byteArrayOf((major or length).toByte())
+        length < 0x100 -> byteArrayOf((major or 24).toByte(), length.toByte())
+        else -> byteArrayOf(
+            (major or 25).toByte(),
+            ((length ushr 8) and 0xFF).toByte(),
+            (length and 0xFF).toByte(),
+        )
+    }
+
+    private fun cborText(value: String): ByteArray {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        return cborHeader(0x60, bytes.size) + bytes
+    }
+
+    private fun cborBytes(value: ByteArray): ByteArray =
+        cborHeader(0x40, value.size) + value
+
+    private fun cborArray(items: List<ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(cborHeader(0x80, items.size))
+        items.forEach(out::write)
+        return out.toByteArray()
+    }
+
+    private fun cborMap(entries: List<Pair<ByteArray, ByteArray>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(cborHeader(0xA0, entries.size))
+        entries.forEach { (key, value) ->
+            out.write(key)
+            out.write(value)
+        }
+        return out.toByteArray()
     }
 }

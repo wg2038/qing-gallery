@@ -50,44 +50,11 @@ class StartupReadinessAndAppLockTest {
     }
 
     @Test
-    fun `gallery content never mounts before the lock state is ready even after the startup timeout`() {
-        // The startup timeout may release the first frame (plain surface mask), but a timed-out
-        // frame with an unread lock state must not compose the media graph.
-        assertFalse(
-            shouldMountGalleryContent(
-                isThemeLoaded = true,
-                isLockReady = false,
-                timeoutReached = true,
-            ),
-        )
-        assertFalse(
-            shouldMountGalleryContent(
-                isThemeLoaded = false,
-                isLockReady = false,
-                timeoutReached = true,
-            ),
-        )
-        assertFalse(
-            shouldMountGalleryContent(
-                isThemeLoaded = true,
-                isLockReady = false,
-                timeoutReached = false,
-            ),
-        )
-        assertFalse(
-            shouldMountGalleryContent(
-                isThemeLoaded = false,
-                isLockReady = true,
-                timeoutReached = true,
-            ),
-        )
-        assertTrue(
-            shouldMountGalleryContent(
-                isThemeLoaded = true,
-                isLockReady = true,
-                timeoutReached = false,
-            ),
-        )
+    fun `gallery content only mounts when theme and lock state are both ready`() {
+        assertFalse(shouldMountGalleryContent(isThemeLoaded = true, isLockReady = false))
+        assertFalse(shouldMountGalleryContent(isThemeLoaded = false, isLockReady = false))
+        assertFalse(shouldMountGalleryContent(isThemeLoaded = false, isLockReady = true))
+        assertTrue(shouldMountGalleryContent(isThemeLoaded = true, isLockReady = true))
     }
 
     @Test
@@ -114,7 +81,6 @@ class StartupReadinessAndAppLockTest {
             shouldMountNavGraph(
                 isThemeLoaded = true,
                 isLockReady = true,
-                timeoutReached = false,
                 isAppLocked = true,
                 hasUnlockedSinceLaunch = false,
             ),
@@ -124,7 +90,6 @@ class StartupReadinessAndAppLockTest {
             shouldMountNavGraph(
                 isThemeLoaded = true,
                 isLockReady = true,
-                timeoutReached = false,
                 isAppLocked = false,
                 hasUnlockedSinceLaunch = false,
             ),
@@ -134,17 +99,15 @@ class StartupReadinessAndAppLockTest {
             shouldMountNavGraph(
                 isThemeLoaded = true,
                 isLockReady = true,
-                timeoutReached = false,
                 isAppLocked = true,
                 hasUnlockedSinceLaunch = true,
             ),
         )
-        // Never mount before lock readiness even if timed out.
+        // Never mount before lock readiness.
         assertFalse(
             shouldMountNavGraph(
                 isThemeLoaded = true,
                 isLockReady = false,
-                timeoutReached = true,
                 isAppLocked = false,
                 hasUnlockedSinceLaunch = true,
             ),

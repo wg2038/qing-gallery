@@ -106,18 +106,6 @@ class AlbumAggregationUseCase {
         return sortedAlbums.filterNot { it.isHidden } to sortedAlbums.filter { it.isHidden }
     }
 
-    fun filterForQuickCollection(
-        allItems: List<MediaItem>,
-        type: QuickCollectionType,
-    ): List<MediaItem> = when (type) {
-        QuickCollectionType.FAVORITES -> allItems.filter { !it.isTrashed && it.isFavorite }
-        QuickCollectionType.TRASH -> allItems.filter { it.isTrashed }
-        QuickCollectionType.VIDEOS -> allItems.filter { !it.isTrashed && it.mediaType == MediaType.VIDEO }
-        QuickCollectionType.SCREENSHOTS -> allItems.filter { !it.isTrashed && isScreenshot(it) }
-        QuickCollectionType.GIFS -> allItems.filter { !it.isTrashed && it.isAnimatedOrGif }
-        QuickCollectionType.DOWNLOADS -> allItems.filter { !it.isTrashed && isDownload(it) }
-    }
-
     companion object {
         private val ALBUM_BUCKET_COMPARATOR = compareByDescending<AlbumBucket> { it.isPinned }
             .thenByDescending { !it.isPinned && isDefaultCameraBucket(it) }

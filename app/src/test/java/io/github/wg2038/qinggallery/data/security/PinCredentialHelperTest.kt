@@ -10,8 +10,6 @@ class PinCredentialHelperTest {
 
     @Test
     fun `validates strictly 4 digit pins and rejects short long or non-numeric`() {
-        assertEquals(4, PinCredentialHelper.MIN_PIN_LENGTH)
-        assertEquals(4, PinCredentialHelper.MAX_PIN_LENGTH)
         assertEquals(4, PinCredentialHelper.REQUIRED_SETUP_PIN_LENGTH)
 
         assertTrue(PinCredentialHelper.isValidPinFormat("1234"))

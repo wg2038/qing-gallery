@@ -405,10 +405,6 @@ class VideoEditorContractTest {
         assertTrue(cropped.hasVisualEdits)
         assertTrue(cropped.hasAnyEdits)
         assertFalse(cropped.isTrimOnlyExport)
-        assertEquals(cropped.cropRect, cropped.previewCropRect)
-
-        assertNull(cropped.copy(isComparingOriginal = true).previewCropRect)
-        assertNull(VideoEditorUiState().previewCropRect)
     }
 
     @Test

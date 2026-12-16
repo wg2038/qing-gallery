@@ -246,19 +246,4 @@ object SearchMediaMatcher {
 
         return true
     }
-
-    fun extractLocationClusters(items: List<MediaItem>): List<LocationCluster> =
-        items
-            .asSequence()
-            .filter { !it.isTrashed && !it.locationLabel.isNullOrBlank() }
-            .groupBy { it.locationLabel!!.trim() }
-            .map { (label, group) ->
-                val sorted = group.sortedByDescending { it.effectiveDateMillis }
-                LocationCluster(
-                    label = label,
-                    count = sorted.size,
-                    coverUri = sorted.first().contentUri,
-                )
-            }
-            .sortedByDescending { it.count }
 }

@@ -64,7 +64,6 @@ class AlbumAggregationUseCaseTest {
         assertEquals(1, countByType[QuickCollectionType.VIDEOS])
         assertEquals(1, countByType[QuickCollectionType.SCREENSHOTS])
         assertEquals(2, countByType[QuickCollectionType.GIFS])
-        assertEquals(listOf(5L, 8L), useCase.filterForQuickCollection(items, QuickCollectionType.GIFS).map { it.id })
         assertEquals(1, snapshot.placesCount)
 
         // Hidden bucket 30 is separated cleanly

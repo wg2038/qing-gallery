@@ -25,7 +25,6 @@ import kotlin.math.sin
  */
 object QingShapeTokens {
     val GridTileDefault = RoundedCornerShape(4.dp)
-    val GridTileSelected = RoundedCornerShape(16.dp)
     val ThumbnailChip = RoundedCornerShape(12.dp)
     val AlbumCard = RoundedCornerShape(24.dp)
     val HeroMemoryCard = RoundedCornerShape(28.dp)

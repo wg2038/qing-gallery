@@ -163,7 +163,7 @@ class QingDatabaseMigration4To5Test {
             testDbName,
         )
             .addMigrations(*QingMigrations.ALL_MIGRATIONS)
-            .addCallback(QingDatabase.ftsCallback())
+            .addCallback(QingDatabase.Companion.FtsSchemaCallback)
             .allowMainThreadQueries()
             .build()
 

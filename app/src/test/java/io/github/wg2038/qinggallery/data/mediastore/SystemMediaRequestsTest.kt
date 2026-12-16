@@ -50,9 +50,6 @@ class SystemMediaRequestsTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sampleUri = "content://media/external/images/media/101".toUri()
 
-        assertFalse(SystemMediaRequests.tryDirectTrash(context, listOf(sampleUri), isTrashed = true))
-        assertFalse(SystemMediaRequests.tryDirectFavorite(context, listOf(sampleUri), isFavorite = true))
-        assertFalse(SystemMediaRequests.tryDirectDelete(context, listOf(sampleUri)))
         // Without MANAGE_MEDIA every URI is in the failed subset for the fallback prompt.
         assertEquals(
             listOf(sampleUri),
@@ -69,7 +66,7 @@ class SystemMediaRequestsTest {
     }
 
     @Test
-    fun `direct update and delete helpers return false on SecurityException and true when all succeed`() {
+    fun `direct update and delete helpers report failed uris on SecurityException and empty on success`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val okUri = "content://test.qing.media/items/1".toUri()
         val throwingUri = "content://test.qing.media/items/fail".toUri()
@@ -121,16 +118,18 @@ class SystemMediaRequestsTest {
         )
         ShadowContentResolver.registerProviderInternal("test.qing.media", fakeProvider)
 
-        assertTrue(
-            SystemMediaRequests.tryDirectUpdateFlag(
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
                 resolver = context.contentResolver,
                 uris = listOf(okUri),
                 column = MediaStore.MediaColumns.IS_TRASHED,
                 value = 1,
             ),
         )
-        assertTrue(
-            SystemMediaRequests.tryDirectUpdateFlag(
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
                 resolver = context.contentResolver,
                 uris = listOf(okUri),
                 column = MediaStore.MediaColumns.IS_FAVORITE,
@@ -145,16 +144,26 @@ class SystemMediaRequestsTest {
             recordedColumns,
         )
 
-        assertFalse(
-            SystemMediaRequests.tryDirectUpdateFlag(
+        assertEquals(
+            listOf(throwingUri),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
                 resolver = context.contentResolver,
                 uris = listOf(okUri, throwingUri),
                 column = MediaStore.MediaColumns.IS_TRASHED,
                 value = 1,
             ),
         )
-        assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
-        assertFalse(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri, throwingUri)))
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectDeleteRowsFailedUris(context.contentResolver, listOf(okUri)),
+        )
+        assertEquals(
+            listOf(throwingUri),
+            SystemMediaRequests.tryDirectDeleteRowsFailedUris(
+                context.contentResolver,
+                listOf(okUri, throwingUri),
+            ),
+        )
     }
 
     @Test
@@ -205,8 +214,9 @@ class SystemMediaRequestsTest {
         ShadowContentResolver.registerProviderInternal("test.qing.media_all", fakeProvider)
 
         // The failing uri comes first: later uris must still be attempted.
-        assertFalse(
-            SystemMediaRequests.tryDirectUpdateFlag(
+        assertEquals(
+            listOf(throwingUri),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
                 resolver = context.contentResolver,
                 uris = listOf(throwingUri, okUri),
                 column = MediaStore.MediaColumns.IS_TRASHED,
@@ -215,10 +225,11 @@ class SystemMediaRequestsTest {
         )
         assertEquals(listOf(okUri), recordedUpdates)
 
-        assertFalse(
-            SystemMediaRequests.tryDirectDeleteRows(
-                resolver = context.contentResolver,
-                uris = listOf(throwingUri, okUri),
+        assertEquals(
+            listOf(throwingUri),
+            SystemMediaRequests.tryDirectDeleteRowsFailedUris(
+                context.contentResolver,
+                listOf(throwingUri, okUri),
             ),
         )
         assertEquals(listOf(okUri), recordedDeletes)
@@ -298,9 +309,6 @@ class SystemMediaRequestsTest {
             ),
         )
         assertEquals(emptyList<Uri>(), SystemMediaRequests.tryDirectDeleteRowsFailedUris(resolver, listOf(okUri)))
-        // Boolean wrappers keep their original all-succeeded semantics.
-        assertTrue(SystemMediaRequests.tryDirectDeleteRows(resolver, listOf(okUri)))
-        assertFalse(SystemMediaRequests.tryDirectDeleteRows(resolver, listOf(okUri, throwingUri)))
         assertNull(SystemMediaRequests.createDeleteIntentSender(context, emptyList()))
     }
 
@@ -345,8 +353,9 @@ class SystemMediaRequestsTest {
         )
         ShadowContentResolver.registerProviderInternal("test.qing.media_trashargs", fakeProvider)
 
-        assertTrue(
-            SystemMediaRequests.tryDirectUpdateFlag(
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectUpdateFlagFailedUris(
                 resolver = context.contentResolver,
                 uris = listOf(okUri),
                 column = MediaStore.MediaColumns.IS_TRASHED,
@@ -355,7 +364,10 @@ class SystemMediaRequestsTest {
         )
         assertEquals(MediaStore.MATCH_INCLUDE, updateMatchArg)
 
-        assertTrue(SystemMediaRequests.tryDirectDeleteRows(context.contentResolver, listOf(okUri)))
+        assertEquals(
+            emptyList<Uri>(),
+            SystemMediaRequests.tryDirectDeleteRowsFailedUris(context.contentResolver, listOf(okUri)),
+        )
         assertEquals(MediaStore.MATCH_INCLUDE, deleteMatchArg)
     }
 
@@ -437,10 +449,8 @@ class SystemMediaRequestsTest {
             mediaType = MediaType.IMAGE,
         )
 
-        // Even with a title supplied, the slim chooser must drop it entirely.
         val chooser = SystemMediaRequests.createShareChooserIntent(
             items = listOf(item),
-            chooserTitle = "Share media",
         )
         assertNotNull(chooser)
         chooser!!
@@ -489,7 +499,6 @@ class SystemMediaRequestsTest {
 
         val chooser = SystemMediaRequests.createShareChooserIntent(
             items = listOf(image, video),
-            chooserTitle = "Share media",
             overrideUris = strippedUris,
         )
         assertNotNull(chooser)
@@ -518,7 +527,6 @@ class SystemMediaRequestsTest {
         assertNull(
             SystemMediaRequests.createShareChooserIntent(
                 items = emptyList(),
-                chooserTitle = "Share media",
             ),
         )
 
@@ -532,7 +540,6 @@ class SystemMediaRequestsTest {
         assertNull(
             SystemMediaRequests.createShareChooserIntent(
                 items = listOf(item),
-                chooserTitle = "Share media",
                 overrideUris = listOf(
                     "content://io.github.wg2038.qinggallery.fileprovider/cache/share/a.jpg".toUri(),
                     "content://io.github.wg2038.qinggallery.fileprovider/cache/share/b.jpg".toUri(),
@@ -542,7 +549,6 @@ class SystemMediaRequestsTest {
         assertNull(
             SystemMediaRequests.createShareChooserIntent(
                 items = listOf(item),
-                chooserTitle = "Share media",
                 overrideUris = emptyList(),
             ),
         )

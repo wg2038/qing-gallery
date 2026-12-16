@@ -57,7 +57,7 @@ class QingPredictiveBackTest {
         )
         val handoffFraction =
             (fadeOutTween.delay + fadeOutTween.durationMillis).toFloat() / spatialTween.durationMillis
-        assertEquals(QingMotionTokens.NAV_PREDICTIVE_HANDOFF_THRESHOLD, handoffFraction, 0.01f)
+        assertEquals(0.35f, handoffFraction, 0.01f)
         assertTrue(fadeOutTween.delay + fadeOutTween.durationMillis <= spatialTween.durationMillis)
         assertTrue(fadeInTween.delay + fadeInTween.durationMillis <= spatialTween.durationMillis)
 

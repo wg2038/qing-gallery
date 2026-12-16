@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -800,7 +799,6 @@ fun MediaViewerScreen(
                 is MediaViewerEffect.LaunchShareChooser -> {
                     val shareIntent = SystemMediaRequests.createShareChooserIntent(
                         items = listOf(effect.item),
-                        chooserTitle = resources.getString(R.string.share_chooser_title),
                         overrideUris = listOf(effect.shareUri),
                     )
                     if (shareIntent == null || !SystemMediaRequests.launchShareChooserSafely(context, shareIntent)) {

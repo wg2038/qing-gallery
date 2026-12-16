@@ -54,7 +54,6 @@ object QingMotionTokens {
      * fading in there, so the two screens are never visible at the same time.
      * 35% of [NAV_PREDICTIVE_DURATION_MS] = 91ms, split as 90ms out / 90ms delay + 170ms in.
      */
-    const val NAV_PREDICTIVE_HANDOFF_THRESHOLD = 0.35f
     const val NAV_PREDICTIVE_FADE_OUT_MS = 90
     const val NAV_PREDICTIVE_FADE_IN_DELAY_MS = 90
     const val NAV_PREDICTIVE_FADE_IN_MS = 170

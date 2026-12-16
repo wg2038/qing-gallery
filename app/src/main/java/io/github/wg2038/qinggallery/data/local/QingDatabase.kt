@@ -41,10 +41,6 @@ abstract class QingDatabase : RoomDatabase() {
          * Attempts SQLite FTS5 first; automatically falls back to AOSP-universal FTS4
          * when system `libsqlite` is built without `SQLITE_ENABLE_FTS5`.
          */
-        internal fun ftsCallback(): Callback = FtsSchemaCallback
-
-        internal fun ftsSchemaCallback(): FtsSchemaCallback = FtsSchemaCallback
-
         internal object FtsSchemaCallback : Callback() {
             private val FTS5_TRIGGERS = setOf(
                 "media_items_fts_ai",

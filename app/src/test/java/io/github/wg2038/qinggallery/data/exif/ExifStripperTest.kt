@@ -139,31 +139,6 @@ class ExifStripperTest {
     }
 
     @Test
-    fun `sensitive tag list covers gps, destination, direction, xmp, makernote, subsec without orientation`() {
-        val tags = ExifStripper.SENSITIVE_EXIF_TAGS
-        assertTrue(ExifInterface.TAG_GPS_LATITUDE in tags)
-        assertTrue(ExifInterface.TAG_GPS_LONGITUDE in tags)
-        assertTrue(ExifInterface.TAG_GPS_DEST_LATITUDE in tags)
-        assertTrue(ExifInterface.TAG_GPS_DEST_LATITUDE_REF in tags)
-        assertTrue(ExifInterface.TAG_GPS_DEST_LONGITUDE in tags)
-        assertTrue(ExifInterface.TAG_GPS_DEST_LONGITUDE_REF in tags)
-        assertTrue(ExifInterface.TAG_GPS_SPEED in tags)
-        assertTrue(ExifInterface.TAG_GPS_IMG_DIRECTION in tags)
-        assertTrue(ExifInterface.TAG_XMP in tags)
-        assertTrue(ExifInterface.TAG_MAKER_NOTE in tags)
-        assertTrue(ExifInterface.TAG_DATETIME in tags)
-        assertTrue(ExifInterface.TAG_DATETIME_ORIGINAL in tags)
-        assertTrue(ExifInterface.TAG_DATETIME_DIGITIZED in tags)
-        assertTrue(ExifInterface.TAG_IMAGE_DESCRIPTION in tags)
-        assertTrue(ExifInterface.TAG_GPS_DIFFERENTIAL in tags)
-        assertTrue(ExifInterface.TAG_SUBSEC_TIME in tags)
-        assertTrue(ExifInterface.TAG_MAKE in tags)
-        assertTrue(ExifInterface.TAG_MODEL in tags)
-        assertTrue(ExifInterface.TAG_BODY_SERIAL_NUMBER in tags)
-        assertTrue(ExifInterface.TAG_ORIENTATION !in tags)
-    }
-
-    @Test
     fun `requiresReencodeForExifStrip detects heic heif avif by mime or extension`() {
         assertTrue(ExifStripper.requiresReencodeForExifStrip("image/heic", "IMG_001.jpg"))
         assertTrue(ExifStripper.requiresReencodeForExifStrip("image/heif", "IMG_001.dat"))
@@ -172,7 +147,6 @@ class ExifStripperTest {
         assertTrue(ExifStripper.requiresReencodeForExifStrip("image/*", "IMG_001.heif"))
         assertFalse(ExifStripper.requiresReencodeForExifStrip("image/jpeg", "IMG_001.jpg"))
         assertFalse(ExifStripper.requiresReencodeForExifStrip("image/png", "IMG_001.png"))
-        assertEquals("clean_42_IMG_001.jpg", ExifStripper.toCleanJpegFileName(42L, "IMG_001.HEIC"))
     }
 
     @Test
@@ -644,56 +618,6 @@ class ExifStripperTest {
     }
 
     @Test
-    fun `findJpegEoiEndOffset walks segments and entropy scans to the real EOI`() {
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        val trailing = "SECRET_TAIL".toByteArray(Charsets.US_ASCII)
-        val jpegBytes = ints(
-            0xFF, 0xD8,
-            // APP1 segment whose declared payload itself contains an FFD9 pair.
-            0xFF, 0xE1, 0x00, 0x08, 0xFF, 0xD9, 0x01, 0x02, 0x03, 0x04,
-            // First SOS header (length 4) followed by entropy data with a
-            // stuffed FF00 byte and an FFD5 restart marker.
-            0xFF, 0xDA, 0x00, 0x04, 0x0B, 0x0C,
-            0x11, 0xFF, 0x00, 0x22, 0xFF, 0xD5, 0x33,
-            // A DHT segment between scans, as in progressive JPEGs.
-            0xFF, 0xC4, 0x00, 0x03, 0x7F,
-            // Second SOS scan, then the real EOI.
-            0xFF, 0xDA, 0x00, 0x04, 0x0D, 0x0E,
-            0x44, 0xFF, 0x00, 0x55,
-            0xFF, 0xD9,
-        ) + trailing
-        val file = File.createTempFile("eoi_probe_", ".jpg", context.cacheDir)
-        try {
-            file.writeBytes(jpegBytes)
-            assertTrue(ExifStripper.hasJpegMagic(file))
-            assertEquals(
-                (jpegBytes.size - trailing.size).toLong(),
-                ExifStripper.findJpegEoiEndOffset(file),
-            )
-        } finally {
-            file.delete()
-        }
-    }
-
-    @Test
-    fun `findJpegEoiEndOffset returns -1 without EOI or JPEG magic`() {
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        val truncated = File.createTempFile("eoi_trunc_", ".jpg", context.cacheDir)
-        val pngLike = File.createTempFile("not_jpeg_", ".png", context.cacheDir)
-        try {
-            truncated.writeBytes(ints(0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22))
-            assertEquals(-1L, ExifStripper.findJpegEoiEndOffset(truncated))
-
-            pngLike.writeBytes(ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-            assertFalse(ExifStripper.hasJpegMagic(pngLike))
-            assertEquals(-1L, ExifStripper.findJpegEoiEndOffset(pngLike))
-        } finally {
-            truncated.delete()
-            pngLike.delete()
-        }
-    }
-
-    @Test
     fun `stripJpegNonImageSegments drops XMP IPTC COM and post-EOI tail but keeps image segments`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val entropy = ints(0x11, 0xFF, 0x00, 0x22, 0xFF, 0xD5, 0x33, 0x44)
@@ -737,7 +661,6 @@ class ExifStripperTest {
             assertTrue(containsBytes(cleaned, entropy))
             assertEquals(0xFF, cleaned[cleaned.size - 2].toInt() and 0xFF)
             assertEquals(0xD9, cleaned[cleaned.size - 1].toInt() and 0xFF)
-            assertEquals(cleaned.size.toLong(), ExifStripper.findJpegEoiEndOffset(file))
         } finally {
             file.delete()
         }
@@ -772,7 +695,6 @@ class ExifStripperTest {
             assertEquals(cleaned.size, entropyEnd + 2)
             assertEquals(0xFF, cleaned[entropyEnd].toInt() and 0xFF)
             assertEquals(0xD9, cleaned[entropyEnd + 1].toInt() and 0xFF)
-            assertEquals(cleaned.size.toLong(), ExifStripper.findJpegEoiEndOffset(file))
         } finally {
             file.delete()
         }

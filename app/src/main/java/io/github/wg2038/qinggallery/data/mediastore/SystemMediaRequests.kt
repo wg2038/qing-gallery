@@ -58,13 +58,6 @@ object SystemMediaRequests {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
         }
 
-    fun tryDirectTrash(
-        context: Context,
-        uris: List<Uri>,
-        isTrashed: Boolean,
-    ): Boolean =
-        uris.isNotEmpty() && tryDirectTrashFailedUris(context, uris, isTrashed).isEmpty()
-
     /**
      * Directly trashes/restores [uris], returning only the URIs that could not
      * be written directly (all of them when MANAGE_MEDIA is ungranted). Callers
@@ -87,14 +80,7 @@ object SystemMediaRequests {
         )
     }
 
-    fun tryDirectFavorite(
-        context: Context,
-        uris: List<Uri>,
-        isFavorite: Boolean,
-    ): Boolean =
-        uris.isNotEmpty() && tryDirectFavoriteFailedUris(context, uris, isFavorite).isEmpty()
-
-    /** Failed-subset variant of [tryDirectFavorite]; see [tryDirectTrashFailedUris]. */
+    /** Failed-subset variant for favorite updates; see [tryDirectTrashFailedUris]. */
     fun tryDirectFavoriteFailedUris(
         context: Context,
         uris: List<Uri>,
@@ -110,13 +96,7 @@ object SystemMediaRequests {
         )
     }
 
-    fun tryDirectDelete(
-        context: Context,
-        uris: List<Uri>,
-    ): Boolean =
-        uris.isNotEmpty() && tryDirectDeleteFailedUris(context, uris).isEmpty()
-
-    /** Failed-subset variant of [tryDirectDelete]; see [tryDirectTrashFailedUris]. */
+    /** Failed-subset variant for deletes; see [tryDirectTrashFailedUris]. */
     fun tryDirectDeleteFailedUris(
         context: Context,
         uris: List<Uri>,
@@ -125,15 +105,6 @@ object SystemMediaRequests {
         if (!canManageMedia(context)) return uris
         return tryDirectDeleteRowsFailedUris(context.contentResolver, uris)
     }
-
-    internal fun tryDirectUpdateFlag(
-        resolver: android.content.ContentResolver,
-        uris: List<Uri>,
-        column: String,
-        value: Int,
-    ): Boolean =
-        uris.isNotEmpty() &&
-            tryDirectUpdateFlagFailedUris(resolver, uris, column, value).isEmpty()
 
     internal fun tryDirectUpdateFlagFailedUris(
         resolver: android.content.ContentResolver,
@@ -157,12 +128,6 @@ object SystemMediaRequests {
         }
         return failedUris
     }
-
-    internal fun tryDirectDeleteRows(
-        resolver: android.content.ContentResolver,
-        uris: List<Uri>,
-    ): Boolean =
-        uris.isNotEmpty() && tryDirectDeleteRowsFailedUris(resolver, uris).isEmpty()
 
     internal fun tryDirectDeleteRowsFailedUris(
         resolver: android.content.ContentResolver,
@@ -225,13 +190,9 @@ object SystemMediaRequests {
      * for the target app — above all for app-private `FileProvider` URIs produced
      * when "strip EXIF on share" is on (`SecurityException` in the target) — while
      * plain MediaStore URIs stay readable either way.
-     *
-     * [chooserTitle] is retained for call-site compatibility but deliberately
-     * unused; the sharesheet is always created title-less.
      */
     fun createShareChooserIntent(
         items: List<MediaItem>,
-        chooserTitle: CharSequence,
         overrideUris: List<Uri>? = null,
     ): Intent? {
         if (items.isEmpty()) return null

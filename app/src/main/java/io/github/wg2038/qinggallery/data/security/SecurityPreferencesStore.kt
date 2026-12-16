@@ -278,18 +278,6 @@ class SecurityPreferencesStore internal constructor(
         }
     }
 
-    /**
-     * Turning App Lock off drops the credential with it: re-enabling the switch later starts from
-     * a fresh PIN setup instead of silently reviving an old code nobody remembers.
-     */
-    suspend fun clearPin() {
-        pinMutex.withLock {
-            dataStore.edit { prefs ->
-                prefs.clearPinKeys()
-            }
-        }
-    }
-
     private fun MutablePreferences.clearPinKeys() {
         remove(KEY_PIN_SALT)
         remove(KEY_PIN_HASH)

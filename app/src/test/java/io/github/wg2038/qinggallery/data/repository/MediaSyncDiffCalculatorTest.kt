@@ -113,7 +113,7 @@ class MediaSyncDiffCalculatorTest {
             ApplicationProvider.getApplicationContext<Application>(),
             QingDatabase::class.java,
         )
-            .addCallback(QingDatabase.ftsCallback())
+            .addCallback(QingDatabase.Companion.FtsSchemaCallback)
             .allowMainThreadQueries()
             .build()
 

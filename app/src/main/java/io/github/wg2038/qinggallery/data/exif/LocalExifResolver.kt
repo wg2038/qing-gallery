@@ -162,7 +162,7 @@ class LocalExifResolver(
                 contentUri = sourceUri,
                 externalXmp = xmpData,
             )
-            software = sanitizeSoftwareForProvenance(software, provenance)
+            software = sanitizeSoftwareForProvenance(software)
 
             if (!item.isAnimatedOrGif && !isRaw) {
                 var probeBitmap: Bitmap? = null
@@ -423,10 +423,7 @@ class LocalExifResolver(
     }
 
     internal companion object {
-        internal fun sanitizeSoftwareForProvenance(
-            software: String?,
-            @Suppress("UNUSED_PARAMETER") provenance: MediaProvenance? = null,
-        ): String? {
+        internal fun sanitizeSoftwareForProvenance(software: String?): String? {
             val clean = software?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             if (clean.equals("Picasa", ignoreCase = true)) return null
             if (clean.equals("Android", ignoreCase = true) ||

@@ -53,65 +53,6 @@ object ExifStripper {
 
     private val REENCODE_EXTENSIONS = setOf("heic", "heif", "hif", "avif")
 
-    internal val SENSITIVE_EXIF_TAGS = listOf(
-        ExifInterface.TAG_GPS_LATITUDE,
-        ExifInterface.TAG_GPS_LATITUDE_REF,
-        ExifInterface.TAG_GPS_LONGITUDE,
-        ExifInterface.TAG_GPS_LONGITUDE_REF,
-        ExifInterface.TAG_GPS_ALTITUDE,
-        ExifInterface.TAG_GPS_ALTITUDE_REF,
-        ExifInterface.TAG_GPS_TIMESTAMP,
-        ExifInterface.TAG_GPS_DATESTAMP,
-        ExifInterface.TAG_GPS_PROCESSING_METHOD,
-        ExifInterface.TAG_GPS_DEST_LATITUDE,
-        ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
-        ExifInterface.TAG_GPS_DEST_LONGITUDE,
-        ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
-        ExifInterface.TAG_GPS_DEST_BEARING,
-        ExifInterface.TAG_GPS_DEST_BEARING_REF,
-        ExifInterface.TAG_GPS_DEST_DISTANCE,
-        ExifInterface.TAG_GPS_DEST_DISTANCE_REF,
-        ExifInterface.TAG_GPS_SPEED,
-        ExifInterface.TAG_GPS_SPEED_REF,
-        ExifInterface.TAG_GPS_IMG_DIRECTION,
-        ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
-        ExifInterface.TAG_GPS_TRACK,
-        ExifInterface.TAG_GPS_TRACK_REF,
-        ExifInterface.TAG_GPS_MAP_DATUM,
-        ExifInterface.TAG_GPS_AREA_INFORMATION,
-        ExifInterface.TAG_GPS_DOP,
-        ExifInterface.TAG_GPS_SATELLITES,
-        ExifInterface.TAG_GPS_STATUS,
-        ExifInterface.TAG_GPS_MEASURE_MODE,
-        ExifInterface.TAG_GPS_VERSION_ID,
-        ExifInterface.TAG_GPS_H_POSITIONING_ERROR,
-        ExifInterface.TAG_GPS_DIFFERENTIAL,
-        ExifInterface.TAG_MAKE,
-        ExifInterface.TAG_MODEL,
-        ExifInterface.TAG_SOFTWARE,
-        ExifInterface.TAG_CAMERA_OWNER_NAME,
-        ExifInterface.TAG_BODY_SERIAL_NUMBER,
-        ExifInterface.TAG_LENS_MAKE,
-        ExifInterface.TAG_LENS_MODEL,
-        ExifInterface.TAG_LENS_SERIAL_NUMBER,
-        ExifInterface.TAG_IMAGE_UNIQUE_ID,
-        ExifInterface.TAG_USER_COMMENT,
-        ExifInterface.TAG_ARTIST,
-        ExifInterface.TAG_COPYRIGHT,
-        ExifInterface.TAG_IMAGE_DESCRIPTION,
-        ExifInterface.TAG_XMP,
-        ExifInterface.TAG_MAKER_NOTE,
-        ExifInterface.TAG_DATETIME,
-        ExifInterface.TAG_DATETIME_ORIGINAL,
-        ExifInterface.TAG_DATETIME_DIGITIZED,
-        ExifInterface.TAG_SUBSEC_TIME,
-        ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
-        ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
-        ExifInterface.TAG_OFFSET_TIME,
-        ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
-        ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
-    )
-
     internal fun supportsMetadataStrip(item: MediaItem): Boolean = when (item.mediaType) {
         MediaType.IMAGE -> true
         MediaType.VIDEO -> true
@@ -125,13 +66,6 @@ object ExifStripper {
             if (ext in REENCODE_EXTENSIONS) return true
         }
         return false
-    }
-
-    internal fun toCleanJpegFileName(mediaId: Long, displayName: String): String {
-        val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val dotIdx = safeName.lastIndexOf('.')
-        val baseName = if (dotIdx > 0) safeName.substring(0, dotIdx) else safeName
-        return "clean_${mediaId}_${baseName}.jpg"
     }
 
     suspend fun createShareUri(
@@ -1449,101 +1383,6 @@ object ExifStripper {
             0xFF.toByte(), 0xE1.toByte(),
             (length shr 8).toByte(), length.toByte(),
         ) + payload
-    }
-
-    /**
-     * Walks the JPEG marker structure (segments are skipped by length, entropy
-     * data is scanned honouring `FF00` stuffing and `FFD0`–`FFD7` restart
-     * markers, progressive multi-scan files included) and returns the offset
-     * just past the EOI marker, or -1 when [file] is not a well-formed JPEG.
-     * Streaming: never holds more than the buffered reader's window.
-     */
-    internal fun findJpegEoiEndOffset(file: File): Long = try {
-        file.inputStream().buffered().use { input ->
-            var position = 0L
-
-            fun readByte(): Int {
-                val value = input.read()
-                if (value >= 0) position++
-                return value
-            }
-
-            fun skipBytes(count: Long): Boolean {
-                var remaining = count
-                while (remaining > 0L) {
-                    val skipped = input.skip(remaining)
-                    if (skipped > 0L) {
-                        position += skipped
-                        remaining -= skipped
-                    } else {
-                        if (readByte() < 0) return false
-                        remaining--
-                    }
-                }
-                return true
-            }
-
-            // Reads the marker byte following the next 0xFF prefix (0xFF fill
-            // bytes are skipped; a stuffed 0xFF00 outside entropy data is not a
-            // marker and the scan continues).
-            fun readMarker(): Int {
-                while (true) {
-                    var byte = readByte()
-                    while (byte >= 0 && byte != 0xFF) byte = readByte()
-                    if (byte < 0) return -1
-                    var marker = readByte()
-                    while (marker == 0xFF) marker = readByte()
-                    if (marker < 0) return -1
-                    if (marker != 0x00) return marker
-                }
-            }
-
-            // Scans entropy-coded data until the next real marker and returns
-            // that marker byte. `FF00` is a stuffed data byte and `FFD0`–`FFD7`
-            // are restart markers; neither ends the scan.
-            fun scanEntropyToNextMarker(): Int {
-                while (true) {
-                    var byte = readByte()
-                    if (byte < 0) return -1
-                    if (byte != 0xFF) continue
-                    var marker = readByte()
-                    while (marker == 0xFF) marker = readByte()
-                    if (marker < 0) return -1
-                    if (marker == 0x00 || marker in 0xD0..0xD7) continue
-                    return marker
-                }
-            }
-
-            if (readByte() != 0xFF || readByte() != 0xD8) {
-                return@use -1L
-            }
-            var marker = readMarker()
-            while (marker >= 0) {
-                when (marker) {
-                    0xD9 -> return@use position
-                    0x01, 0xD8, in 0xD0..0xD7 -> marker = readMarker()
-                    else -> {
-                        val lengthHigh = readByte()
-                        val lengthLow = readByte()
-                        if (lengthHigh < 0 || lengthLow < 0) return@use -1L
-                        val segmentLength = (lengthHigh shl 8) or lengthLow
-                        if (segmentLength < 2 || !skipBytes((segmentLength - 2).toLong())) {
-                            return@use -1L
-                        }
-                        marker = if (marker == 0xDA) {
-                            scanEntropyToNextMarker()
-                        } else {
-                            readMarker()
-                        }
-                    }
-                }
-            }
-            -1L
-        }
-    } catch (_: IOException) {
-        -1L
-    } catch (_: RuntimeException) {
-        -1L
     }
 
     private fun alignCleanFileExtension(
