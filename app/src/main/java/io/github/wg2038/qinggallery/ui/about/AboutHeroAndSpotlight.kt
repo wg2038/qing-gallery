@@ -96,7 +96,7 @@ internal fun AboutHeroSection() {
             Text(
                 text = stringResource(
                     R.string.about_version_pill,
-                    BuildConfig.VERSION_NAME,
+                    formatSoftwareVersionLabel(BuildConfig.VERSION_NAME),
                 ),
                 style = QingTextStyles.outfitAccentLabel(),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),

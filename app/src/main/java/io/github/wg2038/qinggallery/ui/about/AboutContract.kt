@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.ui.about
 
 import android.content.Intent
-import androidx.annotation.StringRes
 import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
@@ -34,5 +33,4 @@ sealed interface AboutIntent : UiIntent {
 sealed interface AboutEffect : UiEffect {
     data class LaunchIntent(val intent: Intent) : AboutEffect
     data class OpenUrl(val url: String) : AboutEffect
-    data class ShowMessage(@param:StringRes val messageRes: Int, val formatArg: String? = null) : AboutEffect
 }

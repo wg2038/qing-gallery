@@ -156,7 +156,7 @@ fun UpdateLogScreen(
                             ) { idx, rel ->
                                 TimelineNodeCard(
                                     index = idx,
-                                    badgeText = rel.tagName,
+                                    badgeText = formatSoftwareVersionLabel(rel.tagName),
                                     dateText = formatGitHubDateLocal(rel.publishedAtIso),
                                     title = rel.name,
                                     body = rel.body.ifBlank { stringResource(R.string.update_dialog_no_notes) },

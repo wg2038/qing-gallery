@@ -63,7 +63,7 @@ class AboutScreenTest {
             resolveUpdateStatusTextSpec(UpdateInstallState.Checking),
         )
         assertEquals(
-            UpdateStatusTextSpec(R.string.about_update_status_latest, listOf("1.0.0")),
+            UpdateStatusTextSpec(R.string.about_update_status_latest, listOf("v.1.0.0")),
             resolveUpdateStatusTextSpec(UpdateInstallState.UpToDate("1.0.0")),
         )
         val asset = GitHubReleaseAsset(
@@ -81,7 +81,7 @@ class AboutScreenTest {
             assets = listOf(asset),
         )
         assertEquals(
-            UpdateStatusTextSpec(R.string.about_update_status_available, listOf("v1.1.0")),
+            UpdateStatusTextSpec(R.string.about_update_status_available, listOf("v.1.1.0")),
             resolveUpdateStatusTextSpec(UpdateInstallState.UpdateAvailable(release, asset)),
         )
         assertEquals(
@@ -96,13 +96,23 @@ class AboutScreenTest {
             ),
         )
         assertEquals(
-            UpdateStatusTextSpec(R.string.about_update_status_ready, listOf("v1.1.0")),
+            UpdateStatusTextSpec(R.string.about_update_status_ready, listOf("v.1.1.0")),
             resolveUpdateStatusTextSpec(UpdateInstallState.ReadyToInstall(release, File("app.apk"))),
         )
         assertEquals(
             UpdateStatusTextSpec(R.string.about_update_status_error, listOf("timeout")),
             resolveUpdateStatusTextSpec(UpdateInstallState.Error("timeout")),
         )
+    }
+
+    @Test
+    fun `software version labels normalize to a v dot prefix`() {
+        assertEquals("v.1.0.3", formatSoftwareVersionLabel("1.0.3"))
+        assertEquals("v.1.0.3", formatSoftwareVersionLabel("v1.0.3"))
+        assertEquals("v.1.0.3", formatSoftwareVersionLabel("v.1.0.3"))
+        assertEquals("v.1.0.3-debug", formatSoftwareVersionLabel("1.0.3-debug"))
+        assertEquals("nightly", formatSoftwareVersionLabel("nightly"))
+        assertEquals("", formatSoftwareVersionLabel(""))
     }
 
     @Test

@@ -325,7 +325,7 @@
 
     <!-- Step 3: About, Update Log & GitHub Updater -->
     <string name="about_title">About</string>
-    <string name="about_version_pill">v%1$s</string>
+    <string name="about_version_pill">%1$s</string>
     <string name="about_github_profile">GitHub</string>
     <string name="about_x_profile">X (Twitter)</string>
     <string name="about_section_delivery">Releases &amp; Open Source</string>

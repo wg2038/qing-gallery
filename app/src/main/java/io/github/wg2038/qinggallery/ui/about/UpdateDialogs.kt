@@ -87,8 +87,8 @@ internal fun UpdateAvailableDialog(
                     Text(
                         text = stringResource(
                             R.string.update_dialog_version_fmt,
-                            "v${BuildConfig.VERSION_NAME}",
-                            release.tagName,
+                            formatSoftwareVersionLabel(BuildConfig.VERSION_NAME),
+                            formatSoftwareVersionLabel(release.tagName),
                         ),
                         style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),

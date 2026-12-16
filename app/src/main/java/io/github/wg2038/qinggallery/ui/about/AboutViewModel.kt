@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.BuildConfig
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.update.AuthorAvatarStore
-import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.data.update.UpdateCheckOutcome
 import io.github.wg2038.qinggallery.data.update.UpdateCheckResult
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
@@ -105,9 +104,8 @@ class AboutViewModel(
         viewModelScope.launch {
             val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
             onUpdateCheckResult(result)
-            // Every manual check ends in one of four visible outcomes: the update dialog for a new
-            // release, a persistent inline status for the rest, plus a snackbar so the result of
-            // this tap is never silently swallowed when the spinner stops.
+            // New releases open the download dialog; all other outcomes are already visible in the
+            // persistent inline status row, so no secondary snackbar is needed.
             val nextState = when (result.outcome) {
                 UpdateCheckOutcome.UPDATE_AVAILABLE -> UpdateInstallState.UpdateAvailable(
                     release = checkNotNull(result.release),
@@ -122,21 +120,6 @@ class AboutViewModel(
                     installState = nextState,
                     showUpdateDialog = nextState is UpdateInstallState.UpdateAvailable,
                 )
-            }
-            when (result.outcome) {
-                UpdateCheckOutcome.UP_TO_DATE -> sendEffect(
-                    AboutEffect.ShowMessage(
-                        messageRes = R.string.about_update_status_latest,
-                        formatArg = BuildConfig.VERSION_NAME,
-                    ),
-                )
-                UpdateCheckOutcome.NO_RELEASES -> sendEffect(
-                    AboutEffect.ShowMessage(messageRes = R.string.about_update_none_available),
-                )
-                UpdateCheckOutcome.CHECK_FAILED -> sendEffect(
-                    AboutEffect.ShowMessage(messageRes = R.string.about_update_check_failed),
-                )
-                UpdateCheckOutcome.UPDATE_AVAILABLE -> Unit
             }
         }
     }
