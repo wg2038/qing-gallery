@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingTextStyles
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 
 /**
@@ -37,6 +38,8 @@ fun SearchRouteScreen(
     onNavigateBack: () -> Unit,
     onOpenMediaViewer: (Long) -> Unit,
     onOpenCategory: (QuickCollectionType) -> Unit,
+    onOpenFolder: (AlbumBucket) -> Unit,
+    onOpenSearchPreset: (String) -> Unit,
     onOpenPlacesMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,6 +84,8 @@ fun SearchRouteScreen(
                     viewModel = viewModel,
                     onOpenMediaViewer = onOpenMediaViewer,
                     onOpenCategory = onOpenCategory,
+                    onOpenFolder = onOpenFolder,
+                    onOpenSearchPreset = onOpenSearchPreset,
                     onOpenPlacesMap = onOpenPlacesMap,
                 )
             }

@@ -64,6 +64,18 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                         ),
                     )
                 },
+                onOpenFolder = { album ->
+                    navController.navigate(
+                        QingRoute.collectionDetail(
+                            target = CollectionTarget.BUCKET,
+                            bucketId = album.bucketId,
+                            title = album.bucketName,
+                        ),
+                    )
+                },
+                onOpenSearchPreset = { query ->
+                    navController.navigate(QingRoute.searchQuery(query = query, title = query))
+                },
                 onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
             )
         }

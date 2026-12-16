@@ -19,6 +19,8 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
+import io.github.wg2038.qinggallery.domain.usecase.SearchMediaMatcher
+import io.github.wg2038.qinggallery.domain.usecase.SearchQueryParser
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -50,6 +52,7 @@ class AlbumDetailViewModel internal constructor(
     private val preferencesRepository: PreferencesRepository,
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
+    private val searchQuery: String = "",
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     private val writeGateway: SystemMediaWriteGateway = DefaultSystemMediaWriteGateway,
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
@@ -68,6 +71,7 @@ class AlbumDetailViewModel internal constructor(
         preferencesRepository: PreferencesRepository,
         dispatchers: DispatcherProvider,
         placeKey: String = "",
+        searchQuery: String = "",
         groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     ) : this(
         target = target,
@@ -78,6 +82,7 @@ class AlbumDetailViewModel internal constructor(
         preferencesRepository = preferencesRepository,
         dispatchers = dispatchers,
         placeKey = placeKey,
+        searchQuery = searchQuery,
         groupingUseCase = groupingUseCase,
         writeGateway = DefaultSystemMediaWriteGateway,
     )
@@ -269,6 +274,15 @@ class AlbumDetailViewModel internal constructor(
                 LocationClusterUseCase.filterByPlaceKey(items, placeKey)
             }
             CollectionTarget.BUCKET -> return mediaRepository.observeMediaByBucket(bucketId)
+            CollectionTarget.SEARCH_QUERY -> mediaRepository.observeActiveMedia().map { items ->
+                val parsed = SearchQueryParser.parse(searchQuery)
+                if (parsed.isEmpty) {
+                    emptyList()
+                } else {
+                    SearchMediaMatcher.filter(items, parsed)
+                        .sortedByDescending { it.effectiveDateMillis }
+                }
+            }
         }
         return combine(
             visibleStream,

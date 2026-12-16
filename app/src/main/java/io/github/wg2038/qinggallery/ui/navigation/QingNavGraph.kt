@@ -362,6 +362,43 @@ fun QingNavGraph(
                     }
                 }
 
+                composable(
+                    route = QingRoute.SEARCH_QUERY_PATTERN,
+                    arguments = listOf(
+                        navArgument(QingRoute.SEARCH_QUERY_ARG_QUERY) { type = NavType.StringType },
+                        navArgument(QingRoute.SEARCH_QUERY_ARG_TITLE) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    val query = entry.arguments?.getString(QingRoute.SEARCH_QUERY_ARG_QUERY).orEmpty()
+                    val title = entry.arguments?.getString(QingRoute.SEARCH_QUERY_ARG_TITLE).orEmpty()
+                    val detailViewModel = qingViewModel(
+                        key = "album_detail_SEARCH_QUERY_${query}_$title",
+                    ) {
+                        AlbumDetailViewModel(
+                            target = CollectionTarget.SEARCH_QUERY,
+                            bucketId = -1L,
+                            initialTitle = title.ifBlank { query },
+                            appContext = context.applicationContext,
+                            mediaRepository = appContainer.mediaRepository,
+                            preferencesRepository = appContainer.preferencesRepository,
+                            dispatchers = appContainer.dispatchers,
+                            searchQuery = query,
+                        )
+                    }
+                    QingPredictiveBackRouteContainer {
+                        AlbumDetailScreen(
+                            viewModel = detailViewModel,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenViewer = { mediaId ->
+                                openViewer(mediaId, "all")
+                            },
+                        )
+                    }
+                }
+
                 addSecondaryDestinationRoutes(
                     navController = navController,
                     appContainer = appContainer,

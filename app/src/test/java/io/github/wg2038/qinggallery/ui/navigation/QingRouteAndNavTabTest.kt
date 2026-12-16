@@ -48,6 +48,10 @@ class QingRouteAndNavTabTest {
                 placeKey = "city:hangzhou",
             ),
         )
+        assertEquals(
+            "search_query?query=2026%2F12&title=2026%2F12",
+            QingRoute.searchQuery(query = "2026/12", title = "2026/12"),
+        )
     }
 
     @Test

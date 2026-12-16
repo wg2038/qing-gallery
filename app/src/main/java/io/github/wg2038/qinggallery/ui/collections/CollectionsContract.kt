@@ -42,6 +42,7 @@ enum class CollectionTarget {
     QUICK_DOWNLOADS,
     PLACE,
     BUCKET,
+    SEARCH_QUERY,
     ;
 
     companion object {

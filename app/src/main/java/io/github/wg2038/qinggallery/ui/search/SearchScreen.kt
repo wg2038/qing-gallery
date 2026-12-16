@@ -40,6 +40,7 @@ import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
+import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 
@@ -53,6 +54,8 @@ fun SearchScreen(
     viewModel: SearchViewModel,
     onOpenMediaViewer: (Long) -> Unit,
     onOpenCategory: (QuickCollectionType) -> Unit,
+    onOpenFolder: (AlbumBucket) -> Unit,
+    onOpenSearchPreset: (String) -> Unit,
     onOpenPlacesMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,17 +128,11 @@ fun SearchScreen(
         } else {
             SearchDiscoveryContent(
                 state = state,
-                onLocationClick = { label ->
-                    viewModel.onIntent(SearchIntent.ApplyPresetQuery(label))
-                },
+                onLocationClick = onOpenSearchPreset,
                 onOpenPlacesMap = onOpenPlacesMap,
                 onCategoryClick = onOpenCategory,
-                onPresetQueryClick = { query ->
-                    viewModel.onIntent(SearchIntent.ApplyPresetQuery(query))
-                },
-                onFolderClick = { album ->
-                    viewModel.onIntent(SearchIntent.SelectBucketFilter(album.bucketId, album.bucketName))
-                },
+                onPresetQueryClick = onOpenSearchPreset,
+                onFolderClick = onOpenFolder,
             )
         }
     }

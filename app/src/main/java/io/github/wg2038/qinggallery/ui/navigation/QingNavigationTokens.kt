@@ -17,6 +17,9 @@ object QingRoute {
     const val LICENSES = "licenses"
     const val UPDATE_LOG = "update_log"
     const val PLACES_MAP = "places_map"
+    const val SEARCH_QUERY_PATTERN = "search_query?query={query}&title={title}"
+    const val SEARCH_QUERY_ARG_QUERY = "query"
+    const val SEARCH_QUERY_ARG_TITLE = "title"
 
     const val DETAIL_ARG_TARGET = "target"
     const val DETAIL_ARG_BUCKET = "bucketId"
@@ -24,6 +27,9 @@ object QingRoute {
     const val DETAIL_ARG_PLACE_KEY = "placeKey"
     const val DETAIL_PATTERN =
         "collection/{$DETAIL_ARG_TARGET}/{$DETAIL_ARG_BUCKET}?title={$DETAIL_ARG_TITLE}&placeKey={$DETAIL_ARG_PLACE_KEY}"
+
+    fun searchQuery(query: String, title: String): String =
+        "search_query?query=${Uri.encode(query)}&title=${Uri.encode(title)}"
 
     fun collectionDetail(
         target: CollectionTarget,
