@@ -74,7 +74,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -440,7 +440,7 @@ private fun ExifInfoSheetContent(
                     metadata.videoBitrateFormatted,
                 )
             }
-            val locationLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+            val locationLocale = LocalLocale.current.platformLocale
             val displayLocation = remember(metadata.resolvedLocation, locationLocale) {
                 LocationNormalizer.formatForDisplay(metadata.resolvedLocation, locationLocale)
             }

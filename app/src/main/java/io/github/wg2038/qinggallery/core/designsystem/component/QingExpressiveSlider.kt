@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,8 +62,14 @@ fun QingExpressiveSlider(
     }
     val confirmStep = centerValue?.roundToInt()
 
-    Slider(
+    val sliderState = rememberSliderState(
         value = value,
+        steps = steps,
+        trackRange = valueRange,
+    )
+    sliderState.value = value
+    Slider(
+        state = sliderState,
         onValueChange = { newValue ->
             val newStep = newValue.roundToInt()
             if (hapticsEnabled && enabled && newStep != lastStep) {
@@ -77,8 +84,6 @@ fun QingExpressiveSlider(
         },
         modifier = modifier,
         enabled = enabled,
-        valueRange = valueRange,
-        steps = steps,
         thumb = { state -> QingExpressiveThumb(isDragging = state.isDragging, enabled = enabled) },
         track = { state ->
             QingExpressiveTrack(
@@ -113,7 +118,7 @@ private fun QingExpressiveTrack(
     stopCount: Int,
     enabled: Boolean,
 ) {
-    val range = state.valueRange
+    val range = state.trackRange
     val span = (range.endInclusive - range.start).coerceAtLeast(0.0001f)
     fun fractionOf(inValue: Float): Float =
         ((inValue - range.start) / span).coerceIn(0f, 1f)

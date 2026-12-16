@@ -62,6 +62,7 @@ val qingVersionCode = explicitVersionCode
 android {
     namespace = "io.github.wg2038.qinggallery"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "io.github.wg2038.qinggallery"

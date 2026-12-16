@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -886,9 +887,7 @@ fun MediaViewerScreen(
                 heroState.predictiveBackProgress.value <= 0.02f
         }
     }
-    val activeLocale = resources.configuration.locales.let { locales ->
-        if (!locales.isEmpty) locales[0] else Locale.getDefault()
-    }
+    val activeLocale = LocalLocale.current.platformLocale
 
     Box(
         modifier = modifier

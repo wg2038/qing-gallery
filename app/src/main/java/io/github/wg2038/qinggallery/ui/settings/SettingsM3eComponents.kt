@@ -24,8 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -220,18 +221,18 @@ fun <T> M3eConnectedButtonGroup(
             customItem(
                 buttonGroupContent = {
                     val shapes = when {
-                        options.size <= 1 -> ToggleButtonDefaults.shapes()
+                        options.size <= 1 -> ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.size)
                         index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     }
-                    TonalToggleButton(
+                    FilledTonalToggleButton(
                         checked = selected,
                         onCheckedChange = { isChecked ->
                             if (isChecked) onOptionSelected(option)
                         },
                         shapes = shapes,
-                        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                        colors = FilledTonalToggleButtonDefaults.colors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

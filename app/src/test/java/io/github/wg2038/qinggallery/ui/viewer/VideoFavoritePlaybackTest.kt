@@ -258,12 +258,16 @@ class VideoFavoritePlaybackTest {
 
         override fun prepare() {
             prepareCount++
-            delegate.prepare()
+            // Keep the fake content URI from asynchronously erroring during UI-state tests;
+            // errors are dispatched explicitly via dispatchPlayerError().
         }
 
         override fun play() {
             playCount++
-            delegate.play()
+        }
+
+        fun dispatchIsPlayingChanged(playing: Boolean) {
+            listeners.toList().forEach { it.onIsPlayingChanged(playing) }
         }
 
         fun dispatchPlayerError() {
@@ -332,6 +336,10 @@ class VideoFavoritePlaybackTest {
             shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(300))
 
             val hostView = composeView.getChildAt(0)
+            // Media3 1.11 reports playing state asynchronously from the real player; drive the
+            // listener directly so this test does not depend on decoding the fake content URI.
+            recordingPlayer.dispatchIsPlayingChanged(true)
+            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(50))
             assertTrue("keepScreenOn should be true while autoPlay starts playing", hostView.keepScreenOn)
 
             recordingPlayer.dispatchPlayerError()

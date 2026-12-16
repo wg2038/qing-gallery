@@ -53,7 +53,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platforms;android-37.0 build-tools;36.0.0"
+          packages: "platforms;android-37.2 build-tools;36.0.0"
 
       - name: Determine release version
         id: version

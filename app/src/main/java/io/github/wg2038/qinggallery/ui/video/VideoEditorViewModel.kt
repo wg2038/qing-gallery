@@ -24,6 +24,7 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size as Media3Size
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.Crop
@@ -675,6 +676,7 @@ class VideoEditorViewModel(
         }
     }
 
+    @OptIn(ExperimentalApi::class)
     private suspend fun runTransformerAsync(
         sourceUri: Uri,
         outputFile: File,
@@ -799,7 +801,7 @@ class VideoEditorViewModel(
                 // Colour/geometry effects on (possibly HDR) input: tone-map
                 // HDR to SDR through OpenGL so the matrix cannot blow out to
                 // washed-out whites. SDR inputs are unaffected.
-                val composition = Composition.Builder(EditedMediaItemSequence(edited))
+                val composition = Composition.Builder(EditedMediaItemSequence.Builder(edited).build())
                     .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                     .build()
                 transformer.start(composition, outputFile.absolutePath)

@@ -295,6 +295,14 @@ fun QingNavGraph(
                     }
                 },
                 popExitTransition = { navPopDismissTransition() },
+                predictivePopEnterTransition = {
+                    if (targetState.isTransparentOverlayRoute()) {
+                        EnterTransition.None
+                    } else {
+                        navPopRevealTransition()
+                    }
+                },
+                predictivePopExitTransition = { navPopDismissTransition() },
             ) {
                 composable(
                     route = QingRoute.OVERLAY_EMPTY,
@@ -450,6 +458,14 @@ fun QingNavGraph(
                         }
                     },
                     popExitTransition = { navPopDismissTransition() },
+                    predictivePopEnterTransition = {
+                        if (targetState.isTransparentOverlayRoute()) {
+                            EnterTransition.None
+                        } else {
+                            navPopRevealTransition()
+                        }
+                    },
+                    predictivePopExitTransition = { navPopDismissTransition() },
                 ) {
                     composable(
                         route = QingRoute.OVERLAY_EMPTY,
