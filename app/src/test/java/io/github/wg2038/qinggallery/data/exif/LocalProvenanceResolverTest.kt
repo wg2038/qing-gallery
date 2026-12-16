@@ -337,6 +337,42 @@ class LocalProvenanceResolverTest {
             "Snapseed",
             LocalExifResolver.sanitizeSoftwareForProvenance("Snapseed"),
         )
+        assertEquals(
+            "iOS 15.3.1",
+            LocalExifResolver.formatSoftwareForDisplay("15.3.1", make = "Apple", model = "iPhone 15 Pro"),
+        )
+        assertEquals(
+            "iOS 27.1.1",
+            LocalExifResolver.formatSoftwareForDisplay("27.1.1"),
+        )
+        assertEquals(
+            "iOS 18.4.1",
+            LocalExifResolver.formatSoftwareForDisplay("iOS 18.4.1", make = "Apple"),
+        )
+        assertEquals(
+            "iPadOS 18.4.1",
+            LocalExifResolver.formatSoftwareForDisplay("18.4.1", make = "Apple", model = "iPad Pro"),
+        )
+        assertEquals(
+            "iPadOS 18.4.1",
+            LocalExifResolver.formatSoftwareForDisplay("iPadOS 18.4.1", make = "Apple", model = "iPad Pro"),
+        )
+        assertEquals(
+            "Pixel Camera",
+            LocalExifResolver.formatSoftwareForDisplay("HDR+ 1.0.773153310zd", make = "Google", model = "Pixel 9"),
+        )
+        assertEquals(
+            "Pixel Camera",
+            LocalExifResolver.formatSoftwareForDisplay("hdr+ 1.0.520637250zy"),
+        )
+        assertEquals(
+            "Lightroom 9.0",
+            LocalExifResolver.formatSoftwareForDisplay("Lightroom 9.0", make = "Apple"),
+        )
+        assertEquals(
+            "Snapseed",
+            LocalExifResolver.formatSoftwareForDisplay("Snapseed", make = "Apple"),
+        )
 
         val ordinaryJpeg = buildJpeg(segments = emptyList(), sosPayload = byteArrayOf(0x01, 0x02))
         val ordinaryContainer = LocalProvenanceResolver.scanContainer(ByteArrayInputStream(ordinaryJpeg))

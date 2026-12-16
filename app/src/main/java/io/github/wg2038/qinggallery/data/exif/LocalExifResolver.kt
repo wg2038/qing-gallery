@@ -162,7 +162,7 @@ class LocalExifResolver(
                 contentUri = sourceUri,
                 externalXmp = xmpData,
             )
-            software = sanitizeSoftwareForProvenance(software)
+            software = formatSoftwareForDisplay(sanitizeSoftwareForProvenance(software), make, model)
 
             if (!item.isAnimatedOrGif && !isRaw) {
                 var probeBitmap: Bitmap? = null
@@ -432,6 +432,36 @@ class LocalExifResolver(
                 return null
             }
             return clean
+        }
+
+        private val BareVersionPattern = Regex("""^\d+(?:\.\d+)+$""")
+
+        /**
+         * Prefixes bare iOS version tags (and Apple-device software fields that start with a
+         * version number) with "iOS", e.g. "15.3.1" -> "iOS 15.3.1".
+         */
+        internal fun formatSoftwareForDisplay(
+            software: String?,
+            make: String? = null,
+            model: String? = null,
+        ): String? {
+            val clean = software?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (clean.startsWith("HDR+", ignoreCase = true)) return "Pixel Camera"
+            if (clean.startsWith("iOS", ignoreCase = true) ||
+                clean.startsWith("iPadOS", ignoreCase = true)
+            ) {
+                return clean
+            }
+            val isIPad = model?.contains("iPad", ignoreCase = true) == true ||
+                make?.contains("iPad", ignoreCase = true) == true
+            val isAppleDevice = make?.contains("apple", ignoreCase = true) == true ||
+                model?.contains("apple", ignoreCase = true) == true ||
+                model?.startsWith("iPhone", ignoreCase = true) == true ||
+                isIPad
+            val isBareVersion = BareVersionPattern.matches(clean)
+            val isAppleVersion = isAppleDevice && clean.firstOrNull()?.isDigit() == true
+            val prefix = if (isIPad) "iPadOS" else "iOS"
+            return if (isBareVersion || isAppleVersion) "$prefix $clean" else clean
         }
     }
 
