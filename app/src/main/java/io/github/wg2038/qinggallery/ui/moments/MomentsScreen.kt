@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
@@ -75,7 +74,6 @@ import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.MemoryStory
-import io.github.wg2038.qinggallery.domain.usecase.MemoryStoryKind
 import io.github.wg2038.qinggallery.domain.usecase.YearCapsule
 import io.github.wg2038.qinggallery.ui.shell.LocalQingNavigationBottomInset
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
@@ -294,25 +292,15 @@ private fun StoryCard(
                         .align(Alignment.TopStart)
                         .padding(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = storyKindIcon(story.kind),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.album_items_count,
-                                story.count,
-                                story.count,
-                            ),
-                            style = MaterialTheme.typography.labelSmall.emphasized().tabularNumbers(),
-                        )
-                    }
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.album_items_count,
+                            story.count,
+                            story.count,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.emphasized().tabularNumbers(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
             Row(
@@ -359,17 +347,6 @@ private fun StoryCard(
             }
         }
     }
-}
-
-private fun storyKindIcon(kind: MemoryStoryKind): ImageVector = when (kind) {
-    MemoryStoryKind.ON_THIS_DAY,
-    MemoryStoryKind.THIS_WEEK_YEARS_AGO,
-    MemoryStoryKind.LAST_YEAR_THIS_MONTH,
-    -> QingIcons.History
-    MemoryStoryKind.RECENT_HIGHLIGHT -> QingIcons.Sparkle
-    MemoryStoryKind.TRIP -> QingIcons.Location
-    MemoryStoryKind.EVENT_BURST -> QingIcons.Camera
-    MemoryStoryKind.FAVORITES -> QingIcons.Favorite
 }
 
 @Composable

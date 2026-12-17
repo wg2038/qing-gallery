@@ -2,12 +2,16 @@
 
 package io.github.wg2038.qinggallery.ui.viewer.components
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,9 +76,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -133,14 +139,24 @@ fun ExifInfoBottomSheet(
     val density = LocalDensity.current
     val dismissThresholdCapPx = with(density) { 108.dp.toPx() }
     val flingVelocityThresholdPx = with(density) { 650.dp.toPx() }
+    val minExitVelocityPx = with(density) { 650.dp.toPx() }
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val fallbackExitHeightPx = if (windowHeightPx > 0) {
+        windowHeightPx.toFloat()
+    } else {
+        with(density) { 640.dp.toPx() }
+    }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var dragResetJob by remember { mutableStateOf<Job?>(null) }
+    var isGestureDismissing by remember { mutableStateOf(false) }
     val predictiveBackProgress = remember { Animatable(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val sheetExitHeightPx = if (sheetHeightPx > 0f) sheetHeightPx else fallbackExitHeightPx
 
     // Reset offset cleanly when the sheet becomes visible or finishes exiting.
     LaunchedEffect(visible, visibilityState.currentState, visibilityState.targetState) {
         if (visible) {
+            isGestureDismissing = false
             if (dragOffsetY != 0f) {
                 dragResetJob?.cancel()
                 dragResetJob = null
@@ -148,6 +164,7 @@ fun ExifInfoBottomSheet(
             }
             if (predictiveBackProgress.value != 0f) predictiveBackProgress.snapTo(0f)
         } else if (!visibilityState.currentState && !visibilityState.targetState) {
+            isGestureDismissing = false
             dragResetJob?.cancel()
             dragResetJob = null
             dragOffsetY = 0f
@@ -155,10 +172,14 @@ fun ExifInfoBottomSheet(
         }
     }
 
+    // Swallow system back while the gesture-driven exit animation owns the sheet so it never
+    // leaks into the viewer's predictive-back handler mid-transition.
+    BackHandler(enabled = isGestureDismissing) { }
+
     // Drive bottom-anchored compression preview on back gesture while visible == true. The instant
     // dismiss flips visible to false, MediaViewerScreen's PredictiveBackHandler regains ownership
     // on the same frame — no lingering Dialog window swallowing back.
-    PredictiveBackHandler(enabled = visible) { progressFlow ->
+    PredictiveBackHandler(enabled = visible && !isGestureDismissing) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 predictiveBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
@@ -196,16 +217,44 @@ fun ExifInfoBottomSheet(
         return
     }
 
-    val settleOrDismiss: (Float) -> Unit = { velocityY ->
-        val threshold = if (sheetHeightPx > 0f) {
-            minOf(sheetHeightPx * 0.25f, dismissThresholdCapPx)
-        } else {
-            dismissThresholdCapPx
-        }
-        if (velocityY > flingVelocityThresholdPx || dragOffsetY > threshold) {
+    val settleOrDismiss: (Float) -> Unit = settle@{ velocityY ->
+        if (isGestureDismissing) return@settle
+        if (
+            shouldDismissExifSheet(
+                velocityY = velocityY,
+                dragOffsetY = dragOffsetY,
+                sheetHeightPx = sheetHeightPx,
+                dismissThresholdCapPx = dismissThresholdCapPx,
+                flingVelocityThresholdPx = flingVelocityThresholdPx,
+            )
+        ) {
             dragResetJob?.cancel()
             dragResetJob = null
-            latestOnDismiss()
+            isGestureDismissing = true
+            val startOffset = dragOffsetY.coerceAtLeast(0f)
+            val exitTarget = resolveExifGestureExitTargetPx(
+                sheetHeightPx = sheetHeightPx,
+                fallbackHeightPx = fallbackExitHeightPx,
+                dragOffsetY = startOffset,
+            )
+            val initialVelocity = velocityY.coerceAtLeast(minExitVelocityPx)
+            dragResetJob = coroutineScope.launch {
+                if (startOffset < exitTarget) {
+                    animate(
+                        initialValue = startOffset,
+                        targetValue = exitTarget,
+                        initialVelocity = initialVelocity,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 550f,
+                        ),
+                    ) { value, _ ->
+                        dragOffsetY = value.coerceAtLeast(0f)
+                    }
+                }
+                dragOffsetY = exitTarget
+                latestOnDismiss()
+            }
         } else {
             dragResetJob?.cancel()
             val startOffset = dragOffsetY
@@ -226,9 +275,15 @@ fun ExifInfoBottomSheet(
         }
     }
 
-    val nestedScrollConnection = remember(dismissThresholdCapPx, flingVelocityThresholdPx) {
+    val nestedScrollConnection = remember(
+        dismissThresholdCapPx,
+        flingVelocityThresholdPx,
+        minExitVelocityPx,
+        fallbackExitHeightPx,
+    ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isGestureDismissing) return Offset.Zero
                 val deltaY = available.y
                 if (deltaY < 0f && dragOffsetY > 0f) {
                     val consumed = maxOf(deltaY, -dragOffsetY)
@@ -245,6 +300,7 @@ fun ExifInfoBottomSheet(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                if (isGestureDismissing) return Offset.Zero
                 val deltaY = available.y
                 if (deltaY > 0f && source == NestedScrollSource.UserInput) {
                     dragResetJob?.cancel()
@@ -256,6 +312,7 @@ fun ExifInfoBottomSheet(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (isGestureDismissing) return available
                 if (dragOffsetY > 0f) {
                     settleOrDismiss(available.y)
                     return available
@@ -268,24 +325,34 @@ fun ExifInfoBottomSheet(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(if (isPrewarming) Modifier.graphicsLayer { alpha = 0f } else Modifier),
+            .then(if (isPrewarming) Modifier.graphicsLayer { alpha = 0f } else Modifier)
+            .pointerInput(isGestureDismissing) {
+                if (isGestureDismissing) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { change -> change.consume() }
+                        }
+                    }
+                }
+            },
     ) {
         // Dim scrim; taps only dismiss while visible so exit animation never blocks viewer touches.
         AnimatedVisibility(
             visibleState = visibilityState,
             enter = fadeIn(animationSpec = QingMotionTokens.sheetScrimFadeIn()),
-            exit = fadeOut(animationSpec = QingMotionTokens.sheetScrimFadeOut()),
+            exit = if (isGestureDismissing) {
+                ExitTransition.None
+            } else {
+                fadeOut(animationSpec = QingMotionTokens.sheetScrimFadeOut())
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        val dragFade = if (sheetHeightPx > 0f) {
-                            (1f - (dragOffsetY / sheetHeightPx)).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
+                        val dragFade = (1f - (dragOffsetY / sheetExitHeightPx)).coerceIn(0f, 1f)
                         val pbEased = QingPredictiveBackDefaults.StandardDecelerateEasing.transform(
                             predictiveBackProgress.value.coerceIn(0f, 1f),
                         )
@@ -295,8 +362,10 @@ fun ExifInfoBottomSheet(
                     }
                     .then(
                         if (visible) {
-                            Modifier.pointerInput(Unit) {
-                                detectTapGestures { latestOnDismiss() }
+                            Modifier.pointerInput(isGestureDismissing) {
+                                detectTapGestures {
+                                    if (!isGestureDismissing) latestOnDismiss()
+                                }
                             }
                         } else {
                             Modifier
@@ -317,10 +386,14 @@ fun ExifInfoBottomSheet(
                 animationSpec = QingMotionTokens.sheetEnterSpatial<IntOffset>(),
                 initialOffsetY = { it },
             ),
-            exit = slideOutVertically(
-                animationSpec = QingMotionTokens.sheetExitSpatial<IntOffset>(),
-                targetOffsetY = { it },
-            ),
+            exit = if (isGestureDismissing) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(
+                    animationSpec = QingMotionTokens.sheetExitSpatial<IntOffset>(),
+                    targetOffsetY = { it },
+                )
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .statusBarsPadding()
@@ -355,10 +428,13 @@ fun ExifInfoBottomSheet(
                     .nestedScroll(nestedScrollConnection)
                     .draggable(
                         orientation = Orientation.Vertical,
+                        enabled = !isGestureDismissing,
                         state = rememberDraggableState { delta ->
-                            dragResetJob?.cancel()
-                            dragResetJob = null
-                            dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
+                            if (!isGestureDismissing) {
+                                dragResetJob?.cancel()
+                                dragResetJob = null
+                                dragOffsetY = (dragOffsetY + delta).coerceAtLeast(0f)
+                            }
                         },
                         onDragStopped = { velocity -> settleOrDismiss(velocity) },
                     ),
@@ -400,6 +476,30 @@ fun ExifInfoBottomSheet(
             }
         }
     }
+}
+
+internal fun shouldDismissExifSheet(
+    velocityY: Float,
+    dragOffsetY: Float,
+    sheetHeightPx: Float,
+    dismissThresholdCapPx: Float,
+    flingVelocityThresholdPx: Float,
+): Boolean {
+    val threshold = if (sheetHeightPx > 0f) {
+        minOf(sheetHeightPx * 0.25f, dismissThresholdCapPx)
+    } else {
+        dismissThresholdCapPx
+    }
+    return velocityY > flingVelocityThresholdPx || dragOffsetY > threshold
+}
+
+internal fun resolveExifGestureExitTargetPx(
+    sheetHeightPx: Float,
+    fallbackHeightPx: Float,
+    dragOffsetY: Float,
+): Float {
+    val baseHeight = if (sheetHeightPx > 0f) sheetHeightPx else fallbackHeightPx
+    return maxOf(baseHeight, dragOffsetY)
 }
 
 @Composable
