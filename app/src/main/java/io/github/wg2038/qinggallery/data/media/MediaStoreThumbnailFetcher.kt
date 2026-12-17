@@ -23,8 +23,8 @@ import coil3.memory.MemoryCache
 import coil3.request.Options
 import coil3.size.pxOrElse
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -136,10 +136,10 @@ fun findCachedThumbnailKey(
 
 /**
  * High-throughput Coil 3 [Fetcher] for gallery thumbnails with cancellation propagation,
- * priority-separated decode lanes, canonical lossless master persistence, and fling throttling.
+ * priority-separated decode lanes, canonical high-quality lossy master persistence, and fling throttling.
  *
  * A cold cache miss decodes the primary image once at the canonical 440px master size (never a
- * degraded embedded EXIF preview), persists it as lossless WebP, and returns a downscaled view for
+ * degraded embedded EXIF preview), persists it as high-quality lossy WebP, and returns a downscaled view for
  * smaller tiles. Subsequent requests of any display size read that master directly from the
  * durable store and decode only the requested output dimensions.
  */
@@ -266,8 +266,9 @@ class MediaStoreThumbnailFetcher(
             delay(BACKGROUND_RETRY_DELAY_MS)
         }
 
+        val preferSoftwareDecode = canWriteDisk || requestedDim < masterDim
         val decoded = decodeWithPriority(entry) {
-            loadSystemThumbnailWithFallback(uri, masterDim)
+            loadSystemThumbnailWithFallback(uri, masterDim, preferSoftwareDecode)
         } ?: return null
 
         val scaled = if (requestedDim < masterDim) {
@@ -338,31 +339,30 @@ class MediaStoreThumbnailFetcher(
     }
 
     /**
-     * Decodes the durable lossless master directly to [requestedDim] so cached reads never need
-     * to allocate the full 440px master first. Falls back to BitmapFactory for unsupported
-     * decoders (e.g. Robolectric native tests).
+     * Decodes the durable master directly from its file to [requestedDim] so cached reads never
+     * copy the WebP through a JVM byte array or allocate the full 440px master first. Falls back
+     * to BitmapFactory for unsupported decoders (e.g. Robolectric native tests).
      */
     private suspend fun readThumbnailFromDiskCache(
         store: ThumbnailDiskStore,
         key: String,
         requestedDim: Int,
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val bytes = store.read(key) ?: return@withContext null
-        decodeCachedThumbnail(bytes, requestedDim)
+        store.readFile(key) { file -> decodeCachedThumbnail(file, requestedDim) }
     }
 
-    private fun decodeCachedThumbnail(bytes: ByteArray, requestedDim: Int): Bitmap? {
-        decodeCachedBitmap(bytes, requestedDim, ImageDecoder.ALLOCATOR_HARDWARE)?.let { return it }
-        decodeCachedBitmap(bytes, requestedDim, ImageDecoder.ALLOCATOR_SOFTWARE)?.let { return it }
-        return decodeCachedWithBitmapFactory(bytes, requestedDim)
+    private fun decodeCachedThumbnail(file: File, requestedDim: Int): Bitmap? {
+        decodeCachedBitmap(file, requestedDim, ImageDecoder.ALLOCATOR_HARDWARE)?.let { return it }
+        decodeCachedBitmap(file, requestedDim, ImageDecoder.ALLOCATOR_SOFTWARE)?.let { return it }
+        return decodeCachedWithBitmapFactory(file, requestedDim)
     }
 
     private fun decodeCachedBitmap(
-        bytes: ByteArray,
+        file: File,
         requestedDim: Int,
         allocator: Int,
     ): Bitmap? = try {
-        val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+        val source = ImageDecoder.createSource(file)
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = allocator
             decoder.isMutableRequired = false
@@ -382,13 +382,13 @@ class MediaStoreThumbnailFetcher(
         null
     }
 
-    private fun decodeCachedWithBitmapFactory(bytes: ByteArray, requestedDim: Int): Bitmap? {
+    private fun decodeCachedWithBitmapFactory(file: File, requestedDim: Int): Bitmap? {
         val decodeOptions = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inScaled = false
         }
         val decoded = try {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+            BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
         } catch (_: RuntimeException) {
             null
         } ?: return null
@@ -429,6 +429,7 @@ class MediaStoreThumbnailFetcher(
     private suspend fun loadSystemThumbnailWithFallback(
         uri: Uri,
         dim: Int,
+        preferSoftwareDecode: Boolean,
     ): Bitmap? = withContext(Dispatchers.IO) {
         val signal = CancellationSignal()
         val handle = coroutineContext.job.invokeOnCompletion { cause ->
@@ -458,7 +459,7 @@ class MediaStoreThumbnailFetcher(
                 // digitally zoomed, or lens-corrected JPEG files never surface a wider/blurred
                 // embedded IFD1 EXIF thumbnail. Falls back to loadThumbnail only when ImageDecoder
                 // cannot handle the format (e.g., certain RAW files).
-                val primary = decodeImageFallback(uri, dim, signal)
+                val primary = decodeImageFallback(uri, dim, signal, preferSoftwareDecode)
                 if (signal.isCanceled) {
                     primary?.recycle()
                     return@withContext null
@@ -539,16 +540,27 @@ class MediaStoreThumbnailFetcher(
 
     /**
      * Decodes a grid thumbnail directly from the primary image stream via [ImageDecoder] rather
-     * than EXIF IFD1 thumbnails, honoring [signal]. Prefers the hardware allocator so decode and
-     * display upload stay off the CPU path, falling back to software when a format cannot decode
-     * into a hardware bitmap.
+     * than EXIF IFD1 thumbnails, honoring [signal]. When the result must be scaled or written to
+     * disk it decodes directly in software once to avoid a costly hardware-to-ARGB copy; otherwise
+     * it prefers the hardware allocator so decode and display upload stay off the CPU path and
+     * falls back to software when a format cannot decode into a hardware bitmap.
      */
     private fun decodeImageFallback(
         uri: Uri,
         dim: Int,
         signal: CancellationSignal,
+        preferSoftwareDecode: Boolean,
     ): Bitmap? {
         if (signal.isCanceled) return null
+        if (preferSoftwareDecode) {
+            val software = decodePrimaryImage(
+                uri = uri,
+                dim = dim,
+                signal = signal,
+                allocator = ImageDecoder.ALLOCATOR_SOFTWARE,
+            )
+            return finishDecodedBitmapOrRecycle(software, signal)
+        }
         val hardware = decodePrimaryImage(
             uri = uri,
             dim = dim,
@@ -674,7 +686,7 @@ class MediaStoreThumbnailFetcher(
         internal fun hasVisibleRequests(): Boolean = activeVisibleRequests.get() > 0
 
         private const val DISK_WRITE_QUEUE_CAPACITY = 128
-        private const val DISK_WRITE_WORKERS = 1
+        private const val DISK_WRITE_WORKERS = 2
 
         /**
          * Thumbnails above this aspect ratio (true panoramas / long screenshots) are center-cropped
@@ -743,15 +755,15 @@ internal fun resolveThumbnailCoalesceKey(
     dim: Int,
 ): String = "${mediaType.name}:$contentUri:$dateModifiedSeconds:$dim"
 
-internal const val THUMBNAIL_WEBP_LOSSLESS_QUALITY = 100
+internal const val THUMBNAIL_WEBP_LOSSY_QUALITY = 82
 
 /**
- * Persists every thumbnail as lossless WebP so repeated disk-cache hits preserve the exact
- * decoded pixel data rather than recompressing it through a lossy JPEG pipeline.
+ * Persists every thumbnail as high-quality lossy WebP, keeping the canonical `.webp` cache
+ * format while cutting encode time and disk footprint substantially versus lossless WebP.
  */
 @Suppress("UNUSED_PARAMETER")
 internal fun resolveThumbnailCompressSpec(bitmap: Bitmap): Pair<Bitmap.CompressFormat, Int> =
-    Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY
+    Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_LOSSY_QUALITY
 
 /**
  * Computes the decode size for a cached canonical master thumbnail: shorter images stay untouched

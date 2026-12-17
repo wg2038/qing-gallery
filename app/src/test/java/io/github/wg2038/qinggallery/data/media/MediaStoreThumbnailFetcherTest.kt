@@ -130,10 +130,11 @@ class MediaStoreThumbnailFetcherTest {
     }
 
     @Test
-    fun `resolveThumbnailCompressSpec always picks lossless WebP to avoid repeated quality loss`() {
+    fun `resolveThumbnailCompressSpec always picks high quality lossy WebP`() {
+        assertEquals(82, THUMBNAIL_WEBP_LOSSY_QUALITY)
         val opaque565 = Bitmap.createBitmap(16, 16, Bitmap.Config.RGB_565)
         assertEquals(
-            Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY,
+            Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_LOSSY_QUALITY,
             resolveThumbnailCompressSpec(opaque565),
         )
         opaque565.recycle()
@@ -142,7 +143,7 @@ class MediaStoreThumbnailFetcherTest {
             setHasAlpha(true)
         }
         assertEquals(
-            Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY,
+            Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_LOSSY_QUALITY,
             resolveThumbnailCompressSpec(transparentArgb),
         )
         transparentArgb.recycle()

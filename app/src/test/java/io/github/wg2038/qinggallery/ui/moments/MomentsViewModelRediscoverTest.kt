@@ -23,12 +23,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -197,4 +200,77 @@ class MomentsViewModelRediscoverTest {
         val filtered = vm.uiState.value.rediscover.map { it.id }
         assertEquals(batch.drop(1), filtered)
     }
+    @Test
+    fun `first frame emits immediately without waiting for geocode debounce`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = FakeMediaRepo((1L..6L).map(::media))
+        val session = MomentsRediscoverSession()
+        val vm = viewModel(app, repo, session)
+
+        assertTrue(vm.uiState.value.isLoading)
+        vm.activate()
+        runCurrent()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.stories.isNotEmpty())
+        assertTrue(vm.uiState.value.yearCapsules.isNotEmpty())
+        assertEquals(6, vm.uiState.value.rediscover.size)
+    }
+
+    @Test
+    fun `cached curation renders initial state immediately on reopen`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = FakeMediaRepo((1L..18L).map(::media))
+        val session = MomentsRediscoverSession()
+
+        val firstVm = viewModel(app, repo, session)
+        firstVm.activate()
+        runCurrent()
+        val firstState = firstVm.uiState.value
+        val firstBatch = firstState.rediscover.map { it.id }.toSet()
+        assertFalse(firstState.isLoading)
+        assertEquals(6, firstBatch.size)
+
+        val reopenedVm = viewModel(app, repo, session)
+        val cachedState = reopenedVm.uiState.value
+        assertFalse(cachedState.isLoading)
+        assertEquals(firstState.stories, cachedState.stories)
+        assertEquals(firstState.yearCapsules, cachedState.yearCapsules)
+        val reopenedBatch = cachedState.rediscover.map { it.id }.toSet()
+        assertEquals(6, reopenedBatch.size)
+        assertTrue(firstBatch.intersect(reopenedBatch).isEmpty())
+
+        reopenedVm.activate()
+        runCurrent()
+        assertFalse(reopenedVm.uiState.value.isLoading)
+        assertEquals(reopenedBatch, reopenedVm.uiState.value.rediscover.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `subsequent library updates are debounced by 160ms`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..6L).map(::media)
+        val repo = FakeMediaRepo(items)
+        val session = MomentsRediscoverSession()
+        val vm = viewModel(app, repo, session)
+        vm.activate()
+        runCurrent()
+        val initial = vm.uiState.value
+        val removedId = initial.rediscover.first().id
+
+        repo.itemsFlow.value = items.filterNot { it.id == removedId }
+        runCurrent()
+        assertEquals(initial, vm.uiState.value)
+
+        advanceTimeBy(159L)
+        runCurrent()
+        assertEquals(initial, vm.uiState.value)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(5, vm.uiState.value.rediscover.size)
+        assertTrue(vm.uiState.value.rediscover.none { it.id == removedId })
+    }
+
 }

@@ -8,21 +8,35 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.domain.usecase.MemoryStory
 import io.github.wg2038.qinggallery.domain.usecase.MomentsCurationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.YearCapsule
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+
+/** Last curated Moments content cached for the current day to allow an instant page reopen. */
+internal data class MomentsCachedCuration(
+    val fingerprint: Long,
+    val today: LocalDate,
+    val stories: List<MemoryStory>,
+    val yearCapsules: List<YearCapsule>,
+    val candidatePool: List<MediaItem>,
+)
 
 /**
  * Process-wide rediscover session shared across Moments page instances. Keeps the shuffled deck,
  * cursor and last shown batch so reopening the page advances to a fresh batch instead of
- * restarting from the daily seed's first slice.
+ * restarting from the daily seed's first slice. It also holds the latest curation snapshot so a
+ * page reopen can render immediately before the library flow catches up.
  */
 class MomentsRediscoverSession(
     private val curationUseCase: MomentsCurationUseCase = MomentsCurationUseCase(),
@@ -35,13 +49,29 @@ class MomentsRediscoverSession(
     private var seedCounter: Int = 0
     private var deckCandidateIds: List<Long> = emptyList()
     private var deckDay: LocalDate? = null
+    private var cachedCuration: MomentsCachedCuration? = null
+
+    internal fun cachedCurationFor(today: LocalDate): MomentsCachedCuration? = synchronized(lock) {
+        cachedCuration?.takeIf { it.today == today && it.candidatePool.isNotEmpty() }
+    }
+
+    internal fun cacheCuration(curation: MomentsCachedCuration) {
+        synchronized(lock) {
+            cachedCuration = curation
+        }
+    }
 
     fun nextBatch(
         candidates: List<MediaItem>,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<Long> = synchronized(lock) {
-        val pool = curationUseCase.filterMemoryCandidates(candidates)
+        val cachedPool = cachedCuration?.candidatePool
+        val pool = if (cachedPool === candidates) {
+            candidates
+        } else {
+            curationUseCase.filterMemoryCandidates(candidates)
+        }
         if (pool.isEmpty() || batchSize <= 0) return emptyList()
 
         val candidateIds = pool.map { it.id }
@@ -79,7 +109,7 @@ class MomentsRediscoverSession(
  * Curated, fully offline discovery feed: memory stories, a persistent rediscover deck and year
  * capsules. No search, network or model dependency.
  */
-@OptIn(FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class MomentsViewModel(
     private val appContext: Context,
     private val mediaRepository: MediaRepository,
@@ -88,27 +118,38 @@ class MomentsViewModel(
     @param:StringRes private val fallbackCityLabelRes: Int,
     private val curationUseCase: MomentsCurationUseCase = MomentsCurationUseCase(),
     private val rediscoverSession: MomentsRediscoverSession = MomentsRediscoverSession(),
-) : MviViewModel<MomentsUiState, MomentsIntent, MomentsEffect>(MomentsUiState()) {
+) : MviViewModel<MomentsUiState, MomentsIntent, MomentsEffect>(
+    initialState = initialMomentsUiState(rediscoverSession),
+) {
 
-    private val todayFlow = MutableStateFlow(currentToday())
+    private val todayFlow = MutableStateFlow(currentLocalDate())
     private var activated = false
     private var currentBatchIds: List<Long>? = null
+    private var lastCurationFingerprint: Long? = null
+    private var lastCurationToday: LocalDate? = null
+
+    init {
+        val initial = uiState.value
+        if (!initial.isLoading) {
+            currentBatchIds = initial.rediscover.map { it.id }
+            val cached = rediscoverSession.cachedCurationFor(todayFlow.value)
+            lastCurationFingerprint = cached?.fingerprint
+            lastCurationToday = cached?.today
+        }
+    }
 
     /** Lazily starts the library scan only when the Moments page is actually opened. */
     fun activate() {
         if (activated) return
         activated = true
         viewModelScope.launch {
+            var hasEmittedFirst = false
             val libraryFlow = combine(
                 mediaRepository.observeActiveMedia(),
                 preferencesRepository.hiddenBucketIds,
             ) { activeItems, hiddenBucketIds ->
-                val visible = activeItems
-                    .filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
-                    .sortedWith(
-                        compareByDescending<MediaItem> { it.effectiveDateMillis }
-                            .thenByDescending { it.id },
-                    )
+                // The ActiveMedia query is already ordered by effectiveDateMillis DESC, id DESC.
+                val visible = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                 LibrarySnapshot(
                     items = visible,
                     fingerprint = fingerprint(visible, hiddenBucketIds),
@@ -116,15 +157,37 @@ class MomentsViewModel(
             }
                 // ReverseGeocodeWorker can emit many location-label updates in quick succession.
                 // Hash only the fields that affect curation and debounce bursts so a 10k library is
-                // never re-curated for identical projections or one geocode write at a time.
+                // never re-curated for identical projections or one geocode write at a time. The
+                // first snapshot must be emitted immediately so the page has no artificial 160ms wait.
                 .distinctUntilChangedBy { it.fingerprint }
-                .debounce(GEOCODE_SETTLE_MS)
+                .transformLatest { snapshot ->
+                    if (hasEmittedFirst) {
+                        delay(GEOCODE_SETTLE_MS)
+                    } else {
+                        hasEmittedFirst = true
+                    }
+                    emit(snapshot)
+                }
 
             combine(libraryFlow, todayFlow) { library, today ->
+                if (lastCurationFingerprint == library.fingerprint && lastCurationToday == today) {
+                    return@combine null
+                }
                 val curation = curationUseCase.curate(
                     visibleItems = library.items,
                     today = today,
                     coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
+                )
+                lastCurationFingerprint = library.fingerprint
+                lastCurationToday = today
+                rediscoverSession.cacheCuration(
+                    MomentsCachedCuration(
+                        fingerprint = library.fingerprint,
+                        today = today,
+                        stories = curation.stories,
+                        yearCapsules = curation.yearCapsules,
+                        candidatePool = curation.candidatePool,
+                    ),
                 )
                 if (currentBatchIds == null && curation.candidatePool.isNotEmpty()) {
                     currentBatchIds = rediscoverSession.nextBatch(curation.candidatePool, today)
@@ -137,6 +200,7 @@ class MomentsViewModel(
                     yearCapsules = curation.yearCapsules,
                 )
             }
+                .filterNotNull()
                 .flowOn(dispatchers.default)
                 .collect { nextState ->
                     setState { if (this == nextState) this else nextState }
@@ -152,15 +216,13 @@ class MomentsViewModel(
 
     /** Re-evaluates the daily seed and On-this-day slice when the page returns to foreground. */
     fun onScreenResumed() {
-        val today = currentToday()
+        val today = currentLocalDate()
         if (today != todayFlow.value) {
             todayFlow.value = today
         }
     }
 
     override fun onIntent(intent: MomentsIntent) = Unit
-
-    private fun currentToday(): LocalDate = LocalDate.now(ZoneId.systemDefault())
 
     private fun fingerprint(items: List<MediaItem>, hiddenBucketIds: Set<Long>): Long {
         var hash = FNV_OFFSET_BASIS
@@ -200,4 +262,19 @@ class MomentsViewModel(
         const val FNV_OFFSET_BASIS = -3750763034362895579L
         const val FNV_PRIME = 1099511628211L
     }
+}
+
+private fun currentLocalDate(): LocalDate = LocalDate.now(ZoneId.systemDefault())
+
+private fun initialMomentsUiState(session: MomentsRediscoverSession): MomentsUiState {
+    val today = currentLocalDate()
+    val cached = session.cachedCurationFor(today) ?: return MomentsUiState()
+    val batchIds = session.nextBatch(cached.candidatePool, today)
+    val candidateById = cached.candidatePool.associateBy { it.id }
+    return MomentsUiState(
+        isLoading = false,
+        stories = cached.stories,
+        rediscover = batchIds.mapNotNull { candidateById[it] },
+        yearCapsules = cached.yearCapsules,
+    )
 }

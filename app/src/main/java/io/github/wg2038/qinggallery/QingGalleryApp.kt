@@ -302,7 +302,7 @@ class QingAppContainer internal constructor(
         const val TAG = "QingAppContainer"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
         const val THUMBNAIL_WARM_START_DELAY_MS = 400L
-        const val THUMBNAIL_WARM_RECENT_LIMIT = 120
+        const val THUMBNAIL_WARM_RECENT_LIMIT = 180
         const val THUMBNAIL_WARM_GAP_MS = 24L
         const val THUMBNAIL_WARM_RETRY_DELAY_MS = 120L
     }

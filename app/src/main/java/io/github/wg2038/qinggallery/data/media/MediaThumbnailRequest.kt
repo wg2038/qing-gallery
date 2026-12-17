@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.data.media
 
 import android.content.Context
+import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -27,6 +28,13 @@ fun buildMediaGridThumbnailRequest(
         dateModifiedSeconds = media.dateModifiedSeconds,
         mediaType = media.mediaType,
     )
+    val memoryCache = runCatching { SingletonImageLoader.get(context).memoryCache }.getOrNull()
+    val placeholderKey = findCachedThumbnailKey(
+        memoryCache = memoryCache,
+        mediaId = media.id,
+        dateModifiedSeconds = media.dateModifiedSeconds,
+        mediaType = media.mediaType,
+    )
     return ImageRequest.Builder(context)
         .data(
             MediaThumbnailModel(
@@ -44,6 +52,11 @@ fun buildMediaGridThumbnailRequest(
         .precision(Precision.INEXACT)
         .memoryCacheKey(cacheKey)
         .diskCacheKey(diskKey)
+        .apply {
+            if (placeholderKey != null) {
+                placeholderMemoryCacheKey(placeholderKey)
+            }
+        }
         .crossfade(false)
         .build()
 }

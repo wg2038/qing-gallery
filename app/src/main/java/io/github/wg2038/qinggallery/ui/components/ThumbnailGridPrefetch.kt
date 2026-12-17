@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 private const val PREFETCH_SETTLE_DELAY_MS = 60L
 private const val PREFETCH_MIN_ITEMS = 24
@@ -108,10 +110,11 @@ fun ThumbnailGridPrefetchEffect(
                         scanned++
                     }
                 }
-                requests.chunked(PREFETCH_PARALLEL_LANES).forEach { lane ->
-                    coroutineScope {
-                        lane.forEach { request ->
-                            launch {
+                val semaphore = Semaphore(PREFETCH_PARALLEL_LANES)
+                coroutineScope {
+                    requests.forEach { request ->
+                        launch {
+                            semaphore.withPermit {
                                 try {
                                     loader.execute(request)
                                 } catch (ce: CancellationException) {
