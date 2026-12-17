@@ -1,9 +1,13 @@
 package io.github.wg2038.qinggallery.ui.collections
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,9 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -64,6 +73,8 @@ import io.github.wg2038.qinggallery.data.media.mediaThumbnailDiskCacheKey
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.MediaType
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private data class AlbumCardVisualSpec(
     val outerShape: RoundedCornerShape,
@@ -75,8 +86,6 @@ private data class AlbumCardVisualSpec(
     val pinInnerPadding: Dp,
     val pinIconSize: Dp,
     val menuOuterPadding: Dp,
-    val menuButtonSize: Dp,
-    val menuIconSize: Dp,
     val titleStyle: TextStyle,
     val countStyle: TextStyle,
 )
@@ -98,8 +107,6 @@ private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCar
                 pinInnerPadding = 6.dp,
                 pinIconSize = 14.dp,
                 menuOuterPadding = 6.dp,
-                menuButtonSize = 32.dp,
-                menuIconSize = 18.dp,
                 titleStyle = typography.titleSmall.emphasized(),
                 countStyle = typography.bodySmall.tabularNumbers(),
             )
@@ -114,8 +121,6 @@ private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCar
                 pinInnerPadding = 5.dp,
                 pinIconSize = 12.dp,
                 menuOuterPadding = 4.dp,
-                menuButtonSize = 22.dp,
-                menuIconSize = 13.dp,
                 titleStyle = typography.labelLarge.emphasized(),
                 countStyle = typography.labelSmall.tabularNumbers(),
             )
@@ -130,8 +135,6 @@ private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCar
                 pinInnerPadding = 4.dp,
                 pinIconSize = 11.dp,
                 menuOuterPadding = 4.dp,
-                menuButtonSize = 22.dp,
-                menuIconSize = 13.dp,
                 titleStyle = typography.labelMedium.emphasized(),
                 countStyle = typography.labelSmall.copy(fontSize = 10.sp).tabularNumbers(),
             )
@@ -143,6 +146,8 @@ private fun rememberAlbumCardVisualSpec(gridColumns: AlbumGridColumns): AlbumCar
 @Composable
 fun AlbumBucketCard(
     album: AlbumBucket,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleHide: () -> Unit,
@@ -150,16 +155,51 @@ fun AlbumBucketCard(
     gridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
 ) {
     val context = LocalContext.current
-    var showMenu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "album_card_press_scale",
+    )
+    val entrySpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val entryEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val entrySpatial = remember { Animatable(1f) }
+    val entryEffects = remember { Animatable(1f) }
+    var previousGridColumns by remember { mutableStateOf(gridColumns) }
+    LaunchedEffect(gridColumns, entrySpatialSpec, entryEffectsSpec) {
+        if (previousGridColumns != gridColumns) {
+            previousGridColumns = gridColumns
+            entrySpatial.snapTo(0f)
+            entryEffects.snapTo(0f)
+            coroutineScope {
+                launch { entrySpatial.animateTo(1f, entrySpatialSpec) }
+                launch { entryEffects.animateTo(1f, entryEffectsSpec) }
+            }
+        }
+    }
     val spec = rememberAlbumCardVisualSpec(gridColumns)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val scale = pressScale * lerp(0.94f, 1f, entrySpatial.value)
+                scaleX = scale
+                scaleY = scale
+                alpha = lerp(0.85f, 1f, entryEffects.value)
+                transformOrigin = TransformOrigin.Center
+            }
             .clip(spec.outerShape)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
-                onLongClick = { showMenu = true },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMenuExpandedChange(true)
+                },
             )
             .padding(bottom = spec.cardBottomPadding),
     ) {
@@ -243,27 +283,9 @@ fun AlbumBucketCard(
                     .align(Alignment.TopEnd)
                     .padding(spec.menuOuterPadding),
             ) {
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = Color.Black.copy(alpha = 0.36f),
-                    contentColor = Color.White,
-                    modifier = Modifier
-                        .size(spec.menuButtonSize)
-                        .clip(QingShapeTokens.Pill)
-                        .clickable { showMenu = true },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = QingIcons.MoreVert,
-                            contentDescription = null,
-                            modifier = Modifier.size(spec.menuIconSize),
-                        )
-                    }
-                }
-
                 DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
+                    expanded = menuExpanded,
+                    onDismissRequest = { onMenuExpandedChange(false) },
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -275,7 +297,7 @@ fun AlbumBucketCard(
                         },
                         leadingIcon = { Icon(imageVector = QingIcons.Pin, contentDescription = null) },
                         onClick = {
-                            showMenu = false
+                            onMenuExpandedChange(false)
                             onTogglePin()
                         },
                     )
@@ -294,7 +316,7 @@ fun AlbumBucketCard(
                             )
                         },
                         onClick = {
-                            showMenu = false
+                            onMenuExpandedChange(false)
                             onToggleHide()
                         },
                     )

@@ -63,8 +63,12 @@ import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.domain.usecase.DefaultTimelineDateFormatter
 import io.github.wg2038.qinggallery.domain.usecase.PinchGridStateMachine
+import io.github.wg2038.qinggallery.domain.usecase.TimelineFeed
+import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
+import io.github.wg2038.qinggallery.ui.components.GridPinchScaleState
 import io.github.wg2038.qinggallery.ui.components.ThumbnailGridPrefetchEffect
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.EmptyTimelineState
@@ -73,6 +77,8 @@ import io.github.wg2038.qinggallery.ui.photos.components.TimelineDateHeaderRow
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 private data class PendingSystemAction(
@@ -103,6 +109,11 @@ private data class TimelineScrollAnchor(
     val wasAtTop: Boolean,
     val scrollOffsetPx: Int,
     val headerVisibleAbove: Boolean,
+)
+
+private data class CommittedGroupingFeed(
+    val mode: GridDensityMode,
+    val feed: TimelineFeed,
 )
 
 /**
@@ -171,9 +182,13 @@ fun PhotosScreen(
 
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
+    val groupingUseCase = remember { TimelineGroupingUseCase() }
+    val shrinkProgressProvider = remember(pinchScaleState) { { pinchScaleState.shrinkProgress } }
     var pendingScrollAnchor by remember { mutableStateOf<TimelineScrollAnchor?>(null) }
     var isPinching by remember { mutableStateOf(false) }
     var isRestoringAnchor by remember { mutableStateOf(false) }
+    var committedGroupingFeed by remember { mutableStateOf<CommittedGroupingFeed?>(null) }
+    val timelineFeed = committedGroupingFeed?.feed ?: state.timelineFeed
     val suppressScrollUi = isPinching ||
         pinchScaleState.isSettling ||
         isRestoringAnchor ||
@@ -186,34 +201,26 @@ fun PhotosScreen(
         onDispose { onPinchInteractionChanged(false) }
     }
 
-    val feedMatchesDensity = state.timelineFeed.isEmpty ||
-        state.timelineFeed.isMonthlyGrouped == (state.densityMode == GridDensityMode.MONTHLY_5)
     var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
-    var pendingTransitionFromColumns by remember { mutableStateOf<Int?>(null) }
-    var pendingTransitionPivot by remember { mutableStateOf(TransformOrigin.Center) }
 
-    LaunchedEffect(state.densityMode) {
+    LaunchedEffect(state.densityMode, state.timelineFeed) {
         pinchMachine.syncExternalMode(state.densityMode)
+        val targetColumns = state.densityMode.columns
+        val feedMatches = state.timelineFeed.isEmpty ||
+            state.timelineFeed.isMonthlyGrouped == (state.densityMode == GridDensityMode.MONTHLY_5)
+        if (committedGroupingFeed == null && feedMatches && displayedColumns != targetColumns) {
+            displayedColumns = targetColumns
+        }
     }
 
-    LaunchedEffect(state.densityMode, feedMatchesDensity) {
-        if (feedMatchesDensity) {
-            val prev = displayedColumns
-            val targetCols = state.densityMode.columns
-            if (prev != targetCols) {
-                val animFrom = pendingTransitionFromColumns ?: prev
-                displayedColumns = targetCols
-                if (pendingTransitionFromColumns != null) {
-                    pinchScaleState.animateTransition(
-                        previousColumns = animFrom,
-                        nextColumns = targetCols,
-                        pivotOrigin = pendingTransitionPivot,
-                    )
-                    pendingTransitionFromColumns = null
-                }
-            } else {
-                pendingTransitionFromColumns = null
-            }
+    LaunchedEffect(state.timelineFeed, state.densityMode, committedGroupingFeed) {
+        val override = committedGroupingFeed ?: return@LaunchedEffect
+        val targetMonthly = override.mode == GridDensityMode.MONTHLY_5
+        if (
+            state.densityMode == override.mode &&
+            (state.timelineFeed.isEmpty || state.timelineFeed.isMonthlyGrouped == targetMonthly)
+        ) {
+            committedGroupingFeed = null
         }
     }
 
@@ -229,7 +236,7 @@ fun PhotosScreen(
         resetKey = displayedColumns,
     ) { gridIndex ->
         val entryIndex = gridIndex - gridIndexOffset
-        val entries = state.timelineFeed.entries
+        val entries = timelineFeed.entries
         if (entryIndex in entries.indices) {
             (entries[entryIndex] as? TimelineEntry.MediaTile)?.media
         } else {
@@ -237,13 +244,10 @@ fun PhotosScreen(
         }
     }
 
-    LaunchedEffect(displayedColumns, state.timelineFeed) {
+    LaunchedEffect(displayedColumns, timelineFeed) {
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
-        if (state.timelineFeed.isEmpty) {
+        if (timelineFeed.isEmpty) {
             pendingScrollAnchor = null
-            return@LaunchedEffect
-        }
-        if (!feedMatchesDensity || displayedColumns != state.densityMode.columns) {
             return@LaunchedEffect
         }
         isRestoringAnchor = true
@@ -251,9 +255,9 @@ fun PhotosScreen(
             if (anchor.wasAtTop) {
                 gridState.requestScrollToItem(0, 0)
             } else {
-                val entries = state.timelineFeed.entries
+                val entries = timelineFeed.entries
                 // O(1) map lookup instead of a full linear scan of the whole timeline on the main thread.
-                val targetEntryIdx = state.timelineFeed.entryIndexById[anchor.mediaId] ?: -1
+                val targetEntryIdx = timelineFeed.entryIndexById[anchor.mediaId] ?: -1
                 if (targetEntryIdx >= 0) {
                     val shouldScrollToHeader = anchor.headerVisibleAbove &&
                         targetEntryIdx > 0 &&
@@ -276,13 +280,13 @@ fun PhotosScreen(
         }
     }
 
-    LaunchedEffect(state.selectedIds, state.timelineFeed) {
+    LaunchedEffect(state.selectedIds, timelineFeed) {
         val selected = state.selectedIds
         if (selected.isEmpty()) {
             onSelectionModeChanged(0, false)
         } else {
-            val entries = state.timelineFeed.entries
-            val indexById = state.timelineFeed.entryIndexById
+            val entries = timelineFeed.entries
+            val indexById = timelineFeed.entryIndexById
             val allFav = selected.all { id ->
                 val idx = indexById[id] ?: return@all true
                 val tile = entries.getOrNull(idx) as? TimelineEntry.MediaTile
@@ -358,7 +362,7 @@ fun PhotosScreen(
                 }
             }
 
-            state.timelineFeed.isEmpty -> {
+            timelineFeed.isEmpty -> {
                 EmptyTimelineState(
                     showPartialBanner = showPartialAccessBanner,
                     onRequestMorePartialAccess = onRequestMorePartialAccess,
@@ -381,50 +385,61 @@ fun PhotosScreen(
                         .fillMaxSize()
                         .timelinePinchZoom(
                             enabled = !state.isSelectionMode,
-                            onZoomDelta = { zoom, pivot ->
-                                val previousColumns = pinchMachine.currentMode.columns
-                                val next = pinchMachine.onPinchDelta(zoom)
-                                if (next != null) {
-                                    pendingScrollAnchor = captureTimelineScrollAnchor(
-                                        gridState = gridState,
-                                        entries = state.timelineFeed.entries,
-                                        gridIndexOffset = gridIndexOffset,
-                                    )
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val nextFeedMatches = state.timelineFeed.isEmpty ||
-                                        state.timelineFeed.isMonthlyGrouped == (next == GridDensityMode.MONTHLY_5)
-                                    if (nextFeedMatches) {
-                                        pendingTransitionFromColumns = null
-                                        displayedColumns = next.columns
-                                        pinchScaleState.animateTransition(
-                                            previousColumns = previousColumns,
-                                            nextColumns = next.columns,
-                                            pivotOrigin = pivot,
+                            onZoomDelta = { zoom ->
+                                if (!pinchMachine.isLocked) {
+                                    val update = pinchMachine.onPinchDelta(zoom)
+                                    pinchScaleState.update(update.containerScale, update.shrinkProgress)
+                                    val target = update.committedMode
+                                    if (target != null) {
+                                        haptics.performHapticFeedback(
+                                            HapticFeedbackType.TextHandleMove,
                                         )
-                                    } else {
-                                        pendingTransitionFromColumns = previousColumns
-                                        pendingTransitionPivot = pivot
+                                        val groupingMatches = timelineFeed.isEmpty ||
+                                            timelineFeed.isMonthlyGrouped ==
+                                            (target == GridDensityMode.MONTHLY_5)
+                                        if (!groupingMatches) {
+                                            val targetFeed = buildTimelineFeedForMode(
+                                                currentFeed = timelineFeed,
+                                                targetMode = target,
+                                                groupingUseCase = groupingUseCase,
+                                                todayLabel = todayLabel,
+                                                yesterdayLabel = yesterdayLabel,
+                                                locale = activeLocale,
+                                            )
+                                            committedGroupingFeed = CommittedGroupingFeed(
+                                                mode = target,
+                                                feed = targetFeed,
+                                            )
+                                        }
+                                        pendingScrollAnchor = captureTimelineScrollAnchor(
+                                            gridState = gridState,
+                                            entries = timelineFeed.entries,
+                                            gridIndexOffset = gridIndexOffset,
+                                        )
+                                        displayedColumns = target.columns
+                                        viewModel.onIntent(PhotosIntent.DensityModeChanged(target))
+                                        pinchScaleState.settle(commit = true)
                                     }
-                                    viewModel.onIntent(PhotosIntent.DensityModeChanged(next))
-                                    true
-                                } else {
-                                    pinchScaleState.snapPreview(
-                                        visualScale = pinchMachine.visualScale,
-                                        pivotOrigin = pivot,
-                                    )
-                                    false
                                 }
                             },
-                            onPinchStart = { isPinching = true },
-                            onPinchEnd = { velocity ->
+                            onPinchStart = { pivotX, pivotY ->
+                                isPinching = true
+                                pinchMachine.onPinchStart()
+                                pinchScaleState.begin(pivotX = pivotX, pivotY = pivotY)
+                            },
+                            onPinchEnd = {
                                 isPinching = false
+                                if (!pinchMachine.hasCommittedInGesture &&
+                                    pinchScaleState.hasVisualOffset()
+                                ) {
+                                    pinchScaleState.settle(commit = false)
+                                }
                                 pinchMachine.onPinchEnd()
-                                pinchScaleState.settleOnPinchEnd(velocity)
                             },
                         )
                         .dragToSelectTimeline(
                             gridState = gridState,
-                            entries = state.timelineFeed.entries,
+                            entries = timelineFeed.entries,
                             gridIndexOffset = gridIndexOffset,
                             currentSelectedIds = state.selectedIds,
                             coroutineScope = coroutineScope,
@@ -438,11 +453,14 @@ fun PhotosScreen(
                             },
                         )
                         .graphicsLayer {
-                            val scale = pinchScaleState.scale
+                            val scale = pinchScaleState.containerScale
                             scaleX = scale
                             scaleY = scale
-                            alpha = pinchScaleState.contentAlpha
-                            transformOrigin = pinchScaleState.pivot
+                            alpha = pinchScaleState.alpha
+                            transformOrigin = TransformOrigin(
+                                pinchScaleState.pivotX,
+                                pinchScaleState.pivotY,
+                            )
                         },
                 ) {
                     if (showPartialAccessBanner) {
@@ -457,7 +475,7 @@ fun PhotosScreen(
                         }
                     }
 
-                    val entries = state.timelineFeed.entries
+                    val entries = timelineFeed.entries
                     items(
                         count = entries.size,
                         key = { index -> entries[index].stableKey },
@@ -497,6 +515,7 @@ fun PhotosScreen(
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = entry.media.id in state.selectedIds,
                                     compactMode = displayedColumns >= 5,
+                                    shrinkProgress = shrinkProgressProvider,
                                     onClick = {
                                         viewModel.onIntent(PhotosIntent.MediaTapped(media = entry.media))
                                     },
@@ -508,9 +527,9 @@ fun PhotosScreen(
 
                 TimelineFastScroller(
                     gridState = gridState,
-                    sections = state.timelineFeed.sections,
+                    sections = timelineFeed.sections,
                     gridIndexOffset = gridIndexOffset,
-                    totalEntriesCount = state.timelineFeed.entries.size,
+                    totalEntriesCount = timelineFeed.entries.size,
                     onFastScrubbingChanged = { dragging ->
                         throttleController?.updateFastScrubbing(dragging)
                     },
@@ -536,6 +555,32 @@ fun PhotosScreen(
 
     }
 
+}
+
+private fun buildTimelineFeedForMode(
+    currentFeed: TimelineFeed,
+    targetMode: GridDensityMode,
+    groupingUseCase: TimelineGroupingUseCase,
+    todayLabel: String,
+    yesterdayLabel: String,
+    locale: Locale,
+): TimelineFeed {
+    val targetMonthly = targetMode == GridDensityMode.MONTHLY_5
+    if (currentFeed.isEmpty || currentFeed.isMonthlyGrouped == targetMonthly) return currentFeed
+    val items = currentFeed.entries.mapNotNull { entry ->
+        (entry as? TimelineEntry.MediaTile)?.media
+    }
+    return groupingUseCase.buildTimeline(
+        items = items,
+        densityMode = if (targetMonthly) GridDensityMode.MONTHLY_5 else GridDensityMode.STANDARD_3,
+        today = LocalDate.now(),
+        zoneId = ZoneId.systemDefault(),
+        formatter = DefaultTimelineDateFormatter(
+            todayLabel = todayLabel,
+            yesterdayLabel = yesterdayLabel,
+            locale = locale,
+        ),
+    )
 }
 
 private fun captureTimelineScrollAnchor(

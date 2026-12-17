@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,13 +25,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -46,17 +42,16 @@ import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionSummary
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
-import io.github.wg2038.qinggallery.domain.usecase.AlbumPinchGridStateMachine
 import io.github.wg2038.qinggallery.ui.collections.AlbumBucketCard
 import io.github.wg2038.qinggallery.ui.collections.CollectionsIntent
 import io.github.wg2038.qinggallery.ui.collections.CollectionsViewModel
-import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
-import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 
 private data class AlbumScrollAnchor(
     val itemIndex: Int,
     val scrollOffsetPx: Int,
 )
+
+private val AlbumGridVerticalSpacing = 12.dp
 
 /**
  * Primary Albums tab (Tab 2) without dividers or chevrons:
@@ -64,7 +59,7 @@ private data class AlbumScrollAnchor(
  *    Row 1: Favorites | Videos
  *    Row 2: Screenshots | Places
  *    Row 3: Downloads | Trash
- * 2. Pinchable 2 / 3 / 4-column device folders grid with header toggle & pin/hide controls
+ * 2. 2 / 3 / 4-column device folders grid with header toggle & pin/hide controls
  */
 @Composable
 fun AlbumsTabScreen(
@@ -78,21 +73,15 @@ fun AlbumsTabScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
     val throttleController = LocalScrollThrottleController.current
     val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BindGridScrollThrottle(gridState = gridState, controller = throttleController)
 
-    val pinchMachine = remember { AlbumPinchGridStateMachine(state.albumGridColumns) }
-    val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
     var pendingScrollAnchor by remember { mutableStateOf<AlbumScrollAnchor?>(null) }
-    var isPinching by remember { mutableStateOf(false) }
     var isRestoringAnchor by remember { mutableStateOf(false) }
-    val suppressScrollUi = isPinching ||
-        pinchScaleState.isSettling ||
-        isRestoringAnchor ||
-        pendingScrollAnchor != null
+    var activeMenuBucketId by remember { mutableStateOf<Long?>(null) }
+    val suppressScrollUi = isRestoringAnchor || pendingScrollAnchor != null
 
     LaunchedEffect(suppressScrollUi) {
         onPinchInteractionChanged(suppressScrollUi)
@@ -102,7 +91,6 @@ fun AlbumsTabScreen(
     }
 
     LaunchedEffect(state.albumGridColumns) {
-        pinchMachine.syncExternalState(state.albumGridColumns)
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
         isRestoringAnchor = true
         try {
@@ -120,10 +108,10 @@ fun AlbumsTabScreen(
         }
     }
 
-    val (horizontalSpacing, verticalSpacing) = when (state.albumGridColumns) {
-        AlbumGridColumns.TWO -> 12.dp to 14.dp
-        AlbumGridColumns.THREE -> 10.dp to 12.dp
-        AlbumGridColumns.FOUR -> 8.dp to 10.dp
+    val horizontalSpacing = when (state.albumGridColumns) {
+        AlbumGridColumns.TWO -> 12.dp
+        AlbumGridColumns.THREE -> 10.dp
+        AlbumGridColumns.FOUR -> 8.dp
     }
 
     Box(
@@ -141,62 +129,15 @@ fun AlbumsTabScreen(
                 bottom = navBottomPadding + 104.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            modifier = Modifier
-                .fillMaxSize()
-                .timelinePinchZoom(
-                    enabled = true,
-                    onZoomDelta = { zoom, pivot ->
-                        val previousColumns = pinchMachine.currentState.columns
-                        val next = pinchMachine.onPinchDelta(zoom)
-                        if (next != null) {
-                            pendingScrollAnchor = captureAlbumScrollAnchor(gridState = gridState)
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            pinchScaleState.animateTransition(
-                                previousColumns = previousColumns,
-                                nextColumns = next.columns,
-                                pivotOrigin = pivot,
-                            )
-                            viewModel.onIntent(CollectionsIntent.AlbumGridColumnsChanged(next))
-                            true
-                        } else {
-                            pinchScaleState.snapPreview(
-                                visualScale = pinchMachine.visualScale,
-                                pivotOrigin = pivot,
-                            )
-                            false
-                        }
-                    },
-                    onPinchStart = { isPinching = true },
-                    onPinchEnd = { velocity ->
-                        isPinching = false
-                        pinchMachine.onPinchEnd()
-                        pinchScaleState.settleOnPinchEnd(velocity)
-                    },
-                )
-                .graphicsLayer {
-                    val scale = pinchScaleState.scale
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = pinchScaleState.contentAlpha
-                    transformOrigin = pinchScaleState.pivot
-                },
+            verticalArrangement = Arrangement.spacedBy(AlbumGridVerticalSpacing),
+            modifier = Modifier.fillMaxSize(),
         ) {
             item(
                 key = "quick_collections_grid",
                 span = { GridItemSpan(maxLineSpan) },
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            // Counter-scale the quick-entry pills so the parent grid pinch does
-                            // not visibly pull them out of shape while the album cards follow.
-                            val inverseScale = 1f / pinchScaleState.scale.coerceAtLeast(0.1f)
-                            scaleX = inverseScale
-                            scaleY = inverseScale
-                            transformOrigin = TransformOrigin.Center
-                        },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
@@ -279,11 +220,6 @@ fun AlbumsTabScreen(
                         val nextCols = currentCols.nextCycle()
                         pendingScrollAnchor = captureAlbumScrollAnchor(gridState = gridState)
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        pinchScaleState.animateTransition(
-                            previousColumns = currentCols.columns,
-                            nextColumns = nextCols.columns,
-                            pivotOrigin = TransformOrigin.Center,
-                        )
                         viewModel.onIntent(CollectionsIntent.CycleAlbumGridColumns)
                     },
                 )
@@ -296,6 +232,14 @@ fun AlbumsTabScreen(
                 AlbumBucketCard(
                     album = album,
                     gridColumns = state.albumGridColumns,
+                    menuExpanded = activeMenuBucketId == album.bucketId,
+                    onMenuExpandedChange = { expanded ->
+                        if (expanded) {
+                            activeMenuBucketId = album.bucketId
+                        } else if (activeMenuBucketId == album.bucketId) {
+                            activeMenuBucketId = null
+                        }
+                    },
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         placementSpec = null,

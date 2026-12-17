@@ -2,15 +2,24 @@
 
 package io.github.wg2038.qinggallery.ui.albums
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,10 +45,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
@@ -56,12 +65,11 @@ internal fun DeviceFoldersSectionHeader(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "album_columns_press_scale",
     )
+    val labelSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+    val labelEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -78,16 +86,12 @@ internal fun DeviceFoldersSectionHeader(
             modifier = Modifier.weight(1f),
         )
 
-        QingExpressivePill(
-            text = pluralStringResource(
-                R.plurals.album_grid_columns_label,
-                albumGridColumns.columns,
-                albumGridColumns.columns,
-            ),
-            leadingIcon = QingIcons.GridView,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        Surface(
+            shape = QingShapeTokens.Pill,
+            color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier
+                .defaultMinSize(minWidth = 96.dp)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
@@ -100,7 +104,46 @@ internal fun DeviceFoldersSectionHeader(
                     role = Role.Button,
                     onClick = onCycleColumns,
                 ),
-        )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = QingIcons.GridView,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                AnimatedContent(
+                    targetState = albumGridColumns.columns,
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        val direction = if (targetState > initialState) 1 else -1
+                        (
+                            slideInVertically(animationSpec = labelSpatialSpec) { height ->
+                                direction * (height / 3)
+                            } + fadeIn(animationSpec = labelEffectsSpec)
+                        ) togetherWith (
+                            slideOutVertically(animationSpec = labelSpatialSpec) { height ->
+                                -direction * (height / 3)
+                            } + fadeOut(animationSpec = labelEffectsSpec)
+                        ) using SizeTransform(clip = false) { _, _ -> snap() }
+                    },
+                    label = "album_columns_label",
+                ) { columns ->
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.album_grid_columns_label,
+                            columns,
+                            columns,
+                        ),
+                        style = MaterialTheme.typography.labelMedium.emphasized().tabularNumbers(),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -110,7 +153,7 @@ private val AlbumsQuickPillIconSize = 20.dp
 /**
  * Compact M3E full-capsule pill for the top 2x3 quick entry grid
  * (Favorites, Videos, Screenshots, Places, Trash)
- * resting on `surfaceContainerLow` with non-bouncing spring press feedback.
+ * resting on `surfaceContainerLow` with M3E fast spatial press feedback.
  *
  * The leading glyph is drawn bare: no badge container or polygon frame, so the pill stays a single
  * quiet surface and the icon is sized against the title instead of inside its own shape.
@@ -131,10 +174,7 @@ internal fun AlbumsQuickPill(
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "albums_quick_pill_scale",
     )
     val titleStyle = MaterialTheme.typography.titleSmall.emphasized()

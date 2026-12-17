@@ -1,10 +1,10 @@
 package io.github.wg2038.qinggallery.ui.components
 
 import androidx.compose.runtime.MonotonicFrameClock
-import androidx.compose.ui.graphics.TransformOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,67 +26,100 @@ class PinchZoomGridSupportTest {
     }
 
     @Test
-    fun `reverse transition start scale compensates the new column width`() {
-        val toMoreColumns = resolveGridPinchTransitionStartScale(
-            scale = 0.85f,
-            previousColumns = 3,
-            nextColumns = 4,
-        )
-        assertEquals(0.85f * 4f / 3f, toMoreColumns, 0.0001f)
-        assertTrue(toMoreColumns > 0.85f)
+    fun `tile shrink progress maps linearly from full size to 0_84 with 8dp corners`() {
+        assertEquals(1f, resolveGridPinchTileScale(0f), 0.0001f)
+        assertEquals(0.92f, resolveGridPinchTileScale(0.5f), 0.0001f)
+        assertEquals(0.84f, resolveGridPinchTileScale(1f), 0.0001f)
+        assertEquals(0f, resolveGridPinchTileCornerRadiusDp(0f), 0.0001f)
+        assertEquals(4f, resolveGridPinchTileCornerRadiusDp(0.5f), 0.0001f)
+        assertEquals(8f, resolveGridPinchTileCornerRadiusDp(1f), 0.0001f)
 
-        val toFewerColumns = resolveGridPinchTransitionStartScale(
-            scale = 1.15f,
-            previousColumns = 4,
-            nextColumns = 3,
-        )
-        assertEquals(1.15f * 3f / 4f, toFewerColumns, 0.0001f)
-        assertTrue(toFewerColumns < 1.15f)
-
-        assertEquals(
-            1.03f,
-            resolveGridPinchTransitionStartScale(1f, previousColumns = 3, nextColumns = 4),
-            0.0001f,
-        )
-        assertEquals(
-            0.97f,
-            resolveGridPinchTransitionStartScale(1f, previousColumns = 4, nextColumns = 3),
-            0.0001f,
-        )
+        // Values are clamped so out-of-range input never breaks tile geometry.
+        assertEquals(0.84f, resolveGridPinchTileScale(1.5f), 0.0001f)
+        assertEquals(1f, resolveGridPinchTileScale(-0.5f), 0.0001f)
+        assertEquals(8f, resolveGridPinchTileCornerRadiusDp(2f), 0.0001f)
+        assertEquals(0f, resolveGridPinchTileCornerRadiusDp(-1f), 0.0001f)
     }
 
     @Test
-    fun `transition starts compensated preview with brief content fade and settles at rest`() = runTest {
-        val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
-        state.snapPreview(visualScale = 0.85f, pivotOrigin = TransformOrigin.Center)
-        assertEquals(0.85f, state.scale, 0.0001f)
+    fun `begin resets visuals with clamped finger pivot and update clamps ranges`() = runTest {
+        val state = GridPinchScaleState(CoroutineScope(coroutineContext))
+        state.begin(pivotX = 1.4f, pivotY = -0.2f)
+        assertEquals(1f, state.pivotX, 0.0001f)
+        assertEquals(0f, state.pivotY, 0.0001f)
+        assertEquals(1f, state.containerScale, 0.0001f)
+        assertEquals(0f, state.shrinkProgress, 0.0001f)
+        assertEquals(1f, state.alpha, 0.0001f)
+        assertFalse(state.hasVisualOffset())
 
-        state.animateTransition(previousColumns = 3, nextColumns = 4)
-        val expectedStart = resolveGridPinchTransitionStartScale(0.85f, 3, 4)
-        assertEquals(expectedStart, state.scale, 0.0001f)
-        assertEquals(0.92f, state.contentAlpha, 0.0001f)
-        assertTrue(state.isSettling)
+        state.update(containerScale = 2.0f, shrinkProgress = 0f)
+        assertEquals(1.22f, state.containerScale, 0.0001f)
+        assertTrue(state.hasVisualOffset())
 
-        advanceUntilIdle()
-        assertEquals(1f, state.scale, 0.0001f)
-        assertEquals(1f, state.contentAlpha, 0.0001f)
-        assertFalse(state.isSettling)
+        state.update(containerScale = 0.5f, shrinkProgress = 1.5f)
+        assertEquals(1f, state.containerScale, 0.0001f)
+        assertEquals(1f, state.shrinkProgress, 0.0001f)
     }
 
     @Test
-    fun `pinch end clamps inherited velocity and springs preview back to rest`() = runTest {
-        assertEquals(4f, clampGridPinchSettleVelocity(12f), 0.0001f)
-        assertEquals(-4f, clampGridPinchSettleVelocity(-12f), 0.0001f)
-        assertEquals(1.5f, clampGridPinchSettleVelocity(1.5f), 0.0001f)
-
+    fun `committed settle tweens back to rest with a soft alpha veil and no overshoot`() = runTest {
         val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
-        state.snapPreview(visualScale = 0.94f, pivotOrigin = TransformOrigin.Center)
-        state.settleOnPinchEnd(initialVelocity = -12f)
+        var finished = 0
+        state.begin(pivotX = 0.3f, pivotY = 0.7f)
+        state.update(containerScale = 1.20f, shrinkProgress = 0f)
+
+        state.settle(commit = true) { finished++ }
         assertTrue(state.isSettling)
+        assertEquals(PINCH_COMMIT_ALPHA, state.alpha, 0.0001f)
+
+        advanceTimeBy(80L)
+        assertTrue(state.containerScale in 1f..1.20f)
+        assertTrue(state.alpha in PINCH_COMMIT_ALPHA..1f)
 
         advanceUntilIdle()
-        assertEquals(1f, state.scale, 0.0001f)
+        assertEquals(1f, state.containerScale, 0.0001f)
+        assertEquals(0f, state.shrinkProgress, 0.0001f)
+        assertEquals(1f, state.alpha, 0.0001f)
+        assertEquals(0.3f, state.pivotX, 0.0001f)
+        assertEquals(0.7f, state.pivotY, 0.0001f)
         assertFalse(state.isSettling)
+        assertEquals(1, finished)
     }
 
+    @Test
+    fun `cancelled dense pinch smoothly restores tile shrink progress`() = runTest {
+        val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
+        var finished = 0
+        state.begin(pivotX = 0.5f, pivotY = 0.5f)
+        state.update(containerScale = 1f, shrinkProgress = 0.8f)
+
+        state.settle(commit = false) { finished++ }
+        assertTrue(state.isSettling)
+        assertEquals(1f, state.alpha, 0.0001f)
+
+        advanceUntilIdle()
+        assertEquals(1f, state.containerScale, 0.0001f)
+        assertEquals(0f, state.shrinkProgress, 0.0001f)
+        assertEquals(1f, state.alpha, 0.0001f)
+        assertFalse(state.isSettling)
+        assertEquals(1, finished)
+    }
+
+    @Test
+    fun `new pinch begin cancels an in-flight settle without finishing`() = runTest {
+        val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
+        var finished = 0
+        state.begin(pivotX = 0.5f, pivotY = 0.5f)
+        state.update(containerScale = 1f, shrinkProgress = 0.5f)
+        state.settle(commit = true) { finished++ }
+        assertTrue(state.isSettling)
+
+        state.begin(pivotX = 0.25f, pivotY = 0.75f)
+        advanceUntilIdle()
+        assertEquals(1f, state.containerScale, 0.0001f)
+        assertEquals(0f, state.shrinkProgress, 0.0001f)
+        assertEquals(1f, state.alpha, 0.0001f)
+        assertFalse(state.isSettling)
+        assertEquals(0, finished)
+    }
 }

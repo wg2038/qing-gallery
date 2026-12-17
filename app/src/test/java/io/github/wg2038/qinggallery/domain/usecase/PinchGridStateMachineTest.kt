@@ -1,8 +1,8 @@
 package io.github.wg2038.qinggallery.domain.usecase
 
-import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,95 +10,120 @@ import org.junit.Test
 class PinchGridStateMachineTest {
 
     @Test
-    fun `visual preview follows accumulated scale nearly one to one within switchable range`() {
-        val pinchIn = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+    fun `expanding maps accumulated scale to container scale and commits at threshold`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+        machine.onPinchStart()
 
-        assertNull(pinchIn.onPinchDelta(0.95f))
-        assertEquals(0.95f, pinchIn.visualScale, 0.0001f)
-        assertNull(pinchIn.onPinchDelta(0.96f))
-        assertEquals(0.912f, pinchIn.visualScale, 0.0001f)
+        val below = machine.onPinchDelta(1.10f)
+        assertNull(below.committedMode)
+        assertEquals(1.10f, below.containerScale, 0.0001f)
+        assertEquals(0f, below.shrinkProgress, 0.0001f)
+        assertFalse(machine.isLocked)
 
-        val pinchOut = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
-        assertNull(pinchOut.onPinchDelta(1.12f))
-        assertEquals(1.12f, pinchOut.visualScale, 0.0001f)
-    }
-
-    @Test
-    fun `threshold carryover allows consecutive steps in one continuous pinch`() {
-        val machine = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
-
-        assertEquals(GridDensityMode.COMPACT_4, machine.onPinchDelta(0.82f))
-        assertEquals(0.9647f, machine.visualScale, 0.001f)
-        // 0.9647 * 0.88 = 0.8489 <= 0.85; without carryover 0.88 alone would not step.
-        assertEquals(GridDensityMode.MONTHLY_5, machine.onPinchDelta(0.88f))
-        assertNull(machine.onPinchDelta(0.90f))
-        assertEquals(GridDensityMode.MONTHLY_5, machine.currentMode)
-
-        val album = AlbumPinchGridStateMachine(initialColumns = AlbumGridColumns.TWO)
-        assertEquals(AlbumGridColumns.THREE, album.onPinchDelta(0.84f))
-        assertEquals(AlbumGridColumns.FOUR, album.onPinchDelta(0.86f))
-    }
-
-    @Test
-    fun `pinch out also carries overshoot across several steps`() {
-        val machine = PinchGridStateMachine(initialMode = GridDensityMode.MONTHLY_5)
-
-        assertEquals(GridDensityMode.COMPACT_4, machine.onPinchDelta(1.25f))
-        assertEquals(1.0417f, machine.visualScale, 0.001f)
-        // 1.0417 * 1.16 = 1.208 >= 1.20; without carryover 1.16 alone would not step.
-        assertEquals(GridDensityMode.STANDARD_3, machine.onPinchDelta(1.16f))
-        assertNull(machine.onPinchDelta(1.50f))
+        val commit = machine.onPinchDelta(1.10f) // accumulated 1.21 >= 1.20
+        assertEquals(GridDensityMode.STANDARD_3, commit.committedMode)
+        assertEquals(1.21f, commit.containerScale, 0.0001f)
+        assertEquals(0f, commit.shrinkProgress, 0.0001f)
         assertEquals(GridDensityMode.STANDARD_3, machine.currentMode)
+        assertTrue(machine.hasCommittedInGesture)
+        assertTrue(machine.isLocked)
     }
 
     @Test
-    fun `boundary rubber band only engages when no further column step is possible`() {
-        val maxColumns = PinchGridStateMachine(initialMode = GridDensityMode.MONTHLY_5)
-        assertNull(maxColumns.onPinchDelta(0.65f))
-        assertEquals(0.94f, maxColumns.visualScale, 0.001f)
-        assertNull(maxColumns.onPinchDelta(0.90f))
-        assertEquals(0.94f, maxColumns.visualScale, 0.001f)
-        assertTrue(maxColumns.visualScale in 0.94f..1f)
+    fun `exact expand threshold commits and just below it does not`() {
+        val below = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+        below.onPinchStart()
+        assertNull(below.onPinchDelta(1.19f).committedMode)
+        assertFalse(below.isLocked)
 
-        val minColumns = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
-        assertNull(minColumns.onPinchDelta(1.50f))
-        assertEquals(1.06f, minColumns.visualScale, 0.001f)
-        assertNull(minColumns.onPinchDelta(1.20f))
-        assertEquals(1.06f, minColumns.visualScale, 0.001f)
-        assertTrue(minColumns.visualScale in 1f..1.06f)
+        val exact = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+        exact.onPinchStart()
+        val update = exact.onPinchDelta(1.20f)
+        assertEquals(GridDensityMode.STANDARD_3, update.committedMode)
     }
 
     @Test
-    fun `pinch end resets accumulated carry and boundary preview scale`() {
+    fun `pinching together drives shrink progress and commits at 0_82`() {
         val machine = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
-        assertNull(machine.onPinchDelta(0.95f))
-        assertEquals(0.95f, machine.visualScale, 0.001f)
-        machine.onPinchEnd()
-        assertEquals(1f, machine.visualScale, 0.001f)
+        machine.onPinchStart()
 
-        // A fresh gesture needs the full lighter threshold again.
-        assertNull(machine.onPinchDelta(0.90f))
-        assertEquals(0.90f, machine.visualScale, 0.001f)
+        val partial = machine.onPinchDelta(0.90f)
+        assertNull(partial.committedMode)
+        assertEquals(1f, partial.containerScale, 0.0001f)
+        assertEquals((1f - 0.90f) / (1f - 0.82f), partial.shrinkProgress, 0.0001f)
+        assertFalse(machine.isLocked)
 
-        val boundary = PinchGridStateMachine(initialMode = GridDensityMode.MONTHLY_5)
-        assertNull(boundary.onPinchDelta(0.60f))
-        assertEquals(0.94f, boundary.visualScale, 0.001f)
-        boundary.onPinchEnd()
-        assertNull(boundary.onPinchDelta(0.90f))
-        // A fresh pinch at the max-column boundary re-enters the rubber band instead of
-        // keeping the stale clamped scale.
-        assertTrue(boundary.visualScale in 0.94f..1f)
-        assertEquals(1f - (1f - 0.90f) * 0.4f, boundary.visualScale, 0.001f)
+        val commit = machine.onPinchDelta(0.90f) // accumulated 0.81 <= 0.82
+        assertEquals(GridDensityMode.COMPACT_4, commit.committedMode)
+        assertEquals(1f, commit.containerScale, 0.0001f)
+        assertEquals(1f, commit.shrinkProgress, 0.0001f)
+        assertEquals(GridDensityMode.COMPACT_4, machine.currentMode)
+        assertTrue(machine.hasCommittedInGesture)
     }
 
     @Test
-    fun `album pinch state machine crosses columns and clamps at boundaries`() {
-        val machine = AlbumPinchGridStateMachine(initialColumns = AlbumGridColumns.FOUR)
+    fun `a single gesture never skips a preset or commits twice`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
+        machine.onPinchStart()
 
-        assertEquals(AlbumGridColumns.THREE, machine.onPinchDelta(1.24f))
-        assertEquals(AlbumGridColumns.TWO, machine.onPinchDelta(1.17f))
-        assertNull(machine.onPinchDelta(1.40f))
-        assertEquals(AlbumGridColumns.TWO, machine.currentState)
-        assertTrue(machine.visualScale in 1f..1.06f)
+        val commit = machine.onPinchDelta(0.50f)
+        assertEquals(GridDensityMode.COMPACT_4, commit.committedMode)
+        assertTrue(machine.isLocked)
+
+        repeat(4) {
+            val locked = machine.onPinchDelta(0.50f)
+            assertNull(locked.committedMode)
+        }
+        assertEquals(GridDensityMode.COMPACT_4, machine.currentMode)
+        assertTrue(machine.hasCommittedInGesture)
+
+        machine.onPinchEnd()
+        assertFalse(machine.isLocked)
+        assertFalse(machine.hasCommittedInGesture)
+
+        val next = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+        next.onPinchStart()
+        assertEquals(GridDensityMode.MONTHLY_5, next.onPinchDelta(0.70f).committedMode)
+    }
+
+    @Test
+    fun `boundary presets ignore the gesture and stay locked until lift`() {
+        val minColumns = PinchGridStateMachine(initialMode = GridDensityMode.STANDARD_3)
+        minColumns.onPinchStart()
+        val expandIgnored = minColumns.onPinchDelta(1.50f)
+        assertNull(expandIgnored.committedMode)
+        assertEquals(1f, expandIgnored.containerScale, 0.0001f)
+        assertTrue(minColumns.isLocked)
+        assertFalse(minColumns.hasCommittedInGesture)
+        assertNull(minColumns.onPinchDelta(1.50f).committedMode)
+
+        val maxColumns = PinchGridStateMachine(initialMode = GridDensityMode.MONTHLY_5)
+        maxColumns.onPinchStart()
+        val denseIgnored = maxColumns.onPinchDelta(0.50f)
+        assertNull(denseIgnored.committedMode)
+        assertEquals(0f, denseIgnored.shrinkProgress, 0.0001f)
+        assertTrue(maxColumns.isLocked)
+        assertFalse(maxColumns.hasCommittedInGesture)
+
+        maxColumns.onPinchEnd()
+        assertFalse(maxColumns.isLocked)
+        minColumns.onPinchEnd()
+        minColumns.onPinchStart()
+        assertEquals(GridDensityMode.COMPACT_4, minColumns.onPinchDelta(0.80f).committedMode)
+    }
+
+    @Test
+    fun `direction reversal after locking the axis does not switch to the other preset`() {
+        val machine = PinchGridStateMachine(initialMode = GridDensityMode.COMPACT_4)
+        machine.onPinchStart()
+        assertNull(machine.onPinchDelta(0.90f).committedMode)
+        assertEquals(PinchZoomAxis.DENSE, machine.axis)
+
+        val reversed = machine.onPinchDelta(1.60f)
+        assertNull(reversed.committedMode)
+        assertEquals(1f, reversed.containerScale, 0.0001f)
+        assertEquals(0f, reversed.shrinkProgress, 0.0001f)
+        assertEquals(PinchZoomAxis.DENSE, machine.axis)
+        assertFalse(machine.hasCommittedInGesture)
     }
 }

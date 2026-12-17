@@ -86,6 +86,7 @@ import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.ui.components.PermanentDeleteConfirmDialog
 import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
 import io.github.wg2038.qinggallery.ui.components.ThumbnailGridPrefetchEffect
+import io.github.wg2038.qinggallery.ui.components.GridPinchScaleState
 import io.github.wg2038.qinggallery.ui.components.rememberGridPinchScaleState
 import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
@@ -159,6 +160,7 @@ fun AlbumDetailScreen(
 
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
+    val shrinkProgressProvider = remember(pinchScaleState) { { pinchScaleState.shrinkProgress } }
     var pendingScrollAnchor by remember { mutableStateOf<DetailScrollAnchor?>(null) }
     var isPinching by remember { mutableStateOf(false) }
     var isRestoringAnchor by remember { mutableStateOf(false) }
@@ -184,13 +186,7 @@ fun AlbumDetailScreen(
         pinchMachine.syncExternalMode(state.densityMode)
         val targetColumns = state.densityMode.columns
         if (displayedColumns != targetColumns) {
-            val previousColumns = displayedColumns
             displayedColumns = targetColumns
-            pinchScaleState.animateTransition(
-                previousColumns = previousColumns,
-                nextColumns = targetColumns,
-                pivotOrigin = TransformOrigin.Center,
-            )
         }
     }
 
@@ -403,6 +399,7 @@ fun AlbumDetailScreen(
                     Box(
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val count = state.items.size
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(displayedColumns),
                             state = gridState,
@@ -418,41 +415,51 @@ fun AlbumDetailScreen(
                                 )
                                 .timelinePinchZoom(
                                     enabled = !state.isSelectionMode,
-                                    onZoomDelta = { zoom, pivot ->
-                                        val previousColumns = pinchMachine.currentMode.columns
-                                        val next = pinchMachine.onPinchDelta(zoom)
-                                        if (next != null) {
-                                            pendingScrollAnchor = captureDetailScrollAnchor(gridState)
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            displayedColumns = next.columns
-                                            pinchScaleState.animateTransition(
-                                                previousColumns = previousColumns,
-                                                nextColumns = next.columns,
-                                                pivotOrigin = pivot,
+                                    onZoomDelta = { zoom ->
+                                        if (!pinchMachine.isLocked) {
+                                            val update = pinchMachine.onPinchDelta(zoom)
+                                            pinchScaleState.update(
+                                                update.containerScale,
+                                                update.shrinkProgress,
                                             )
-                                            viewModel.onIntent(AlbumDetailIntent.DensityModeChanged(next))
-                                            true
-                                        } else {
-                                            pinchScaleState.snapPreview(
-                                                visualScale = pinchMachine.visualScale,
-                                                pivotOrigin = pivot,
-                                            )
-                                            false
+                                            val target = update.committedMode
+                                            if (target != null) {
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.TextHandleMove,
+                                                )
+                                                pendingScrollAnchor = captureDetailScrollAnchor(gridState)
+                                                displayedColumns = target.columns
+                                                viewModel.onIntent(
+                                                    AlbumDetailIntent.DensityModeChanged(target),
+                                                )
+                                                pinchScaleState.settle(commit = true)
+                                            }
                                         }
                                     },
-                                    onPinchStart = { isPinching = true },
-                                    onPinchEnd = { velocity ->
+                                    onPinchStart = { pivotX, pivotY ->
+                                        isPinching = true
+                                        pinchMachine.onPinchStart()
+                                        pinchScaleState.begin(pivotX = pivotX, pivotY = pivotY)
+                                    },
+                                    onPinchEnd = {
                                         isPinching = false
+                                        if (!pinchMachine.hasCommittedInGesture &&
+                                            pinchScaleState.hasVisualOffset()
+                                        ) {
+                                            pinchScaleState.settle(commit = false)
+                                        }
                                         pinchMachine.onPinchEnd()
-                                        pinchScaleState.settleOnPinchEnd(velocity)
                                     },
                                 )
                                 .graphicsLayer {
-                                    val scale = pinchScaleState.scale
+                                    val scale = pinchScaleState.containerScale
                                     scaleX = scale
                                     scaleY = scale
-                                    alpha = pinchScaleState.contentAlpha
-                                    transformOrigin = pinchScaleState.pivot
+                                    alpha = pinchScaleState.alpha
+                                    transformOrigin = TransformOrigin(
+                                        pinchScaleState.pivotX,
+                                        pinchScaleState.pivotY,
+                                    )
                                 },
                         ) {
                             items(
@@ -465,6 +472,7 @@ fun AlbumDetailScreen(
                                     isSelectionMode = state.isSelectionMode,
                                     isSelected = media.id in state.selectedIds,
                                     compactMode = displayedColumns >= 5,
+                                    shrinkProgress = shrinkProgressProvider,
                                     onClick = { viewModel.onIntent(AlbumDetailIntent.ItemTapped(media)) },
                                     onLongClick = { viewModel.onIntent(AlbumDetailIntent.ToggleSelection(media.id)) },
                                 )
