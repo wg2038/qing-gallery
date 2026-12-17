@@ -830,7 +830,6 @@ class VideoEditorViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         activeExportToken++
         thumbnailJob?.cancel()
         pickerObserverJob?.cancel()

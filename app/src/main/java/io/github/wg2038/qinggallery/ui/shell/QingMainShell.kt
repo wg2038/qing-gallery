@@ -67,6 +67,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -211,9 +212,9 @@ fun QingMainShell(
                 MediaPermissionChecker.hasMediaLocationPermission(context)
             }
             if (!hasMediaLocation && !alreadyPrompted) {
-                permissionPromptPrefs.edit()
-                    .putBoolean(KEY_MEDIA_LOCATION_PROMPTED, true)
-                    .apply()
+                permissionPromptPrefs.edit {
+                    putBoolean(KEY_MEDIA_LOCATION_PROMPTED, true)
+                }
                 mediaLocationSilentLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
             }
         }

@@ -534,7 +534,6 @@ class ImageEditorViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         loadImageJob?.cancel()
         previewRenderJob?.cancel()
         pickerObserverJob?.cancel()

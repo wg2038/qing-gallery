@@ -13,10 +13,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
@@ -106,7 +108,9 @@ class ViewerPointerPassthroughTest {
                 setContent {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val scrollState = rememberScrollState()
-                        scrollValue = scrollState.value
+                        LaunchedEffect(scrollState) {
+                            snapshotFlow { scrollState.value }.collect { scrollValue = it }
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
