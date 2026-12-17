@@ -11,20 +11,30 @@ import coil3.SingletonImageLoader
 import io.github.wg2038.qinggallery.data.media.ThumbnailRequestPriority
 import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
-private const val PREFETCH_SETTLE_DELAY_MS = 140L
-private const val PREFETCH_MAX_ITEMS = 24
+private const val PREFETCH_SETTLE_DELAY_MS = 60L
+private const val PREFETCH_MIN_ITEMS = 24
+private const val PREFETCH_MAX_ITEMS = 48
 private const val PREFETCH_PARALLEL_LANES = 2
 
+private data class VisibleWindow(
+    val firstIndex: Int,
+    val lastIndex: Int,
+    val visibleCount: Int,
+)
+
 /**
- * After scrolling settles, warms the next off-screen rows one thumbnail at a time using the same
- * requests as the visible grid tiles. Work is cancelled immediately when scrolling resumes, so it
- * never competes with the visible viewport or changes scroll feel.
+ * Keeps roughly two screens ahead of the viewport warm using the same requests as visible grid
+ * tiles. New scroll windows cancel the previous batch immediately; high-speed flings emit new
+ * windows every frame so the 60ms debounce naturally waits until scrolling settles, while slow
+ * drags can still fill the next rows ahead of time. Prefetch requests use their own bounded decode
+ * lane so visible tiles always keep their full concurrency.
  */
 @Composable
 fun ThumbnailGridPrefetchEffect(
@@ -37,43 +47,77 @@ fun ThumbnailGridPrefetchEffect(
     val latestItemAt by rememberUpdatedState(itemAt)
     val latestTargetPx by rememberUpdatedState(targetPx)
 
-    LaunchedEffect(gridState, resetKey) {
+    LaunchedEffect(gridState, resetKey, targetPx) {
+        var previousFirstIndex: Int? = null
         snapshotFlow {
-            if (gridState.isScrollInProgress) {
+            val visible = gridState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) {
                 null
             } else {
-                gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+                VisibleWindow(
+                    firstIndex = visible.first().index,
+                    lastIndex = visible.maxOf { it.index },
+                    visibleCount = visible.size,
+                )
             }
         }
             .distinctUntilChanged()
-            .collectLatest { lastVisible ->
-                if (lastVisible == null) return@collectLatest
+            .collectLatest { window ->
+                if (window == null) return@collectLatest
+                val scrollUp = previousFirstIndex?.let { window.firstIndex < it } == true
+                previousFirstIndex = window.firstIndex
                 delay(PREFETCH_SETTLE_DELAY_MS)
-                if (gridState.isScrollInProgress) return@collectLatest
 
                 val loader = SingletonImageLoader.get(context)
                 val totalItems = gridState.layoutInfo.totalItemsCount
-                val requests = ArrayList<coil3.request.ImageRequest>(PREFETCH_MAX_ITEMS)
-                var index = lastVisible + 1
-                while (index < totalItems && requests.size < PREFETCH_MAX_ITEMS) {
-                    val media = latestItemAt(index)
-                    if (media != null) {
-                        requests += buildMediaGridThumbnailRequest(
-                            context = context,
-                            media = media,
-                            targetPx = latestTargetPx,
-                            priority = ThumbnailRequestPriority.PREFETCH,
-                        )
+                val prefetchCount = (window.visibleCount * 2)
+                    .coerceIn(PREFETCH_MIN_ITEMS, PREFETCH_MAX_ITEMS)
+                val requests = ArrayList<coil3.request.ImageRequest>(prefetchCount)
+                if (scrollUp) {
+                    var index = window.firstIndex - 1
+                    var scanned = 0
+                    while (index >= 0 && requests.size < prefetchCount && scanned < prefetchCount * 2) {
+                        latestItemAt(index)?.let { media ->
+                            requests += buildMediaGridThumbnailRequest(
+                                context = context,
+                                media = media,
+                                targetPx = latestTargetPx,
+                                priority = ThumbnailRequestPriority.PREFETCH,
+                            )
+                        }
+                        index--
+                        scanned++
                     }
-                    index++
+                } else {
+                    var index = window.lastIndex + 1
+                    var scanned = 0
+                    while (
+                        index < totalItems &&
+                        requests.size < prefetchCount &&
+                        scanned < prefetchCount * 2
+                    ) {
+                        latestItemAt(index)?.let { media ->
+                            requests += buildMediaGridThumbnailRequest(
+                                context = context,
+                                media = media,
+                                targetPx = latestTargetPx,
+                                priority = ThumbnailRequestPriority.PREFETCH,
+                            )
+                        }
+                        index++
+                        scanned++
+                    }
                 }
                 requests.chunked(PREFETCH_PARALLEL_LANES).forEach { lane ->
-                    if (gridState.isScrollInProgress) return@collectLatest
                     coroutineScope {
                         lane.forEach { request ->
                             launch {
-                                if (!gridState.isScrollInProgress) {
-                                    runCatching { loader.execute(request) }
+                                try {
+                                    loader.execute(request)
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Throwable) {
+                                    // Prefetch is best effort; visible requests retry on demand.
                                 }
                             }
                         }

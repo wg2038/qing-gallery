@@ -658,10 +658,13 @@ class MediaStoreThumbnailFetcher(
         private val inFlightRequests = ConcurrentHashMap<String, InFlightRequest>()
         private val sharedFetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        private val availableProcessors: Int = Runtime.getRuntime().availableProcessors()
         private val visibleDecodeSemaphore = Semaphore(
-            permits = Runtime.getRuntime().availableProcessors().coerceIn(4, 6),
+            permits = availableProcessors.coerceIn(4, 8),
         )
-        private val prefetchDecodeSemaphore = Semaphore(permits = 1)
+        private val prefetchDecodeSemaphore = Semaphore(
+            permits = if (availableProcessors >= 8) 2 else 1,
+        )
         private val backgroundDecodeSemaphore = Semaphore(permits = 1)
         private val videoFallbackSemaphore = Semaphore(permits = 2)
         private val activeVisibleRequests = AtomicInteger(0)
@@ -670,7 +673,7 @@ class MediaStoreThumbnailFetcher(
 
         internal fun hasVisibleRequests(): Boolean = activeVisibleRequests.get() > 0
 
-        private const val DISK_WRITE_QUEUE_CAPACITY = 96
+        private const val DISK_WRITE_QUEUE_CAPACITY = 128
         private const val DISK_WRITE_WORKERS = 1
 
         /**
@@ -696,10 +699,6 @@ class MediaStoreThumbnailFetcher(
             repeat(DISK_WRITE_WORKERS) {
                 diskWriteScope.launch {
                     for (request in diskWriteChannel) {
-                        // Let visible tile decodes finish before spending CPU on lossless WebP encode.
-                        while (activeVisibleRequests.get() > 0) {
-                            delay(BACKGROUND_RETRY_DELAY_MS)
-                        }
                         persistThumbnailToDiskCache(request)
                     }
                 }

@@ -229,7 +229,7 @@ class QingAppContainer internal constructor(
             }
         }
         appScope.launch(dispatchers.io) {
-            delay(DEFERRED_STARTUP_WORK_DELAY_MS)
+            delay(THUMBNAIL_WARM_START_DELAY_MS)
             warmRecentThumbnails()
         }
     }
@@ -293,9 +293,10 @@ class QingAppContainer internal constructor(
     private companion object {
         const val TAG = "QingAppContainer"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
-        const val THUMBNAIL_WARM_RECENT_LIMIT = 60
-        const val THUMBNAIL_WARM_GAP_MS = 40L
-        const val THUMBNAIL_WARM_RETRY_DELAY_MS = 200L
+        const val THUMBNAIL_WARM_START_DELAY_MS = 400L
+        const val THUMBNAIL_WARM_RECENT_LIMIT = 120
+        const val THUMBNAIL_WARM_GAP_MS = 24L
+        const val THUMBNAIL_WARM_RETRY_DELAY_MS = 120L
     }
 }
 
