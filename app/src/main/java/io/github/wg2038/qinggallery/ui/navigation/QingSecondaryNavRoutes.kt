@@ -19,8 +19,8 @@ import io.github.wg2038.qinggallery.ui.about.UpdateLogViewModel
 import io.github.wg2038.qinggallery.ui.collections.CollectionTarget
 import io.github.wg2038.qinggallery.ui.map.PlacesMapScreen
 import io.github.wg2038.qinggallery.ui.map.PlacesMapViewModel
-import io.github.wg2038.qinggallery.ui.search.SearchRouteScreen
-import io.github.wg2038.qinggallery.ui.search.SearchViewModel
+import io.github.wg2038.qinggallery.ui.moments.MomentsRouteScreen
+import io.github.wg2038.qinggallery.ui.moments.MomentsViewModel
 import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
 import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
 import java.util.Locale
@@ -33,48 +33,30 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
 ) {
     composable(QingRoute.SEARCH) {
-        val searchViewModel = qingViewModel(key = QingRoute.SEARCH) {
-            SearchViewModel(
+        val momentsViewModel = qingViewModel(key = QingRoute.SEARCH) {
+            MomentsViewModel(
+                appContext = appContext,
                 mediaRepository = appContainer.mediaRepository,
                 preferencesRepository = appContainer.preferencesRepository,
                 dispatchers = appContainer.dispatchers,
-                appLocaleProvider = {
-                    resources.configuration.locales
-                        .let { if (it.isEmpty) Locale.getDefault() else it[0] }
-                },
-                quickSuggestionsProvider = {
-                    resources.getStringArray(R.array.search_quick_suggestions).toList()
-                },
+                fallbackCityLabelRes = R.string.map_unknown_city,
             )
         }
         QingPredictiveBackRouteContainer {
-            SearchRouteScreen(
-                viewModel = searchViewModel,
-                onNavigateBack = { navController.popBackStack() },
+            MomentsRouteScreen(
+                viewModel = momentsViewModel,
                 onOpenMediaViewer = { mediaId ->
                     onOpenMediaViewer(mediaId, "timeline")
                 },
-                onOpenCategory = { type ->
-                    val title = resources.getString(quickCollectionTitleRes(type))
+                onOpenPlace = { group ->
                     navController.navigate(
                         QingRoute.collectionDetail(
-                            target = CollectionTarget.fromQuickType(type),
+                            target = CollectionTarget.PLACE,
                             bucketId = -1L,
-                            title = title,
+                            title = group.cityName,
+                            placeKey = group.id,
                         ),
                     )
-                },
-                onOpenFolder = { album ->
-                    navController.navigate(
-                        QingRoute.collectionDetail(
-                            target = CollectionTarget.BUCKET,
-                            bucketId = album.bucketId,
-                            title = album.bucketName,
-                        ),
-                    )
-                },
-                onOpenSearchPreset = { query ->
-                    navController.navigate(QingRoute.searchQuery(query = query, title = query))
                 },
                 onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
             )

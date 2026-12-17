@@ -59,6 +59,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
+import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
@@ -193,6 +194,7 @@ fun QingNavGraph(
                             observeLazily = true,
                         )
                     }
+
                     // The gate reads the overlay flag in its own tiny scope: the shell itself only
                     // ever sees stable parameters, so covering it never recomposes the grids.
                     ShellOverlayGate(

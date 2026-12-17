@@ -13,7 +13,6 @@
     <string name="nav_albums">相簿</string>
     <string name="hero_title_photos">照片</string>
     <string name="hero_title_albums">相簿</string>
-    <string name="action_search">搜尋圖庫</string>
     <string name="nav_search">搜尋</string>
 
     <!-- Onboarding & Permissions -->
@@ -122,6 +121,16 @@
     <string name="trash_delete_forever_action">永久刪除</string>
     <string name="trash_empty_state">垃圾桶為空</string>
     <string name="collection_empty_state">此合集尚無內容</string>
+
+
+    <!-- Moments / Memories -->
+    <string name="action_moments">開啟回望</string>
+    <string name="moments_title">回望</string>
+    <string name="moments_on_this_day">那年今日</string>
+    <string name="moments_recent">最近時光</string>
+    <string name="moments_rediscover_title">重拾回憶</string>
+    <string name="moments_empty_title">還沒有可以回望的內容</string>
+    <string name="moments_empty_desc">儲存的相片和影片會在這裡整理成回憶與合集。</string>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜尋相片與影片</string>
@@ -358,13 +367,5 @@
     <string name="updatelog_commits_empty">尚無提交記錄。</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_coming_soon">敬請期待</string>
-
-    <string-array name="search_quick_suggestions">
-        <item>截圖</item>
-        <item>影片</item>
-        <item>收藏</item>
-        <item>mp4</item>
-        <item>gif</item>
-    </string-array>
 
 </resources>

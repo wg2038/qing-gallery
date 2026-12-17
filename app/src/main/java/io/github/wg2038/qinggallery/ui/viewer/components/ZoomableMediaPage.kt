@@ -76,6 +76,7 @@ import io.github.wg2038.qinggallery.domain.usecase.DragDismissMath
 import io.github.wg2038.qinggallery.domain.usecase.ExifSwipeMath
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsMath
 import io.github.wg2038.qinggallery.domain.usecase.HeroBoundsRect
+import io.github.wg2038.qinggallery.ui.viewer.ViewerCornerRadii
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlinx.coroutines.CoroutineStart
@@ -131,6 +132,7 @@ class HeroViewerTransitionState {
     var isEnterAnimating by mutableStateOf(true)
     var hasSourceBounds by mutableStateOf(false)
     var localSourceRect by mutableStateOf<Rect?>(null)
+    var localSourceCornerRadii by mutableStateOf(ViewerCornerRadii.Zero)
 
     val enterProgress = Animatable(0f)
 
@@ -148,7 +150,7 @@ class HeroViewerTransitionState {
     var closingTargetTy by mutableFloatStateOf(0f)
     var closingTargetScale by mutableFloatStateOf(1f)
     var closingTargetClip by mutableStateOf(Rect.Zero)
-    var closingTargetCornerDp by mutableFloatStateOf(0f)
+    var closingTargetCornerRadii by mutableStateOf(ViewerCornerRadii.Zero)
 
     val closingProgress = Animatable(0f)
     val closingMomentum = Animatable(Offset.Zero, Offset.VectorConverter)
@@ -237,8 +239,28 @@ private data class HeroClipShape(
     val top: Float,
     val right: Float,
     val bottom: Float,
-    val cornerRadiusPx: Float,
+    val topLeftRadiusPx: Float,
+    val topRightRadiusPx: Float,
+    val bottomRightRadiusPx: Float,
+    val bottomLeftRadiusPx: Float,
 ) : Shape {
+    constructor(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        cornerRadiusPx: Float,
+    ) : this(
+        left = left,
+        top = top,
+        right = right,
+        bottom = bottom,
+        topLeftRadiusPx = cornerRadiusPx,
+        topRightRadiusPx = cornerRadiusPx,
+        bottomRightRadiusPx = cornerRadiusPx,
+        bottomLeftRadiusPx = cornerRadiusPx,
+    )
+
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
@@ -249,7 +271,10 @@ private data class HeroClipShape(
             top = top,
             right = right,
             bottom = bottom,
-            cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+            topLeftCornerRadius = CornerRadius(topLeftRadiusPx, topLeftRadiusPx),
+            topRightCornerRadius = CornerRadius(topRightRadiusPx, topRightRadiusPx),
+            bottomRightCornerRadius = CornerRadius(bottomRightRadiusPx, bottomRightRadiusPx),
+            bottomLeftCornerRadius = CornerRadius(bottomLeftRadiusPx, bottomLeftRadiusPx),
         ),
     )
 }
@@ -976,13 +1001,23 @@ fun ZoomableMediaPage(
                             heroTransition.closingTargetClip,
                             p,
                         ).translate(m.x, m.y)
-                        val radiusPx = lerp(
-                            heroTransition.closingStartCornerDp,
-                            heroTransition.closingTargetCornerDp,
-                            p,
-                        ).coerceAtLeast(0f).dp.toPx()
+                        val startRadiusPx = heroTransition.closingStartCornerDp.coerceAtLeast(0f).dp.toPx()
+                        val targetRadii = heroTransition.closingTargetCornerRadii
+                        val topLeftPx = lerp(startRadiusPx, targetRadii.topLeft.coerceAtLeast(0f).dp.toPx(), p)
+                        val topRightPx = lerp(startRadiusPx, targetRadii.topRight.coerceAtLeast(0f).dp.toPx(), p)
+                        val bottomRightPx = lerp(startRadiusPx, targetRadii.bottomRight.coerceAtLeast(0f).dp.toPx(), p)
+                        val bottomLeftPx = lerp(startRadiusPx, targetRadii.bottomLeft.coerceAtLeast(0f).dp.toPx(), p)
                         if (rect.width > 0.5f && rect.height > 0.5f) {
-                            shape = HeroClipShape(rect.left, rect.top, rect.right, rect.bottom, radiusPx)
+                            shape = HeroClipShape(
+                                left = rect.left,
+                                top = rect.top,
+                                right = rect.right,
+                                bottom = rect.bottom,
+                                topLeftRadiusPx = topLeftPx,
+                                topRightRadiusPx = topRightPx,
+                                bottomRightRadiusPx = bottomRightPx,
+                                bottomLeftRadiusPx = bottomLeftPx,
+                            )
                             clip = true
                         } else {
                             clip = false
@@ -1000,14 +1035,22 @@ fun ZoomableMediaPage(
                                 mediaHeight = resolvedMediaH,
                             ).toComposeRect()
                             val clipRect = lerp(src, fitted, p)
-                            val cornerPx = lerp(4.dp.toPx(), 0f, p.coerceIn(0f, 1f))
+                            val clampedP = p.coerceIn(0f, 1f)
+                            val srcRadii = heroTransition.localSourceCornerRadii
+                            val topLeftPx = lerp(srcRadii.topLeft.coerceAtLeast(0f).dp.toPx(), 0f, clampedP)
+                            val topRightPx = lerp(srcRadii.topRight.coerceAtLeast(0f).dp.toPx(), 0f, clampedP)
+                            val bottomRightPx = lerp(srcRadii.bottomRight.coerceAtLeast(0f).dp.toPx(), 0f, clampedP)
+                            val bottomLeftPx = lerp(srcRadii.bottomLeft.coerceAtLeast(0f).dp.toPx(), 0f, clampedP)
                             if (clipRect.width > 0.5f && clipRect.height > 0.5f) {
                                 shape = HeroClipShape(
                                     left = clipRect.left,
                                     top = clipRect.top,
                                     right = clipRect.right,
                                     bottom = clipRect.bottom,
-                                    cornerRadiusPx = cornerPx,
+                                    topLeftRadiusPx = topLeftPx,
+                                    topRightRadiusPx = topRightPx,
+                                    bottomRightRadiusPx = bottomRightPx,
+                                    bottomLeftRadiusPx = bottomLeftPx,
                                 )
                                 clip = true
                             } else {

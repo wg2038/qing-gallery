@@ -180,10 +180,17 @@ internal fun computeFloatingNavMetrics(
     )
 }
 
+private data class QingTopBarTitle(
+    val text: String,
+    val order: Int,
+)
+
 @Composable
 fun QingMainTopBar(
-    activeTab: QingMainTab,
+    title: String,
+    titleOrder: Int,
     onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
     hasUpdateBadge: Boolean = false,
     showSettingsButton: Boolean = true,
 ) {
@@ -194,8 +201,9 @@ fun QingMainTopBar(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMediumLow,
     )
+    val targetTitle = QingTopBarTitle(title, titleOrder)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .height(68.dp)
@@ -203,9 +211,9 @@ fun QingMainTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedContent(
-            targetState = activeTab,
+            targetState = targetTitle,
             transitionSpec = {
-                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                val direction = if (targetState.order > initialState.order) 1 else -1
                 (
                     slideInHorizontally(animationSpec = titleSlideSpec) {
                         direction * titleShiftPx
@@ -218,9 +226,9 @@ fun QingMainTopBar(
             },
             modifier = Modifier.weight(1f),
             label = "main_top_bar_title",
-        ) { tab ->
+        ) { state ->
             Text(
-                text = stringResource(tab.heroTitleRes),
+                text = state.text,
                 style = QingTextStyles.mainScreenTitle(),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -435,7 +443,7 @@ fun QingFloatingNavBar(
 
 /**
  * Adaptive navigation rail for medium and expanded windows so the floating bottom capsule does not
- * float alone on wide screens. Search moves into the rail header and both tabs keep 48dp targets.
+ * float alone on wide screens. Moments moves into the rail header and both tabs keep 48dp targets.
  */
 @Composable
 fun QingNavigationRail(
@@ -458,8 +466,8 @@ fun QingNavigationRail(
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    imageVector = QingIcons.Search,
-                    contentDescription = stringResource(R.string.action_search),
+                    imageVector = QingIcons.Moments,
+                    contentDescription = stringResource(R.string.action_moments),
                 )
             }
         },
@@ -505,7 +513,7 @@ fun QingNavigationRail(
 }
 
 /**
- * Detached M3E expressive floating Search action button sitting alongside [QingFloatingNavBar],
+ * Detached M3E expressive floating Moments action button sitting alongside [QingFloatingNavBar],
  * featuring spring press feedback and organic corner-radius morphing.
  */
 @Composable
@@ -518,12 +526,12 @@ fun QingFloatingSearchButton(
     val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.90f else 1f,
         animationSpec = MotionScheme.expressive().fastSpatialSpec(),
-        label = "search_fab_scale",
+        label = "moments_fab_scale",
     )
     val cornerRadiusState = animateDpAsState(
         targetValue = if (isPressed) 20.dp else 32.dp,
         animationSpec = MotionScheme.expressive().fastSpatialSpec(),
-        label = "search_fab_corner",
+        label = "moments_fab_corner",
     )
     val shape = remember(cornerRadiusState) {
         object : Shape {
@@ -567,8 +575,8 @@ fun QingFloatingSearchButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = QingIcons.Search,
-                contentDescription = stringResource(R.string.action_search),
+                imageVector = QingIcons.Moments,
+                contentDescription = stringResource(R.string.action_moments),
                 modifier = Modifier.size(26.dp),
             )
         }

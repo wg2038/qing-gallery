@@ -16,7 +16,6 @@
     <string name="nav_albums">Albums</string>
     <string name="hero_title_photos">Photos</string>
     <string name="hero_title_albums">Albums</string>
-    <string name="action_search">Search library</string>
     <string name="nav_search">Search</string>
 
     <!-- Onboarding & Permissions -->
@@ -133,6 +132,16 @@
     <string name="trash_delete_forever_action">Delete</string>
     <string name="trash_empty_state">Trash is empty</string>
     <string name="collection_empty_state">No items in this collection</string>
+
+
+    <!-- Moments / Memories -->
+    <string name="action_moments">Open moments</string>
+    <string name="moments_title">Moments</string>
+    <string name="moments_on_this_day">On this day</string>
+    <string name="moments_recent">Recent moments</string>
+    <string name="moments_rediscover_title">Rediscover</string>
+    <string name="moments_empty_title">Nothing to look back on yet</string>
+    <string name="moments_empty_desc">Photos and videos you save will appear here as memories and collections.</string>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">Search photos &amp; videos</string>
@@ -384,13 +393,5 @@
     <string name="updatelog_commits_empty">No commits available yet.</string>
     <string name="updatelog_github_releases_header">GitHub Releases</string>
     <string name="updatelog_coming_soon">Coming soon</string>
-
-    <string-array name="search_quick_suggestions">
-        <item>screenshots</item>
-        <item>videos</item>
-        <item>favorites</item>
-        <item>mp4</item>
-        <item>gif</item>
-    </string-array>
 
 </resources>

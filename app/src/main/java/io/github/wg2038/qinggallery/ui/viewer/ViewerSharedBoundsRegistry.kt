@@ -15,34 +15,70 @@ import androidx.compose.ui.node.ModifierNodeElement
  * grid thumbnails so the top-level viewer overlay can expand from and fly back to exact slots
  * without `SharedTransitionLayout` lookahead overhead on large grids.
  */
+data class ViewerCornerRadii(
+    val topLeft: Float = 0f,
+    val topRight: Float = 0f,
+    val bottomRight: Float = 0f,
+    val bottomLeft: Float = 0f,
+) {
+    companion object {
+        val Zero = ViewerCornerRadii()
+
+        fun all(radiusDp: Float): ViewerCornerRadii {
+            val safe = radiusDp.coerceAtLeast(0f)
+            return ViewerCornerRadii(safe, safe, safe, safe)
+        }
+    }
+}
+
 @Stable
 class ViewerSharedBoundsRegistry {
     private val boundsMap = HashMap<Long, Rect>()
+    private val cornerMap = HashMap<Long, ViewerCornerRadii>()
     private val ownersMap = HashMap<Long, Any>()
 
-    fun register(mediaId: Long, rect: Rect) {
+    fun register(
+        mediaId: Long,
+        rect: Rect,
+        cornerRadiusDp: Float = 0f,
+        cornerRadii: ViewerCornerRadii = ViewerCornerRadii.all(cornerRadiusDp),
+    ) {
         ownersMap.remove(mediaId)
         boundsMap[mediaId] = rect
+        cornerMap[mediaId] = cornerRadii
     }
 
-    internal fun register(mediaId: Long, rect: Rect, owner: Any) {
+    internal fun register(
+        mediaId: Long,
+        rect: Rect,
+        owner: Any,
+        cornerRadii: ViewerCornerRadii = ViewerCornerRadii.Zero,
+    ) {
         ownersMap[mediaId] = owner
         boundsMap[mediaId] = rect
+        cornerMap[mediaId] = cornerRadii
     }
 
     fun unregister(mediaId: Long) {
         ownersMap.remove(mediaId)
         boundsMap.remove(mediaId)
+        cornerMap.remove(mediaId)
     }
 
     internal fun unregister(mediaId: Long, owner: Any) {
         if (ownersMap[mediaId] === owner) {
             ownersMap.remove(mediaId)
             boundsMap.remove(mediaId)
+            cornerMap.remove(mediaId)
         }
     }
 
     fun boundsFor(mediaId: Long): Rect? = boundsMap[mediaId]
+
+    fun cornerRadiiFor(mediaId: Long): ViewerCornerRadii = cornerMap[mediaId] ?: ViewerCornerRadii.Zero
+
+    fun cornerRadiusFor(mediaId: Long): Float =
+        cornerRadiiFor(mediaId).let { maxOf(it.topLeft, it.topRight, it.bottomRight, it.bottomLeft) }
 }
 
 val LocalViewerBoundsRegistry = staticCompositionLocalOf<ViewerSharedBoundsRegistry?> { null }
@@ -59,38 +95,48 @@ val LocalViewerBoundsRegistry = staticCompositionLocalOf<ViewerSharedBoundsRegis
  * transition. The node writes bounds only when they actually change, so no layer is allocated.
  */
 @Composable
-fun Modifier.registerViewerThumbnailBounds(mediaId: Long): Modifier {
+fun Modifier.registerViewerThumbnailBounds(
+    mediaId: Long,
+    cornerRadiusDp: Float = 0f,
+    cornerRadii: ViewerCornerRadii = ViewerCornerRadii.all(cornerRadiusDp),
+): Modifier {
     val registry = LocalViewerBoundsRegistry.current ?: return this
-    return then(ViewerThumbnailBoundsElement(registry, mediaId))
+    return then(ViewerThumbnailBoundsElement(registry, mediaId, cornerRadii))
 }
 
 private data class ViewerThumbnailBoundsElement(
     private val registry: ViewerSharedBoundsRegistry,
     private val mediaId: Long,
+    private val cornerRadii: ViewerCornerRadii,
 ) : ModifierNodeElement<ViewerThumbnailBoundsNode>() {
 
-    override fun create(): ViewerThumbnailBoundsNode = ViewerThumbnailBoundsNode(registry, mediaId)
+    override fun create(): ViewerThumbnailBoundsNode =
+        ViewerThumbnailBoundsNode(registry, mediaId, cornerRadii)
 
     override fun update(node: ViewerThumbnailBoundsNode) {
-        if (node.mediaId != mediaId || node.registry !== registry) {
+        if (node.mediaId != mediaId || node.registry !== registry || node.cornerRadii != cornerRadii) {
             // The tile was recycled for another item (or another gallery). Its placement has not
             // changed, so the slot is re-registered for the new id without waiting for another
             // layout pass, and the previous id never keeps flying to the wrong rectangle.
-            node.moveTo(registry, mediaId)
+            node.moveTo(registry, mediaId, cornerRadii)
         }
     }
 
     override fun equals(other: Any?): Boolean =
         other is ViewerThumbnailBoundsElement &&
             other.registry === registry &&
-            other.mediaId == mediaId
+            other.mediaId == mediaId &&
+            other.cornerRadii == cornerRadii
 
-    override fun hashCode(): Int = 31 * System.identityHashCode(registry) + mediaId.hashCode()
+    override fun hashCode(): Int =
+        31 * (31 * System.identityHashCode(registry) + mediaId.hashCode()) +
+            cornerRadii.hashCode()
 }
 
 private class ViewerThumbnailBoundsNode(
     var registry: ViewerSharedBoundsRegistry,
     var mediaId: Long,
+    var cornerRadii: ViewerCornerRadii,
 ) : Modifier.Node(), LayoutAwareModifierNode {
 
     private var lastCoordinates: LayoutCoordinates? = null
@@ -101,10 +147,15 @@ private class ViewerThumbnailBoundsNode(
         writeBounds()
     }
 
-    fun moveTo(nextRegistry: ViewerSharedBoundsRegistry, nextMediaId: Long) {
+    fun moveTo(
+        nextRegistry: ViewerSharedBoundsRegistry,
+        nextMediaId: Long,
+        nextCornerRadii: ViewerCornerRadii,
+    ) {
         registry.unregister(mediaId, this)
         registry = nextRegistry
         mediaId = nextMediaId
+        cornerRadii = nextCornerRadii
         lastBounds = null
         writeBounds()
     }
@@ -134,6 +185,6 @@ private class ViewerThumbnailBoundsNode(
         // Placements repeat on every scroll frame; only the changed slots reach the map.
         if (rect == lastBounds) return
         lastBounds = rect
-        registry.register(mediaId, rect, this)
+        registry.register(mediaId, rect, this, cornerRadii)
     }
 }

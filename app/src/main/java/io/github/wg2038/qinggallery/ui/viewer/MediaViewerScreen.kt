@@ -190,6 +190,9 @@ fun MediaViewerScreen(
     var sourceRootRect by remember(state.initialMediaId) {
         mutableStateOf(boundsRegistry?.boundsFor(state.initialMediaId))
     }
+    var sourceCornerRadii by remember(state.initialMediaId) {
+        mutableStateOf(boundsRegistry?.cornerRadiiFor(state.initialMediaId) ?: ViewerCornerRadii.Zero)
+    }
     var viewerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val heroState = remember { HeroViewerTransitionState() }
@@ -283,6 +286,7 @@ fun MediaViewerScreen(
         null
     }
     heroState.localSourceRect = computedLocalSource
+    heroState.localSourceCornerRadii = if (computedLocalSource != null) sourceCornerRadii else ViewerCornerRadii.Zero
     heroState.hasSourceBounds = computedLocalSource != null
 
     val canRenderContent = state.items.isNotEmpty() && viewportSize.width > 0 && viewportSize.height > 0
@@ -467,7 +471,7 @@ fun MediaViewerScreen(
         val resolvedTargetTy: Float
         val resolvedTargetScale: Float
         val resolvedTargetClip: androidx.compose.ui.geometry.Rect
-        val resolvedTargetCornerDp: Float
+        val resolvedTargetCornerRadii: ViewerCornerRadii
         if (targetLocalRect != null) {
             val target = HeroBoundsMath.computeTargetTransform(
                 fittedBounds = fittedBounds,
@@ -479,7 +483,7 @@ fun MediaViewerScreen(
             resolvedTargetTy = target.translationY
             resolvedTargetScale = target.scale
             resolvedTargetClip = targetLocalRect
-            resolvedTargetCornerDp = 0f
+            resolvedTargetCornerRadii = boundsRegistry?.cornerRadiiFor(currentId) ?: ViewerCornerRadii.Zero
         } else {
             val driftX = (velX * 0.08f).coerceIn(-vw * 0.18f, vw * 0.18f)
             val extraDown = if (startTy > 10f) 72f else 36f
@@ -495,13 +499,13 @@ fun MediaViewerScreen(
                 translationX = resolvedTargetTx,
                 translationY = resolvedTargetTy,
             ).toComposeRect()
-            resolvedTargetCornerDp = maxOf(startCornerDp, 28f)
+            resolvedTargetCornerRadii = ViewerCornerRadii.all(maxOf(startCornerDp, 28f))
         }
         heroState.closingTargetTx = resolvedTargetTx
         heroState.closingTargetTy = resolvedTargetTy
         heroState.closingTargetScale = resolvedTargetScale
         heroState.closingTargetClip = resolvedTargetClip
-        heroState.closingTargetCornerDp = resolvedTargetCornerDp
+        heroState.closingTargetCornerRadii = resolvedTargetCornerRadii
 
         val flingVelX = (velX * 0.50f).coerceIn(-1600f, 1600f)
         val flingVelY = (velY * 0.50f).coerceIn(-1600f, 1600f)
@@ -575,6 +579,7 @@ fun MediaViewerScreen(
                     val lateSource = boundsRegistry?.boundsFor(state.initialMediaId)
                     if (lateSource != null) {
                         sourceRootRect = lateSource
+                        sourceCornerRadii = boundsRegistry.cornerRadiiFor(state.initialMediaId)
                         // Waits for the recomposition that publishes the rect into the hero state.
                         withFrameNanos { }
                     }

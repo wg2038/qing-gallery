@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -398,7 +399,8 @@ fun QingMainShell(
                     )
                 } else {
                     QingMainTopBar(
-                        activeTab = selectedTab,
+                        title = stringResource(selectedTab.heroTitleRes),
+                        titleOrder = selectedTab.ordinal,
                         onSettingsClick = onOpenSettings,
                         hasUpdateBadge = hasUpdateBadge,
                         showSettingsButton = !useNavigationRail,
