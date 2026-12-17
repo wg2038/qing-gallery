@@ -225,10 +225,12 @@ fun QingMainShell(
     val layoutDirection = LocalLayoutDirection.current
     val throttleController = LocalScrollThrottleController.current
     var isNavBarScrollVisible by remember { mutableStateOf(true) }
+    var isGridPinchScrollSuppressed by remember { mutableStateOf(false) }
     val scrollThresholdPx = with(density) { 16.dp.toPx() }
 
     LaunchedEffect(selectedTab, selectionCount) {
         isNavBarScrollVisible = true
+        isGridPinchScrollSuppressed = false
     }
 
     LaunchedEffect(selectedTab) {
@@ -256,7 +258,7 @@ fun QingMainShell(
             private var accumulatedDelta = 0f
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (selectionCount > 0) {
+                if (selectionCount > 0 || isGridPinchScrollSuppressed) {
                     accumulatedDelta = 0f
                     return Offset.Zero
                 }
@@ -277,6 +279,7 @@ fun QingMainShell(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (selectionCount > 0 || isGridPinchScrollSuppressed) return Velocity.Zero
                 throttleController?.onPreFling(available.y)
                 return Velocity.Zero
             }
@@ -505,6 +508,9 @@ fun QingMainShell(
                         // A covered shell keeps its grid mounted but drops its BackHandler, so back
                         // presses close the secondary page instead of leaving selection mode.
                         isTabActive = { isPhotosActive && isForeground() },
+                        onPinchInteractionChanged = { suppressed ->
+                            if (isPhotosActive) isGridPinchScrollSuppressed = suppressed
+                        },
                     )
                 }
             }
@@ -522,6 +528,9 @@ fun QingMainShell(
                         onOpenAlbumBucket = onOpenAlbumBucket,
                         onOpenPlaces = onOpenPlacesMap,
                         gridState = albumsGridState,
+                        onPinchInteractionChanged = { suppressed ->
+                            if (isAlbumsActive) isGridPinchScrollSuppressed = suppressed
+                        },
                     )
                 }
             }

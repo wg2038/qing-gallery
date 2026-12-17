@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -159,6 +160,12 @@ fun AlbumDetailScreen(
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
     var pendingScrollAnchor by remember { mutableStateOf<DetailScrollAnchor?>(null) }
+    var isPinching by remember { mutableStateOf(false) }
+    var isRestoringAnchor by remember { mutableStateOf(false) }
+    val suppressScrollUi = isPinching ||
+        pinchScaleState.isSettling ||
+        isRestoringAnchor ||
+        pendingScrollAnchor != null
     var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
     val prefetchTargetPx = if (displayedColumns >= 5) {
         COMPACT_THUMBNAIL_TARGET_PX
@@ -189,11 +196,17 @@ fun AlbumDetailScreen(
 
     LaunchedEffect(displayedColumns) {
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
-        pendingScrollAnchor = null
-        gridState.requestScrollToItem(
-            index = anchor.itemIndex,
-            scrollOffset = anchor.scrollOffsetPx,
-        )
+        isRestoringAnchor = true
+        try {
+            gridState.requestScrollToItem(
+                index = anchor.itemIndex,
+                scrollOffset = anchor.scrollOffsetPx,
+            )
+            withFrameNanos { }
+        } finally {
+            pendingScrollAnchor = null
+            isRestoringAnchor = false
+        }
     }
 
     var pendingWrite by rememberSaveable(saver = PendingDetailWriteSaver) {
@@ -427,15 +440,18 @@ fun AlbumDetailScreen(
                                             false
                                         }
                                     },
-                                    onPinchEnd = {
+                                    onPinchStart = { isPinching = true },
+                                    onPinchEnd = { velocity ->
+                                        isPinching = false
                                         pinchMachine.onPinchEnd()
-                                        pinchScaleState.settleOnPinchEnd()
+                                        pinchScaleState.settleOnPinchEnd(velocity)
                                     },
                                 )
                                 .graphicsLayer {
                                     val scale = pinchScaleState.scale
                                     scaleX = scale
                                     scaleY = scale
+                                    alpha = pinchScaleState.contentAlpha
                                     transformOrigin = pinchScaleState.pivot
                                 },
                         ) {
@@ -470,6 +486,7 @@ fun AlbumDetailScreen(
                             onFastScrubbingChanged = { dragging ->
                                 throttleController?.updateFastScrubbing(dragging)
                             },
+                            autoShowSuppressed = suppressScrollUi,
                         )
                     }
                 }

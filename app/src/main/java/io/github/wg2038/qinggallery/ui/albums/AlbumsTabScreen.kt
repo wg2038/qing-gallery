@@ -2,13 +2,13 @@
 
 package io.github.wg2038.qinggallery.ui.albums
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +21,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
@@ -34,12 +36,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.data.media.BindGridScrollThrottle
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
@@ -58,11 +58,6 @@ private data class AlbumScrollAnchor(
     val scrollOffsetPx: Int,
 )
 
-private val AlbumItemPlacementSpec = tween<IntOffset>(
-    durationMillis = 240,
-    easing = HeroEnterEasing,
-)
-
 /**
  * Primary Albums tab (Tab 2) without dividers or chevrons:
  * 1. Top 2x3 capsule pill quick entry grid:
@@ -79,6 +74,7 @@ fun AlbumsTabScreen(
     onOpenPlaces: () -> Unit,
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
+    onPinchInteractionChanged: (Boolean) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -91,18 +87,37 @@ fun AlbumsTabScreen(
     val pinchMachine = remember { AlbumPinchGridStateMachine(state.albumGridColumns) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
     var pendingScrollAnchor by remember { mutableStateOf<AlbumScrollAnchor?>(null) }
+    var isPinching by remember { mutableStateOf(false) }
+    var isRestoringAnchor by remember { mutableStateOf(false) }
+    val suppressScrollUi = isPinching ||
+        pinchScaleState.isSettling ||
+        isRestoringAnchor ||
+        pendingScrollAnchor != null
+
+    LaunchedEffect(suppressScrollUi) {
+        onPinchInteractionChanged(suppressScrollUi)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onPinchInteractionChanged(false) }
+    }
 
     LaunchedEffect(state.albumGridColumns) {
         pinchMachine.syncExternalState(state.albumGridColumns)
         val anchor = pendingScrollAnchor ?: return@LaunchedEffect
-        pendingScrollAnchor = null
-        // Keep the exact first visible row (header, quick pills or album card) at the same
-        // viewport offset. Anchoring to a below-top album card previously clamped its offset to 0
-        // and dragged the header and quick pills upward on every column change.
-        gridState.requestScrollToItem(
-            index = anchor.itemIndex,
-            scrollOffset = anchor.scrollOffsetPx,
-        )
+        isRestoringAnchor = true
+        try {
+            // Keep the exact first visible row (header, quick pills or album card) at the same
+            // viewport offset. Anchoring to a below-top album card previously clamped its offset to 0
+            // and dragged the header and quick pills upward on every column change.
+            gridState.requestScrollToItem(
+                index = anchor.itemIndex,
+                scrollOffset = anchor.scrollOffsetPx,
+            )
+            withFrameNanos { }
+        } finally {
+            pendingScrollAnchor = null
+            isRestoringAnchor = false
+        }
     }
 
     val (horizontalSpacing, verticalSpacing) = when (state.albumGridColumns) {
@@ -152,15 +167,18 @@ fun AlbumsTabScreen(
                             false
                         }
                     },
-                    onPinchEnd = {
+                    onPinchStart = { isPinching = true },
+                    onPinchEnd = { velocity ->
+                        isPinching = false
                         pinchMachine.onPinchEnd()
-                        pinchScaleState.settleOnPinchEnd()
+                        pinchScaleState.settleOnPinchEnd(velocity)
                     },
                 )
                 .graphicsLayer {
                     val scale = pinchScaleState.scale
                     scaleX = scale
                     scaleY = scale
+                    alpha = pinchScaleState.contentAlpha
                     transformOrigin = pinchScaleState.pivot
                 },
         ) {
@@ -169,7 +187,16 @@ fun AlbumsTabScreen(
                 span = { GridItemSpan(maxLineSpan) },
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            // Counter-scale the quick-entry pills so the parent grid pinch does
+                            // not visibly pull them out of shape while the album cards follow.
+                            val inverseScale = 1f / pinchScaleState.scale.coerceAtLeast(0.1f)
+                            scaleX = inverseScale
+                            scaleY = inverseScale
+                            transformOrigin = TransformOrigin.Center
+                        },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
@@ -271,7 +298,7 @@ fun AlbumsTabScreen(
                     gridColumns = state.albumGridColumns,
                     modifier = Modifier.animateItem(
                         fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        placementSpec = AlbumItemPlacementSpec,
+                        placementSpec = null,
                         fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                     ),
                     onClick = { onOpenAlbumBucket(album) },
@@ -288,6 +315,7 @@ fun AlbumsTabScreen(
                 )
             }
         }
+
     }
 
 }

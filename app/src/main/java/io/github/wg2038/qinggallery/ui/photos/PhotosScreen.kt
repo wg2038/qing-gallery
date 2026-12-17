@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -119,6 +121,7 @@ fun PhotosScreen(
     gridState: LazyGridState = rememberLazyGridState(),
     isTabActive: () -> Boolean = { true },
     onShowUndoSnackbar: (message: String, actionLabel: String, onUndo: () -> Unit) -> Unit = { _, _, _ -> },
+    onPinchInteractionChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -169,6 +172,19 @@ fun PhotosScreen(
     val pinchMachine = remember { PinchGridStateMachine(state.densityMode) }
     val pinchScaleState = rememberGridPinchScaleState(coroutineScope = coroutineScope)
     var pendingScrollAnchor by remember { mutableStateOf<TimelineScrollAnchor?>(null) }
+    var isPinching by remember { mutableStateOf(false) }
+    var isRestoringAnchor by remember { mutableStateOf(false) }
+    val suppressScrollUi = isPinching ||
+        pinchScaleState.isSettling ||
+        isRestoringAnchor ||
+        pendingScrollAnchor != null
+
+    LaunchedEffect(suppressScrollUi) {
+        onPinchInteractionChanged(suppressScrollUi)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onPinchInteractionChanged(false) }
+    }
 
     val feedMatchesDensity = state.timelineFeed.isEmpty ||
         state.timelineFeed.isMonthlyGrouped == (state.densityMode == GridDensityMode.MONTHLY_5)
@@ -230,28 +246,34 @@ fun PhotosScreen(
         if (!feedMatchesDensity || displayedColumns != state.densityMode.columns) {
             return@LaunchedEffect
         }
-        if (anchor.wasAtTop) {
-            gridState.requestScrollToItem(0, 0)
-        } else {
-            val entries = state.timelineFeed.entries
-            // O(1) map lookup instead of a full linear scan of the whole timeline on the main thread.
-            val targetEntryIdx = state.timelineFeed.entryIndexById[anchor.mediaId] ?: -1
-            if (targetEntryIdx >= 0) {
-                val shouldScrollToHeader = anchor.headerVisibleAbove &&
-                    targetEntryIdx > 0 &&
-                    entries[targetEntryIdx - 1] is TimelineEntry.DateHeader
-                val targetGridIdx = if (shouldScrollToHeader) {
-                    targetEntryIdx - 1 + gridIndexOffset
-                } else {
-                    targetEntryIdx + gridIndexOffset
+        isRestoringAnchor = true
+        try {
+            if (anchor.wasAtTop) {
+                gridState.requestScrollToItem(0, 0)
+            } else {
+                val entries = state.timelineFeed.entries
+                // O(1) map lookup instead of a full linear scan of the whole timeline on the main thread.
+                val targetEntryIdx = state.timelineFeed.entryIndexById[anchor.mediaId] ?: -1
+                if (targetEntryIdx >= 0) {
+                    val shouldScrollToHeader = anchor.headerVisibleAbove &&
+                        targetEntryIdx > 0 &&
+                        entries[targetEntryIdx - 1] is TimelineEntry.DateHeader
+                    val targetGridIdx = if (shouldScrollToHeader) {
+                        targetEntryIdx - 1 + gridIndexOffset
+                    } else {
+                        targetEntryIdx + gridIndexOffset
+                    }
+                    val offset = if (shouldScrollToHeader) 0 else anchor.scrollOffsetPx
+                    // Applied during the next measure pass, so the anchor lands without an extra
+                    // frame and without the second visual jump of a suspend scrollToItem.
+                    gridState.requestScrollToItem(targetGridIdx, offset)
                 }
-                val offset = if (shouldScrollToHeader) 0 else anchor.scrollOffsetPx
-                // Applied during the next measure pass, so the anchor lands without an extra
-                // frame and without the second visual jump of a suspend scrollToItem.
-                gridState.requestScrollToItem(targetGridIdx, offset)
             }
+            withFrameNanos { }
+        } finally {
+            pendingScrollAnchor = null
+            isRestoringAnchor = false
         }
-        pendingScrollAnchor = null
     }
 
     LaunchedEffect(state.selectedIds, state.timelineFeed) {
@@ -393,9 +415,11 @@ fun PhotosScreen(
                                     false
                                 }
                             },
-                            onPinchEnd = {
+                            onPinchStart = { isPinching = true },
+                            onPinchEnd = { velocity ->
+                                isPinching = false
                                 pinchMachine.onPinchEnd()
-                                pinchScaleState.settleOnPinchEnd()
+                                pinchScaleState.settleOnPinchEnd(velocity)
                             },
                         )
                         .dragToSelectTimeline(
@@ -417,6 +441,7 @@ fun PhotosScreen(
                             val scale = pinchScaleState.scale
                             scaleX = scale
                             scaleY = scale
+                            alpha = pinchScaleState.contentAlpha
                             transformOrigin = pinchScaleState.pivot
                         },
                 ) {
@@ -489,6 +514,7 @@ fun PhotosScreen(
                     onFastScrubbingChanged = { dragging ->
                         throttleController?.updateFastScrubbing(dragging)
                     },
+                    autoShowSuppressed = suppressScrollUi,
                 )
             }
         }
@@ -507,6 +533,7 @@ fun PhotosScreen(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             )
         }
+
     }
 
 }

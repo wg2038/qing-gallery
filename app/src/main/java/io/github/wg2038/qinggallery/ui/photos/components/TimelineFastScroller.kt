@@ -71,6 +71,7 @@ fun TimelineFastScroller(
     totalEntriesCount: Int,
     modifier: Modifier = Modifier,
     onFastScrubbingChanged: (Boolean) -> Unit = {},
+    autoShowSuppressed: Boolean = false,
 ) {
     if (sections.isEmpty() || totalEntriesCount <= 12) return
 
@@ -136,8 +137,10 @@ fun TimelineFastScroller(
             }
     }
 
-    LaunchedEffect(isScrollingNow, isDraggingState.value) {
-        if (isScrollingNow || isDraggingState.value) {
+    LaunchedEffect(isScrollingNow, isDraggingState.value, autoShowSuppressed) {
+        if (autoShowSuppressed && !isDraggingState.value) {
+            visible = false
+        } else if (isScrollingNow || isDraggingState.value) {
             visible = true
         } else if (visible) {
             delay(1300L)

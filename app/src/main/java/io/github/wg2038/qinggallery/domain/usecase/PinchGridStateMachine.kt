@@ -10,8 +10,8 @@ open class PinchStepStateMachine<T>(
     initialValue: T,
     private val stepIn: (T) -> T,
     private val stepOut: (T) -> T,
-    private val pinchOutThreshold: Float = 1.26f,
-    private val pinchInThreshold: Float = 0.78f,
+    private val pinchOutThreshold: Float = DEFAULT_PINCH_OUT_THRESHOLD,
+    private val pinchInThreshold: Float = DEFAULT_PINCH_IN_THRESHOLD,
 ) {
     var currentState: T = initialValue
         private set
@@ -19,7 +19,7 @@ open class PinchStepStateMachine<T>(
     private var accumulatedScale: Float = 1f
     private var boundaryOvershoot: Float = 1f
 
-    /** Continuous damped preview scale for 1:1 tactile feedback during pinch. */
+    /** Continuous 1:1 preview scale for tactile feedback during pinch. */
     var visualScale: Float = 1f
         private set
 
@@ -31,10 +31,13 @@ open class PinchStepStateMachine<T>(
      * Feeds a pinch zoom delta (>1f = fingers spreading apart -> fewer larger columns;
      * <1f = fingers pinching together -> more denser columns).
      *
+     * When a threshold is crossed the remaining zoom beyond that threshold is carried into the
+     * next step, allowing one continuous gesture to cross adjacent presets without lifting.
+     *
      * @return the newly selected preset if a column transition occurred, or null.
      */
     fun onPinchDelta(zoomFactor: Float): T? {
-        if (zoomFactor <= 0f || zoomFactor.isNaN()) return null
+        if (zoomFactor <= 0f || !zoomFactor.isFinite()) return null
 
         val canStepOut = stepOut(currentState) != currentState
         val canStepIn = stepIn(currentState) != currentState
@@ -54,23 +57,23 @@ open class PinchStepStateMachine<T>(
 
         boundaryOvershoot = 1f
         accumulatedScale = (accumulatedScale * zoomFactor).coerceIn(0.55f, 1.85f)
-        visualScale = computeDampedPreviewScale(accumulatedScale)
+        visualScale = computePreviewScale(accumulatedScale)
 
         return when {
             accumulatedScale <= pinchInThreshold && canStepOut -> {
+                val carry = (accumulatedScale / pinchInThreshold).coerceIn(MIN_CARRY_SCALE, 1f)
                 val next = stepOut(currentState)
-                accumulatedScale = 1f
-                boundaryOvershoot = 1f
-                visualScale = 1f
+                accumulatedScale = carry
+                visualScale = computePreviewScale(accumulatedScale)
                 currentState = next
                 next
             }
 
             accumulatedScale >= pinchOutThreshold && canStepIn -> {
+                val carry = (accumulatedScale / pinchOutThreshold).coerceIn(1f, MAX_CARRY_SCALE)
                 val next = stepIn(currentState)
-                accumulatedScale = 1f
-                boundaryOvershoot = 1f
-                visualScale = 1f
+                accumulatedScale = carry
+                visualScale = computePreviewScale(accumulatedScale)
                 currentState = next
                 next
             }
@@ -85,17 +88,16 @@ open class PinchStepStateMachine<T>(
         visualScale = 1f
     }
 
-    private fun computeDampedPreviewScale(scale: Float): Float {
-        if (scale < 1f) {
-            val span = (1f - pinchInThreshold).coerceAtLeast(0.01f)
-            val progress = ((1f - scale) / span).coerceIn(0f, 1f)
-            val eased = progress * (1.25f - 0.25f * progress)
-            return 1f - 0.18f * eased
-        }
-        val span = (pinchOutThreshold - 1f).coerceAtLeast(0.01f)
-        val progress = ((scale - 1f) / span).coerceIn(0f, 1f)
-        val eased = progress * (1.25f - 0.25f * progress)
-        return 1f + 0.18f * eased
+    private fun computePreviewScale(scale: Float): Float =
+        scale.coerceIn(MIN_PREVIEW_SCALE, MAX_PREVIEW_SCALE)
+
+    companion object {
+        const val DEFAULT_PINCH_OUT_THRESHOLD = 1.20f
+        const val DEFAULT_PINCH_IN_THRESHOLD = 0.85f
+        private const val MIN_PREVIEW_SCALE = 0.84f
+        private const val MAX_PREVIEW_SCALE = 1.24f
+        private const val MIN_CARRY_SCALE = 0.75f
+        private const val MAX_CARRY_SCALE = 1.25f
     }
 }
 
@@ -104,8 +106,8 @@ open class PinchStepStateMachine<T>(
  */
 class PinchGridStateMachine(
     initialMode: GridDensityMode = GridDensityMode.STANDARD_3,
-    pinchOutThreshold: Float = 1.26f,
-    pinchInThreshold: Float = 0.78f,
+    pinchOutThreshold: Float = PinchStepStateMachine.DEFAULT_PINCH_OUT_THRESHOLD,
+    pinchInThreshold: Float = PinchStepStateMachine.DEFAULT_PINCH_IN_THRESHOLD,
 ) : PinchStepStateMachine<GridDensityMode>(
     initialValue = initialMode,
     stepIn = { it.zoomIn() },
@@ -124,8 +126,8 @@ class PinchGridStateMachine(
  */
 class AlbumPinchGridStateMachine(
     initialColumns: AlbumGridColumns = AlbumGridColumns.TWO,
-    pinchOutThreshold: Float = 1.26f,
-    pinchInThreshold: Float = 0.78f,
+    pinchOutThreshold: Float = PinchStepStateMachine.DEFAULT_PINCH_OUT_THRESHOLD,
+    pinchInThreshold: Float = PinchStepStateMachine.DEFAULT_PINCH_IN_THRESHOLD,
 ) : PinchStepStateMachine<AlbumGridColumns>(
     initialValue = initialColumns,
     stepIn = { it.zoomIn() },
