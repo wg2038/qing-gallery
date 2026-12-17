@@ -1,0 +1,583 @@
+package io.github.wg2038.qinggallery.domain.usecase
+
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlin.math.ln
+import kotlin.math.min
+import kotlin.random.Random
+
+enum class MemoryStoryKind {
+    ON_THIS_DAY,
+    THIS_WEEK_YEARS_AGO,
+    LAST_YEAR_THIS_MONTH,
+    RECENT_HIGHLIGHT,
+    TRIP,
+    EVENT_BURST,
+    FAVORITES,
+}
+
+data class MemoryStory(
+    val id: String,
+    val kind: MemoryStoryKind,
+    val cover: MediaItem,
+    val items: List<MediaItem>,
+    val cityName: String? = null,
+    val startMillis: Long = 0L,
+    val endMillis: Long = 0L,
+    val years: List<Int> = emptyList(),
+    val dayCount: Int = 0,
+) {
+    val count: Int get() = items.size
+}
+
+data class YearCapsule(
+    val year: Int,
+    val count: Int,
+    val cover: MediaItem,
+    val startMillis: Long,
+    val endMillis: Long,
+    val items: List<MediaItem>,
+)
+
+data class MomentsCuration(
+    val stories: List<MemoryStory>,
+    val yearCapsules: List<YearCapsule>,
+    val candidatePool: List<MediaItem>,
+)
+
+/**
+ * Pure offline curation pipeline for the Moments page. No Android, Room or network dependencies:
+ * every memory story, year capsule and rediscovery deck is derived from the existing media fields.
+ */
+class MomentsCurationUseCase {
+
+    fun curate(
+        visibleItems: List<MediaItem>,
+        today: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        coordinateFallbackTitle: String,
+    ): MomentsCuration {
+        val visible = visibleItems
+            .filter { !it.isTrashed }
+            .sortedWith(newestFirst)
+        val candidates = filterMemoryCandidates(visible)
+        val stories = buildMemoryStories(
+            candidates = candidates,
+            today = today,
+            zone = zone,
+            coordinateFallbackTitle = coordinateFallbackTitle,
+        ).take(MAX_STORIES)
+        val yearCapsules = buildYearCapsules(candidates, zone)
+        return MomentsCuration(
+            stories = stories,
+            yearCapsules = yearCapsules,
+            candidatePool = candidates,
+        )
+    }
+
+    /**
+     * Removes screenshots, downloads, GIFs and low-resolution app-icon caches from the memory
+     * pool. If the library contains nothing usable, falls back to the full visible library so the
+     * page never becomes empty by accident.
+     */
+    fun filterMemoryCandidates(items: List<MediaItem>): List<MediaItem> {
+        val active = items.filter { !it.isTrashed }.sortedWith(newestFirst)
+        val clean = active.filter { item -> !isNoiseItem(item) && !isLowResolution(item) }
+        return if (clean.isNotEmpty()) clean else active
+    }
+
+    fun isNoiseItem(item: MediaItem): Boolean =
+        AlbumAggregationUseCase.isScreenshot(item) ||
+            AlbumAggregationUseCase.isDownload(item) ||
+            item.isAnimatedOrGif
+
+    fun isLowResolution(item: MediaItem): Boolean =
+        item.width > 0 &&
+            item.height > 0 &&
+            minOf(item.width, item.height) < MIN_MEMORY_EDGE_PX
+
+    fun buildMemoryStories(
+        candidates: List<MediaItem>,
+        today: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        coordinateFallbackTitle: String = "",
+    ): List<MemoryStory> {
+        val pool = filterMemoryCandidates(candidates)
+        if (pool.isEmpty()) return emptyList()
+
+        val dated = pool.map { item -> item to localDate(item, zone) }
+        val stories = ArrayList<MemoryStory>(MAX_STORIES)
+
+        val primary = buildOnThisDayStory(dated, today, zone) ?: buildFallbackRecentStory(dated, today, zone)
+        if (primary != null) stories += primary
+
+        val trips = buildTripStories(pool, zone, coordinateFallbackTitle)
+        stories += trips
+
+        val tripItemIds = trips.flatMap { story -> story.items.asSequence().map { it.id } }.toHashSet()
+        stories += buildEventBurstStories(
+            pool = pool,
+            today = today,
+            zone = zone,
+            homeKey = resolveHomeCityKey(pool),
+            tripItemIds = tripItemIds,
+        )
+
+        val favorites = pool.filter { it.isFavorite }
+        if (favorites.size >= MIN_FAVORITES_SPOTLIGHT) {
+            val ordered = favorites.sortedWith(newestFirst)
+            val rotatedIndex = Math.floorMod(today.toEpochDay(), ordered.size.toLong()).toInt()
+            val rotatedCover = ordered[rotatedIndex]
+            stories += createStory(
+                id = "favorites_${rotatedCover.id}",
+                kind = MemoryStoryKind.FAVORITES,
+                items = ordered,
+                zone = zone,
+                overrideCover = rotatedCover,
+            )
+        }
+
+        return stories
+            .distinctBy { it.id }
+            .take(MAX_STORIES)
+    }
+
+    private fun buildOnThisDayStory(
+        dated: List<Pair<MediaItem, LocalDate>>,
+        today: LocalDate,
+        zone: ZoneId,
+    ): MemoryStory? {
+        val exact = dated.filter { (_, date) ->
+            date.year < today.year &&
+                date.monthValue == today.monthValue &&
+                date.dayOfMonth == today.dayOfMonth
+        }.map { it.first }
+        if (exact.isNotEmpty()) {
+            return createStory(
+                id = "on_this_day_${today.monthValue}_${today.dayOfMonth}",
+                kind = MemoryStoryKind.ON_THIS_DAY,
+                items = exact,
+                zone = zone,
+            )
+        }
+
+        val weekTargets = (-3..3).map { offset ->
+            val date = today.plusDays(offset.toLong())
+            date.monthValue to date.dayOfMonth
+        }.toSet()
+        val sameWeek = dated.filter { (_, date) ->
+            date.year < today.year && (date.monthValue to date.dayOfMonth) in weekTargets
+        }.map { it.first }
+        if (sameWeek.isNotEmpty()) {
+            return createStory(
+                id = "this_week_years_ago_${today.monthValue}_${today.dayOfMonth}",
+                kind = MemoryStoryKind.THIS_WEEK_YEARS_AGO,
+                items = sameWeek,
+                zone = zone,
+            )
+        }
+
+        val lastYearMonth = dated.filter { (_, date) ->
+            date.year == today.year - 1 && date.monthValue == today.monthValue
+        }.map { it.first }
+        if (lastYearMonth.isNotEmpty()) {
+            return createStory(
+                id = "last_year_${today.year - 1}_${today.monthValue}",
+                kind = MemoryStoryKind.LAST_YEAR_THIS_MONTH,
+                items = lastYearMonth,
+                zone = zone,
+            )
+        }
+        return null
+    }
+
+    private fun buildFallbackRecentStory(
+        dated: List<Pair<MediaItem, LocalDate>>,
+        today: LocalDate,
+        zone: ZoneId,
+    ): MemoryStory? {
+        val windowStart = today.minusDays(RECENT_WINDOW_DAYS)
+        val recent = dated.filter { (_, date) ->
+            !date.isBefore(windowStart) && !date.isAfter(today)
+        }.map { it.first }
+        val chosen = if (recent.isNotEmpty()) {
+            recent.sortedWith(
+                compareByDescending<MediaItem> { memoryPriorityScore(it) }
+                    .thenByDescending { it.effectiveDateMillis }
+                    .thenByDescending { it.id },
+            ).take(RECENT_HIGHLIGHT_MAX_ITEMS)
+        } else {
+            dated.map { it.first }.sortedWith(newestFirst).take(RECENT_HIGHLIGHT_MAX_ITEMS)
+        }
+        if (chosen.isEmpty()) return null
+        return createStory(
+            id = "recent_${today.toEpochDay()}",
+            kind = MemoryStoryKind.RECENT_HIGHLIGHT,
+            items = chosen,
+            zone = zone,
+        )
+    }
+
+    private data class GeotaggedEntry(
+        val item: MediaItem,
+        val placeKey: String,
+        val title: String,
+    )
+
+    private fun resolveHomeCityKey(pool: List<MediaItem>): String? {
+        val counts = HashMap<String, Int>()
+        for (item in pool) {
+            val key = LocationClusterUseCase.resolvePlaceKey(item) ?: continue
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        return counts.entries.maxWithOrNull(
+            compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key },
+        )?.key
+    }
+
+    private fun buildTripStories(
+        pool: List<MediaItem>,
+        zone: ZoneId,
+        coordinateFallbackTitle: String,
+    ): List<MemoryStory> {
+        val entries = pool.mapNotNull { item ->
+            val key = LocationClusterUseCase.resolvePlaceKey(item) ?: return@mapNotNull null
+            GeotaggedEntry(
+                item = item,
+                placeKey = key,
+                title = placeTitle(item, coordinateFallbackTitle),
+            )
+        }
+        val homeKey = resolveHomeCityKey(pool) ?: return emptyList()
+        val away = entries
+            .filter { it.placeKey != homeKey }
+            .sortedWith(compareBy<GeotaggedEntry> { it.item.effectiveDateMillis }.thenBy { it.item.id })
+        if (away.size < MIN_TRIP_ITEMS) return emptyList()
+
+        val clusters = ArrayList<List<GeotaggedEntry>>()
+        var current = ArrayList<GeotaggedEntry>()
+        for (entry in away) {
+            if (current.isEmpty()) {
+                current.add(entry)
+                continue
+            }
+            val gapMillis = entry.item.effectiveDateMillis - current.last().item.effectiveDateMillis
+            if (gapMillis <= TRIP_MAX_GAP_MILLIS) {
+                current.add(entry)
+            } else {
+                clusters += current
+                current = ArrayList<GeotaggedEntry>().apply { add(entry) }
+            }
+        }
+        if (current.isNotEmpty()) clusters += current
+
+        return clusters
+            .filter { it.size >= MIN_TRIP_ITEMS }
+            .mapNotNull { cluster ->
+                val dominantKey = cluster.groupingBy { it.placeKey }.eachCount().entries
+                    .maxWithOrNull(
+                        compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key },
+                    )?.key ?: return@mapNotNull null
+                val cityName = cluster.firstOrNull { it.placeKey == dominantKey && it.title.isNotBlank() }
+                    ?.title
+                    ?: coordinateFallbackTitle.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val items = cluster.map { it.item }.sortedWith(newestFirst)
+                val startMillis = items.minOf { it.effectiveDateMillis }
+                val endMillis = items.maxOf { it.effectiveDateMillis }
+                val startDate = localDate(startMillis, zone)
+                val endDate = localDate(endMillis, zone)
+                val dayCount = (ChronoUnit.DAYS.between(startDate, endDate).toInt() + 1).coerceAtLeast(1)
+                createStory(
+                    id = "trip_${dominantKey}_${startMillis}",
+                    kind = MemoryStoryKind.TRIP,
+                    items = items,
+                    zone = zone,
+                    cityName = cityName,
+                    dayCount = dayCount,
+                )
+            }
+            .sortedWith(
+                compareByDescending<MemoryStory> { it.endMillis }.thenByDescending { it.startMillis },
+            )
+            .take(MAX_TRIP_STORIES)
+    }
+
+    private fun buildEventBurstStories(
+        pool: List<MediaItem>,
+        today: LocalDate,
+        zone: ZoneId,
+        homeKey: String?,
+        tripItemIds: Set<Long>,
+    ): List<MemoryStory> {
+        val localItems = pool.filter { item ->
+            if (item.id in tripItemIds) return@filter false
+            val key = LocationClusterUseCase.resolvePlaceKey(item)
+            key == null || key == homeKey
+        }
+        val localDates = localItems.associateWith { localDate(it, zone) }
+        val cameraImagesByDay = localItems
+            .filter { isCameraRealPhoto(it) }
+            .groupBy { localDates.getValue(it) }
+        val qualifyingDays = cameraImagesByDay.filterValues { it.size >= MIN_EVENT_BURST_ITEMS }
+        if (qualifyingDays.isEmpty()) return emptyList()
+
+        val localByDay = localItems.groupBy { localDates.getValue(it) }
+        val todayEpoch = today.toEpochDay()
+        return qualifyingDays.map { (date, cameraItems) ->
+            val favoriteCount = cameraItems.count { it.isFavorite }
+            val dayItems = (localByDay[date] ?: cameraItems).sortedWith(newestFirst)
+            val dayCity = resolveDominantCity(dayItems)
+            BurstCandidate(
+                date = date,
+                favoriteCount = favoriteCount,
+                itemCount = dayItems.size,
+                story = createStory(
+                    id = "burst_${date.toEpochDay()}",
+                    kind = MemoryStoryKind.EVENT_BURST,
+                    items = dayItems,
+                    zone = zone,
+                    cityName = dayCity,
+                ),
+                recency = (todayEpoch - date.toEpochDay()).coerceAtLeast(0L),
+            )
+        }.sortedWith(
+            compareByDescending<BurstCandidate> { it.favoriteCount }
+                .thenBy { it.recency }
+                .thenByDescending { it.itemCount }
+                .thenByDescending { it.date.toEpochDay() },
+        )
+            .take(MAX_EVENT_STORIES)
+            .map { it.story }
+    }
+
+    private data class BurstCandidate(
+        val date: LocalDate,
+        val favoriteCount: Int,
+        val itemCount: Int,
+        val story: MemoryStory,
+        val recency: Long,
+    )
+
+    fun buildYearCapsules(
+        candidates: List<MediaItem>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<YearCapsule> {
+        val active = candidates.filter { !it.isTrashed }
+        if (active.isEmpty()) return emptyList()
+        return active
+            .groupBy { item -> localDate(item, zone).year }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (year, items) ->
+                val sorted = items.sortedWith(newestFirst)
+                YearCapsule(
+                    year = year,
+                    count = sorted.size,
+                    cover = chooseCover(sorted),
+                    startMillis = sorted.minOf { it.effectiveDateMillis },
+                    endMillis = sorted.maxOf { it.effectiveDateMillis },
+                    items = sorted,
+                )
+            }
+    }
+
+    /**
+     * Builds one complete deterministic rediscover round. Every consecutive [limit]-sized chunk is
+     * date-diverse and the whole round visits each candidate exactly once before reshuffling.
+     * [firstBatchExcludeIds] lets the next round avoid repeating the previous round's last batch.
+     */
+    fun buildRediscoverDeck(
+        candidates: List<MediaItem>,
+        seed: Long,
+        limit: Int = 6,
+        zone: ZoneId = ZoneId.systemDefault(),
+        firstBatchExcludeIds: Set<Long> = emptySet(),
+    ): List<MediaItem> {
+        val pool = filterMemoryCandidates(candidates)
+        if (pool.isEmpty() || limit <= 0) return emptyList()
+        val remaining = weightedOrder(pool, seed).toMutableList()
+        val deck = ArrayList<MediaItem>(remaining.size)
+        var isFirstBatch = true
+        while (remaining.isNotEmpty()) {
+            val batchSource = if (isFirstBatch && remaining.size > limit && firstBatchExcludeIds.isNotEmpty()) {
+                val filtered = remaining.filterNot { it.id in firstBatchExcludeIds }
+                if (filtered.size >= limit) filtered else remaining
+            } else {
+                remaining
+            }
+            val batch = pickDateDiverseBatch(batchSource, limit, zone)
+            val batchIds = batch.mapTo(HashSet()) { it.id }
+            deck += batch
+            remaining.removeAll { it.id in batchIds }
+            isFirstBatch = false
+        }
+        return deck
+    }
+
+    /**
+     * Picks up to [limit] photos from [items] while preferring at most one photo per calendar day.
+     * Only when the pool contains fewer distinct dates than [limit] does it relax the cap to fill
+     * the remaining slots.
+     */
+    fun pickDateDiverseBatch(
+        items: List<MediaItem>,
+        limit: Int,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<MediaItem> {
+        if (items.isEmpty() || limit <= 0) return emptyList()
+        val selected = ArrayList<MediaItem>(limit)
+        val selectedIds = HashSet<Long>()
+        val usedDates = HashSet<LocalDate>()
+        for (item in items) {
+            if (selected.size >= limit) break
+            if (usedDates.add(localDate(item, zone))) {
+                selected += item
+                selectedIds += item.id
+            }
+        }
+        if (selected.size < limit) {
+            for (item in items) {
+                if (selected.size >= limit) break
+                if (selectedIds.add(item.id)) {
+                    selected += item
+                }
+            }
+        }
+        return selected
+    }
+
+    fun rediscoverSeedFor(today: LocalDate, shuffleNonce: Int, itemCount: Int): Long =
+        today.toEpochDay() * 1_000_003L + shuffleNonce * 104_729L + itemCount
+
+    /**
+     * Efraimidis-Spirakis weighted random ordering: every item gets a deterministic exponential
+     * key scaled by its curation weight, so favorites, camera shots and high-resolution photos win
+     * more often while every non-noise item remains possible.
+     */
+    private fun weightedOrder(items: List<MediaItem>, seed: Long): List<MediaItem> {
+        val random = Random(seed)
+        return items
+            .map { item ->
+                val weight = memoryWeight(item)
+                val u = random.nextDouble().coerceIn(1e-12, 1.0)
+                item to (-ln(u) / weight)
+            }
+            .sortedWith(
+                compareByDescending<Pair<MediaItem, Double>> { it.second }
+                    .thenByDescending { it.first.effectiveDateMillis }
+                    .thenBy { it.first.id },
+            )
+            .map { it.first }
+    }
+
+    private fun memoryWeight(item: MediaItem): Double {
+        var weight = 1.0
+        if (item.isFavorite) weight += 3.0
+        if (isCameraRealPhoto(item)) weight += 1.5
+        val pixels = item.width.toLong() * item.height.toLong()
+        if (pixels > 0L) {
+            weight += min(pixels / MEGAPIXEL_PIXELS, 24.0) * 0.25
+        }
+        return weight
+    }
+
+    fun memoryPriorityScore(item: MediaItem): Double {
+        var score = 0.0
+        if (item.isFavorite) score += 4_000.0
+        if (isCameraRealPhoto(item)) score += 1_200.0
+        val pixels = item.width.toLong() * item.height.toLong()
+        if (pixels > 0L) {
+            score += min(pixels / MEGAPIXEL_PIXELS, 24.0) * 80.0
+        }
+        if (item.mediaType == MediaType.IMAGE) score += 50.0
+        return score
+    }
+
+    private fun isCameraRealPhoto(item: MediaItem): Boolean {
+        if (item.mediaType != MediaType.IMAGE) return false
+        val path = item.relativePath.lowercase()
+        val bucket = item.bucketName.lowercase()
+        return bucket == "camera" || path.contains("dcim/camera") || path.endsWith("camera/")
+    }
+
+    private fun chooseCover(items: List<MediaItem>): MediaItem =
+        items.maxWithOrNull(
+            compareBy<MediaItem> { memoryPriorityScore(it) }
+                .thenBy { it.effectiveDateMillis }
+                .thenBy { it.id },
+        ) ?: items.first()
+
+    private fun createStory(
+        id: String,
+        kind: MemoryStoryKind,
+        items: List<MediaItem>,
+        zone: ZoneId,
+        cityName: String? = null,
+        dayCount: Int = 0,
+        overrideCover: MediaItem? = null,
+    ): MemoryStory {
+        val sorted = items.sortedWith(newestFirst)
+        val years = sorted
+            .map { localDate(it, zone).year }
+            .distinct()
+            .sorted()
+        val startMillis = sorted.minOf { it.effectiveDateMillis }
+        val endMillis = sorted.maxOf { it.effectiveDateMillis }
+        return MemoryStory(
+            id = id,
+            kind = kind,
+            cover = overrideCover ?: chooseCover(sorted),
+            items = sorted,
+            cityName = cityName,
+            startMillis = startMillis,
+            endMillis = endMillis,
+            years = years,
+            dayCount = dayCount,
+        )
+    }
+
+    private fun resolveDominantCity(items: List<MediaItem>): String? =
+        items.mapNotNull { LocationNormalizer.extractCityTitle(it.locationLabel) }
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key })
+            ?.key
+
+    private fun placeTitle(item: MediaItem, coordinateFallbackTitle: String): String {
+        val label = item.locationLabel
+        val city = LocationNormalizer.extractCityTitle(label)
+        if (!city.isNullOrBlank()) return city
+        if (!label.isNullOrBlank()) return label.trim()
+        return coordinateFallbackTitle
+    }
+
+    private fun localDate(item: MediaItem, zone: ZoneId): LocalDate =
+        localDate(item.effectiveDateMillis, zone)
+
+    private fun localDate(millis: Long, zone: ZoneId): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+    private companion object {
+        val newestFirst: Comparator<MediaItem> =
+            compareByDescending<MediaItem> { it.effectiveDateMillis }.thenByDescending { it.id }
+
+        const val MAX_STORIES = 6
+        const val MAX_TRIP_STORIES = 2
+        const val MAX_EVENT_STORIES = 2
+        const val MIN_TRIP_ITEMS = 3
+        const val MIN_EVENT_BURST_ITEMS = 12
+        const val MIN_FAVORITES_SPOTLIGHT = 4
+        const val MIN_MEMORY_EDGE_PX = 512
+        const val RECENT_WINDOW_DAYS = 30L
+        const val RECENT_HIGHLIGHT_MAX_ITEMS = 24
+        const val TRIP_MAX_GAP_MILLIS = 48L * 60L * 60L * 1_000L
+        const val MEGAPIXEL_PIXELS = 1_000_000.0
+    }
+}

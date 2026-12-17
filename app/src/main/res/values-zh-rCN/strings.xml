@@ -124,13 +124,29 @@
 
 
     <!-- Moments / Memories -->
-    <string name="action_moments">打开回望</string>
-    <string name="moments_title">回望</string>
+    <string name="action_moments">打开瞬间</string>
+    <string name="moments_title">瞬间</string>
     <string name="moments_on_this_day">那年今日</string>
     <string name="moments_recent">最近时光</string>
     <string name="moments_rediscover_title">重拾回忆</string>
-    <string name="moments_empty_title">还没有可以回望的内容</string>
+    <string name="moments_empty_title">还没有可以重温的瞬间</string>
     <string name="moments_empty_desc">保存的照片和视频会在这里整理成回忆与合集。</string>
+    <string name="moments_this_week_years_ago">往年本周</string>
+    <string name="moments_last_year_month">去年本月</string>
+    <string name="moments_favorites_title">红心珍藏</string>
+    <plurals name="moments_favorites_count">
+        <item quantity="other">共 %1$d 项珍藏</item>
+    </plurals>
+    <string name="moments_event_burst_title">%1$s 精选</string>
+    <string name="moments_trip_fallback_title">旅程</string>
+    <string name="moments_year_title">%1$d 年</string>
+    <string name="moments_year_capsules_title">时光胶囊</string>
+    <plurals name="moments_years_ago">
+        <item quantity="other">%1$d 年前</item>
+    </plurals>
+    <plurals name="moments_days_count">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
 
     <!-- Search (Phase 4) -->
     <string name="search_placeholder">搜索照片与视频</string>

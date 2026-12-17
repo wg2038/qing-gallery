@@ -333,6 +333,14 @@ fun QingNavGraph(
                             type = NavType.StringType
                             defaultValue = ""
                         },
+                        navArgument(QingRoute.DETAIL_ARG_SCOPE_KEY) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument(QingRoute.DETAIL_ARG_IDS) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
                     ),
                 ) { entry ->
                     val targetName = entry.arguments?.getString(QingRoute.DETAIL_ARG_TARGET)
@@ -342,13 +350,30 @@ fun QingNavGraph(
                     val bucketId = entry.arguments?.getLong(QingRoute.DETAIL_ARG_BUCKET) ?: -1L
                     val title = entry.arguments?.getString(QingRoute.DETAIL_ARG_TITLE).orEmpty()
                     val placeKey = entry.arguments?.getString(QingRoute.DETAIL_ARG_PLACE_KEY).orEmpty()
+                    val scopeKey = entry.arguments?.getString(QingRoute.DETAIL_ARG_SCOPE_KEY).orEmpty()
+                    val rawIds = entry.arguments?.getString(QingRoute.DETAIL_ARG_IDS).orEmpty()
+                    val parsedIds = rawIds
+                        .split(',')
+                        .mapNotNull { it.trim().toLongOrNull() }
+                    val memoryIds = if (parsedIds.isNotEmpty()) {
+                        parsedIds
+                    } else if (scopeKey.isNotBlank()) {
+                        appContainer.memoryScopeRegistry.get(scopeKey).orEmpty()
+                    } else {
+                        emptyList()
+                    }
                     val viewerScope = when (target) {
                         CollectionTarget.BUCKET -> "bucket_$bucketId"
                         CollectionTarget.PLACE -> "place_$placeKey"
+                        CollectionTarget.MEMORY_IDS -> when {
+                            scopeKey.isNotBlank() -> "scope_$scopeKey"
+                            memoryIds.isNotEmpty() -> "ids_${memoryIds.joinToString(",")}"
+                            else -> "all"
+                        }
                         else -> target.name
                     }
                     val detailViewModel = qingViewModel(
-                        key = "album_detail_${target.name}_${bucketId}_${placeKey}_$title",
+                        key = "album_detail_${target.name}_${bucketId}_${placeKey}_${scopeKey}_${rawIds.hashCode()}_$title",
                     ) {
                         AlbumDetailViewModel(
                             target = target,
@@ -359,6 +384,7 @@ fun QingNavGraph(
                             preferencesRepository = appContainer.preferencesRepository,
                             dispatchers = appContainer.dispatchers,
                             placeKey = placeKey,
+                            memoryIds = memoryIds,
                         )
                     }
                     QingPredictiveBackRouteContainer {
@@ -431,6 +457,7 @@ fun QingNavGraph(
                 appContainer = appContainer,
                 boundsRegistry = boundsRegistry,
                 revealState = viewerRevealState,
+                memoryScopeRegistry = appContainer.memoryScopeRegistry,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f),
@@ -500,6 +527,7 @@ private fun ViewerSessionHost(
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
+    memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
     modifier: Modifier = Modifier,
 ) {
     val session = sessionState.value ?: return
@@ -541,6 +569,7 @@ private fun ViewerSessionHost(
             appContainer = appContainer,
             boundsRegistry = boundsRegistry,
             revealState = revealState,
+            memoryScopeRegistry = memoryScopeRegistry,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (closingInterrupted) 0f else 1f },
@@ -608,6 +637,7 @@ private fun ViewerSessionOverlay(
     appContainer: QingAppContainer,
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
+    memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
     modifier: Modifier = Modifier,
     onClosingChanged: (Boolean) -> Unit = {},
     onClose: (Long) -> Unit,
@@ -640,6 +670,7 @@ private fun ViewerSessionOverlay(
                     exifResolver = appContainer.exifResolver,
                     motionPhotoExtractor = appContainer.motionPhotoExtractor,
                     dispatchers = appContainer.dispatchers,
+                    memoryScopeRegistry = memoryScopeRegistry,
                 )
             }
             // The viewer is never unmounted for the editor detour: it stays composed underneath

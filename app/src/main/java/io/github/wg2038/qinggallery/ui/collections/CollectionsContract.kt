@@ -43,6 +43,7 @@ enum class CollectionTarget {
     PLACE,
     BUCKET,
     SEARCH_QUERY,
+    MEMORY_IDS,
     ;
 
     companion object {

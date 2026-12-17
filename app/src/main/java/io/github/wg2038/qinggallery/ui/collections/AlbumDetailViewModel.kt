@@ -53,6 +53,7 @@ class AlbumDetailViewModel internal constructor(
     private val dispatchers: DispatcherProvider,
     private val placeKey: String = "",
     private val searchQuery: String = "",
+    private val memoryIds: List<Long> = emptyList(),
     private val groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     private val writeGateway: SystemMediaWriteGateway = DefaultSystemMediaWriteGateway,
 ) : MviViewModel<AlbumDetailUiState, AlbumDetailIntent, AlbumDetailEffect>(
@@ -72,6 +73,7 @@ class AlbumDetailViewModel internal constructor(
         dispatchers: DispatcherProvider,
         placeKey: String = "",
         searchQuery: String = "",
+        memoryIds: List<Long> = emptyList(),
         groupingUseCase: TimelineGroupingUseCase = TimelineGroupingUseCase(),
     ) : this(
         target = target,
@@ -83,6 +85,7 @@ class AlbumDetailViewModel internal constructor(
         dispatchers = dispatchers,
         placeKey = placeKey,
         searchQuery = searchQuery,
+        memoryIds = memoryIds,
         groupingUseCase = groupingUseCase,
         writeGateway = DefaultSystemMediaWriteGateway,
     )
@@ -281,6 +284,14 @@ class AlbumDetailViewModel internal constructor(
                 } else {
                     SearchMediaMatcher.filter(items, parsed)
                         .sortedByDescending { it.effectiveDateMillis }
+                }
+            }
+            CollectionTarget.MEMORY_IDS -> mediaRepository.observeActiveMedia().map { items ->
+                if (memoryIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    val byId = items.associateBy { it.id }
+                    memoryIds.mapNotNull { byId[it] }
                 }
             }
         }

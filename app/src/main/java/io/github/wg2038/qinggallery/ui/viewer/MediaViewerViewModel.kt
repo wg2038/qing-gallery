@@ -15,6 +15,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
+import io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -47,11 +48,24 @@ internal fun resolveViewerScopeFlow(
     sourceScope: String,
     mediaRepository: MediaRepository,
     hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet()),
+    memoryScopeRegistry: MemoryScopeRegistry? = null,
 ): Flow<List<MediaItem>> {
     fun Flow<List<MediaItem>>.excludingHiddenBuckets(): Flow<List<MediaItem>> =
         combine(this, hiddenBucketIds.distinctUntilChanged()) { items, hiddenIds ->
             if (hiddenIds.isEmpty()) items else items.filter { it.bucketId !in hiddenIds }
         }
+
+    fun scopeByIds(ids: List<Long>): Flow<List<MediaItem>> {
+        if (ids.isEmpty()) return flowOf(emptyList())
+        val idSet = ids.toHashSet()
+        return mediaRepository.observeActiveMedia().map { items ->
+            val byId = HashMap<Long, MediaItem>(idSet.size)
+            for (item in items) {
+                if (!item.isTrashed && item.id in idSet) byId[item.id] = item
+            }
+            ids.mapNotNull { byId[it] }
+        }.excludingHiddenBuckets()
+    }
 
     return when {
         sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
@@ -62,6 +76,16 @@ internal fun resolveViewerScopeFlow(
         sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia().excludingHiddenBuckets()
         sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia().excludingHiddenBuckets()
         sourceScope == "QUICK_DOWNLOADS" -> mediaRepository.observeDownloadsMedia().excludingHiddenBuckets()
+        sourceScope.startsWith("ids_") -> {
+            val ids = sourceScope.removePrefix("ids_")
+                .split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+            scopeByIds(ids)
+        }
+        sourceScope.startsWith("scope_") -> {
+            val key = sourceScope.removePrefix("scope_")
+            scopeByIds(memoryScopeRegistry?.get(key).orEmpty())
+        }
         sourceScope.startsWith("place_") -> {
             val placeKey = sourceScope.removePrefix("place_")
             mediaRepository.observeGeotaggedMedia().map { items ->
@@ -93,6 +117,7 @@ class MediaViewerViewModel(
     private val exifResolver: LocalExifResolver,
     private val motionPhotoExtractor: MotionPhotoExtractor,
     private val dispatchers: DispatcherProvider,
+    private val memoryScopeRegistry: MemoryScopeRegistry? = null,
 ) : MviViewModel<MediaViewerUiState, MediaViewerIntent, MediaViewerEffect>(
     initialState = MediaViewerUiState(
         initialMediaId = initialMediaId,
@@ -138,6 +163,7 @@ class MediaViewerViewModel(
                 sourceScope = sourceScope,
                 mediaRepository = mediaRepository,
                 hiddenBucketIds = preferencesRepository.hiddenBucketIds,
+                memoryScopeRegistry = memoryScopeRegistry,
             )
             flow.collect { items ->
                 if (items.isEmpty()) {

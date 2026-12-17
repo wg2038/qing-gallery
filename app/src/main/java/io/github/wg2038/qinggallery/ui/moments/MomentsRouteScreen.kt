@@ -16,18 +16,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
+import io.github.wg2038.qinggallery.domain.usecase.MemoryStory
+import io.github.wg2038.qinggallery.domain.usecase.YearCapsule
 import io.github.wg2038.qinggallery.ui.shell.QingMainTopBar
 
 @Composable
 fun MomentsRouteScreen(
     viewModel: MomentsViewModel,
-    onOpenMediaViewer: (Long) -> Unit,
-    onOpenPlace: (CityPlaceGroup) -> Unit,
-    onOpenPlacesMap: () -> Unit,
+    onOpenStory: (MemoryStory) -> Unit,
+    onOpenYearCapsule: (YearCapsule) -> Unit,
+    onOpenRediscoverMedia: (Long, List<Long>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(viewModel) { viewModel.activate() }
+    LaunchedEffect(viewModel) {
+        viewModel.activate()
+        viewModel.onPageEntered()
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Column(
         modifier = modifier
@@ -54,9 +58,9 @@ fun MomentsRouteScreen(
         ) {
             MomentsScreen(
                 state = state,
-                onOpenMediaViewer = onOpenMediaViewer,
-                onOpenPlace = onOpenPlace,
-                onOpenPlacesMap = onOpenPlacesMap,
+                onOpenStory = onOpenStory,
+                onOpenYearCapsule = onOpenYearCapsule,
+                onOpenRediscoverMedia = onOpenRediscoverMedia,
                 onScreenResumed = viewModel::onScreenResumed,
                 modifier = Modifier
                     .widthIn(max = 600.dp)

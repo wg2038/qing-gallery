@@ -48,9 +48,11 @@ import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
 import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.crash.CrashRecoveryActivity
+import io.github.wg2038.qinggallery.ui.moments.MomentsRediscoverSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -100,6 +102,12 @@ class QingAppContainer internal constructor(
     }
     val scrollThrottleController: ScrollThrottleController by lazy {
         ScrollThrottleController()
+    }
+    val memoryScopeRegistry: MemoryScopeRegistry by lazy {
+        MemoryScopeRegistry()
+    }
+    val momentsRediscoverSession: MomentsRediscoverSession by lazy {
+        MomentsRediscoverSession()
     }
     val thumbnailDiskStore: ThumbnailDiskStore by lazy {
         ThumbnailDiskStore(appContext.filesDir.resolve("qing_thumbnails"))

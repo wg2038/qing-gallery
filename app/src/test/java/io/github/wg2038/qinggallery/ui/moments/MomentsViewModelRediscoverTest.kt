@@ -1,0 +1,200 @@
+package io.github.wg2038.qinggallery.ui.moments
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
+import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
+import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
+import io.github.wg2038.qinggallery.domain.model.GridDensityMode
+import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaScanState
+import io.github.wg2038.qinggallery.domain.model.MediaType
+import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
+import io.github.wg2038.qinggallery.domain.repository.MediaRepository
+import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MomentsViewModelRediscoverTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    private class FakeMediaRepo(initial: List<MediaItem>) : MediaRepository {
+        val itemsFlow = MutableStateFlow(initial)
+        override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
+        override fun observeTimelineMedia(): Flow<List<MediaItem>> = itemsFlow
+        override fun observeAllIndexedMedia(): Flow<List<MediaItem>> = itemsFlow
+        override fun observeActiveMedia(): Flow<List<MediaItem>> = itemsFlow
+        override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = flowOf(emptyList())
+        override suspend fun syncWithMediaStore(forceFullScan: Boolean) {}
+        override suspend fun applyFavoriteState(ids: List<Long>, isFavorite: Boolean) {}
+        override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {}
+        override suspend fun removeDeletedIds(ids: List<Long>) {}
+        override suspend fun updateLocationMetadata(
+            id: Long,
+            latitude: Double?,
+            longitude: Double?,
+            locationLabel: String?,
+        ) {}
+        override suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaItem> = emptyList()
+        override suspend fun updateLocationScanResult(
+            id: Long,
+            latitude: Double?,
+            longitude: Double?,
+            locationLabel: String?,
+            geocodeStatus: Int,
+        ) {}
+        override suspend fun resetMissingLocationFlags() {}
+        override suspend fun markLocationLabelsStale() {}
+        override suspend fun getTrashedMedia(): List<MediaItem> = emptyList()
+        override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = emptyList()
+    }
+
+    private class FakePrefsRepo : PreferencesRepository {
+        override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
+        override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
+        override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
+        override val albumGridColumns: Flow<AlbumGridColumns> = flowOf(AlbumGridColumns.TWO)
+        override val hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet())
+        override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
+        override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
+        override val videoAutoPlay: Flow<Boolean> = flowOf(true)
+        override val trashRetentionDays: Flow<Int> = flowOf(30)
+        override val stripExifOnShare: Flow<Boolean> = flowOf(false)
+        override suspend fun setThemeConfig(config: QingThemeConfig) {}
+        override suspend fun setGridDensityMode(mode: GridDensityMode) {}
+        override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
+        override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {}
+        override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {}
+        override suspend fun setVideoDefaultMuted(muted: Boolean) {}
+        override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
+        override suspend fun setTrashRetentionDays(days: Int) {}
+        override suspend fun setStripExifOnShare(strip: Boolean) {}
+    }
+
+    private fun testDispatchers() = object : DispatcherProvider {
+        override val main: CoroutineDispatcher = testDispatcher
+        override val io: CoroutineDispatcher = testDispatcher
+        override val default: CoroutineDispatcher = testDispatcher
+    }
+
+    private fun media(id: Long): MediaItem {
+        val date = LocalDate.of(2026, 1, 1).plusDays(id)
+        val millis = date.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        return MediaItem(
+            id = id,
+            contentUri = "content://media/$id",
+            displayName = "IMG_$id.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = millis,
+            dateAddedSeconds = millis / 1000L,
+            dateModifiedSeconds = millis / 1000L,
+            sizeBytes = 1_000L,
+            width = 4000,
+            height = 3000,
+            durationMillis = 0L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+        )
+    }
+
+    private fun viewModel(
+        app: Application,
+        repo: FakeMediaRepo,
+        session: MomentsRediscoverSession,
+    ) = MomentsViewModel(
+        appContext = app,
+        mediaRepository = repo,
+        preferencesRepository = FakePrefsRepo(),
+        dispatchers = testDispatchers(),
+        fallbackCityLabelRes = R.string.map_unknown_city,
+        rediscoverSession = session,
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `reopening the page with a new view model advances to a new batch while the same instance stays stable`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = FakeMediaRepo((1L..18L).map(::media))
+        val session = MomentsRediscoverSession()
+
+        val firstVm = viewModel(app, repo, session)
+        firstVm.activate()
+        advanceUntilIdle()
+
+        val firstBatch = firstVm.uiState.value.rediscover.map { it.id }.toSet()
+        assertEquals(6, firstBatch.size)
+
+        // Same ViewModel: onPageEntered / same-day resume and viewer return must not jump.
+        firstVm.onPageEntered()
+        firstVm.onScreenResumed()
+        advanceUntilIdle()
+        assertEquals(firstBatch, firstVm.uiState.value.rediscover.map { it.id }.toSet())
+
+        // Reopening creates a fresh ViewModel sharing the container session.
+        val secondVm = viewModel(app, repo, session)
+        secondVm.activate()
+        advanceUntilIdle()
+
+        val secondBatch = secondVm.uiState.value.rediscover.map { it.id }.toSet()
+        assertEquals(6, secondBatch.size)
+        assertTrue("consecutive page visits must not repeat photos", firstBatch.intersect(secondBatch).isEmpty())
+    }
+
+    @Test
+    fun `hidden or deleted items are filtered from the fixed batch without advancing the session`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..18L).map(::media)
+        val repo = FakeMediaRepo(items)
+        val session = MomentsRediscoverSession()
+
+        val vm = viewModel(app, repo, session)
+        vm.activate()
+        advanceUntilIdle()
+
+        val batch = vm.uiState.value.rediscover.map { it.id }
+        val removedId = batch.first()
+        repo.itemsFlow.value = items.filterNot { it.id == removedId }
+        advanceUntilIdle()
+
+        val filtered = vm.uiState.value.rediscover.map { it.id }
+        assertEquals(batch.drop(1), filtered)
+    }
+}

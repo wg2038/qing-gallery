@@ -5,25 +5,15 @@ import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.domain.model.MediaItem
-import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
-
-enum class MomentsHeroKind {
-    ON_THIS_DAY,
-    RECENT,
-}
-
-@Immutable
-data class MomentsHero(
-    val kind: MomentsHeroKind,
-    val cover: MediaItem,
-)
+import io.github.wg2038.qinggallery.domain.usecase.MemoryStory
+import io.github.wg2038.qinggallery.domain.usecase.YearCapsule
 
 @Immutable
 data class MomentsUiState(
     val isLoading: Boolean = true,
-    val hero: MomentsHero? = null,
+    val stories: List<MemoryStory> = emptyList(),
     val rediscover: List<MediaItem> = emptyList(),
-    val places: List<CityPlaceGroup> = emptyList(),
+    val yearCapsules: List<YearCapsule> = emptyList(),
 ) : UiState
 
 sealed interface MomentsIntent : UiIntent

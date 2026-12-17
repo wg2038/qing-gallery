@@ -25,8 +25,10 @@ object QingRoute {
     const val DETAIL_ARG_BUCKET = "bucketId"
     const val DETAIL_ARG_TITLE = "title"
     const val DETAIL_ARG_PLACE_KEY = "placeKey"
+    const val DETAIL_ARG_SCOPE_KEY = "scopeKey"
+    const val DETAIL_ARG_IDS = "ids"
     const val DETAIL_PATTERN =
-        "collection/{$DETAIL_ARG_TARGET}/{$DETAIL_ARG_BUCKET}?title={$DETAIL_ARG_TITLE}&placeKey={$DETAIL_ARG_PLACE_KEY}"
+        "collection/{$DETAIL_ARG_TARGET}/{$DETAIL_ARG_BUCKET}?title={$DETAIL_ARG_TITLE}&placeKey={$DETAIL_ARG_PLACE_KEY}&scopeKey={$DETAIL_ARG_SCOPE_KEY}&ids={$DETAIL_ARG_IDS}"
 
     fun searchQuery(query: String, title: String): String =
         "search_query?query=${Uri.encode(query)}&title=${Uri.encode(title)}"
@@ -36,10 +38,18 @@ object QingRoute {
         bucketId: Long,
         title: String,
         placeKey: String? = null,
+        scopeKey: String? = null,
+        memoryIds: List<Long> = emptyList(),
     ): String = buildString {
         append("collection/${target.name}/$bucketId?title=${Uri.encode(title)}")
         if (!placeKey.isNullOrBlank()) {
             append("&placeKey=${Uri.encode(placeKey)}")
+        }
+        if (!scopeKey.isNullOrBlank()) {
+            append("&scopeKey=${Uri.encode(scopeKey)}")
+        }
+        if (memoryIds.isNotEmpty()) {
+            append("&ids=${Uri.encode(memoryIds.joinToString(","))}")
         }
     }
 }

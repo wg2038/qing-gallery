@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.Resources
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.compose.ui.platform.LocalLocale
 import androidx.navigation.compose.composable
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
@@ -21,9 +22,10 @@ import io.github.wg2038.qinggallery.ui.map.PlacesMapScreen
 import io.github.wg2038.qinggallery.ui.map.PlacesMapViewModel
 import io.github.wg2038.qinggallery.ui.moments.MomentsRouteScreen
 import io.github.wg2038.qinggallery.ui.moments.MomentsViewModel
+import io.github.wg2038.qinggallery.ui.moments.memoryStoryTitle
+import io.github.wg2038.qinggallery.ui.moments.yearCapsuleTitle
 import io.github.wg2038.qinggallery.ui.settings.SettingsScreen
 import io.github.wg2038.qinggallery.ui.settings.SettingsViewModel
-import java.util.Locale
 
 internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     navController: NavHostController,
@@ -40,25 +42,40 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 preferencesRepository = appContainer.preferencesRepository,
                 dispatchers = appContainer.dispatchers,
                 fallbackCityLabelRes = R.string.map_unknown_city,
+                rediscoverSession = appContainer.momentsRediscoverSession,
+            )
+        }
+        val locale = LocalLocale.current.platformLocale
+        fun openMemoryCollection(ids: List<Long>, title: String) {
+            if (ids.isEmpty()) return
+            val scopeKey = appContainer.memoryScopeRegistry.register(ids)
+            navController.navigate(
+                QingRoute.collectionDetail(
+                    target = CollectionTarget.MEMORY_IDS,
+                    bucketId = -1L,
+                    title = title,
+                    scopeKey = scopeKey,
+                ),
             )
         }
         QingPredictiveBackRouteContainer {
             MomentsRouteScreen(
                 viewModel = momentsViewModel,
-                onOpenMediaViewer = { mediaId ->
-                    onOpenMediaViewer(mediaId, "timeline")
-                },
-                onOpenPlace = { group ->
-                    navController.navigate(
-                        QingRoute.collectionDetail(
-                            target = CollectionTarget.PLACE,
-                            bucketId = -1L,
-                            title = group.cityName,
-                            placeKey = group.id,
-                        ),
+                onOpenStory = { story ->
+                    openMemoryCollection(
+                        ids = story.items.map { it.id },
+                        title = memoryStoryTitle(resources, locale, story),
                     )
                 },
-                onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
+                onOpenYearCapsule = { capsule ->
+                    openMemoryCollection(
+                        ids = capsule.items.map { it.id },
+                        title = yearCapsuleTitle(resources, capsule.year),
+                    )
+                },
+                onOpenRediscoverMedia = { mediaId, ids ->
+                    onOpenMediaViewer(mediaId, "ids_${ids.joinToString(",")}")
+                },
             )
         }
     }
