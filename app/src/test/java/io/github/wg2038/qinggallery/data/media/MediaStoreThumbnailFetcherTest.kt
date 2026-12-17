@@ -4,10 +4,17 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.CancellationSignal
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -158,4 +165,80 @@ class MediaStoreThumbnailFetcherTest {
         assertEquals(240 to 180, resolveScaledThumbnailDecodeSize(240, 180, 280))
         assertEquals(1 to 1, resolveScaledThumbnailDecodeSize(0, 0, 280))
     }
+    @Test
+    fun `in-flight registry keeps a promoted visible waiter alive when background releases`() {
+        val registry = MediaStoreThumbnailFetcher.InFlightRequestRegistry()
+        val key = "content://media/race:1:440"
+
+        val background = registry.acquire(key, ThumbnailRequestPriority.BACKGROUND)
+        assertTrue(background.created)
+        val visible = registry.acquire(key, ThumbnailRequestPriority.VISIBLE)
+        assertFalse(visible.created)
+        assertSame(background.entry, visible.entry)
+        assertEquals(ThumbnailRequestPriority.VISIBLE, visible.entry.currentPriority())
+        assertEquals(2, visible.entry.waiters.get())
+
+        assertFalse(registry.release(key, background.entry))
+        assertEquals(1, registry.size())
+        assertEquals(1, visible.entry.waiters.get())
+
+        assertTrue(registry.release(key, visible.entry))
+        assertEquals(0, registry.size())
+    }
+
+    @Test
+    fun `concurrent same-key acquisition never returns a cancelled entry to visible requests`() {
+        val registry = MediaStoreThumbnailFetcher.InFlightRequestRegistry()
+        val key = "content://media/race:2:440"
+        val pool = Executors.newFixedThreadPool(8)
+        val start = CountDownLatch(1)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val cancelledEntries = ConcurrentHashMap.newKeySet<MediaStoreThumbnailFetcher.InFlightRequest>()
+        val tasks = ArrayList<Future<*>>()
+        try {
+            repeat(4) {
+                tasks += pool.submit {
+                    try {
+                        start.await()
+                        repeat(200) {
+                            val acquisition = registry.acquire(key, ThumbnailRequestPriority.BACKGROUND)
+                            if (registry.release(key, acquisition.entry)) {
+                                cancelledEntries += acquisition.entry
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        failures += t
+                    }
+                }
+                tasks += pool.submit {
+                    try {
+                        start.await()
+                        repeat(200) {
+                            val acquisition = registry.acquire(key, ThumbnailRequestPriority.VISIBLE)
+                            if (acquisition.entry in cancelledEntries) {
+                                error("visible request joined a cancelled in-flight entry")
+                            }
+                            assertEquals(
+                                ThumbnailRequestPriority.VISIBLE,
+                                acquisition.entry.currentPriority(),
+                            )
+                            Thread.yield()
+                            if (registry.release(key, acquisition.entry)) {
+                                cancelledEntries += acquisition.entry
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        failures += t
+                    }
+                }
+            }
+            start.countDown()
+            tasks.forEach { task -> task.get(20, TimeUnit.SECONDS) }
+            assertTrue("race failures: $failures", failures.isEmpty())
+            assertEquals(0, registry.size())
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
 }

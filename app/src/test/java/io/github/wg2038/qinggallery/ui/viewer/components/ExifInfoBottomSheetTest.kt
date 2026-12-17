@@ -68,4 +68,9 @@ class ExifInfoBottomSheetTest {
             0f,
         )
     }
+    @Test
+    fun `gesture exit spring converges with an explicit pixel threshold`() {
+        assertEquals(1.5f, EXIF_GESTURE_EXIT_VISIBILITY_THRESHOLD, 0f)
+    }
+
 }

@@ -78,11 +78,12 @@ class MomentsViewModelRediscoverTest {
     }
 
     private class FakePrefsRepo : PreferencesRepository {
+        val hiddenFlow = MutableStateFlow<Set<Long>>(emptySet())
         override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
         override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
         override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
         override val albumGridColumns: Flow<AlbumGridColumns> = flowOf(AlbumGridColumns.TWO)
-        override val hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet())
+        override val hiddenBucketIds: Flow<Set<Long>> = hiddenFlow
         override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
         override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
         override val videoAutoPlay: Flow<Boolean> = flowOf(true)
@@ -133,10 +134,11 @@ class MomentsViewModelRediscoverTest {
         app: Application,
         repo: FakeMediaRepo,
         session: MomentsRediscoverSession,
+        prefs: FakePrefsRepo = FakePrefsRepo(),
     ) = MomentsViewModel(
         appContext = app,
         mediaRepository = repo,
-        preferencesRepository = FakePrefsRepo(),
+        preferencesRepository = prefs,
         dispatchers = testDispatchers(),
         fallbackCityLabelRes = R.string.map_unknown_city,
         rediscoverSession = session,
@@ -182,7 +184,7 @@ class MomentsViewModelRediscoverTest {
     }
 
     @Test
-    fun `hidden or deleted items are filtered from the fixed batch without advancing the session`() = runTest {
+    fun `deleted item in the batch is replaced to keep six rediscover items`() = runTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val items = (1L..18L).map(::media)
         val repo = FakeMediaRepo(items)
@@ -197,8 +199,65 @@ class MomentsViewModelRediscoverTest {
         repo.itemsFlow.value = items.filterNot { it.id == removedId }
         advanceUntilIdle()
 
-        val filtered = vm.uiState.value.rediscover.map { it.id }
-        assertEquals(batch.drop(1), filtered)
+        val updated = vm.uiState.value.rediscover.map { it.id }
+        assertEquals(6, updated.size)
+        assertEquals(6, updated.toSet().size)
+        assertFalse(removedId in updated)
+        assertTrue(batch.drop(1).all { it in updated.toSet() })
+    }
+
+    @Test
+    fun `hidden bucket item in the batch is replaced to keep six rediscover items`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..18L).map { id -> media(id).copy(bucketId = id) }
+        val repo = FakeMediaRepo(items)
+        val prefs = FakePrefsRepo()
+        val session = MomentsRediscoverSession()
+
+        val vm = viewModel(app, repo, session, prefs)
+        vm.activate()
+        advanceUntilIdle()
+
+        val batch = vm.uiState.value.rediscover
+        val hiddenBucket = batch.first().bucketId
+        prefs.hiddenFlow.value = setOf(hiddenBucket)
+        advanceUntilIdle()
+
+        val updated = vm.uiState.value.rediscover
+        assertEquals(6, updated.size)
+        assertEquals(6, updated.map { it.id }.toSet().size)
+        assertTrue(updated.none { it.bucketId == hiddenBucket })
+        val remainingExisting = batch.drop(1).map { it.id }.toSet()
+        assertTrue(updated.map { it.id }.toSet().containsAll(remainingExisting))
+    }
+
+    @Test
+    fun `exhausted deck falls back to background rebuild instead of constructor shuffle`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = FakeMediaRepo((1L..12L).map(::media))
+        val session = MomentsRediscoverSession()
+
+        val firstVm = viewModel(app, repo, session)
+        firstVm.activate()
+        runCurrent()
+        val firstBatch = firstVm.uiState.value.rediscover.map { it.id }.toSet()
+        assertEquals(6, firstBatch.size)
+
+        val secondVm = viewModel(app, repo, session)
+        assertFalse(secondVm.uiState.value.isLoading)
+        val secondBatch = secondVm.uiState.value.rediscover.map { it.id }.toSet()
+        assertEquals(6, secondBatch.size)
+        assertTrue(firstBatch.intersect(secondBatch).isEmpty())
+        secondVm.activate()
+        runCurrent()
+
+        val thirdVm = viewModel(app, repo, session)
+        assertTrue(thirdVm.uiState.value.isLoading)
+        thirdVm.activate()
+        advanceUntilIdle()
+        val thirdBatch = thirdVm.uiState.value.rediscover.map { it.id }.toSet()
+        assertEquals(6, thirdBatch.size)
+        assertTrue(secondBatch.intersect(thirdBatch).isEmpty())
     }
     @Test
     fun `first frame emits immediately without waiting for geocode debounce`() = runTest {

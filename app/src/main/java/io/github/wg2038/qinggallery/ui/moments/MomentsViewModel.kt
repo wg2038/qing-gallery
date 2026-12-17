@@ -30,6 +30,7 @@ internal data class MomentsCachedCuration(
     val stories: List<MemoryStory>,
     val yearCapsules: List<YearCapsule>,
     val candidatePool: List<MediaItem>,
+    val candidateById: Map<Long, MediaItem>,
 )
 
 /**
@@ -48,6 +49,7 @@ class MomentsRediscoverSession(
     private var lastShownIds: Set<Long> = emptySet()
     private var seedCounter: Int = 0
     private var deckCandidateIds: List<Long> = emptyList()
+    private var deckCandidatePool: List<MediaItem>? = null
     private var deckDay: LocalDate? = null
     private var cachedCuration: MomentsCachedCuration? = null
 
@@ -61,17 +63,30 @@ class MomentsRediscoverSession(
         }
     }
 
+    /**
+     * Advances the persistent deck by one batch without ever rebuilding the full shuffle. Returns
+     * null when the cached pool/day no longer matches or the current round is exhausted so the
+     * caller can perform the rebuild on a background dispatcher.
+     */
+    internal fun tryTakeCachedBatch(today: LocalDate): List<Long>? = synchronized(lock) {
+        val cached = cachedCuration ?: return null
+        if (cached.today != today || cached.candidatePool.isEmpty() || batchSize <= 0) return null
+        if (deckCandidatePool !== cached.candidatePool) return null
+        if (deckDay != today || deck.isEmpty() || cursor >= deck.size) return null
+
+        val nextCursor = (cursor + batchSize).coerceAtMost(deck.size)
+        val batch = deck.subList(cursor, nextCursor).toList()
+        cursor = nextCursor
+        lastShownIds = batch.toSet()
+        batch
+    }
+
     fun nextBatch(
         candidates: List<MediaItem>,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<Long> = synchronized(lock) {
-        val cachedPool = cachedCuration?.candidatePool
-        val pool = if (cachedPool === candidates) {
-            candidates
-        } else {
-            curationUseCase.filterMemoryCandidates(candidates)
-        }
+        val pool = resolvePoolLocked(candidates)
         if (pool.isEmpty() || batchSize <= 0) return emptyList()
 
         val candidateIds = pool.map { it.id }
@@ -80,17 +95,15 @@ class MomentsRediscoverSession(
             deckDay != today ||
             cursor >= deck.size
         if (needsRebuild) {
-            if (deck.isNotEmpty()) seedCounter += 1
-            deck = curationUseCase.buildRediscoverDeck(
-                candidates = pool,
-                seed = curationUseCase.rediscoverSeedFor(today, seedCounter, pool.size),
-                limit = batchSize,
+            rebuildDeckLocked(
+                pool = pool,
+                candidateIds = candidateIds,
+                today = today,
                 zone = zone,
                 firstBatchExcludeIds = lastShownIds,
-            ).map { it.id }
-            deckCandidateIds = candidateIds
-            deckDay = today
-            cursor = 0
+            )
+        } else {
+            deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
         }
 
         val nextCursor = (cursor + batchSize).coerceAtMost(deck.size)
@@ -100,8 +113,116 @@ class MomentsRediscoverSession(
         batch
     }
 
+    /**
+     * Keeps the still-valid items of the current batch and fills any missing slots from the
+     * persistent deck, never returning duplicate ids. Missing slots are drawn from a freshly
+     * rebuilt round only when the current deck can no longer supply them.
+     */
+    internal fun refillBatch(
+        candidates: List<MediaItem>,
+        today: LocalDate,
+        existingIds: List<Long>,
+        targetSize: Int = batchSize,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<Long> = synchronized(lock) {
+        if (targetSize <= 0) return emptyList()
+        val pool = resolvePoolLocked(candidates)
+        if (pool.isEmpty() || batchSize <= 0) return emptyList()
+
+        val candidateIds = pool.map { it.id }
+        val validIds = candidateIds.toHashSet()
+        val result = ArrayList<Long>(targetSize)
+        val resultIds = HashSet<Long>(targetSize.coerceAtLeast(16))
+        for (id in existingIds) {
+            if (id in validIds && resultIds.add(id)) {
+                result += id
+                if (result.size == targetSize) break
+            }
+        }
+        if (result.size < targetSize && result.size < validIds.size) {
+            val needsRebuild = deck.isEmpty() ||
+                candidateIds != deckCandidateIds ||
+                deckDay != today ||
+                cursor >= deck.size
+            if (needsRebuild) {
+                rebuildDeckLocked(
+                    pool = pool,
+                    candidateIds = candidateIds,
+                    today = today,
+                    zone = zone,
+                    firstBatchExcludeIds = if (result.isNotEmpty()) resultIds else lastShownIds,
+                )
+            } else {
+                deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
+            }
+
+            var rebuilds = 0
+            while (result.size < targetSize && result.size < validIds.size) {
+                if (cursor >= deck.size) {
+                    if (rebuilds >= MAX_REFILL_REBUILDS) break
+                    rebuilds += 1
+                    rebuildDeckLocked(
+                        pool = pool,
+                        candidateIds = candidateIds,
+                        today = today,
+                        zone = zone,
+                        firstBatchExcludeIds = resultIds,
+                    )
+                }
+                while (cursor < deck.size && result.size < targetSize && result.size < validIds.size) {
+                    val id = deck[cursor++]
+                    if (id in validIds && resultIds.add(id)) {
+                        result += id
+                    }
+                }
+            }
+        }
+        if (result.isNotEmpty()) {
+            lastShownIds = result.toSet()
+            if (cursor < deck.size && resultIds.isNotEmpty()) {
+                val remaining = deck.subList(cursor, deck.size)
+                val filtered = remaining.filterNot { it in resultIds }
+                if (filtered.size != remaining.size) {
+                    deck = deck.subList(0, cursor) + filtered
+                }
+            }
+        }
+        result
+    }
+
+    private fun resolvePoolLocked(candidates: List<MediaItem>): List<MediaItem> {
+        val cachedPool = cachedCuration?.candidatePool
+        return if (cachedPool === candidates) {
+            candidates
+        } else {
+            curationUseCase.filterMemoryCandidates(candidates)
+        }
+    }
+
+    private fun rebuildDeckLocked(
+        pool: List<MediaItem>,
+        candidateIds: List<Long>,
+        today: LocalDate,
+        zone: ZoneId,
+        firstBatchExcludeIds: Set<Long>,
+    ) {
+        if (deck.isNotEmpty()) seedCounter += 1
+        deck = curationUseCase.buildRediscoverDeck(
+            candidates = pool,
+            seed = curationUseCase.rediscoverSeedFor(today, seedCounter, pool.size),
+            limit = batchSize,
+            zone = zone,
+            firstBatchExcludeIds = firstBatchExcludeIds,
+        ).map { it.id }
+        deckCandidateIds = candidateIds
+        deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
+        deckDay = today
+        cursor = 0
+    }
+
     private companion object {
         const val DEFAULT_BATCH_SIZE = 6
+        const val MAX_REFILL_REBUILDS = 2
     }
 }
 
@@ -180,6 +301,7 @@ class MomentsViewModel(
                 )
                 lastCurationFingerprint = library.fingerprint
                 lastCurationToday = today
+                val candidateById = curation.candidatePool.associateBy { it.id }
                 rediscoverSession.cacheCuration(
                     MomentsCachedCuration(
                         fingerprint = library.fingerprint,
@@ -187,12 +309,30 @@ class MomentsViewModel(
                         stories = curation.stories,
                         yearCapsules = curation.yearCapsules,
                         candidatePool = curation.candidatePool,
+                        candidateById = candidateById,
                     ),
                 )
-                if (currentBatchIds == null && curation.candidatePool.isNotEmpty()) {
-                    currentBatchIds = rediscoverSession.nextBatch(curation.candidatePool, today)
+                val existingBatch = currentBatchIds
+                if (existingBatch == null) {
+                    if (curation.candidatePool.isNotEmpty()) {
+                        currentBatchIds = rediscoverSession.nextBatch(curation.candidatePool, today)
+                    }
+                } else {
+                    val validExisting = existingBatch.filter { it in candidateById }
+                    currentBatchIds = if (
+                        validExisting.size < REDISCOVER_BATCH_SIZE &&
+                        curation.candidatePool.isNotEmpty()
+                    ) {
+                        rediscoverSession.refillBatch(
+                            candidates = curation.candidatePool,
+                            today = today,
+                            existingIds = validExisting,
+                            targetSize = REDISCOVER_BATCH_SIZE,
+                        )
+                    } else {
+                        validExisting
+                    }
                 }
-                val candidateById = curation.candidatePool.associateBy { it.id }
                 MomentsUiState(
                     isLoading = false,
                     stories = curation.stories,
@@ -259,6 +399,7 @@ class MomentsViewModel(
 
     private companion object {
         const val GEOCODE_SETTLE_MS = 160L
+        const val REDISCOVER_BATCH_SIZE = 6
         const val FNV_OFFSET_BASIS = -3750763034362895579L
         const val FNV_PRIME = 1099511628211L
     }
@@ -269,12 +410,11 @@ private fun currentLocalDate(): LocalDate = LocalDate.now(ZoneId.systemDefault()
 private fun initialMomentsUiState(session: MomentsRediscoverSession): MomentsUiState {
     val today = currentLocalDate()
     val cached = session.cachedCurationFor(today) ?: return MomentsUiState()
-    val batchIds = session.nextBatch(cached.candidatePool, today)
-    val candidateById = cached.candidatePool.associateBy { it.id }
+    val batchIds = session.tryTakeCachedBatch(today) ?: return MomentsUiState()
     return MomentsUiState(
         isLoading = false,
         stories = cached.stories,
-        rediscover = batchIds.mapNotNull { candidateById[it] },
+        rediscover = batchIds.mapNotNull { cached.candidateById[it] },
         yearCapsules = cached.yearCapsules,
     )
 }

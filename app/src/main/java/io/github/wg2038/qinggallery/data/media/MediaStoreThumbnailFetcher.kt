@@ -177,23 +177,12 @@ class MediaStoreThumbnailFetcher(
             dim = requestedDim,
         )
 
-        var createdEntry = false
-        val entry = inFlightRequests[coalesceKey] ?: run {
-            val candidate = InFlightRequest(data.priority)
-            val existing = inFlightRequests.putIfAbsent(coalesceKey, candidate)
-            if (existing == null) {
-                createdEntry = true
-                candidate
-            } else {
-                existing
-            }
-        }
-        entry.promote(data.priority)
-        entry.waiters.incrementAndGet()
+        val acquisition = inFlightRequests.acquire(coalesceKey, data.priority)
+        val entry = acquisition.entry
         if (data.priority == ThumbnailRequestPriority.VISIBLE) {
             activeVisibleRequests.incrementAndGet()
         }
-        if (createdEntry) {
+        if (acquisition.created) {
             entry.job = sharedFetchScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     val shared = loadSharedThumbnail(
@@ -212,8 +201,6 @@ class MediaStoreThumbnailFetcher(
                     throw ce
                 } catch (_: Throwable) {
                     entry.deferred.complete(null)
-                } finally {
-                    inFlightRequests.remove(coalesceKey, entry)
                 }
             }
         }
@@ -230,10 +217,8 @@ class MediaStoreThumbnailFetcher(
             if (data.priority == ThumbnailRequestPriority.VISIBLE) {
                 activeVisibleRequests.decrementAndGet()
             }
-            if (entry.waiters.decrementAndGet() == 0) {
-                if (inFlightRequests.remove(coalesceKey, entry)) {
-                    entry.job?.cancel()
-                }
+            if (inFlightRequests.release(coalesceKey, entry)) {
+                entry.job?.cancel()
             }
         }
     }
@@ -640,12 +625,12 @@ class MediaStoreThumbnailFetcher(
         val recycleAfterWrite: Boolean,
     )
 
-    private data class SharedThumbnail(
+    internal data class SharedThumbnail(
         val bitmap: Bitmap,
         val dataSource: DataSource,
     )
 
-    private class InFlightRequest(initialPriority: ThumbnailRequestPriority) {
+    internal class InFlightRequest(initialPriority: ThumbnailRequestPriority) {
         val deferred = CompletableDeferred<SharedThumbnail?>()
         val waiters = AtomicInteger(0)
         private val priorityRank = AtomicInteger(initialPriority.rank)
@@ -662,12 +647,51 @@ class MediaStoreThumbnailFetcher(
         }
     }
 
+    internal data class InFlightAcquisition(
+        val entry: InFlightRequest,
+        val created: Boolean,
+    )
+
+    internal class InFlightRequestRegistry {
+        private val requests = ConcurrentHashMap<String, InFlightRequest>()
+
+        fun acquire(key: String, priority: ThumbnailRequestPriority): InFlightAcquisition {
+            var created = false
+            val entry = requests.compute(key) { _, existing ->
+                val target = existing ?: InFlightRequest(priority).also { created = true }
+                target.promote(priority)
+                target.waiters.incrementAndGet()
+                target
+            } ?: error("In-flight request compute returned null")
+            return InFlightAcquisition(entry = entry, created = created)
+        }
+
+        fun release(key: String, entry: InFlightRequest): Boolean {
+            var shouldCancel = false
+            requests.computeIfPresent(key) { _, current ->
+                if (current !== entry) {
+                    return@computeIfPresent current
+                }
+                val remaining = current.waiters.decrementAndGet()
+                if (remaining <= 0) {
+                    shouldCancel = true
+                    null
+                } else {
+                    current
+                }
+            }
+            return shouldCancel
+        }
+
+        internal fun size(): Int = requests.size
+    }
+
     internal companion object {
         /**
          * Coalesces concurrent requests for the same media/size so a thumbnail is only read from
          * disk or decoded once, regardless of which grid/card composition asks for it first.
          */
-        private val inFlightRequests = ConcurrentHashMap<String, InFlightRequest>()
+        private val inFlightRequests = InFlightRequestRegistry()
         private val sharedFetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private val availableProcessors: Int = Runtime.getRuntime().availableProcessors()

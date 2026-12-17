@@ -8,6 +8,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,6 +187,59 @@ class ThumbnailDiskStoreTest {
         now = writtenAt + 10L * 60L * 1000L + 1_000L
         assertNotNull(store.read("touch_key"))
         assertEquals(now, file.lastModified())
+    }
+
+    @Test
+    fun `write begins encoding without taking the write lock once initialized`() {
+        val bitmap = sampleBitmap(Color.MAGENTA)
+        val encodeStarted = CountDownLatch(1)
+        val releaseEncode = CountDownLatch(1)
+        val firstEncode = AtomicBoolean(true)
+        val store = ThumbnailDiskStore(
+            directory = newDir(),
+            maxSizeBytes = 4L * 1024L * 1024L,
+            encodeBitmap = { _, out ->
+                if (!firstEncode.getAndSet(false)) {
+                    encodeStarted.countDown()
+                    releaseEncode.await(5, TimeUnit.SECONDS)
+                }
+                out.write(fakeWebp)
+                true
+            },
+        )
+        assertTrue(store.write("seed", bitmap))
+
+        val readEntered = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val readPool = Executors.newSingleThreadExecutor()
+        val writePool = Executors.newSingleThreadExecutor()
+        val readFuture = readPool.submit<ByteArray?> {
+            store.readFile("seed") { file ->
+                readEntered.countDown()
+                releaseRead.await(5, TimeUnit.SECONDS)
+                file.readBytes()
+            }
+        }
+        try {
+            assertTrue(readEntered.await(5, TimeUnit.SECONDS))
+            val writeFuture = writePool.submit<Boolean> { store.write("second", bitmap) }
+            assertTrue(
+                "write should start encoding without waiting for the read lock",
+                encodeStarted.await(2, TimeUnit.SECONDS),
+            )
+            releaseEncode.countDown()
+            releaseRead.countDown()
+            assertTrue(writeFuture.get(5, TimeUnit.SECONDS))
+            val readBytes = readFuture.get(5, TimeUnit.SECONDS)
+            assertNotNull(readBytes)
+            assertTrue(readBytes!!.contentEquals(fakeWebp))
+        } finally {
+            releaseEncode.countDown()
+            releaseRead.countDown()
+            readPool.shutdownNow()
+            writePool.shutdownNow()
+            bitmap.recycle()
+        }
     }
 
 }

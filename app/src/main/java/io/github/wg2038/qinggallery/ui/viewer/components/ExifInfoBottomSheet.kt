@@ -116,6 +116,8 @@ import java.util.Locale
 
 private val CompactIconBadgeShape = RoundedCornerShape(10.dp)
 
+internal const val EXIF_GESTURE_EXIT_VISIBILITY_THRESHOLD = 1.5f
+
 /**
  * Compact M3E metadata bottom sheet displaying capture timestamp, filename & format badge,
  * and segmented EXIF/file/location/path cards.
@@ -247,6 +249,7 @@ fun ExifInfoBottomSheet(
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = 550f,
+                            visibilityThreshold = EXIF_GESTURE_EXIT_VISIBILITY_THRESHOLD,
                         ),
                     ) { value, _ ->
                         dragOffsetY = value.coerceAtLeast(0f)

@@ -88,7 +88,9 @@ class ThumbnailDiskStore(
         if (bitmap.isRecycled) return false
         val dir = directory
         if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) return false
-        writeLock.withLock { ensureInitializedLocked() }
+        if (knownSizeBytes.get() < 0L) {
+            writeLock.withLock { ensureInitializedLocked() }
+        }
         val tempFile = File(
             dir,
             "${thumbnailFileName(key)}.${clockMillis()}.${tempSequence.incrementAndGet()}.tmp",
