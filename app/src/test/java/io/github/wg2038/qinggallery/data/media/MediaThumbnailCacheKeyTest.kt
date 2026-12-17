@@ -8,9 +8,9 @@ import org.junit.Test
 class MediaThumbnailCacheKeyTest {
 
     @Test
-    fun `image keys carry v3 prefix to bypass stale long-edge-capped cache entries`() {
+    fun `image keys carry v4 prefix to bypass stale lossy cache entries`() {
         assertEquals(
-            "ms_thumb_v3_42_1700000000_440",
+            "ms_thumb_v4_42_1700000000_440",
             mediaThumbnailCacheKey(42L, 1_700_000_000L, 440, MediaType.IMAGE),
         )
     }
@@ -18,9 +18,17 @@ class MediaThumbnailCacheKeyTest {
     @Test
     fun `video keys are versioned first-frame keys that never collide with system thumbnails`() {
         assertEquals(
-            "ms_vthumb_f1_42_1700000000_440",
+            "ms_vthumb_f2_42_1700000000_440",
             mediaThumbnailCacheKey(42L, 1_700_000_000L, 440, MediaType.VIDEO),
         )
+    }
+
+    @Test
+    fun `disk master keys are canonical across display sizes and separate media types`() {
+        val imageKey = mediaThumbnailDiskCacheKey(42L, 1_700_000_000L, MediaType.IMAGE)
+        assertEquals("ms_thumb_master_v4_42_1700000000", imageKey)
+        assertNotEquals(imageKey, mediaThumbnailDiskCacheKey(42L, 1_700_000_000L, MediaType.VIDEO))
+        assertNotEquals(imageKey, mediaThumbnailDiskCacheKey(42L, 1_700_000_001L, MediaType.IMAGE))
     }
 
     @Test

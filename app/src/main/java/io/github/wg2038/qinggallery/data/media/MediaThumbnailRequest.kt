@@ -14,11 +14,17 @@ fun buildMediaGridThumbnailRequest(
     context: Context,
     media: MediaItem,
     targetPx: Int,
+    priority: ThumbnailRequestPriority = ThumbnailRequestPriority.VISIBLE,
 ): ImageRequest {
     val cacheKey = mediaThumbnailCacheKey(
         mediaId = media.id,
         dateModifiedSeconds = media.dateModifiedSeconds,
         targetPx = targetPx,
+        mediaType = media.mediaType,
+    )
+    val diskKey = mediaThumbnailDiskCacheKey(
+        mediaId = media.id,
+        dateModifiedSeconds = media.dateModifiedSeconds,
         mediaType = media.mediaType,
     )
     return ImageRequest.Builder(context)
@@ -31,12 +37,13 @@ fun buildMediaGridThumbnailRequest(
                 targetPx = targetPx,
                 width = media.width,
                 height = media.height,
+                priority = priority,
             ),
         )
         .size(targetPx, targetPx)
         .precision(Precision.INEXACT)
         .memoryCacheKey(cacheKey)
-        .diskCacheKey(cacheKey)
+        .diskCacheKey(diskKey)
         .crossfade(false)
         .build()
 }

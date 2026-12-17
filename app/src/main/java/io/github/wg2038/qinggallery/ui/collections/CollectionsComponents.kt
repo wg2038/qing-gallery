@@ -60,6 +60,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.ALBUM_COVER_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailDiskCacheKey
 import io.github.wg2038.qinggallery.domain.model.AlbumBucket
 import io.github.wg2038.qinggallery.domain.model.AlbumGridColumns
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -201,8 +202,13 @@ fun AlbumBucketCard(
                                     targetPx,
                                     it.mediaType,
                                 )
+                                val diskKey = mediaThumbnailDiskCacheKey(
+                                    it.mediaId,
+                                    it.dateModifiedSeconds,
+                                    it.mediaType,
+                                )
                                 memoryCacheKey(cacheKey)
-                                diskCacheKey(cacheKey)
+                                diskCacheKey(diskKey)
                             }
                         }
                         .crossfade(false)

@@ -66,6 +66,8 @@ class ScrollThrottleController {
         isFastScrubbing = isFastScrubbing,
         isFlinging = isFlinging,
     )
+
+    fun isScrolling(): Boolean = isScrollInProgress || isFastScrubbing
 }
 
 val LocalScrollThrottleController = staticCompositionLocalOf<ScrollThrottleController?> { null }

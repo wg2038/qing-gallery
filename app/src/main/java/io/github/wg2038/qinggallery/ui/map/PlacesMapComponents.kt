@@ -40,6 +40,7 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.data.media.PLACES_COVER_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailDiskCacheKey
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
 
 /**
@@ -109,7 +110,13 @@ fun CityPlacesListView(
                                 .size(PLACES_COVER_TARGET_PX, PLACES_COVER_TARGET_PX)
                                 .precision(Precision.INEXACT)
                                 .memoryCacheKey(cacheKey)
-                                .diskCacheKey(cacheKey)
+                                .diskCacheKey(
+                                    mediaThumbnailDiskCacheKey(
+                                        mediaId = coverItem.id,
+                                        dateModifiedSeconds = coverItem.dateModifiedSeconds,
+                                        mediaType = coverItem.mediaType,
+                                    ),
+                                )
                                 .crossfade(false)
                                 .build()
                         }

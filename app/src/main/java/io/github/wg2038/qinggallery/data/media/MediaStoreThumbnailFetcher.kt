@@ -15,7 +15,6 @@ import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
-import coil3.disk.DiskCache
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
@@ -24,14 +23,14 @@ import coil3.memory.MemoryCache
 import coil3.request.Options
 import coil3.size.pxOrElse
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -47,6 +46,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Request urgency used to keep visible tiles ahead of prefetch and background warm-up work. */
+enum class ThumbnailRequestPriority(val rank: Int) {
+    VISIBLE(0),
+    PREFETCH(1),
+    BACKGROUND(2),
+}
+
 /**
  * Immutable Coil model targeting hardware-accelerated system thumbnail cache lookups
  * for grid cards, isolated from full-resolution viewer loads.
@@ -59,6 +65,7 @@ data class MediaThumbnailModel(
     val targetPx: Int,
     val width: Int = 0,
     val height: Int = 0,
+    val priority: ThumbnailRequestPriority = ThumbnailRequestPriority.VISIBLE,
 )
 
 class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
@@ -70,6 +77,7 @@ const val GRID_THUMBNAIL_TARGET_PX = 440
 const val COMPACT_THUMBNAIL_TARGET_PX = 280
 const val ALBUM_COVER_TARGET_PX = GRID_THUMBNAIL_TARGET_PX
 const val PLACES_COVER_TARGET_PX = 240
+const val CANONICAL_THUMBNAIL_TARGET_PX = GRID_THUMBNAIL_TARGET_PX
 
 private val PLACEHOLDER_TARGET_PX_CANDIDATES = intArrayOf(
     GRID_THUMBNAIL_TARGET_PX,
@@ -78,10 +86,8 @@ private val PLACEHOLDER_TARGET_PX_CANDIDATES = intArrayOf(
 )
 
 /**
- * Single source of truth for thumbnail memory/disk keys across the grid,
- * album covers, and viewer placeholders. Image keys carry the `v3` version
- * marker so legacy long-edge-capped thumbnails in disk cache are bypassed after
- * switching to short-edge-aligned decoding; video keys carry `f1`.
+ * Single source of truth for thumbnail memory cache keys. Keys carry the `v4` version marker so
+ * stale decoded entries from the old per-size lossy pipeline are bypassed.
  */
 fun mediaThumbnailCacheKey(
     mediaId: Long,
@@ -90,9 +96,25 @@ fun mediaThumbnailCacheKey(
     mediaType: MediaType,
 ): String =
     if (mediaType == MediaType.VIDEO) {
-        "ms_vthumb_f1_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_vthumb_f2_${mediaId}_${dateModifiedSeconds}_$targetPx"
     } else {
-        "ms_thumb_v3_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_thumb_v4_${mediaId}_${dateModifiedSeconds}_$targetPx"
+    }
+
+/**
+ * Canonical durable-cache key for a media item: one lossless master per media/size-independent
+ * entry, shared by every display size so 440px, 280px and 240px grids never decode the source
+ * multiple times.
+ */
+fun mediaThumbnailDiskCacheKey(
+    mediaId: Long,
+    dateModifiedSeconds: Long,
+    mediaType: MediaType,
+): String =
+    if (mediaType == MediaType.VIDEO) {
+        "ms_vthumb_master_f2_${mediaId}_${dateModifiedSeconds}"
+    } else {
+        "ms_thumb_master_v4_${mediaId}_${dateModifiedSeconds}"
     }
 
 /** Resolves the sharpest cached grid/cover thumbnail key currently resident in [memoryCache]. */
@@ -114,45 +136,50 @@ fun findCachedThumbnailKey(
 
 /**
  * High-throughput Coil 3 [Fetcher] for gallery thumbnails with cancellation propagation,
- * bounded concurrency semaphores, fling-scroll throttling, and an explicitly managed disk cache
- * (decoded [coil3.fetch.ImageFetchResult]s bypass Coil's own one).
+ * priority-separated decode lanes, canonical lossless master persistence, and fling throttling.
  *
- * Images are decoded directly from the primary stream via [ImageDecoder] (falling back to
- * [android.content.ContentResolver.loadThumbnail] only for unsupported formats) so cropped/edited
- * photos never display mismatched embedded EXIF thumbnails.
+ * A cold cache miss decodes the primary image once at the canonical 440px master size (never a
+ * degraded embedded EXIF preview), persists it as lossless WebP, and returns a downscaled view for
+ * smaller tiles. Subsequent requests of any display size read that master directly from the
+ * durable store and decode only the requested output dimensions.
  */
 class MediaStoreThumbnailFetcher(
     private val context: Context,
     private val data: MediaThumbnailModel,
     private val options: Options,
     private val throttleController: ScrollThrottleController,
-    private val diskCache: DiskCache?,
+    private val diskStore: ThumbnailDiskStore?,
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? {
         val reqW = options.size.width.pxOrElse { data.targetPx }
         val reqH = options.size.height.pxOrElse { data.targetPx }
-        val dim = max(reqW, reqH).coerceIn(128, 720)
+        val requestedDim = max(reqW, reqH).coerceIn(128, 720)
+        val masterDim = max(CANONICAL_THUMBNAIL_TARGET_PX, requestedDim)
         val uri = data.contentUri.toUri()
-        // The resolved disk key is size-qualified so a 720px viewer placeholder never overwrites a
-        // 320px grid thumbnail (and vice versa).
-        val diskKey = options.diskCacheKey?.let { baseKey -> "${baseKey}_$dim" }
-        val canReadDisk = diskCache != null &&
-            !diskKey.isNullOrEmpty() &&
+        val storeKey = diskStore?.let {
+            mediaThumbnailDiskCacheKey(
+                mediaId = data.mediaId,
+                dateModifiedSeconds = data.dateModifiedSeconds,
+                mediaType = data.mediaType,
+            )
+        }
+        val canReadDisk = diskStore != null &&
+            !storeKey.isNullOrEmpty() &&
             options.diskCachePolicy.readEnabled
-        val canWriteDisk = diskCache != null &&
-            !diskKey.isNullOrEmpty() &&
+        val canWriteDisk = diskStore != null &&
+            !storeKey.isNullOrEmpty() &&
             options.diskCachePolicy.writeEnabled
         val coalesceKey = resolveThumbnailCoalesceKey(
             contentUri = data.contentUri,
             dateModifiedSeconds = data.dateModifiedSeconds,
             mediaType = data.mediaType,
-            dim = dim,
+            dim = requestedDim,
         )
 
         var createdEntry = false
         val entry = inFlightRequests[coalesceKey] ?: run {
-            val candidate = InFlightRequest()
+            val candidate = InFlightRequest(data.priority)
             val existing = inFlightRequests.putIfAbsent(coalesceKey, candidate)
             if (existing == null) {
                 createdEntry = true
@@ -161,16 +188,23 @@ class MediaStoreThumbnailFetcher(
                 existing
             }
         }
+        entry.promote(data.priority)
         entry.waiters.incrementAndGet()
+        if (data.priority == ThumbnailRequestPriority.VISIBLE) {
+            activeVisibleRequests.incrementAndGet()
+        }
         if (createdEntry) {
             entry.job = sharedFetchScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     val shared = loadSharedThumbnail(
                         uri = uri,
-                        dim = dim,
-                        diskKey = diskKey,
+                        requestedDim = requestedDim,
+                        masterDim = masterDim,
+                        diskStore = diskStore,
+                        storeKey = storeKey,
                         canReadDisk = canReadDisk,
                         canWriteDisk = canWriteDisk,
+                        entry = entry,
                     )
                     entry.deferred.complete(shared)
                 } catch (ce: CancellationException) {
@@ -187,13 +221,15 @@ class MediaStoreThumbnailFetcher(
             val shared = entry.deferred.await() ?: return null
             val bitmap = shared.bitmap
             if (bitmap.isRecycled) return null
-            // Each Coil request gets its own Image wrapper around the immutable decoded bitmap.
             return ImageFetchResult(
                 image = bitmap.asImage(),
                 isSampled = true,
                 dataSource = shared.dataSource,
             )
         } finally {
+            if (data.priority == ThumbnailRequestPriority.VISIBLE) {
+                activeVisibleRequests.decrementAndGet()
+            }
             if (entry.waiters.decrementAndGet() == 0) {
                 if (inFlightRequests.remove(coalesceKey, entry)) {
                     entry.job?.cancel()
@@ -204,15 +240,16 @@ class MediaStoreThumbnailFetcher(
 
     private suspend fun loadSharedThumbnail(
         uri: Uri,
-        dim: Int,
-        diskKey: String?,
+        requestedDim: Int,
+        masterDim: Int,
+        diskStore: ThumbnailDiskStore?,
+        storeKey: String?,
         canReadDisk: Boolean,
         canWriteDisk: Boolean,
+        entry: InFlightRequest,
     ): SharedThumbnail? {
-        // Warm disk reads must never wait behind fling throttling: only the slow decode path is
-        // debounced, so already-cached thumbnails appear immediately while scrolling.
-        if (canReadDisk) {
-            readThumbnailFromDiskCache(diskKey!!)?.let { cached ->
+        if (canReadDisk && diskStore != null && storeKey != null) {
+            readThumbnailFromDiskCache(diskStore, storeKey, requestedDim)?.let { cached ->
                 return SharedThumbnail(bitmap = cached, dataSource = DataSource.DISK)
             }
         }
@@ -221,71 +258,172 @@ class MediaStoreThumbnailFetcher(
         if (delayMs > 0L) {
             delay(delayMs)
         }
-
-        val bitmap = imageSemaphore.withPermit {
-            loadSystemThumbnailWithFallback(uri, dim)
-        } ?: return null
-
-        if (canWriteDisk) {
-            writeThumbnailToDiskCache(diskKey!!, bitmap)
+        // Background warm-up yields entirely while visible thumbnails or scrolling are active.
+        while (
+            entry.currentPriority() == ThumbnailRequestPriority.BACKGROUND &&
+            (activeVisibleRequests.get() > 0 || throttleController.isScrolling())
+        ) {
+            delay(BACKGROUND_RETRY_DELAY_MS)
         }
 
-        return SharedThumbnail(bitmap = bitmap, dataSource = DataSource.DISK)
+        val decoded = decodeWithPriority(entry) {
+            loadSystemThumbnailWithFallback(uri, masterDim)
+        } ?: return null
+
+        val scaled = if (requestedDim < masterDim) {
+            scaleBitmapForRequest(decoded, requestedDim)
+        } else {
+            null
+        }
+        val output = scaled ?: decoded
+        val masterForWrite = if (scaled != null) decoded else null
+
+        if (canWriteDisk && diskStore != null && storeKey != null) {
+            if (masterForWrite != null) {
+                enqueueThumbnailDiskWrite(
+                    key = storeKey,
+                    bitmap = masterForWrite,
+                    store = diskStore,
+                    recycleAfterWrite = true,
+                )
+            } else {
+                enqueueThumbnailDiskWrite(
+                    key = storeKey,
+                    bitmap = decoded,
+                    store = diskStore,
+                    recycleAfterWrite = false,
+                )
+            }
+        } else if (masterForWrite != null) {
+            if (!masterForWrite.isRecycled) masterForWrite.recycle()
+        }
+
+        return SharedThumbnail(bitmap = output, dataSource = DataSource.DISK)
     }
 
-    /**
-     * Reads a previously persisted thumbnail without touching MediaStore or the image decoder.
-     * The disk key already encodes the exact target size, so no resampling is required.
-     */
-    private suspend fun readThumbnailFromDiskCache(key: String): Bitmap? = withContext(Dispatchers.IO) {
-        val cache = diskCache ?: return@withContext null
-        val snapshot = try {
-            cache.openSnapshot(key)
-        } catch (_: IOException) {
-            return@withContext null
-        } catch (_: RuntimeException) {
-            return@withContext null
-        } ?: return@withContext null
-        try {
-            val file = snapshot.data.toFile()
-            if (file.length() <= 0L) return@withContext null
-            // Decode directly to a hardware buffer on device to skip the software-to-GPU upload;
-            // cached bitmaps are read-only at this point so pixel mutability is unnecessary.
-            // Fall back to BitmapFactory if hardware decoding fails (e.g., Robolectric/unsupported formats).
+    private suspend fun decodeWithPriority(
+        entry: InFlightRequest,
+        block: suspend () -> Bitmap?,
+    ): Bitmap? = when (entry.currentPriority()) {
+        ThumbnailRequestPriority.VISIBLE -> visibleDecodeSemaphore.withPermit { block() }
+        ThumbnailRequestPriority.PREFETCH -> prefetchDecodeSemaphore.withPermit { block() }
+        ThumbnailRequestPriority.BACKGROUND -> backgroundDecodeSemaphore.withPermit { block() }
+    }
+
+    private fun scaleBitmapForRequest(source: Bitmap, targetDim: Int): Bitmap? {
+        val (targetW, targetH) = resolveScaledThumbnailDecodeSize(
+            sourceWidth = source.width,
+            sourceHeight = source.height,
+            targetDim = targetDim,
+        )
+        if (targetW == source.width && targetH == source.height) return null
+        val software = if (source.config == Bitmap.Config.HARDWARE) {
             try {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
-                    decoder.allocator = ImageDecoder.ALLOCATOR_HARDWARE
-                    decoder.isMutableRequired = false
-                }
-            } catch (_: Throwable) {
-                val decodeOptions = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inScaled = false
-                }
-                BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
+                source.copy(Bitmap.Config.ARGB_8888, false)
+            } catch (_: RuntimeException) {
+                null
             }
-        } catch (_: IOException) {
-            null
+        } else {
+            source
+        } ?: return null
+        return try {
+            software.scale(targetW, targetH, filter = true)
         } catch (_: RuntimeException) {
             null
         } finally {
-            try {
-                snapshot.close()
-            } catch (_: RuntimeException) {
-                // Already closing a best-effort cache entry.
+            if (software !== source && !software.isRecycled) {
+                software.recycle()
             }
         }
     }
 
     /**
-     * Enqueues a decoded thumbnail onto a bounded IO channel so grid decode latency never waits on
-     * disk serialization, while retaining recent bursts under fast flings instead of dropping
-     * writes whenever two lanes are occupied.
+     * Decodes the durable lossless master directly to [requestedDim] so cached reads never need
+     * to allocate the full 440px master first. Falls back to BitmapFactory for unsupported
+     * decoders (e.g. Robolectric native tests).
      */
-    private fun writeThumbnailToDiskCache(key: String, bitmap: Bitmap) {
-        val cache = diskCache ?: return
-        if (bitmap.isRecycled) return
-        diskWriteChannel.trySend(DiskWriteRequest(key = key, diskCache = cache, bitmap = bitmap))
+    private suspend fun readThumbnailFromDiskCache(
+        store: ThumbnailDiskStore,
+        key: String,
+        requestedDim: Int,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val bytes = store.read(key) ?: return@withContext null
+        decodeCachedThumbnail(bytes, requestedDim)
+    }
+
+    private fun decodeCachedThumbnail(bytes: ByteArray, requestedDim: Int): Bitmap? {
+        decodeCachedBitmap(bytes, requestedDim, ImageDecoder.ALLOCATOR_HARDWARE)?.let { return it }
+        decodeCachedBitmap(bytes, requestedDim, ImageDecoder.ALLOCATOR_SOFTWARE)?.let { return it }
+        return decodeCachedWithBitmapFactory(bytes, requestedDim)
+    }
+
+    private fun decodeCachedBitmap(
+        bytes: ByteArray,
+        requestedDim: Int,
+        allocator: Int,
+    ): Bitmap? = try {
+        val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = allocator
+            decoder.isMutableRequired = false
+            decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
+            val (targetW, targetH) = resolveScaledThumbnailDecodeSize(
+                sourceWidth = info.size.width,
+                sourceHeight = info.size.height,
+                targetDim = requestedDim,
+            )
+            if (targetW != info.size.width || targetH != info.size.height) {
+                decoder.setTargetSize(targetW, targetH)
+            }
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private fun decodeCachedWithBitmapFactory(bytes: ByteArray, requestedDim: Int): Bitmap? {
+        val decodeOptions = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inScaled = false
+        }
+        val decoded = try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+        } catch (_: RuntimeException) {
+            null
+        } ?: return null
+        val (targetW, targetH) = resolveScaledThumbnailDecodeSize(
+            sourceWidth = decoded.width,
+            sourceHeight = decoded.height,
+            targetDim = requestedDim,
+        )
+        if (targetW == decoded.width && targetH == decoded.height) return decoded
+        return try {
+            val scaled = decoded.scale(targetW, targetH, filter = true)
+            if (scaled !== decoded && !decoded.isRecycled) decoded.recycle()
+            scaled
+        } catch (_: RuntimeException) {
+            if (!decoded.isRecycled) decoded.recycle()
+            null
+        }
+    }
+
+    private fun enqueueThumbnailDiskWrite(
+        key: String,
+        bitmap: Bitmap,
+        store: ThumbnailDiskStore,
+        recycleAfterWrite: Boolean,
+    ) {
+        val request = DiskWriteRequest(
+            key = key,
+            bitmap = bitmap,
+            store = store,
+            recycleAfterWrite = recycleAfterWrite,
+        )
+        val result = diskWriteChannel.trySend(request)
+        if (result.isFailure && recycleAfterWrite && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
     }
 
     private suspend fun loadSystemThumbnailWithFallback(
@@ -403,7 +541,7 @@ class MediaStoreThumbnailFetcher(
      * Decodes a grid thumbnail directly from the primary image stream via [ImageDecoder] rather
      * than EXIF IFD1 thumbnails, honoring [signal]. Prefers the hardware allocator so decode and
      * display upload stay off the CPU path, falling back to software when a format cannot decode
-     * into a hardware bitmap. Disk persistence still copies hardware bitmaps on its own worker.
+     * into a hardware bitmap.
      */
     private fun decodeImageFallback(
         uri: Uri,
@@ -468,6 +606,7 @@ class MediaStoreThumbnailFetcher(
     class Factory(
         private val context: Context,
         private val throttleController: ScrollThrottleController,
+        private val diskStore: ThumbnailDiskStore? = null,
     ) : Fetcher.Factory<MediaThumbnailModel> {
         override fun create(
             data: MediaThumbnailModel,
@@ -478,14 +617,15 @@ class MediaStoreThumbnailFetcher(
             data = data,
             options = options,
             throttleController = throttleController,
-            diskCache = imageLoader.diskCache,
+            diskStore = diskStore,
         )
     }
 
     private data class DiskWriteRequest(
         val key: String,
-        val diskCache: DiskCache,
         val bitmap: Bitmap,
+        val store: ThumbnailDiskStore,
+        val recycleAfterWrite: Boolean,
     )
 
     private data class SharedThumbnail(
@@ -493,46 +633,73 @@ class MediaStoreThumbnailFetcher(
         val dataSource: DataSource,
     )
 
-    private class InFlightRequest {
+    private class InFlightRequest(initialPriority: ThumbnailRequestPriority) {
         val deferred = CompletableDeferred<SharedThumbnail?>()
         val waiters = AtomicInteger(0)
+        private val priorityRank = AtomicInteger(initialPriority.rank)
         var job: Job? = null
+
+        fun promote(priority: ThumbnailRequestPriority) {
+            priorityRank.updateAndGet { current -> minOf(current, priority.rank) }
+        }
+
+        fun currentPriority(): ThumbnailRequestPriority = when (priorityRank.get()) {
+            ThumbnailRequestPriority.VISIBLE.rank -> ThumbnailRequestPriority.VISIBLE
+            ThumbnailRequestPriority.PREFETCH.rank -> ThumbnailRequestPriority.PREFETCH
+            else -> ThumbnailRequestPriority.BACKGROUND
+        }
     }
 
-    private companion object {
+    internal companion object {
         /**
          * Coalesces concurrent requests for the same media/size so a thumbnail is only read from
          * disk or decoded once, regardless of which grid/card composition asks for it first.
          */
-        val inFlightRequests = ConcurrentHashMap<String, InFlightRequest>()
-        val sharedFetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val inFlightRequests = ConcurrentHashMap<String, InFlightRequest>()
+        private val sharedFetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        val imageSemaphore = Semaphore(
+        private val visibleDecodeSemaphore = Semaphore(
             permits = Runtime.getRuntime().availableProcessors().coerceIn(4, 6),
         )
-        val videoFallbackSemaphore = Semaphore(permits = 2)
+        private val prefetchDecodeSemaphore = Semaphore(permits = 1)
+        private val backgroundDecodeSemaphore = Semaphore(permits = 1)
+        private val videoFallbackSemaphore = Semaphore(permits = 2)
+        private val activeVisibleRequests = AtomicInteger(0)
 
-        private const val DISK_WRITE_QUEUE_CAPACITY = 64
-        private const val DISK_WRITE_WORKERS = 3
+        private const val BACKGROUND_RETRY_DELAY_MS = 150L
+
+        internal fun hasVisibleRequests(): Boolean = activeVisibleRequests.get() > 0
+
+        private const val DISK_WRITE_QUEUE_CAPACITY = 96
+        private const val DISK_WRITE_WORKERS = 1
 
         /**
          * Thumbnails above this aspect ratio (true panoramas / long screenshots) are center-cropped
          * during [ImageDecoder] downsampling; regular 19.5:9–20:9 phone screenshots (~2.16–2.22)
          * preserve their full aspect ratio.
          */
-        const val EXTREME_ASPECT_RATIO = 2.6f
+        private const val EXTREME_ASPECT_RATIO = 2.6f
 
         /** Unstructured IO scope + bounded buffer so queued disk writes never stall callers or leak bitmaps. */
-        val diskWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val diskWriteChannel = Channel<DiskWriteRequest>(
+        private val diskWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val diskWriteChannel = Channel<DiskWriteRequest>(
             capacity = DISK_WRITE_QUEUE_CAPACITY,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            onUndeliveredElement = { request ->
+                if (request.recycleAfterWrite && !request.bitmap.isRecycled) {
+                    request.bitmap.recycle()
+                }
+            },
         )
 
         init {
             repeat(DISK_WRITE_WORKERS) {
                 diskWriteScope.launch {
                     for (request in diskWriteChannel) {
+                        // Let visible tile decodes finish before spending CPU on lossless WebP encode.
+                        while (activeVisibleRequests.get() > 0) {
+                            delay(BACKGROUND_RETRY_DELAY_MS)
+                        }
                         persistThumbnailToDiskCache(request)
                     }
                 }
@@ -542,8 +709,7 @@ class MediaStoreThumbnailFetcher(
         private fun persistThumbnailToDiskCache(request: DiskWriteRequest) {
             val sourceBitmap = request.bitmap
             if (sourceBitmap.isRecycled) return
-            // Hardware bitmaps cannot be compressed directly; copy only on the consuming worker
-            // and recycle that temporary copy so dropped queue items never leak or touch Coil's bitmap.
+            // Hardware bitmaps cannot be compressed directly; copy only on the consuming worker.
             val compressible = if (sourceBitmap.config == Bitmap.Config.HARDWARE) {
                 try {
                     sourceBitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -552,41 +718,19 @@ class MediaStoreThumbnailFetcher(
                 }
             } else {
                 sourceBitmap
-            } ?: return
-
-            var committed = false
-            var editor: DiskCache.Editor? = null
+            }
             try {
-                if (compressible.isRecycled) return
-                val (format, quality) = resolveThumbnailCompressSpec(compressible)
-                editor = try {
-                    request.diskCache.openEditor(request.key)
-                } catch (_: IOException) {
-                    null
-                } catch (_: RuntimeException) {
-                    null
-                } ?: return
-                val written = FileOutputStream(editor.data.toFile()).use { out ->
-                    compressible.compress(format, quality, out)
+                if (compressible != null && !compressible.isRecycled) {
+                    request.store.write(request.key, compressible)
                 }
-                if (written) {
-                    editor.commit()
-                    committed = true
-                }
-            } catch (_: IOException) {
-                // Fall through to abort so a partially written entry never poisons the cache.
             } catch (_: RuntimeException) {
-                // Corrupt/closed editor or recycled bitmap state; abort below.
+                // Best-effort cache persistence; never touch the visible bitmap.
             } finally {
-                if (!committed && editor != null) {
-                    try {
-                        editor.abort()
-                    } catch (_: RuntimeException) {
-                        // Editor already closed.
-                    }
-                }
-                if (compressible !== sourceBitmap && !compressible.isRecycled) {
+                if (compressible !== sourceBitmap && compressible != null && !compressible.isRecycled) {
                     compressible.recycle()
+                }
+                if (request.recycleAfterWrite && !sourceBitmap.isRecycled) {
+                    sourceBitmap.recycle()
                 }
             }
         }
@@ -600,19 +744,35 @@ internal fun resolveThumbnailCoalesceKey(
     dim: Int,
 ): String = "${mediaType.name}:$contentUri:$dateModifiedSeconds:$dim"
 
-internal const val THUMBNAIL_JPEG_QUALITY = 90
-internal const val THUMBNAIL_WEBP_QUALITY = 90
+internal const val THUMBNAIL_WEBP_LOSSLESS_QUALITY = 100
 
 /**
- * Selects JPEG (fast libjpeg-turbo SIMD path) for opaque bitmaps and lossless-alpha WebP when
- * transparency is present.
+ * Persists every thumbnail as lossless WebP so repeated disk-cache hits preserve the exact
+ * decoded pixel data rather than recompressing it through a lossy JPEG pipeline.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveThumbnailCompressSpec(bitmap: Bitmap): Pair<Bitmap.CompressFormat, Int> =
-    if (bitmap.hasAlpha()) {
-        Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_QUALITY
-    } else {
-        Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY
-    }
+    Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY
+
+/**
+ * Computes the decode size for a cached canonical master thumbnail: shorter images stay untouched
+ * (never upscaled), larger masters are scaled down to [targetDim] on their short edge while
+ * preserving aspect ratio so grid tiles keep crisp pixels without decoding more than needed.
+ */
+internal fun resolveScaledThumbnailDecodeSize(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetDim: Int,
+): Pair<Int, Int> {
+    val safeW = sourceWidth.coerceAtLeast(1)
+    val safeH = sourceHeight.coerceAtLeast(1)
+    val minEdge = min(safeW, safeH)
+    if (targetDim <= 0 || minEdge <= targetDim) return safeW to safeH
+    val scale = targetDim.toFloat() / minEdge.toFloat()
+    val scaledW = (safeW * scale).roundToInt().coerceIn(1, safeW)
+    val scaledH = (safeH * scale).roundToInt().coerceIn(1, safeH)
+    return scaledW to scaledH
+}
 
 internal sealed interface PrimaryImageDecodePlan {
     data object Original : PrimaryImageDecodePlan

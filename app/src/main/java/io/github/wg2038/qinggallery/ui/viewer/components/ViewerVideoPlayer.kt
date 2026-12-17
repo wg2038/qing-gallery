@@ -81,6 +81,7 @@ import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailModel
 import io.github.wg2038.qinggallery.data.media.findCachedThumbnailKey
 import io.github.wg2038.qinggallery.data.media.mediaThumbnailCacheKey
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailDiskCacheKey
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.ui.photos.components.formatVideoDuration
 import kotlinx.coroutines.delay
@@ -203,7 +204,13 @@ fun ViewerVideoPlayer(
                     .size(GRID_THUMBNAIL_TARGET_PX, GRID_THUMBNAIL_TARGET_PX)
                     .precision(Precision.INEXACT)
                     .memoryCacheKey(thumbCacheKey)
-                    .diskCacheKey(thumbCacheKey)
+                    .diskCacheKey(
+                        mediaThumbnailDiskCacheKey(
+                            mediaId = media.id,
+                            dateModifiedSeconds = media.dateModifiedSeconds,
+                            mediaType = media.mediaType,
+                        ),
+                    )
                     .placeholderMemoryCacheKey(thumbCacheKey)
                     .build()
             },

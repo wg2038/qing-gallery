@@ -130,30 +130,31 @@ class MediaStoreThumbnailFetcherTest {
     }
 
     @Test
-    fun `resolveThumbnailCompressSpec picks JPEG for opaque bitmaps and WEBP_LOSSY for alpha`() {
+    fun `resolveThumbnailCompressSpec always picks lossless WebP to avoid repeated quality loss`() {
         val opaque565 = Bitmap.createBitmap(16, 16, Bitmap.Config.RGB_565)
         assertEquals(
-            Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY,
+            Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY,
             resolveThumbnailCompressSpec(opaque565),
         )
         opaque565.recycle()
-
-        val opaqueArgb = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
-            setHasAlpha(false)
-        }
-        assertEquals(
-            Bitmap.CompressFormat.JPEG to THUMBNAIL_JPEG_QUALITY,
-            resolveThumbnailCompressSpec(opaqueArgb),
-        )
-        opaqueArgb.recycle()
 
         val transparentArgb = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
             setHasAlpha(true)
         }
         assertEquals(
-            Bitmap.CompressFormat.WEBP_LOSSY to THUMBNAIL_WEBP_QUALITY,
+            Bitmap.CompressFormat.WEBP_LOSSLESS to THUMBNAIL_WEBP_LOSSLESS_QUALITY,
             resolveThumbnailCompressSpec(transparentArgb),
         )
         transparentArgb.recycle()
+    }
+
+    @Test
+    fun `resolveScaledThumbnailDecodeSize downsamples masters without upscaling small sources`() {
+        assertEquals(280 to 622, resolveScaledThumbnailDecodeSize(440, 978, 280))
+        assertEquals(280 to 280, resolveScaledThumbnailDecodeSize(440, 440, 280))
+        assertEquals(240 to 240, resolveScaledThumbnailDecodeSize(440, 440, 240))
+        assertEquals(440 to 978, resolveScaledThumbnailDecodeSize(440, 978, 440))
+        assertEquals(240 to 180, resolveScaledThumbnailDecodeSize(240, 180, 280))
+        assertEquals(1 to 1, resolveScaledThumbnailDecodeSize(0, 0, 280))
     }
 }

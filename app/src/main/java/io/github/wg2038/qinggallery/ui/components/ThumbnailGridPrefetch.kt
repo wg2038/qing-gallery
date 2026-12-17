@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
+import io.github.wg2038.qinggallery.data.media.ThumbnailRequestPriority
 import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import kotlinx.coroutines.coroutineScope
@@ -17,7 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val PREFETCH_SETTLE_DELAY_MS = 140L
-private const val PREFETCH_MAX_ITEMS = 18
+private const val PREFETCH_MAX_ITEMS = 24
 private const val PREFETCH_PARALLEL_LANES = 2
 
 /**
@@ -61,6 +62,7 @@ fun ThumbnailGridPrefetchEffect(
                             context = context,
                             media = media,
                             targetPx = latestTargetPx,
+                            priority = ThumbnailRequestPriority.PREFETCH,
                         )
                     }
                     index++

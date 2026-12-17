@@ -24,7 +24,12 @@ import io.github.wg2038.qinggallery.core.permission.MediaAccessLevel
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.local.QingDatabase
+import io.github.wg2038.qinggallery.data.media.CANONICAL_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.MediaStoreThumbnailFetcher
+import io.github.wg2038.qinggallery.data.media.ThumbnailDiskStore
+import io.github.wg2038.qinggallery.data.media.ThumbnailRequestPriority
+import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
+import io.github.wg2038.qinggallery.data.media.mediaThumbnailDiskCacheKey
 import io.github.wg2038.qinggallery.data.media.MediaThumbnailKeyer
 import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
 import io.github.wg2038.qinggallery.data.media.RawImageDecoder
@@ -54,6 +59,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -93,6 +100,9 @@ class QingAppContainer internal constructor(
     }
     val scrollThrottleController: ScrollThrottleController by lazy {
         ScrollThrottleController()
+    }
+    val thumbnailDiskStore: ThumbnailDiskStore by lazy {
+        ThumbnailDiskStore(appContext.filesDir.resolve("qing_thumbnails"))
     }
     val updateChecker: UpdateChecker by lazy {
         UpdateChecker(appContext, dispatchers)
@@ -218,6 +228,56 @@ class QingAppContainer internal constructor(
                 // Silent daily update probe must never disrupt app startup.
             }
         }
+        appScope.launch(dispatchers.io) {
+            delay(DEFERRED_STARTUP_WORK_DELAY_MS)
+            warmRecentThumbnails()
+        }
+    }
+
+    private suspend fun warmRecentThumbnails() {
+        val recentItems = try {
+            mediaRepository.observeTimelineMedia()
+                .filter { it.isNotEmpty() }
+                .first()
+                .take(THUMBNAIL_WARM_RECENT_LIMIT)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            return
+        }
+        if (recentItems.isEmpty()) return
+        val store = thumbnailDiskStore
+        val loader = try {
+            SingletonImageLoader.get(appContext)
+        } catch (_: RuntimeException) {
+            return
+        }
+        for (media in recentItems) {
+            val diskKey = mediaThumbnailDiskCacheKey(
+                mediaId = media.id,
+                dateModifiedSeconds = media.dateModifiedSeconds,
+                mediaType = media.mediaType,
+            )
+            if (store.contains(diskKey)) continue
+            while (scrollThrottleController.isScrolling() || MediaStoreThumbnailFetcher.hasVisibleRequests()) {
+                delay(THUMBNAIL_WARM_RETRY_DELAY_MS)
+            }
+            if (store.contains(diskKey)) continue
+            val request = buildMediaGridThumbnailRequest(
+                context = appContext,
+                media = media,
+                targetPx = CANONICAL_THUMBNAIL_TARGET_PX,
+                priority = ThumbnailRequestPriority.BACKGROUND,
+            )
+            try {
+                loader.execute(request)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Warm-up is best effort; visible requests will retry on demand.
+            }
+            delay(THUMBNAIL_WARM_GAP_MS)
+        }
     }
 
     private inline fun runStartupWorkSafely(block: () -> Unit) {
@@ -233,6 +293,9 @@ class QingAppContainer internal constructor(
     private companion object {
         const val TAG = "QingAppContainer"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
+        const val THUMBNAIL_WARM_RECENT_LIMIT = 60
+        const val THUMBNAIL_WARM_GAP_MS = 40L
+        const val THUMBNAIL_WARM_RETRY_DELAY_MS = 200L
     }
 }
 
@@ -373,7 +436,13 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
             .components {
                 add(MediaThumbnailKeyer())
                 if (::container.isInitialized) {
-                    add(MediaStoreThumbnailFetcher.Factory(context.applicationContext, container.scrollThrottleController))
+                    add(
+                        MediaStoreThumbnailFetcher.Factory(
+                            context = context.applicationContext,
+                            throttleController = container.scrollThrottleController,
+                            diskStore = container.thumbnailDiskStore,
+                        ),
+                    )
                 }
                 add(VideoFrameDecoder.Factory())
                 add(AnimatedImageDecoder.Factory())
