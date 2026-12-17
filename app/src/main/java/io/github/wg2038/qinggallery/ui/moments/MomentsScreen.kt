@@ -61,7 +61,6 @@ import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
-import io.github.wg2038.qinggallery.ui.viewer.ViewerCornerRadii
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import io.github.wg2038.qinggallery.ui.shell.LocalQingNavigationBottomInset
 import java.time.Instant
@@ -191,16 +190,18 @@ private fun MemoryHeroCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(286.dp)
+            .registerViewerThumbnailBounds(items.first().id, cornerRadiusDp = 28f)
             .clip(QingShapeTokens.HeroMemoryCard)
             .clickable { onOpenMediaViewer(items.first().id) },
         shape = QingShapeTokens.HeroMemoryCard,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            MomentCollage(
-                items = items,
+            MomentThumbnail(
+                media = items.first(),
+                contentDescription = null,
+                targetPx = GRID_THUMBNAIL_TARGET_PX,
                 modifier = Modifier.fillMaxSize(),
-                registerFirstBounds = true,
             )
             Box(
                 modifier = Modifier
@@ -212,6 +213,22 @@ private fun MemoryHeroCard(
                         ),
                     ),
             )
+            if (items.size > 1) {
+                Surface(
+                    shape = QingShapeTokens.Pill,
+                    color = Color.Black.copy(alpha = 0.52f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        text = "+${items.size - 1}",
+                        style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -247,21 +264,8 @@ private fun MemoryHeroCard(
 private fun MomentCollage(
     items: List<MediaItem>,
     modifier: Modifier = Modifier,
-    registerFirstBounds: Boolean = false,
 ) {
     if (items.isEmpty()) return
-    val firstItem = items.first()
-    val firstBoundsModifier = if (registerFirstBounds) {
-        val corners = if (items.size == 1) {
-            ViewerCornerRadii.all(28f)
-        } else {
-            // Left panel of the clipped hero card: only the outer card corners are rounded.
-            ViewerCornerRadii(topLeft = 28f, bottomLeft = 28f)
-        }
-        Modifier.registerViewerThumbnailBounds(firstItem.id, cornerRadii = corners)
-    } else {
-        Modifier
-    }
     if (items.size >= 3) {
         Row(
             modifier = modifier,
@@ -270,8 +274,7 @@ private fun MomentCollage(
             Box(
                 modifier = Modifier
                     .weight(1.35f)
-                    .fillMaxHeight()
-                    .then(firstBoundsModifier),
+                    .fillMaxHeight(),
             ) {
                 MomentThumbnail(
                     media = items[0],
@@ -321,8 +324,7 @@ private fun MomentCollage(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .then(if (media.id == firstItem.id) firstBoundsModifier else Modifier),
+                        .fillMaxHeight(),
                 ) {
                     MomentThumbnail(
                         media = media,
@@ -335,10 +337,10 @@ private fun MomentCollage(
         }
     } else {
         MomentThumbnail(
-            media = firstItem,
+            media = items.first(),
             contentDescription = null,
             targetPx = GRID_THUMBNAIL_TARGET_PX,
-            modifier = modifier.then(firstBoundsModifier),
+            modifier = modifier,
         )
     }
 }

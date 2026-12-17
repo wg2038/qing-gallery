@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Brush
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -99,7 +99,7 @@ object QingIcons {
     val Photos: ImageVector get() = Icons.Rounded.Photo
     val PhotosLibrary: ImageVector get() = Icons.Rounded.PhotoLibrary
     val Search: ImageVector get() = Icons.Rounded.Search
-    val Moments: ImageVector get() = Icons.Rounded.AutoAwesomeMotion
+    val Moments: ImageVector get() = Icons.Rounded.Explore
     val Settings: ImageVector get() = Icons.Rounded.Settings
     val Palette: ImageVector get() = Icons.Rounded.Palette
     val AddPhoto: ImageVector get() = Icons.Rounded.AddPhotoAlternate
