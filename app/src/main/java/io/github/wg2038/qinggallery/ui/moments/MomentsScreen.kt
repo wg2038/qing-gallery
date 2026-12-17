@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,10 +62,12 @@ import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.CityPlaceGroup
+import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import io.github.wg2038.qinggallery.ui.shell.LocalQingNavigationBottomInset
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun MomentsScreen(
@@ -174,31 +177,35 @@ private fun MemoryHeroCard(
     hero: MomentsHero,
     onOpenMediaViewer: (Long) -> Unit,
 ) {
-    val items = hero.items
-    if (items.isEmpty()) return
-    val years = remember(items) {
-        val zone = ZoneId.systemDefault()
-        items.map { Instant.ofEpochMilli(it.effectiveDateMillis).atZone(zone).year }
-            .distinct()
-            .sortedDescending()
-            .joinToString(" · ")
+    val cover = hero.cover
+    val locale = LocalLocale.current.platformLocale
+    val subtitle = remember(cover.id, cover.dateModifiedSeconds, cover.effectiveDateMillis, cover.locationLabel, locale) {
+        val date = Instant.ofEpochMilli(cover.effectiveDateMillis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+        val pattern = if (locale.language.startsWith("zh", ignoreCase = true)) {
+            "yyyy年M月d日"
+        } else {
+            "MMM d, yyyy"
+        }
+        val dateText = date.format(DateTimeFormatter.ofPattern(pattern, locale))
+        val locationText = LocationNormalizer.formatForDisplay(cover.locationLabel, locale)
+        listOfNotNull(dateText, locationText).joinToString(" · ")
     }
-    val countText = pluralStringResource(R.plurals.album_items_count, items.size, items.size)
-    val subtitle = listOf(years, countText).filter { it.isNotBlank() }.joinToString(" · ")
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(286.dp)
-            .registerViewerThumbnailBounds(items.first().id, cornerRadiusDp = 28f)
+            .registerViewerThumbnailBounds(cover.id, cornerRadiusDp = 28f)
             .clip(QingShapeTokens.HeroMemoryCard)
-            .clickable { onOpenMediaViewer(items.first().id) },
+            .clickable { onOpenMediaViewer(cover.id) },
         shape = QingShapeTokens.HeroMemoryCard,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             MomentThumbnail(
-                media = items.first(),
+                media = cover,
                 contentDescription = null,
                 targetPx = GRID_THUMBNAIL_TARGET_PX,
                 modifier = Modifier.fillMaxSize(),
@@ -213,22 +220,6 @@ private fun MemoryHeroCard(
                         ),
                     ),
             )
-            if (items.size > 1) {
-                Surface(
-                    shape = QingShapeTokens.Pill,
-                    color = Color.Black.copy(alpha = 0.52f),
-                    contentColor = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = "+${items.size - 1}",
-                        style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

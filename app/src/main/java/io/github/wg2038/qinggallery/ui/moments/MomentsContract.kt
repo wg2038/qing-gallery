@@ -15,7 +15,7 @@ enum class MomentsHeroKind {
 @Immutable
 data class MomentsHero(
     val kind: MomentsHeroKind,
-    val items: List<MediaItem>,
+    val cover: MediaItem,
 )
 
 @Immutable

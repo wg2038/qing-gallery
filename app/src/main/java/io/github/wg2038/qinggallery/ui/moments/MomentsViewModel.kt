@@ -59,15 +59,15 @@ class MomentsViewModel(
                 val hero = when {
                     onThisDay.isNotEmpty() -> MomentsHero(
                         kind = MomentsHeroKind.ON_THIS_DAY,
-                        items = onThisDay.take(HERO_MAX_ITEMS),
+                        cover = onThisDay.first(),
                     )
                     visible.isNotEmpty() -> MomentsHero(
                         kind = MomentsHeroKind.RECENT,
-                        items = visible.take(HERO_MAX_ITEMS),
+                        cover = visible.first(),
                     )
                     else -> null
                 }
-                val heroIds = hero?.items?.mapTo(HashSet()) { it.id } ?: emptySet()
+                val heroIds = hero?.let { setOf(it.cover.id) } ?: emptySet()
                 val places = LocationClusterUseCase.buildCityPlaces(
                     items = visible,
                     coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
@@ -107,7 +107,6 @@ class MomentsViewModel(
     private fun currentToday(): LocalDate = LocalDate.now(ZoneId.systemDefault())
 
     private companion object {
-        const val HERO_MAX_ITEMS = 6
         const val REDISCOVER_LIMIT = 6
         const val PLACES_MAX_ITEMS = 6
     }
