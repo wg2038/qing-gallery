@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.ui.about
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -252,7 +251,6 @@ fun LicensesScreen(
                                 item = appItem,
                                 shape = shape,
                                 showBrandEmblem = true,
-                                onClick = { openUrlExternal(context, QingRepoConfig.LICENSE_URL) },
                             )
                         }
                     }
@@ -310,14 +308,12 @@ private fun LicenseAttributionRow(
     item: LicenseAttributionItem,
     shape: RoundedCornerShape,
     showBrandEmblem: Boolean = false,
-    onClick: (() -> Unit)? = null,
 ) {
     SettingsSegmentedCard(shape = shape) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 68.dp)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
