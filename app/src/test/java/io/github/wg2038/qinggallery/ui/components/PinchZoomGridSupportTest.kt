@@ -16,110 +16,61 @@ import org.junit.Test
 class PinchZoomGridSupportTest {
 
     private class AdvancingFrameClock : MonotonicFrameClock {
-        private var frameTimeNanos = 0L
+        private var timeNanos = 0L
 
-        override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+        override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
             delay(16L)
-            frameTimeNanos += 16_000_000L
-            return onFrame(frameTimeNanos)
+            timeNanos += 16_000_000L
+            return onFrame(timeNanos)
         }
     }
 
     @Test
-    fun `tile shrink progress maps linearly from full size to 0_84 with 8dp corners`() {
-        assertEquals(1f, resolveGridPinchTileScale(0f), 0.0001f)
-        assertEquals(0.92f, resolveGridPinchTileScale(0.5f), 0.0001f)
-        assertEquals(0.84f, resolveGridPinchTileScale(1f), 0.0001f)
-        assertEquals(0f, resolveGridPinchTileCornerRadiusDp(0f), 0.0001f)
-        assertEquals(4f, resolveGridPinchTileCornerRadiusDp(0.5f), 0.0001f)
-        assertEquals(8f, resolveGridPinchTileCornerRadiusDp(1f), 0.0001f)
-
-        // Values are clamped so out-of-range input never breaks tile geometry.
-        assertEquals(0.84f, resolveGridPinchTileScale(1.5f), 0.0001f)
-        assertEquals(1f, resolveGridPinchTileScale(-0.5f), 0.0001f)
-        assertEquals(8f, resolveGridPinchTileCornerRadiusDp(2f), 0.0001f)
-        assertEquals(0f, resolveGridPinchTileCornerRadiusDp(-1f), 0.0001f)
-    }
-
-    @Test
-    fun `begin resets visuals with clamped finger pivot and update clamps ranges`() = runTest {
+    fun `live updates clamp scale and shrink fraction synchronously`() = runTest {
         val state = GridPinchScaleState(CoroutineScope(coroutineContext))
-        state.begin(pivotX = 1.4f, pivotY = -0.2f)
-        assertEquals(1f, state.pivotX, 0.0001f)
-        assertEquals(0f, state.pivotY, 0.0001f)
-        assertEquals(1f, state.containerScale, 0.0001f)
-        assertEquals(0f, state.shrinkProgress, 0.0001f)
-        assertEquals(1f, state.alpha, 0.0001f)
-        assertFalse(state.hasVisualOffset())
+        state.begin(pivotX = 0.05f, pivotY = 0.95f)
+        assertEquals(0.2f, state.pivotX, 0.0001f)
+        assertEquals(0.85f, state.pivotY, 0.0001f)
 
-        state.update(containerScale = 2.0f, shrinkProgress = 0f)
-        assertEquals(1.22f, state.containerScale, 0.0001f)
+        state.update(visualScale = 1.12f, shrinkFraction = 0f)
+        assertEquals(1.12f, state.scale, 0.0001f)
         assertTrue(state.hasVisualOffset())
 
-        state.update(containerScale = 0.5f, shrinkProgress = 1.5f)
-        assertEquals(1f, state.containerScale, 0.0001f)
-        assertEquals(1f, state.shrinkProgress, 0.0001f)
+        state.update(visualScale = 0.92f, shrinkFraction = 0.8f)
+        assertEquals(0.92f, state.scale, 0.0001f)
+        assertEquals(0.8f, state.shrinkFraction, 0.0001f)
     }
 
     @Test
-    fun `committed settle tweens back to rest with a soft alpha veil and no overshoot`() = runTest {
+    fun `commit transition settles from subtle opposite scale and alpha back to 1f`() = runTest {
         val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
-        var finished = 0
-        state.begin(pivotX = 0.3f, pivotY = 0.7f)
-        state.update(containerScale = 1.20f, shrinkProgress = 0f)
-
-        state.settle(commit = true) { finished++ }
+        state.begin(0.5f, 0.5f)
+        state.animateCommitTransition(fromColumns = 4, nextColumns = 3)
         assertTrue(state.isSettling)
-        assertEquals(PINCH_COMMIT_ALPHA, state.alpha, 0.0001f)
 
-        advanceTimeBy(80L)
-        assertTrue(state.containerScale in 1f..1.20f)
-        assertTrue(state.alpha in PINCH_COMMIT_ALPHA..1f)
+        advanceTimeBy(48L)
+        assertTrue(state.scale in 0.94f..1.02f)
+        assertTrue(state.alpha in 0.78f..1f)
 
         advanceUntilIdle()
-        assertEquals(1f, state.containerScale, 0.0001f)
-        assertEquals(0f, state.shrinkProgress, 0.0001f)
-        assertEquals(1f, state.alpha, 0.0001f)
-        assertEquals(0.3f, state.pivotX, 0.0001f)
-        assertEquals(0.7f, state.pivotY, 0.0001f)
+        assertEquals(1f, state.scale, 0.001f)
+        assertEquals(1f, state.alpha, 0.001f)
+        assertEquals(0f, state.shrinkFraction, 0.001f)
         assertFalse(state.isSettling)
-        assertEquals(1, finished)
     }
 
     @Test
-    fun `cancelled dense pinch smoothly restores tile shrink progress`() = runTest {
+    fun `cancel smoothly springs scale and shrink fraction back to rest`() = runTest {
         val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
-        var finished = 0
-        state.begin(pivotX = 0.5f, pivotY = 0.5f)
-        state.update(containerScale = 1f, shrinkProgress = 0.8f)
+        state.begin(0.5f, 0.5f)
+        state.update(visualScale = 0.92f, shrinkFraction = 0.75f)
 
-        state.settle(commit = false) { finished++ }
-        assertTrue(state.isSettling)
-        assertEquals(1f, state.alpha, 0.0001f)
-
-        advanceUntilIdle()
-        assertEquals(1f, state.containerScale, 0.0001f)
-        assertEquals(0f, state.shrinkProgress, 0.0001f)
-        assertEquals(1f, state.alpha, 0.0001f)
-        assertFalse(state.isSettling)
-        assertEquals(1, finished)
-    }
-
-    @Test
-    fun `new pinch begin cancels an in-flight settle without finishing`() = runTest {
-        val state = GridPinchScaleState(CoroutineScope(coroutineContext + AdvancingFrameClock()))
-        var finished = 0
-        state.begin(pivotX = 0.5f, pivotY = 0.5f)
-        state.update(containerScale = 1f, shrinkProgress = 0.5f)
-        state.settle(commit = true) { finished++ }
+        state.animateCancelBack()
         assertTrue(state.isSettling)
 
-        state.begin(pivotX = 0.25f, pivotY = 0.75f)
         advanceUntilIdle()
-        assertEquals(1f, state.containerScale, 0.0001f)
-        assertEquals(0f, state.shrinkProgress, 0.0001f)
-        assertEquals(1f, state.alpha, 0.0001f)
+        assertEquals(1f, state.scale, 0.001f)
+        assertEquals(0f, state.shrinkFraction, 0.001f)
         assertFalse(state.isSettling)
-        assertEquals(0, finished)
     }
 }

@@ -60,8 +60,6 @@ import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
 import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.ui.components.resolveGridPinchTileCornerRadiusDp
-import io.github.wg2038.qinggallery.ui.components.resolveGridPinchTileScale
 import io.github.wg2038.qinggallery.ui.viewer.registerViewerThumbnailBounds
 import java.util.Locale
 
@@ -126,7 +124,6 @@ fun MediaGridTile(
     compactMode: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shrinkProgress: () -> Float = { 0f },
     onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -148,18 +145,14 @@ fun MediaGridTile(
     )
     val density = LocalDensity.current
     val cornerMaxPx = with(density) { 16.dp.toPx() }
-    // Keep the graphicsLayer chain constant across selection toggles and pinch gestures so both
-    // transforms run inside the layer without recomposing the tile or rebuilding the layer node.
     val tileTransformModifier = Modifier
         .fillMaxSize()
         .graphicsLayer {
             val selection = selectionProgress.value
-            val shrink = shrinkProgress().coerceIn(0f, 1f)
-            val scale = (1f - 0.12f * selection) * resolveGridPinchTileScale(shrink)
+            val scale = 1f - 0.12f * selection
             scaleX = scale
             scaleY = scale
-            val radiusPx = cornerMaxPx * selection +
-                with(density) { resolveGridPinchTileCornerRadiusDp(shrink).dp.toPx() }
+            val radiusPx = cornerMaxPx * selection
             if (radiusPx > 0.5f) {
                 shape = RoundedCornerShape(radiusPx)
                 clip = true

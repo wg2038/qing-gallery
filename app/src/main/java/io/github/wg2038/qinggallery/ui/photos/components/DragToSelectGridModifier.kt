@@ -88,42 +88,46 @@ private class TimelinePinchZoomNode(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var isPinching = false
-                    var pinchLockedUntilAllUp = false
+                    var hasPinchedInSequence = false
 
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (!enabled) {
                             if (isPinching) {
                                 isPinching = false
-                                pinchLockedUntilAllUp = true
                                 onPinchEnd()
                             }
                             continue
                         }
                         val pressedChanges = event.changes.filter { it.pressed }
-                        if (pressedChanges.size >= 2 && !pinchLockedUntilAllUp) {
-                            if (!isPinching) {
-                                isPinching = true
-                                val centroidX = pressedChanges.sumOf { it.position.x.toDouble() } /
-                                    pressedChanges.size
-                                val centroidY = pressedChanges.sumOf { it.position.y.toDouble() } /
-                                    pressedChanges.size
-                                val width = size.width.coerceAtLeast(1)
-                                val height = size.height.coerceAtLeast(1)
-                                onPinchStart(
-                                    (centroidX / width).toFloat().coerceIn(0f, 1f),
-                                    (centroidY / height).toFloat().coerceIn(0f, 1f),
-                                )
-                            }
+                        if (pressedChanges.size >= 2 && !hasPinchedInSequence) {
+                            isPinching = true
+                            hasPinchedInSequence = true
+                            val cx = pressedChanges.sumOf { it.position.x.toDouble() } / pressedChanges.size
+                            val cy = pressedChanges.sumOf { it.position.y.toDouble() } / pressedChanges.size
+                            val w = size.width.coerceAtLeast(1)
+                            val h = size.height.coerceAtLeast(1)
+                            onPinchStart(
+                                (cx / w).toFloat().coerceIn(0f, 1f),
+                                (cy / h).toFloat().coerceIn(0f, 1f),
+                            )
+                        }
+                        // Once two fingers have initiated a pinch, consume EVERY pointer event until
+                        // all fingers lift off so a lingering single finger can never fling the grid
+                        // or pop up the fast scrollbar.
+                        if (hasPinchedInSequence) {
                             event.changes.forEach { it.consume() }
-                            val zoom = event.calculateZoom()
-                            if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
-                                onZoomDelta(zoom)
+                        }
+                        if (isPinching) {
+                            if (pressedChanges.size >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
+                                    onZoomDelta(zoom)
+                                }
+                            } else {
+                                isPinching = false
+                                onPinchEnd()
                             }
-                        } else if (isPinching) {
-                            isPinching = false
-                            pinchLockedUntilAllUp = true
-                            onPinchEnd()
                         }
                     } while (event.changes.any { it.pressed })
 
