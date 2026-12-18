@@ -91,9 +91,10 @@ class ThumbnailDiskStore(
         if (knownSizeBytes.get() < 0L) {
             writeLock.withLock { ensureInitializedLocked() }
         }
+        val writeTimestamp = clockMillis()
         val tempFile = File(
             dir,
-            "${thumbnailFileName(key)}.${clockMillis()}.${tempSequence.incrementAndGet()}.tmp",
+            "${thumbnailFileName(key)}.$writeTimestamp.${tempSequence.incrementAndGet()}.tmp",
         )
         val written = try {
             FileOutputStream(tempFile).use { out ->
@@ -117,6 +118,11 @@ class ThumbnailDiskStore(
                     deleteQuietly(tempFile)
                     return@withLock false
                 }
+            }
+            try {
+                target.setLastModified(writeTimestamp)
+            } catch (_: SecurityException) {
+                // Best effort LRU timestamp; eviction still works from filesystem metadata.
             }
             knownSizeBytes.addAndGet(target.length() - oldSize)
             if (knownSizeBytes.get() > maxSizeBytes) {
