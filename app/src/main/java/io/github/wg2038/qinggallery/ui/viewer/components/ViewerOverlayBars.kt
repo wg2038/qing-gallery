@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -75,7 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -155,7 +152,7 @@ fun ViewerTopOverlayBar(
             ),
         )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
@@ -167,38 +164,34 @@ fun ViewerTopOverlayBar(
             )
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ViewerTopIconButton(
-            icon = QingIcons.Back,
-            contentDescription = stringResource(R.string.viewer_back),
-            onClick = onBackClick,
-            modifier = Modifier.align(Alignment.CenterStart),
-        )
-        // Date above, motion capsule below: both are centered as one unit so the capsule never
-        // competes with the action buttons that flank the title. The horizontal inset matches the
-        // 48dp icon buttons on either side, which keeps long dates symmetric and untruncated.
-        Column(
+        // Keep the title row at a fixed height so the date never shifts vertically when the
+        // motion capsule appears or disappears below it.
+        Box(
             modifier = Modifier
-                .align(Alignment.Center)
                 .fillMaxWidth()
-                .padding(horizontal = 56.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .height(48.dp),
         ) {
-            val dateShiftPx = with(LocalDensity.current) { 8.dp.roundToPx() }
-            val dateSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
+            ViewerTopIconButton(
+                icon = QingIcons.Back,
+                contentDescription = stringResource(R.string.viewer_back),
+                onClick = onBackClick,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+            // The horizontal inset matches the 48dp icon buttons on either side, which keeps long
+            // dates symmetric and untruncated.
             val dateEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             AnimatedContent(
                 targetState = dateText,
                 transitionSpec = {
-                    (
-                        slideInVertically(animationSpec = dateSpatialSpec) { dateShiftPx } +
-                            fadeIn(animationSpec = dateEffectsSpec)
-                        ) togetherWith (
-                        slideOutVertically(animationSpec = dateSpatialSpec) { -dateShiftPx } +
-                            fadeOut(animationSpec = dateEffectsSpec)
-                        ) using SizeTransform(clip = false)
+                    fadeIn(animationSpec = dateEffectsSpec) togetherWith
+                        fadeOut(animationSpec = dateEffectsSpec)
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 56.dp),
                 label = "viewer_top_date",
             ) { targetDate ->
                 Text(
@@ -217,73 +210,73 @@ fun ViewerTopOverlayBar(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            AnimatedVisibility(
-                visible = isMotionPhoto,
-                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandVertically(
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                    expandFrom = Alignment.Top,
-                ),
-                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkVertically(
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                    shrinkTowards = Alignment.Top,
-                ),
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ViewerMotionCapsule(
-                    isMotionPlaying = isMotionPlaying,
-                    onClick = onToggleMotionPlay,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (shouldShowViewerOverflowMenu(showOverflowMenu, isImage, isMotionPhoto)) {
-                Box {
-                    ViewerTopIconButton(
-                        icon = QingIcons.MoreVert,
-                        contentDescription = stringResource(R.string.viewer_more),
-                        onClick = { showOverflow = true },
-                    )
-                    DropdownMenu(
-                        expanded = showOverflow,
-                        onDismissRequest = { showOverflow = false },
-                        shape = MaterialTheme.shapes.large,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 2.dp,
-                        shadowElevation = 6.dp,
-                    ) {
-                        if (isImage) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.exif_set_wallpaper)) },
-                                leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
-                                onClick = {
-                                    showOverflow = false
-                                    onSetWallpaperClick()
-                                },
-                            )
-                        }
-                        if (isMotionPhoto) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.motion_export_video)) },
-                                leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
-                                onClick = {
-                                    showOverflow = false
-                                    onExportMotionVideoClick()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.motion_extract_still)) },
-                                leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
-                                onClick = {
-                                    showOverflow = false
-                                    onExtractStillFrameClick()
-                                },
-                            )
+                if (shouldShowViewerOverflowMenu(showOverflowMenu, isImage, isMotionPhoto)) {
+                    Box {
+                        ViewerTopIconButton(
+                            icon = QingIcons.MoreVert,
+                            contentDescription = stringResource(R.string.viewer_more),
+                            onClick = { showOverflow = true },
+                        )
+                        DropdownMenu(
+                            expanded = showOverflow,
+                            onDismissRequest = { showOverflow = false },
+                            shape = MaterialTheme.shapes.large,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 6.dp,
+                        ) {
+                            if (isImage) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.exif_set_wallpaper)) },
+                                    leadingIcon = { Icon(QingIcons.Wallpaper, contentDescription = null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        onSetWallpaperClick()
+                                    },
+                                )
+                            }
+                            if (isMotionPhoto) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.motion_export_video)) },
+                                    leadingIcon = { Icon(QingIcons.Download, contentDescription = null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        onExportMotionVideoClick()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.motion_extract_still)) },
+                                    leadingIcon = { Icon(QingIcons.Photos, contentDescription = null) },
+                                    onClick = {
+                                        showOverflow = false
+                                        onExtractStillFrameClick()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        AnimatedVisibility(
+            visible = isMotionPhoto,
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + expandVertically(
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                expandFrom = Alignment.Top,
+            ),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkVertically(
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                shrinkTowards = Alignment.Top,
+            ),
+        ) {
+            ViewerMotionCapsule(
+                isMotionPlaying = isMotionPlaying,
+                onClick = onToggleMotionPlay,
+            )
         }
     }
 }
