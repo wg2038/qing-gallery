@@ -262,19 +262,24 @@ fun MediaViewerScreen(
     // motion photo looping) invisibly underneath it. Remember whether the video was playing when
     // the editor covered the viewer and resume only that state on the way back, so a video the
     // user had paused stays paused after an editor round-trip.
-    var wasPlayingBeforeCover by remember { mutableStateOf(false) }
+    var savedVideoResumeState by remember { mutableStateOf<SavedVideoResumeState?>(null) }
     LaunchedEffect(isCoveredByEditor) {
         if (isCoveredByEditor) {
-            wasPlayingBeforeCover = sharedPlayerHolder.player?.isPlaying == true
+            val player = sharedPlayerHolder.player
+            val activeMediaId = player?.currentMediaItem?.mediaId?.toLongOrNull()
+            if (player != null && activeMediaId != null) {
+                savedVideoResumeState = SavedVideoResumeState(
+                    mediaId = activeMediaId,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    playWhenReady = player.isPlaying || player.playWhenReady,
+                )
+            }
             // Stop and clear media items while covered by the editor so the viewer's ExoPlayer
             // releases hardware decoders and RAM buffers before VideoEditor / Transformer runs.
             sharedPlayerHolder.stopAndClearIfCreated()
             if (state.isMotionPlaying) {
                 viewModel.onIntent(MediaViewerIntent.StopMotionPlayback)
             }
-        } else if (wasPlayingBeforeCover) {
-            wasPlayingBeforeCover = false
-            sharedPlayerHolder.player?.play()
         }
     }
 
@@ -1078,6 +1083,14 @@ fun MediaViewerScreen(
                     isPagerScrolling = { pagerState.isScrollInProgress },
                     isMuted = state.isMuted,
                     autoPlayVideo = state.autoPlayVideo,
+                    isAutoPlayReady = state.hasLoadedVideoPreferences,
+                    resumePositionMs = savedVideoResumeState?.takeIf { it.mediaId == item.id }?.positionMs,
+                    resumePlayWhenReady = savedVideoResumeState?.takeIf { it.mediaId == item.id }?.playWhenReady,
+                    onResumeStateConsumed = {
+                        if (savedVideoResumeState?.mediaId == item.id) {
+                            savedVideoResumeState = null
+                        }
+                    },
                     showChrome = chromeVisible,
                     onToggleChrome = { viewModel.onIntent(MediaViewerIntent.ToggleChrome) },
                     onToggleMute = { viewModel.onIntent(MediaViewerIntent.ToggleMute) },
@@ -1319,3 +1332,9 @@ fun MediaViewerScreen(
         )
     }
 }
+
+private data class SavedVideoResumeState(
+    val mediaId: Long,
+    val positionMs: Long,
+    val playWhenReady: Boolean,
+)

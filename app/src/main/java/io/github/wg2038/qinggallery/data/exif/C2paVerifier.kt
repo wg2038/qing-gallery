@@ -102,7 +102,8 @@ internal object C2paVerifier {
             return Result(trust = ProvenanceTrust.INVALID)
         }
 
-        if (!verifyClaimAssertionHashes(manifest)) {
+        val assertionCheck = evaluateClaimAssertionHashes(manifest)
+        if (assertionCheck == AssertionHashCheck.MISMATCH) {
             // The signed claim references assertion boxes whose bytes do not match the signed
             // hashes (an assertion was swapped or removed after signing).
             return Result(trust = ProvenanceTrust.INVALID)
@@ -117,7 +118,8 @@ internal object C2paVerifier {
         val signerName = certificateDisplayName(leaf)
         val chainTrusted = verifyCertificateChain(chain, anchors, nowMillis)
         val trust = when {
-            hardBinding == HardBinding.UNVERIFIED -> ProvenanceTrust.SIGNED
+            hardBinding == HardBinding.UNVERIFIED ||
+                assertionCheck == AssertionHashCheck.UNVERIFIED -> ProvenanceTrust.SIGNED
             chainTrusted -> ProvenanceTrust.TRUSTED
             else -> ProvenanceTrust.SIGNED
         }
@@ -159,24 +161,33 @@ internal object C2paVerifier {
      * `gathered_assertions`) against the actual assertion boxes in this manifest. Each hashed URI
      * hashes the assertion box content (the child boxes after the outer JUMBF box header).
      */
-    internal fun verifyClaimAssertionHashes(manifest: Manifest): Boolean {
+    internal enum class AssertionHashCheck {
+        VERIFIED,
+        UNVERIFIED,
+        MISMATCH,
+    }
+
+    internal fun verifyClaimAssertionHashes(manifest: Manifest): Boolean =
+        evaluateClaimAssertionHashes(manifest) == AssertionHashCheck.VERIFIED
+
+    internal fun evaluateClaimAssertionHashes(manifest: Manifest): AssertionHashCheck {
         return try {
             // Claims may use CBOR features this minimal decoder does not support (for example the
-            // indefinite-length v1 claim encoding used by some writers). The COSE signature
-            // already covers the claim bytes, so skip the assertion cross-check rather than
-            // falsely flagging a valid signature as tampered.
+            // indefinite-length v1 claim encoding used by some writers). Never mark such a claim
+            // INVALID falsely, but also never promote it to TRUSTED without verifying assertion
+            // hashes (fail closed to UNVERIFIED -> SIGNED).
             val claimMap = try {
                 CborDecoder(manifest.claim).decode().untagged() as? CborValue.MapValue
             } catch (_: Exception) {
                 null
-            } ?: return true
+            } ?: return AssertionHashCheck.UNVERIFIED
             val digestName = when (
                 (claimMap.value("alg") as? CborValue.TextString)?.value?.lowercase()
             ) {
                 "sha256", null -> "SHA-256"
                 "sha384" -> "SHA-384"
                 "sha512" -> "SHA-512"
-                else -> return false
+                else -> return AssertionHashCheck.MISMATCH
             }
             val ownPrefixes = buildList {
                 add(OWN_ASSERTIONS_URL_PREFIX)
@@ -199,14 +210,14 @@ internal object C2paVerifier {
                     val prefix = ownPrefixes.firstOrNull { url.startsWith(it) } ?: continue
                     val suffix = url.removePrefix(prefix)
                     val label = suffix.substringBefore('/').substringBefore('?')
-                    val assertion = assertionByLabel[label] ?: return false
+                    val assertion = assertionByLabel[label] ?: return AssertionHashCheck.MISMATCH
                     val actual = MessageDigest.getInstance(digestName).digest(assertion.content)
-                    if (!MessageDigest.isEqual(actual, expected)) return false
+                    if (!MessageDigest.isEqual(actual, expected)) return AssertionHashCheck.MISMATCH
                 }
             }
-            true
+            AssertionHashCheck.VERIFIED
         } catch (_: Exception) {
-            false
+            AssertionHashCheck.MISMATCH
         }
     }
 
@@ -485,33 +496,50 @@ internal object C2paVerifier {
         var intermediatesBelow = 0
         var depth = 0
 
-        while (depth++ < MAX_CHAIN_DEPTH) {
-            val issuerName = current.issuerX500Principal
-            val intermediate = remaining.firstOrNull { it.subjectX500Principal == issuerName }
-            if (intermediate != null) {
-                if (!isValidAt(intermediate, nowMillis)) return false
-                if (!isCaCertificate(intermediate, intermediatesBelow)) return false
-                if (!verifySignedBy(current, intermediate)) return false
-                current = intermediate
-                remaining.remove(intermediate)
-                intermediatesBelow++
-                continue
-            }
-            val anchor = anchors.firstOrNull { it.subjectX500Principal == issuerName }
-            if (anchor != null) {
-                if (!isValidAt(anchor, nowMillis)) return false
-                if (!isCaCertificate(anchor, intermediatesBelow)) return false
-                return verifySignedBy(current, anchor)
-            }
-            // A self-signed root that is itself on the trust list.
-            return current.subjectX500Principal == issuerName &&
-                anchors.any {
-                    it.encoded.contentEquals(current.encoded) &&
-                        isValidAt(it, nowMillis) &&
-                        isCaCertificate(it, intermediatesBelow)
+        fun verifyFrom(
+            cert: X509Certificate,
+            pool: List<X509Certificate>,
+            below: Int,
+            depthLeft: Int,
+        ): Boolean {
+            if (depthLeft <= 0) return false
+            val issuerName = cert.issuerX500Principal
+            // Check all matching trust anchors first (handles rotated/cross-signed roots sharing a Subject DN).
+            if (anchors.any { anchor ->
+                    anchor.subjectX500Principal == issuerName &&
+                        isValidAt(anchor, nowMillis) &&
+                        isCaCertificate(anchor, below) &&
+                        verifySignedBy(cert, anchor)
                 }
+            ) {
+                return true
+            }
+            // Self-signed root that is itself on the trust list.
+            if (cert.subjectX500Principal == issuerName &&
+                anchors.any { anchor ->
+                    anchor.encoded.contentEquals(cert.encoded) &&
+                        isValidAt(anchor, nowMillis) &&
+                        isCaCertificate(anchor, below)
+                }
+            ) {
+                return true
+            }
+            // Try every matching intermediate candidate sharing the issuer DN.
+            for (i in pool.indices) {
+                val candidate = pool[i]
+                if (candidate.subjectX500Principal != issuerName) continue
+                if (!isValidAt(candidate, nowMillis)) continue
+                if (!isCaCertificate(candidate, below)) continue
+                if (!verifySignedBy(cert, candidate)) continue
+                val nextPool = pool.filterIndexed { idx, _ -> idx != i }
+                if (verifyFrom(candidate, nextPool, below + 1, depthLeft - 1)) {
+                    return true
+                }
+            }
+            return false
         }
-        return false
+
+        return verifyFrom(current, remaining, intermediatesBelow, MAX_CHAIN_DEPTH)
     }
 
     private fun isValidAt(certificate: X509Certificate, nowMillis: Long): Boolean = try {

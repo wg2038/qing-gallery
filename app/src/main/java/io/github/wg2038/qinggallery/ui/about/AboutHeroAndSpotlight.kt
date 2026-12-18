@@ -112,7 +112,7 @@ internal fun AboutAuthorSpotlightCard(
     avatarVersion: Long = 0L,
     onRefreshAvatar: (() -> Unit)? = null,
     onOpenProfile: () -> Unit,
-    onOpenX: () -> Unit = {},
+    onOpenX: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     SettingsSegmentedCard(shape = shape) {
@@ -205,15 +205,17 @@ internal fun AboutAuthorSpotlightCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = onOpenX,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        painter = QingIcons.xSocialPainter(),
-                        contentDescription = stringResource(R.string.about_x_profile),
-                        modifier = Modifier.size(16.dp),
-                    )
+                if (onOpenX != null) {
+                    FilledTonalIconButton(
+                        onClick = onOpenX,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            painter = QingIcons.xSocialPainter(),
+                            contentDescription = stringResource(R.string.about_x_profile),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }

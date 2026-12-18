@@ -56,8 +56,9 @@ class ReverseGeocodeWorker(
         if (inputData.getBoolean(KEY_RESET_MISSING_GPS, false)) {
             mediaRepo.resetMissingLocationFlags()
             mediaRepo.markLocationLabelsStale()
-        } else {
-            // If system or app locale changed outside Settings, re-queue stale labels automatically.
+        } else if (!inputData.getBoolean(KEY_IS_CONTINUATION, false)) {
+            // If system or app locale changed outside Settings, re-queue stale labels automatically
+            // on the initial run only (never on continuations, which would loop infinitely offline).
             mediaRepo.markLocationLabelsStaleForLocale(appLocaleTag)
         }
 
@@ -99,12 +100,11 @@ class ReverseGeocodeWorker(
 
         for (item in batch) {
             if (isStopped) break
-            if (item.geocodeStatus == MediaItem.GEOCODE_UNCHECKED) {
-                processedUnchecked++
-            }
+            val wasUnchecked = item.geocodeStatus == MediaItem.GEOCODE_UNCHECKED
 
             val coords = extractCoordinates(item, hasMediaLocation)
             if (coords == null) {
+                if (wasUnchecked) processedUnchecked++
                 queueLocationWrite(
                     id = item.id,
                     latitude = null,
@@ -168,6 +168,7 @@ class ReverseGeocodeWorker(
                     locationLocale = item.locationLocale,
                 )
             } else {
+                if (wasUnchecked) processedUnchecked++
                 stillNeedsReverse = true
                 queueLocationWrite(
                     id = item.id,
@@ -323,6 +324,7 @@ class ReverseGeocodeWorker(
         private const val UNIQUE_CONNECTED_RETRY_NAME = "qing_reverse_geocode_connected_retry"
         private const val KEY_RESET_MISSING_GPS = "reset_missing_gps"
         private const val KEY_RETRY_ATTEMPT = "retry_attempt"
+        private const val KEY_IS_CONTINUATION = "is_continuation"
 
         /** Upper bound for consecutive network-gated re-runs without any resolved label. */
         private const val MAX_CONNECTED_RETRIES = 3
@@ -357,7 +359,9 @@ class ReverseGeocodeWorker(
 
         private fun enqueueContinuation(context: Context) {
             if (!WorkManager.isInitialized()) return
-            val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
+            val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
+                .setInputData(workDataOf(KEY_IS_CONTINUATION to true))
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,
                 ExistingWorkPolicy.APPEND_OR_REPLACE,

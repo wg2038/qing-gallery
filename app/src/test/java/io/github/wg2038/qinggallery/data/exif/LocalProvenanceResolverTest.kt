@@ -970,8 +970,9 @@ class LocalProvenanceResolverTest {
         // Indefinite-length CBOR map (0xbf ... 0xff): valid C2PA v1 claims can use this encoding
         // that the minimal decoder rejects, and it must not flip trust to INVALID.
         val indefiniteClaim = byteArrayOf(0xbf.toByte(), 0x61, 0x61, 0x01, 0xff.toByte())
-        assertTrue(
-            C2paVerifier.verifyClaimAssertionHashes(
+        assertEquals(
+            C2paVerifier.AssertionHashCheck.UNVERIFIED,
+            C2paVerifier.evaluateClaimAssertionHashes(
                 C2paVerifier.Manifest(
                     claim = indefiniteClaim,
                     signature = ByteArray(0),

@@ -23,6 +23,7 @@ object MediaSyncDiffCalculator {
         scannedStamps: List<MediaSyncStamp>,
         existingStamps: List<MediaSyncStamp>,
         forceFullReplace: Boolean = false,
+        preserveAlreadyHidden: Boolean = false,
     ): MediaSyncDelta {
         val existingById = existingStamps.associateBy { it.id }
         val scannedIds = HashSet<Long>(scannedStamps.size)
@@ -44,6 +45,7 @@ object MediaSyncDiffCalculator {
 
         val removedIds = existingStamps
             .asSequence()
+            .filter { !(preserveAlreadyHidden && it.partialHidden) }
             .map { it.id }
             .filter { it !in scannedIds }
             .distinct()

@@ -3,6 +3,8 @@ package io.github.wg2038.qinggallery.ui.security
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -275,7 +277,8 @@ fun AppLockOverlay(
                     }
                 }
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
         ) {
             PinKeypadPanel(
@@ -290,7 +293,7 @@ fun AppLockOverlay(
                 showActionButton = false,
                 shakeTrigger = shakeTrigger,
                 onPinChange = { next ->
-                    if (lockoutSecondsLeft == 0) {
+                    if (!isVerifying && lockoutSecondsLeft == 0) {
                         pin = next
                         errorMessage = null
                     }

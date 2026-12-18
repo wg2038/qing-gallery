@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.min
 import kotlin.random.Random
@@ -165,12 +166,12 @@ class MomentsCurationUseCase {
             )
         }
 
-        val weekTargets = (-3..3).map { offset ->
-            val date = today.plusDays(offset.toLong())
-            date.monthValue to date.dayOfMonth
-        }.toSet()
         val sameWeek = dated.filter { (_, date) ->
-            date.year < today.year && (date.monthValue to date.dayOfMonth) in weekTargets
+            val daysAgo = ChronoUnit.DAYS.between(date, today)
+            if (daysAgo < 300L) return@filter false
+            val approxYearsAgo = ((daysAgo + 182L) / 365L).coerceAtLeast(1L)
+            val anchor = today.minusYears(approxYearsAgo)
+            abs(ChronoUnit.DAYS.between(date, anchor)) <= 3L
         }.map { it.first }
         if (sameWeek.isNotEmpty()) {
             return createStory(
@@ -468,7 +469,7 @@ class MomentsCurationUseCase {
                 item to (-ln(u) / weight)
             }
             .sortedWith(
-                compareByDescending<Pair<MediaItem, Double>> { it.second }
+                compareBy<Pair<MediaItem, Double>> { it.second }
                     .thenByDescending { it.first.effectiveDateMillis }
                     .thenBy { it.first.id },
             )

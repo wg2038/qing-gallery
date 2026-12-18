@@ -115,7 +115,12 @@ fun TimelineFastScroller(
     val activeSectionState = remember(sections, totalEntriesCount, gridState, gridIndexOffset) {
         derivedStateOf {
             val targetEntryIndex = if (isDraggingState.value) {
-                (dragFractionState.floatValue * maxScrollIndexState.value).roundToInt()
+                val f = dragFractionState.floatValue
+                if (f >= 0.995f) {
+                    (totalEntriesCount - 1).coerceAtLeast(0)
+                } else {
+                    (f * maxScrollIndexState.value).roundToInt()
+                }
             } else {
                 (gridState.firstVisibleItemIndex - gridIndexOffset).coerceAtLeast(0)
             }.coerceIn(0, (totalEntriesCount - 1).coerceAtLeast(0))

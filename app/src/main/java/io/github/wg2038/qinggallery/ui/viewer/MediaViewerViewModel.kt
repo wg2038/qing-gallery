@@ -152,6 +152,7 @@ class MediaViewerViewModel(
                 copy(
                     isMuted = defaultMuted,
                     autoPlayVideo = autoPlay,
+                    hasLoadedVideoPreferences = true,
                 )
             }
         }

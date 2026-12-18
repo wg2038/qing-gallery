@@ -91,7 +91,8 @@ private class TimelinePinchZoomNode(
                     var isPinching = false
                     var hasPinchedInSequence = false
 
-                    do {
+                    try {
+                        do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (!enabled) {
                             if (isPinching) {
@@ -131,10 +132,12 @@ private class TimelinePinchZoomNode(
                                 onPinchEnd()
                             }
                         }
-                    } while (event.changes.any { it.pressed })
-
-                    if (isPinching) {
-                        onPinchEnd()
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        if (isPinching) {
+                            isPinching = false
+                            onPinchEnd()
+                        }
                     }
                 }
             },

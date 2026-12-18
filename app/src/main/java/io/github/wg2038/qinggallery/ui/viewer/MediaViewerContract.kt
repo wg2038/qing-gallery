@@ -30,6 +30,7 @@ data class MediaViewerUiState(
     val showChrome: Boolean = true,
     val isMuted: Boolean = true,
     val autoPlayVideo: Boolean = true,
+    val hasLoadedVideoPreferences: Boolean = false,
     val showExifSheet: Boolean = false,
     val isLoadingExif: Boolean = false,
     val currentExif: ExifMetadata? = null,

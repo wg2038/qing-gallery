@@ -287,10 +287,12 @@ class MediaRepositoryImpl(
                         }
                         return@withLock
                     }
+                    val partialAccess = isPartialAccessProvider()
                     val delta = MediaSyncDiffCalculator.calculate(
                         scannedStamps = scannedStamps,
                         existingStamps = existingStamps,
                         forceFullReplace = forceFullScan,
+                        preserveAlreadyHidden = partialAccess,
                     )
                     if (delta.hasChanges) {
                         val now = System.currentTimeMillis()
@@ -305,7 +307,6 @@ class MediaRepositoryImpl(
                         // user-selected subset. Rows outside that grant are hidden instead of
                         // deleted so favorites, trash timestamps and location labels survive
                         // until full access is granted again.
-                        val partialAccess = isPartialAccessProvider()
                         val removedIds = if (partialAccess) emptyList() else delta.removedIds
                         val hiddenIds = if (partialAccess) delta.removedIds else emptyList()
                         // Local fields are re-read inside the DAO transaction so a

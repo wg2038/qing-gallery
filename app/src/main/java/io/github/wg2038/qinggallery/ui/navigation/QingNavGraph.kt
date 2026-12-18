@@ -50,6 +50,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
+import androidx.compose.runtime.saveable.listSaver
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -120,8 +122,10 @@ fun QingNavGraph(
     val latestOnAtRootChanged by rememberUpdatedState(onAtRootDestinationChanged)
 
     val boundsRegistry = remember { ViewerSharedBoundsRegistry() }
-    val viewerSessionState = remember { mutableStateOf<ViewerOverlaySession?>(null) }
-    var nextSessionId by remember { mutableLongStateOf(1L) }
+    val viewerSessionState = rememberSaveable(stateSaver = ViewerOverlaySessionSaver) {
+        mutableStateOf<ViewerOverlaySession?>(null)
+    }
+    var nextSessionId by rememberSaveable { mutableLongStateOf(1L) }
 
     val initialSnapshot = remember { MediaPermissionChecker.readSnapshot(context) }
     var hasCompletedOnboarding by rememberSaveable {
@@ -132,6 +136,7 @@ fun QingNavGraph(
     // not recompose the shell or the graph root, and the shell must never rebuild its modifier
     // chain (that invalidated the whole grid layout on every push and pop).
     val overlayActiveState = remember { mutableStateOf(false) }
+    val editorOverlayActiveState = remember { mutableStateOf(false) }
     val shellRevealState = remember { OverlayRevealState() }
     val viewerRevealState = remember { OverlayRevealState() }
 
@@ -157,10 +162,25 @@ fun QingNavGraph(
         }
     }
 
+    DisposableEffect(editorNavController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            editorOverlayActiveState.value = isOverlayRoute(destination.route)
+        }
+        editorNavController.addOnDestinationChangedListener(listener)
+        editorOverlayActiveState.value = isOverlayRoute(editorNavController.currentDestination?.route)
+        onDispose {
+            editorNavController.removeOnDestinationChangedListener(listener)
+        }
+    }
+
     // Root-destination reporting is a side channel for the lock overlay; observing it as a flow
     // keeps the read out of composition, so pushing or popping a page never recomposes the graph.
-    LaunchedEffect(navController) {
-        snapshotFlow { !overlayActiveState.value && viewerSessionState.value == null }
+    LaunchedEffect(navController, editorNavController) {
+        snapshotFlow {
+            !overlayActiveState.value &&
+                viewerSessionState.value == null &&
+                !editorOverlayActiveState.value
+        }
             .distinctUntilChanged()
             .collect { atRoot -> latestOnAtRootChanged(atRoot) }
     }
@@ -209,7 +229,7 @@ fun QingNavGraph(
                             },
                             onOpenQuickCollection = { type ->
                                 val title = resources.getString(quickCollectionTitleRes(type))
-                                navController.navigate(
+                                navController.navigateSingleTop(
                                     QingRoute.collectionDetail(
                                         target = CollectionTarget.fromQuickType(type),
                                         bucketId = -1L,
@@ -218,7 +238,7 @@ fun QingNavGraph(
                                 )
                             },
                             onOpenAlbumBucket = { bucket ->
-                                navController.navigate(
+                                navController.navigateSingleTop(
                                     QingRoute.collectionDetail(
                                         target = CollectionTarget.BUCKET,
                                         bucketId = bucket.bucketId,
@@ -226,9 +246,9 @@ fun QingNavGraph(
                                     ),
                                 )
                             },
-                            onOpenPlacesMap = { navController.navigate(QingRoute.PLACES_MAP) },
-                            onOpenSearch = { navController.navigate(QingRoute.SEARCH) },
-                            onOpenSettings = { navController.navigate(QingRoute.SETTINGS) },
+                            onOpenPlacesMap = { navController.navigateSingleTop(QingRoute.PLACES_MAP) },
+                            onOpenSearch = { navController.navigateSingleTop(QingRoute.SEARCH) },
+                            onOpenSettings = { navController.navigateSingleTop(QingRoute.SETTINGS) },
                             hasUpdateBadge = hasUpdateBadge,
                             onPermissionRevoked = {
                                 viewerSessionState.value = null
@@ -355,12 +375,11 @@ fun QingNavGraph(
                     val parsedIds = rawIds
                         .split(',')
                         .mapNotNull { it.trim().toLongOrNull() }
-                    val memoryIds = if (parsedIds.isNotEmpty()) {
-                        parsedIds
-                    } else if (scopeKey.isNotBlank()) {
-                        appContainer.memoryScopeRegistry.get(scopeKey).orEmpty()
+                    val memoryIds = if (scopeKey.isNotBlank()) {
+                        appContainer.memoryScopeRegistry.get(scopeKey)?.takeIf { it.isNotEmpty() }
+                            ?: parsedIds
                     } else {
-                        emptyList()
+                        parsedIds
                     }
                     val viewerScope = when (target) {
                         CollectionTarget.BUCKET -> "bucket_$bucketId"
@@ -390,7 +409,7 @@ fun QingNavGraph(
                     QingPredictiveBackRouteContainer {
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popBackStack() },
+                            onNavigateBack = { navController.popOverlaySafely() },
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, viewerScope)
                             },
@@ -427,7 +446,7 @@ fun QingNavGraph(
                     QingPredictiveBackRouteContainer {
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popBackStack() },
+                            onNavigateBack = { navController.popOverlaySafely() },
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, "all")
                             },
@@ -707,9 +726,9 @@ private fun ViewerSessionOverlay(
                     onNavigateBack = { onClose(session.sessionId) },
                     onEditMedia = { targetId, mediaType ->
                         if (mediaType == MediaType.VIDEO) {
-                            editorNavController.navigate(QingToolboxRoute.videoEditor(targetId))
+                            editorNavController.navigateSingleTop(QingToolboxRoute.videoEditor(targetId))
                         } else {
-                            editorNavController.navigate(QingToolboxRoute.imageEditor(targetId))
+                            editorNavController.navigateSingleTop(QingToolboxRoute.imageEditor(targetId))
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -844,3 +863,33 @@ internal fun shouldRenderSecondaryNavBackdrop(
 /** The transparent route that owns no pixels, and therefore never animates on the way back. */
 private fun NavBackStackEntry?.isTransparentOverlayRoute(): Boolean =
     this?.destination?.route == QingRoute.OVERLAY_EMPTY
+
+private val ViewerOverlaySessionSaver = listSaver<ViewerOverlaySession?, Any>(
+    save = { session ->
+        if (session == null) emptyList() else listOf(session.sessionId, session.mediaId, session.scope)
+    },
+    restore = { saved ->
+        if (saved.size == 3) {
+            val sessionId = (saved[0] as? Number)?.toLong() ?: return@listSaver null
+            val mediaId = (saved[1] as? Number)?.toLong() ?: return@listSaver null
+            val scope = saved[2] as? String ?: return@listSaver null
+            ViewerOverlaySession(sessionId = sessionId, mediaId = mediaId, scope = scope)
+        } else {
+            null
+        }
+    },
+)
+
+internal fun NavHostController.navigateSingleTop(route: String) {
+    navigate(route) {
+        launchSingleTop = true
+    }
+}
+
+internal fun NavHostController.popOverlaySafely(requireResumed: Boolean = true): Boolean {
+    val current = currentBackStackEntry ?: return false
+    if (current.destination.route == QingRoute.OVERLAY_EMPTY) return false
+    if (previousBackStackEntry == null) return false
+    if (requireResumed && current.lifecycle.currentState != Lifecycle.State.RESUMED) return false
+    return popBackStack()
+}

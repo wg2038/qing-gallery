@@ -33,8 +33,12 @@ internal sealed interface CborValue {
     data object NullValue : CborValue
     data class BoolValue(val value: Boolean) : CborValue
 
-    /** Strips one CBOR tag (COSE_Sign1 arrives tagged with 18). */
-    fun untagged(): CborValue = if (this is TagValue) value.untagged() else this
+    /** Strips nested CBOR tags iteratively (COSE_Sign1 arrives tagged with 18). */
+    fun untagged(): CborValue {
+        var current: CborValue = this
+        while (current is TagValue) current = current.value
+        return current
+    }
 
     fun asBytes(): ByteArray? = (this as? ByteString)?.value
 
@@ -50,7 +54,10 @@ internal class CborDecoder(
     private var offset: Int = 0,
 ) {
 
-    fun decode(): CborValue {
+    fun decode(): CborValue = decode(depth = 0)
+
+    private fun decode(depth: Int): CborValue {
+        if (depth > MAX_NESTING_DEPTH) throw CborFormatException("nesting depth exceeded")
         if (offset >= data.size) throw CborFormatException("truncated input")
         val initial = data[offset++].toInt() and 0xFF
         val major = initial ushr 5
@@ -59,21 +66,22 @@ internal class CborDecoder(
         return when (major) {
             0 -> CborValue.UnsignedInt(readLength(additional))
             1 -> CborValue.NegativeInt(-1L - readLength(additional))
-            2 -> CborValue.ByteString(readBytes(readLength(additional).toInt()))
+            2 -> CborValue.ByteString(readBytes(readBoundedLength(additional, MAX_BYTE_STRING_LENGTH, "byte string too large")))
             3 -> CborValue.TextString(
-                String(readBytes(readLength(additional).toInt()), Charsets.UTF_8),
+                String(
+                    readBytes(readBoundedLength(additional, MAX_BYTE_STRING_LENGTH, "text string too large")),
+                    Charsets.UTF_8,
+                ),
             )
             4 -> {
-                val count = readLength(additional).toInt()
-                if (count > MAX_CONTAINER_ITEMS) throw CborFormatException("array too large")
-                CborValue.ArrayValue(List(count) { decode() })
+                val count = readBoundedLength(additional, MAX_CONTAINER_ITEMS, "array too large")
+                CborValue.ArrayValue(List(count) { decode(depth + 1) })
             }
             5 -> {
-                val count = readLength(additional).toInt()
-                if (count > MAX_CONTAINER_ITEMS) throw CborFormatException("map too large")
-                CborValue.MapValue(List(count) { decode() to decode() })
+                val count = readBoundedLength(additional, MAX_CONTAINER_ITEMS, "map too large")
+                CborValue.MapValue(List(count) { decode(depth + 1) to decode(depth + 1) })
             }
-            6 -> CborValue.TagValue(readLength(additional), decode())
+            6 -> CborValue.TagValue(readLength(additional), decode(depth + 1))
             7 -> when (additional) {
                 20 -> CborValue.BoolValue(false)
                 21 -> CborValue.BoolValue(true)
@@ -82,6 +90,12 @@ internal class CborDecoder(
             }
             else -> throw CborFormatException("unsupported major type $major")
         }
+    }
+
+    private fun readBoundedLength(additional: Int, max: Int, errorMessage: String): Int {
+        val raw = readLength(additional)
+        if (raw < 0L || raw > max.toLong()) throw CborFormatException(errorMessage)
+        return raw.toInt()
     }
 
     private fun readLength(additional: Int): Long = when {
@@ -117,6 +131,7 @@ internal class CborDecoder(
     }
 
     private companion object {
+        const val MAX_NESTING_DEPTH = 64
         const val MAX_CONTAINER_ITEMS = 4096
         const val MAX_BYTE_STRING_LENGTH = 8 * 1024 * 1024
     }

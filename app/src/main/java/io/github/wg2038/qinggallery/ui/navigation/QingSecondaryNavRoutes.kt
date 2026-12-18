@@ -49,12 +49,13 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         fun openMemoryCollection(ids: List<Long>, title: String) {
             if (ids.isEmpty()) return
             val scopeKey = appContainer.memoryScopeRegistry.register(ids)
-            navController.navigate(
+            navController.navigateSingleTop(
                 QingRoute.collectionDetail(
                     target = CollectionTarget.MEMORY_IDS,
                     bucketId = -1L,
                     title = title,
                     scopeKey = scopeKey,
+                    memoryIds = ids.take(MAX_PERSISTED_MEMORY_ROUTE_IDS),
                 ),
             )
         }
@@ -96,8 +97,8 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         QingPredictiveBackRouteContainer {
             SettingsScreen(
                 viewModel = settingsViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenAbout = { navController.navigate(QingRoute.ABOUT) },
+                onNavigateBack = { navController.popOverlaySafely() },
+                onOpenAbout = { navController.navigateSingleTop(QingRoute.ABOUT) },
                 hasUpdateBadge = hasUpdateBadge,
             )
         }
@@ -116,16 +117,16 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         QingPredictiveBackRouteContainer {
             AboutScreen(
                 viewModel = aboutViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onOpenUpdateLog = { navController.navigate(QingRoute.UPDATE_LOG) },
-                onOpenLicenses = { navController.navigate(QingRoute.LICENSES) },
+                onNavigateBack = { navController.popOverlaySafely() },
+                onOpenUpdateLog = { navController.navigateSingleTop(QingRoute.UPDATE_LOG) },
+                onOpenLicenses = { navController.navigateSingleTop(QingRoute.LICENSES) },
             )
         }
     }
 
     composable(QingRoute.LICENSES) {
         QingPredictiveBackRouteContainer {
-            LicensesScreen(onNavigateBack = { navController.popBackStack() })
+            LicensesScreen(onNavigateBack = { navController.popOverlaySafely() })
         }
     }
 
@@ -139,7 +140,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         QingPredictiveBackRouteContainer {
             UpdateLogScreen(
                 viewModel = updateLogViewModel,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popOverlaySafely() },
             )
         }
     }
@@ -157,9 +158,9 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         QingPredictiveBackRouteContainer {
             PlacesMapScreen(
                 viewModel = placesViewModel,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.popOverlaySafely() },
                 onOpenCityMedia = { placeKey, cityTitle ->
-                    navController.navigate(
+                    navController.navigateSingleTop(
                         QingRoute.collectionDetail(
                             target = CollectionTarget.PLACE,
                             bucketId = -1L,
@@ -172,3 +173,5 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         }
     }
 }
+
+private const val MAX_PERSISTED_MEMORY_ROUTE_IDS = 200

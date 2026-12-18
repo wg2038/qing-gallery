@@ -114,6 +114,10 @@ fun ViewerVideoPlayer(
     preferThumbnailSurface: Boolean = false,
     sharedPlayerPending: Boolean = false,
     sharedExoPlayer: ExoPlayer? = null,
+    isAutoPlayReady: Boolean = true,
+    resumePositionMs: Long? = null,
+    resumePlayWhenReady: Boolean? = null,
+    onResumeStateConsumed: () -> Unit = {},
     onVideoSizeResolved: (Float, Float) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -239,6 +243,7 @@ fun ViewerVideoPlayer(
             // The surface below mounts exclusively in this state, so a fresh
             // TextureView can never bind to the previous item's last frame.
             var isMediaBoundToPlayer by remember(media.id, exoPlayer) { mutableStateOf(false) }
+            var hasAppliedInitialAutoPlay by remember(media.id, exoPlayer) { mutableStateOf(false) }
 
             // Media preparation must not run inside composition: shared players
             // keep playback state across items, so restage this page's item
@@ -258,9 +263,29 @@ fun ViewerVideoPlayer(
                             .build(),
                     )
                     exoPlayer.prepare()
+                    if (resumePositionMs != null && resumePositionMs > 0L) {
+                        exoPlayer.seekTo(resumePositionMs)
+                    }
                 }
-                exoPlayer.playWhenReady = autoPlay
+                if (resumePlayWhenReady != null) {
+                    exoPlayer.playWhenReady = resumePlayWhenReady
+                    hasAppliedInitialAutoPlay = true
+                    onResumeStateConsumed()
+                } else if (isAutoPlayReady) {
+                    exoPlayer.playWhenReady = autoPlay
+                    hasAppliedInitialAutoPlay = true
+                } else {
+                    exoPlayer.playWhenReady = false
+                }
                 isMediaBoundToPlayer = true
+            }
+
+            LaunchedEffect(media.id, exoPlayer, isActivePage, isAutoPlayReady, autoPlay) {
+                if (!isActivePage || awaitingSharedPlayer || !isMediaBoundToPlayer) return@LaunchedEffect
+                if (!hasAppliedInitialAutoPlay && isAutoPlayReady) {
+                    hasAppliedInitialAutoPlay = true
+                    exoPlayer.playWhenReady = autoPlay
+                }
             }
 
             // Keep the display awake only while pixels are actually moving.

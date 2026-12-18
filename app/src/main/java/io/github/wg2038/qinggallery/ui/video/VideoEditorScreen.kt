@@ -92,6 +92,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -297,10 +298,11 @@ internal fun VideoEditorScreen(
             exoPlayer.clearMediaItems()
             return@LaunchedEffect
         }
-        val alreadyLoaded = exoPlayer.currentMediaItem?.mediaId == media.id.toString() &&
+        val isDifferentMedia = exoPlayer.currentMediaItem?.mediaId != media.id.toString()
+        val alreadyLoaded = !isDifferentMedia &&
             exoPlayer.playbackState != Player.STATE_IDLE
         if (!alreadyLoaded) {
-            if (videoWidth <= 0f || videoHeight <= 0f || exoPlayer.currentMediaItem == null) {
+            if (isDifferentMedia || videoWidth <= 0f || videoHeight <= 0f) {
                 videoWidth = (media.width.takeIf { it > 0 } ?: 16).toFloat()
                 videoHeight = (media.height.takeIf { it > 0 } ?: 9).toFloat()
                 unappliedRotationDegrees = 0
@@ -716,11 +718,47 @@ private fun RotatedVideoStagePreview(
         // shader needs the layer size for its aspect-normalized vignette.
         // Master-optic specs run the full optical shader; everything else
         // keeps the plain colour-matrix effect. Neither rebuilds ExoPlayer.
-        LaunchedEffect(textureView, stableMatrix, previewOpticalSpec, texW, texH) {
+        // Crop preview: outside the CROP tab the stage viewport itself shrinks to the crop
+        // rect and the full frame is translated so that rect fills it at fitted scale.
+        // Inside the CROP tab (or while comparing) the full frame stays put and the tab shows
+        // the interactive overlay instead.
+        val previewCrop = if (isComparingOriginal || activeTab == VideoEditorTab.CROP) {
+            null
+        } else {
+            cropRect.takeUnless { it.isFullFrame }
+        }
+        val viewportW = fitW * (previewCrop?.width ?: 1f)
+        val viewportH = fitH * (previewCrop?.height ?: 1f)
+
+        // When cropped, apply the optical/vignette RenderEffect on the clipped viewport container
+        // (sized viewportW x viewportH) so the vignette stays centered on the cropped output,
+        // matching Transformer export and frame extraction. When uncropped, keep it directly on
+        // the TextureView.
+        val croppedComposeEffect = remember(previewCrop, stableMatrix, previewOpticalSpec, viewportW, viewportH) {
+            val matrix = stableMatrix
+            if (previewCrop == null || matrix == null) {
+                null
+            } else {
+                when {
+                    previewOpticalSpec != null -> OpticalShader.createPreviewRenderEffect(
+                        matrix,
+                        previewOpticalSpec,
+                        viewportW,
+                        viewportH,
+                    ).asComposeRenderEffect()
+                    ImageEditorMath.isIdentityColorMatrix4x5(matrix) -> null
+                    else -> RenderEffect.createColorFilterEffect(
+                        ColorMatrixColorFilter(AndroidColorMatrix(matrix)),
+                    ).asComposeRenderEffect()
+                }
+            }
+        }
+
+        LaunchedEffect(textureView, previewCrop, stableMatrix, previewOpticalSpec, texW, texH) {
             val matrix = stableMatrix
             textureView.setRenderEffect(
                 when {
-                    matrix == null -> null
+                    previewCrop != null || matrix == null -> null
                     previewOpticalSpec != null -> OpticalShader.createPreviewRenderEffect(
                         matrix,
                         previewOpticalSpec,
@@ -735,18 +773,6 @@ private fun RotatedVideoStagePreview(
             )
         }
 
-        // Crop preview: outside the CROP tab the stage viewport itself shrinks to the crop
-        // rect and the full frame is translated so that rect fills it at fitted scale.
-        // Inside the CROP tab (or while comparing) the full frame stays put and the tab shows
-        // the interactive overlay instead.
-        val previewCrop = if (isComparingOriginal || activeTab == VideoEditorTab.CROP) {
-            null
-        } else {
-            cropRect.takeUnless { it.isFullFrame }
-        }
-        val viewportW = fitW * (previewCrop?.width ?: 1f)
-        val viewportH = fitH * (previewCrop?.height ?: 1f)
-
         Box(
             modifier = Modifier.size(
                 width = with(density) { viewportW.toDp() },
@@ -758,7 +784,10 @@ private fun RotatedVideoStagePreview(
                 modifier = Modifier
                     .matchParentSize()
                     .clipToBounds()
-                    .background(Color.Black),
+                    .background(Color.Black)
+                    .graphicsLayer {
+                        renderEffect = croppedComposeEffect
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

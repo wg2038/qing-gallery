@@ -59,8 +59,8 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 } else {
                     null
                 },
-                onNavigateBack = { navController.popBackStack() },
-                onSavedExit = { navController.popBackStack() },
+                onNavigateBack = { navController.popOverlaySafely() },
+                onSavedExit = { navController.popOverlaySafely(requireResumed = false) },
             )
         }
     }
@@ -82,8 +82,8 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
         QingPredictiveBackRouteContainer {
             VideoEditorScreen(
                 viewModel = vm,
-                onNavigateBack = { navController.popBackStack() },
-                onExportedExit = { navController.popBackStack() },
+                onNavigateBack = { navController.popOverlaySafely() },
+                onExportedExit = { navController.popOverlaySafely(requireResumed = false) },
             )
         }
     }

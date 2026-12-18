@@ -7,6 +7,7 @@ import io.github.wg2038.qinggallery.domain.usecase.MemoryStoryKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -79,10 +80,21 @@ private fun yearsAgoLabel(
     story: MemoryStory,
     zone: ZoneId,
 ): String {
-    val year = story.years.firstOrNull()
-        ?: toLocalDate(story.startMillis, zone).year
-    val currentYear = LocalDate.now(zone).year
-    val diff = (currentYear - year).coerceAtLeast(1)
+    val today = LocalDate.now(zone)
+    val refMillis = story.endMillis.takeIf { it > 0L } ?: story.startMillis
+    val diff = if (refMillis > 0L) {
+        val storyDate = toLocalDate(refMillis, zone)
+        val days = ChronoUnit.DAYS.between(storyDate, today)
+        if (days >= 300L) {
+            ((days + 182L) / 365L).toInt().coerceAtLeast(1)
+        } else {
+            val year = story.years.firstOrNull() ?: storyDate.year
+            (today.year - year).coerceAtLeast(1)
+        }
+    } else {
+        val year = story.years.firstOrNull() ?: today.year
+        (today.year - year).coerceAtLeast(1)
+    }
     return resources.getQuantityString(R.plurals.moments_years_ago, diff, diff)
 }
 
