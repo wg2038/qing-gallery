@@ -16,17 +16,51 @@ fun buildMediaGridThumbnailRequest(
     media: MediaItem,
     targetPx: Int,
     priority: ThumbnailRequestPriority = ThumbnailRequestPriority.VISIBLE,
+): ImageRequest = buildMediaThumbnailRequest(
+    context = context,
+    media = media,
+    targetPx = targetPx,
+    cacheTier = ThumbnailCacheTier.DEFAULT,
+    priority = priority,
+)
+
+/**
+ * Dedicated high-resolution request for the full-width Moments magazine story cover. It keeps its
+ * own memory/disk cache namespace so grid thumbnails and background warm-up stay on the fast
+ * 440px pipeline, while only the visible story cover pays for the larger decode.
+ */
+fun buildMomentStoryThumbnailRequest(
+    context: Context,
+    media: MediaItem,
+    targetPx: Int = MOMENTS_STORY_TARGET_PX,
+    priority: ThumbnailRequestPriority = ThumbnailRequestPriority.VISIBLE,
+): ImageRequest = buildMediaThumbnailRequest(
+    context = context,
+    media = media,
+    targetPx = targetPx,
+    cacheTier = ThumbnailCacheTier.MOMENTS_STORY,
+    priority = priority,
+)
+
+private fun buildMediaThumbnailRequest(
+    context: Context,
+    media: MediaItem,
+    targetPx: Int,
+    cacheTier: ThumbnailCacheTier,
+    priority: ThumbnailRequestPriority,
 ): ImageRequest {
     val cacheKey = mediaThumbnailCacheKey(
         mediaId = media.id,
         dateModifiedSeconds = media.dateModifiedSeconds,
         targetPx = targetPx,
         mediaType = media.mediaType,
+        cacheTier = cacheTier,
     )
     val diskKey = mediaThumbnailDiskCacheKey(
         mediaId = media.id,
         dateModifiedSeconds = media.dateModifiedSeconds,
         mediaType = media.mediaType,
+        cacheTier = cacheTier,
     )
     val memoryCache = runCatching { SingletonImageLoader.get(context).memoryCache }.getOrNull()
     val placeholderKey = findCachedThumbnailKey(
@@ -46,6 +80,7 @@ fun buildMediaGridThumbnailRequest(
                 width = media.width,
                 height = media.height,
                 priority = priority,
+                cacheTier = cacheTier,
             ),
         )
         .size(targetPx, targetPx)

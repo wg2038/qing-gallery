@@ -66,11 +66,18 @@ data class MediaThumbnailModel(
     val width: Int = 0,
     val height: Int = 0,
     val priority: ThumbnailRequestPriority = ThumbnailRequestPriority.VISIBLE,
+    val cacheTier: ThumbnailCacheTier = ThumbnailCacheTier.DEFAULT,
 )
 
 class MediaThumbnailKeyer : Keyer<MediaThumbnailModel> {
     override fun key(data: MediaThumbnailModel, options: Options): String =
-        mediaThumbnailCacheKey(data.mediaId, data.dateModifiedSeconds, data.targetPx, data.mediaType)
+        mediaThumbnailCacheKey(
+            data.mediaId,
+            data.dateModifiedSeconds,
+            data.targetPx,
+            data.mediaType,
+            data.cacheTier,
+        )
 }
 
 const val GRID_THUMBNAIL_TARGET_PX = 440
@@ -78,6 +85,20 @@ const val COMPACT_THUMBNAIL_TARGET_PX = 280
 const val ALBUM_COVER_TARGET_PX = GRID_THUMBNAIL_TARGET_PX
 const val PLACES_COVER_TARGET_PX = 240
 const val CANONICAL_THUMBNAIL_TARGET_PX = GRID_THUMBNAIL_TARGET_PX
+
+/**
+ * Full-width Moments magazine covers get their own high-resolution request tier and disk master
+ * namespace so sharpening them never changes the shared 440px grid cache or decode budget.
+ */
+const val MOMENTS_STORY_TARGET_PX = 1080
+
+enum class ThumbnailCacheTier(val maxRequestPx: Int) {
+    DEFAULT(maxRequestPx = 720),
+    MOMENTS_STORY(maxRequestPx = MOMENTS_STORY_TARGET_PX),
+}
+
+internal fun clampThumbnailRequestDim(rawDim: Int, cacheTier: ThumbnailCacheTier): Int =
+    rawDim.coerceIn(128, cacheTier.maxRequestPx)
 
 private val PLACEHOLDER_TARGET_PX_CANDIDATES = intArrayOf(
     GRID_THUMBNAIL_TARGET_PX,
@@ -94,12 +115,15 @@ fun mediaThumbnailCacheKey(
     dateModifiedSeconds: Long,
     targetPx: Int,
     mediaType: MediaType,
-): String =
-    if (mediaType == MediaType.VIDEO) {
-        "ms_vthumb_f2_${mediaId}_${dateModifiedSeconds}_$targetPx"
+    cacheTier: ThumbnailCacheTier = ThumbnailCacheTier.DEFAULT,
+): String {
+    val tierSuffix = if (cacheTier == ThumbnailCacheTier.MOMENTS_STORY) "_moments" else ""
+    return if (mediaType == MediaType.VIDEO) {
+        "ms_vthumb_f2_${mediaId}_${dateModifiedSeconds}_$targetPx$tierSuffix"
     } else {
-        "ms_thumb_v4_${mediaId}_${dateModifiedSeconds}_$targetPx"
+        "ms_thumb_v4_${mediaId}_${dateModifiedSeconds}_$targetPx$tierSuffix"
     }
+}
 
 /**
  * Canonical durable-cache key for a media item: one lossless master per media/size-independent
@@ -110,12 +134,19 @@ fun mediaThumbnailDiskCacheKey(
     mediaId: Long,
     dateModifiedSeconds: Long,
     mediaType: MediaType,
-): String =
-    if (mediaType == MediaType.VIDEO) {
+    cacheTier: ThumbnailCacheTier = ThumbnailCacheTier.DEFAULT,
+): String = when (cacheTier) {
+    ThumbnailCacheTier.DEFAULT -> if (mediaType == MediaType.VIDEO) {
         "ms_vthumb_master_f2_${mediaId}_${dateModifiedSeconds}"
     } else {
         "ms_thumb_master_v4_${mediaId}_${dateModifiedSeconds}"
     }
+    ThumbnailCacheTier.MOMENTS_STORY -> if (mediaType == MediaType.VIDEO) {
+        "ms_moments_vcover_master_v1_${mediaId}_${dateModifiedSeconds}"
+    } else {
+        "ms_moments_cover_master_v1_${mediaId}_${dateModifiedSeconds}"
+    }
+}
 
 /** Resolves the sharpest cached grid/cover thumbnail key currently resident in [memoryCache]. */
 fun findCachedThumbnailKey(
@@ -154,7 +185,7 @@ class MediaStoreThumbnailFetcher(
     override suspend fun fetch(): FetchResult? {
         val reqW = options.size.width.pxOrElse { data.targetPx }
         val reqH = options.size.height.pxOrElse { data.targetPx }
-        val requestedDim = max(reqW, reqH).coerceIn(128, 720)
+        val requestedDim = clampThumbnailRequestDim(max(reqW, reqH), data.cacheTier)
         val masterDim = max(CANONICAL_THUMBNAIL_TARGET_PX, requestedDim)
         val uri = data.contentUri.toUri()
         val storeKey = diskStore?.let {
@@ -162,6 +193,7 @@ class MediaStoreThumbnailFetcher(
                 mediaId = data.mediaId,
                 dateModifiedSeconds = data.dateModifiedSeconds,
                 mediaType = data.mediaType,
+                cacheTier = data.cacheTier,
             )
         }
         val canReadDisk = diskStore != null &&
@@ -260,9 +292,23 @@ class MediaStoreThumbnailFetcher(
         }
 
         val preferSoftwareDecode = canWriteDisk || requestedDim < masterDim
-        val decoded = decodeWithPriority(entry) {
+        val decodedRaw = decodeWithPriority(entry) {
             loadSystemThumbnailWithFallback(uri, masterDim, preferSoftwareDecode)
         } ?: return null
+        val decoded = if (
+            data.cacheTier == ThumbnailCacheTier.MOMENTS_STORY &&
+            min(decodedRaw.width, decodedRaw.height) > masterDim
+        ) {
+            val downscaled = scaleBitmapForRequest(decodedRaw, masterDim)
+            if (downscaled != null) {
+                if (!decodedRaw.isRecycled) decodedRaw.recycle()
+                downscaled
+            } else {
+                decodedRaw
+            }
+        } else {
+            decodedRaw
+        }
 
         val scaled = if (requestedDim < masterDim) {
             scaleBitmapForRequest(decoded, requestedDim)

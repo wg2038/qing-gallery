@@ -69,8 +69,10 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
 import io.github.wg2038.qinggallery.data.media.COMPACT_THUMBNAIL_TARGET_PX
-import io.github.wg2038.qinggallery.data.media.GRID_THUMBNAIL_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.MOMENTS_STORY_TARGET_PX
+import io.github.wg2038.qinggallery.data.media.ThumbnailCacheTier
 import io.github.wg2038.qinggallery.data.media.buildMediaGridThumbnailRequest
+import io.github.wg2038.qinggallery.data.media.buildMomentStoryThumbnailRequest
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.MemoryStory
@@ -281,7 +283,8 @@ private fun StoryCard(
                 MomentThumbnail(
                     media = story.cover,
                     contentDescription = null,
-                    targetPx = GRID_THUMBNAIL_TARGET_PX,
+                    targetPx = MOMENTS_STORY_TARGET_PX,
+                    cacheTier = ThumbnailCacheTier.MOMENTS_STORY,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Surface(
@@ -608,10 +611,15 @@ private fun MomentThumbnail(
     contentDescription: String?,
     targetPx: Int,
     modifier: Modifier = Modifier,
+    cacheTier: ThumbnailCacheTier = ThumbnailCacheTier.DEFAULT,
 ) {
     val context = LocalContext.current
-    val request = remember(media.id, media.dateModifiedSeconds, media.contentUri, targetPx) {
-        buildMediaGridThumbnailRequest(context, media, targetPx)
+    val request = remember(media.id, media.dateModifiedSeconds, media.contentUri, targetPx, cacheTier) {
+        if (cacheTier == ThumbnailCacheTier.MOMENTS_STORY) {
+            buildMomentStoryThumbnailRequest(context, media, targetPx)
+        } else {
+            buildMediaGridThumbnailRequest(context, media, targetPx)
+        }
     }
     AsyncImage(
         model = request,
