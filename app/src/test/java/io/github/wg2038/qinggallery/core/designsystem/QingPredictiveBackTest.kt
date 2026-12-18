@@ -9,6 +9,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.TweenSpec
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
+import io.github.wg2038.qinggallery.core.designsystem.component.isRouteTransitionEntering
+import io.github.wg2038.qinggallery.core.designsystem.component.isRouteTransitionSettled
 import io.github.wg2038.qinggallery.core.designsystem.component.shouldInterceptEarlyPredictiveBack
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
@@ -345,5 +347,14 @@ class QingPredictiveBackTest {
                 isDismissingEarlyBack = false,
             ),
         )
+    }
+
+    @Test
+    fun `top bar back requests wait until the enter transition settles`() {
+        assertTrue(isRouteTransitionEntering(EnterExitState.PreEnter, EnterExitState.Visible))
+        assertFalse(isRouteTransitionSettled(EnterExitState.PreEnter, EnterExitState.Visible))
+        assertTrue(isRouteTransitionSettled(EnterExitState.Visible, EnterExitState.Visible))
+        assertFalse(isRouteTransitionEntering(EnterExitState.Visible, EnterExitState.Visible))
+        assertFalse(isRouteTransitionSettled(EnterExitState.Visible, EnterExitState.PostExit))
     }
 }

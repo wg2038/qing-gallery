@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -63,6 +62,7 @@ import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
+import io.github.wg2038.qinggallery.core.designsystem.component.QingBackAwarePredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
@@ -149,6 +149,24 @@ fun QingNavGraph(
             mediaId = mediaId,
             scope = scope,
         )
+    }
+    val overlayNavGate = remember { OverlayNavigationGate() }
+    LaunchedEffect(navController) {
+        navController.visibleEntries.collect { entries ->
+            val atRoot = navController.currentBackStackEntry?.destination?.route ==
+                QingRoute.OVERLAY_EMPTY
+            val transitioningOut = atRoot && entries.any { isOverlayRoute(it.destination.route) }
+            overlayNavGate.transitionBusy = transitioningOut
+            if (!transitioningOut) {
+                val pending = overlayNavGate.pendingRoute
+                overlayNavGate.pendingRoute = null
+                if (pending != null &&
+                    navController.currentBackStackEntry?.destination?.route == QingRoute.OVERLAY_EMPTY
+                ) {
+                    navController.navigateSingleTop(pending)
+                }
+            }
+        }
     }
 
     DisposableEffect(navController) {
@@ -238,13 +256,16 @@ fun QingNavGraph(
                                 )
                             },
                             onOpenAlbumBucket = { bucket ->
-                                navController.navigateSingleTop(
-                                    QingRoute.collectionDetail(
-                                        target = CollectionTarget.BUCKET,
-                                        bucketId = bucket.bucketId,
-                                        title = bucket.bucketName,
-                                    ),
+                                val route = QingRoute.collectionDetail(
+                                    target = CollectionTarget.BUCKET,
+                                    bucketId = bucket.bucketId,
+                                    title = bucket.bucketName,
                                 )
+                                if (overlayNavGate.transitionBusy) {
+                                    overlayNavGate.pendingRoute = route
+                                } else {
+                                    navController.navigateSingleTop(route)
+                                }
                             },
                             onOpenPlacesMap = { navController.navigateSingleTop(QingRoute.PLACES_MAP) },
                             onOpenSearch = { navController.navigateSingleTop(QingRoute.SEARCH) },
@@ -410,12 +431,12 @@ fun QingNavGraph(
                             memoryIds = memoryIds,
                         )
                     }
-                    QingPredictiveBackRouteContainer(
+                    QingBackAwarePredictiveBackRouteContainer(
                         onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
-                    ) {
+                    ) { requestBack ->
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
+                            onNavigateBack = requestBack,
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, viewerScope)
                             },
@@ -449,12 +470,12 @@ fun QingNavGraph(
                             searchQuery = query,
                         )
                     }
-                    QingPredictiveBackRouteContainer(
+                    QingBackAwarePredictiveBackRouteContainer(
                         onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
-                    ) {
+                    ) { requestBack ->
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
+                            onNavigateBack = requestBack,
                             onOpenViewer = { mediaId ->
                                 val resultIds = detailViewModel.uiState.value.items.map { it.id }
                                 val scope = if (resultIds.isNotEmpty()) {
@@ -800,6 +821,11 @@ private fun navPopDismissTransition(): ExitTransition =
         animationSpec = QingMotionTokens.navPredictiveSpatial(),
     ) + fadeOut(QingMotionTokens.navPredictiveFadeOut())
 
+private class OverlayNavigationGate {
+    var transitionBusy: Boolean = false
+    var pendingRoute: String? = null
+}
+
 @Stable
 private class OverlayRevealState {
     var activeScaleProvider by mutableStateOf<(() -> Float)?>(null)
@@ -861,13 +887,16 @@ private fun SecondaryNavBackdrop(navController: NavHostController) {
             visibleRoutes = visibleEntries.map { it.destination.route },
         )
     }
-    if (showBackdrop) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
-        )
-    }
+    val backdropColor = MaterialTheme.colorScheme.surface
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (showBackdrop) {
+                    drawRect(backdropColor)
+                }
+            },
+    )
 }
 
 internal fun shouldRenderSecondaryNavBackdrop(

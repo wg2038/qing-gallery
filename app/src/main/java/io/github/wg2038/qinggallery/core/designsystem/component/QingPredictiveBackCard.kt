@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -331,11 +332,53 @@ internal fun shouldInterceptEarlyPredictiveBack(
     return isEntering || isHandlingEarlyBack || isDismissingEarlyBack
 }
 
+internal fun isRouteTransitionEntering(
+    currentState: EnterExitState,
+    targetState: EnterExitState,
+): Boolean = currentState == EnterExitState.PreEnter && targetState == EnterExitState.Visible
+
+internal fun isRouteTransitionSettled(
+    currentState: EnterExitState,
+    targetState: EnterExitState,
+): Boolean = currentState == EnterExitState.Visible && targetState == EnterExitState.Visible
+
 @Composable
 fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
     onImmediateBack: (() -> Boolean)? = null,
     content: @Composable () -> Unit,
+) {
+    QingPredictiveBackRouteContainerInternal(
+        modifier = modifier,
+        onImmediateBack = onImmediateBack,
+        content = { _ -> content() },
+    )
+}
+
+/**
+ * Variant for screens whose top-bar back button must not pop the route while its enter transition
+ * is still running. [content] receives a transition-aware [requestBack] callback: taps during the
+ * enter window are coalesced and dispatched once the route settles, while the predictive-back
+ * gesture path keeps using [onImmediateBack] directly.
+ */
+@Composable
+fun AnimatedVisibilityScope.QingBackAwarePredictiveBackRouteContainer(
+    modifier: Modifier = Modifier,
+    onImmediateBack: (() -> Boolean)? = null,
+    content: @Composable (requestBack: () -> Unit) -> Unit,
+) {
+    QingPredictiveBackRouteContainerInternal(
+        modifier = modifier,
+        onImmediateBack = onImmediateBack,
+        content = content,
+    )
+}
+
+@Composable
+private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
+    modifier: Modifier = Modifier,
+    onImmediateBack: (() -> Boolean)? = null,
+    content: @Composable (requestBack: () -> Unit) -> Unit,
 ) {
     // Corner radius is bound to the NavHost transition so SeekableTransitionState seeks it in
     // lockstep with scaleOut/fadeOut, read only inside graphicsLayer.
@@ -368,6 +411,24 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
         isHandlingEarlyBack = isHandlingEarlyBack,
         isDismissingEarlyBack = isDismissingEarlyBack,
     )
+    val routeEntering = isRouteTransitionEntering(transition.currentState, transition.targetState)
+    val routeSettled = isRouteTransitionSettled(transition.currentState, transition.targetState)
+    var pendingBack by remember { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        if (routeSettled) {
+            latestOnImmediateBack?.invoke()
+        } else if (routeEntering) {
+            pendingBack = true
+        }
+    }
+    LaunchedEffect(pendingBack, routeSettled, routeEntering) {
+        if (pendingBack && routeSettled) {
+            pendingBack = false
+            latestOnImmediateBack?.invoke()
+        } else if (pendingBack && !routeEntering && !routeSettled) {
+            pendingBack = false
+        }
+    }
 
     if (onImmediateBack != null) {
         PredictiveBackHandler(enabled = earlyBackEnabled) { progressFlow ->
@@ -475,7 +536,7 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
                     onClick = {},
                 ),
         )
-        content()
+        content(requestBack)
     }
 }
 
