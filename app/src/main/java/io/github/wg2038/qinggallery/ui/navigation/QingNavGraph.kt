@@ -406,10 +406,12 @@ fun QingNavGraph(
                             memoryIds = memoryIds,
                         )
                     }
-                    QingPredictiveBackRouteContainer {
+                    QingPredictiveBackRouteContainer(
+                        onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+                    ) {
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popOverlaySafely() },
+                            onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, viewerScope)
                             },
@@ -443,10 +445,12 @@ fun QingNavGraph(
                             searchQuery = query,
                         )
                     }
-                    QingPredictiveBackRouteContainer {
+                    QingPredictiveBackRouteContainer(
+                        onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+                    ) {
                         AlbumDetailScreen(
                             viewModel = detailViewModel,
-                            onNavigateBack = { navController.popOverlaySafely() },
+                            onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                             onOpenViewer = { mediaId ->
                                 openViewer(mediaId, "all")
                             },
@@ -891,5 +895,18 @@ internal fun NavHostController.popOverlaySafely(requireResumed: Boolean = true):
     if (current.destination.route == QingRoute.OVERLAY_EMPTY) return false
     if (previousBackStackEntry == null) return false
     if (requireResumed && current.lifecycle.currentState != Lifecycle.State.RESUMED) return false
+    return popBackStack()
+}
+
+/**
+ * Pops the specific overlay [NavBackStackEntry] by its unique [expectedEntryId], safe to invoke
+ * immediately while the route is still in its enter transition (`Lifecycle.State.STARTED`) without
+ * ever risking a double-pop of an underlying route.
+ */
+internal fun NavHostController.popOverlayEntrySafely(expectedEntryId: String): Boolean {
+    val current = currentBackStackEntry ?: return false
+    if (current.id != expectedEntryId) return false
+    if (current.destination.route == QingRoute.OVERLAY_EMPTY) return false
+    if (previousBackStackEntry == null) return false
     return popBackStack()
 }

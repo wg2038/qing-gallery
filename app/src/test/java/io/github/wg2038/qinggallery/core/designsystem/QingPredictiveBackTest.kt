@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.core.designsystem
 
 import androidx.activity.BackEventCompat
+import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.TweenSpec
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
+import io.github.wg2038.qinggallery.core.designsystem.component.shouldInterceptEarlyPredictiveBack
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.ui.navigation.QingRoute
@@ -277,6 +279,70 @@ class QingPredictiveBackTest {
                 currentRoute = QingRoute.ABOUT,
                 previousRoute = QingRoute.OVERLAY_EMPTY,
                 visibleRoutes = listOf(QingRoute.ABOUT),
+            ),
+        )
+    }
+
+    @Test
+    fun `early predictive back guard intercepts only during enter transition or active early back`() {
+        // Without a handler, never intercept.
+        assertFalse(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = false,
+                currentState = EnterExitState.PreEnter,
+                targetState = EnterExitState.Visible,
+                isHandlingEarlyBack = false,
+                isDismissingEarlyBack = false,
+            ),
+        )
+        // Entering (PreEnter -> Visible): must intercept so NavHost does not seekTo(currentState).
+        assertTrue(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = true,
+                currentState = EnterExitState.PreEnter,
+                targetState = EnterExitState.Visible,
+                isHandlingEarlyBack = false,
+                isDismissingEarlyBack = false,
+            ),
+        )
+        // Settled (Visible -> Visible) and idle: hand control back to NavHost native predictive back.
+        assertFalse(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = true,
+                currentState = EnterExitState.Visible,
+                targetState = EnterExitState.Visible,
+                isHandlingEarlyBack = false,
+                isDismissingEarlyBack = false,
+            ),
+        )
+        // Settled mid-gesture: keep ownership until gesture completes or cancels.
+        assertTrue(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = true,
+                currentState = EnterExitState.Visible,
+                targetState = EnterExitState.Visible,
+                isHandlingEarlyBack = true,
+                isDismissingEarlyBack = false,
+            ),
+        )
+        // Dismissing early back: keep ownership until pop finishes.
+        assertTrue(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = true,
+                currentState = EnterExitState.Visible,
+                targetState = EnterExitState.Visible,
+                isHandlingEarlyBack = false,
+                isDismissingEarlyBack = true,
+            ),
+        )
+        // Normal exit (Visible -> PostExit): do not intercept.
+        assertFalse(
+            shouldInterceptEarlyPredictiveBack(
+                hasImmediateBackHandler = true,
+                currentState = EnterExitState.Visible,
+                targetState = EnterExitState.PostExit,
+                isHandlingEarlyBack = false,
+                isDismissingEarlyBack = false,
             ),
         )
     }

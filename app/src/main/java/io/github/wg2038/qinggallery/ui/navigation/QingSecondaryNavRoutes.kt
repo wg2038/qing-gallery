@@ -34,7 +34,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
     resources: Resources,
     onOpenMediaViewer: (mediaId: Long, scope: String) -> Unit,
 ) {
-    composable(QingRoute.SEARCH) {
+    composable(QingRoute.SEARCH) { entry ->
         val momentsViewModel = qingViewModel(key = QingRoute.SEARCH) {
             MomentsViewModel(
                 appContext = appContext,
@@ -59,7 +59,9 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 ),
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             MomentsRouteScreen(
                 viewModel = momentsViewModel,
                 onOpenStory = { story ->
@@ -81,7 +83,7 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
         }
     }
 
-    composable(QingRoute.SETTINGS) {
+    composable(QingRoute.SETTINGS) { entry ->
         val settingsViewModel = qingViewModel(key = QingRoute.SETTINGS) {
             SettingsViewModel(
                 appContext = appContext,
@@ -94,17 +96,19 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
             )
         }
         val hasUpdateBadge by appContainer.hasUpdateBadge.collectAsStateWithLifecycle()
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             SettingsScreen(
                 viewModel = settingsViewModel,
-                onNavigateBack = { navController.popOverlaySafely() },
+                onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                 onOpenAbout = { navController.navigateSingleTop(QingRoute.ABOUT) },
                 hasUpdateBadge = hasUpdateBadge,
             )
         }
     }
 
-    composable(QingRoute.ABOUT) {
+    composable(QingRoute.ABOUT) { entry ->
         val aboutViewModel = qingViewModel(key = QingRoute.ABOUT) {
             AboutViewModel(
                 updateChecker = appContainer.updateChecker,
@@ -114,38 +118,44 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 onUpdateCheckResult = appContainer::publishUpdateCheckResult,
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             AboutScreen(
                 viewModel = aboutViewModel,
-                onNavigateBack = { navController.popOverlaySafely() },
+                onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                 onOpenUpdateLog = { navController.navigateSingleTop(QingRoute.UPDATE_LOG) },
                 onOpenLicenses = { navController.navigateSingleTop(QingRoute.LICENSES) },
             )
         }
     }
 
-    composable(QingRoute.LICENSES) {
-        QingPredictiveBackRouteContainer {
-            LicensesScreen(onNavigateBack = { navController.popOverlaySafely() })
+    composable(QingRoute.LICENSES) { entry ->
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
+            LicensesScreen(onNavigateBack = { navController.popOverlayEntrySafely(entry.id) })
         }
     }
 
-    composable(QingRoute.UPDATE_LOG) {
+    composable(QingRoute.UPDATE_LOG) { entry ->
         val updateLogViewModel = qingViewModel(key = QingRoute.UPDATE_LOG) {
             UpdateLogViewModel(
                 updateChecker = appContainer.updateChecker,
                 authorAvatarStore = appContainer.authorAvatarStore,
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             UpdateLogScreen(
                 viewModel = updateLogViewModel,
-                onNavigateBack = { navController.popOverlaySafely() },
+                onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
             )
         }
     }
 
-    composable(QingRoute.PLACES_MAP) {
+    composable(QingRoute.PLACES_MAP) { entry ->
         val placesViewModel = qingViewModel(key = QingRoute.PLACES_MAP) {
             PlacesMapViewModel(
                 appContext = appContext,
@@ -155,10 +165,12 @@ internal fun NavGraphBuilder.addSecondaryDestinationRoutes(
                 hiddenBucketIds = appContainer.preferencesRepository.hiddenBucketIds,
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             PlacesMapScreen(
                 viewModel = placesViewModel,
-                onNavigateBack = { navController.popOverlaySafely() },
+                onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                 onOpenCityMedia = { placeKey, cityTitle ->
                     navController.navigateSingleTop(
                         QingRoute.collectionDetail(

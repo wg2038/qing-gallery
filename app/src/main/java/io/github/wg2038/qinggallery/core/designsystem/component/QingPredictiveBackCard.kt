@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MotionScheme
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -316,9 +318,23 @@ fun Modifier.qingPredictiveBackCard(
  * rounded card edge directly to the same [transition], so corner rounding tracks the gesture in
  * lockstep with scale and fade.
  */
+internal fun shouldInterceptEarlyPredictiveBack(
+    hasImmediateBackHandler: Boolean,
+    currentState: EnterExitState,
+    targetState: EnterExitState,
+    isHandlingEarlyBack: Boolean,
+    isDismissingEarlyBack: Boolean,
+): Boolean {
+    if (!hasImmediateBackHandler) return false
+    val isEntering = currentState == EnterExitState.PreEnter &&
+        targetState == EnterExitState.Visible
+    return isEntering || isHandlingEarlyBack || isDismissingEarlyBack
+}
+
 @Composable
 fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
+    onImmediateBack: (() -> Boolean)? = null,
     content: @Composable () -> Unit,
 ) {
     // Corner radius is bound to the NavHost transition so SeekableTransitionState seeks it in
@@ -329,13 +345,113 @@ fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     ) { state ->
         if (state == EnterExitState.PostExit) 1f else 0f
     }
+
+    // Guard NavHost's enter window (PreEnter -> Visible): in navigation-compose 2.10.2, starting a
+    // predictive back gesture before SeekableTransitionState reaches the new entry calls
+    // seekTo(progress, previousEntry) while currentState == previousEntry, which freezes seeking
+    // and leaves transition/zIndex state corrupted for subsequent backs. Intercepting back during
+    // the enter window (and holding ownership until the gesture settles) gives instant 1:1
+    // predictive-back visuals and lets NavHost's SeekableTransitionState settle untouched on cancel
+    // or pop cleanly after a quick fade-out on commit.
+    var isHandlingEarlyBack by remember { mutableStateOf(false) }
+    var isDismissingEarlyBack by remember { mutableStateOf(false) }
+    var gestureGeneration by remember { mutableIntStateOf(0) }
+    val earlyBackState = remember { QingPredictiveBackState() }
+    val earlyDismissAlpha = remember { Animatable(1f) }
+    val coroutineScope = rememberCoroutineScope()
+    val latestOnImmediateBack by rememberUpdatedState(onImmediateBack)
+
+    val earlyBackEnabled = shouldInterceptEarlyPredictiveBack(
+        hasImmediateBackHandler = onImmediateBack != null,
+        currentState = transition.currentState,
+        targetState = transition.targetState,
+        isHandlingEarlyBack = isHandlingEarlyBack,
+        isDismissingEarlyBack = isDismissingEarlyBack,
+    )
+
+    if (onImmediateBack != null) {
+        PredictiveBackHandler(enabled = earlyBackEnabled) { progressFlow ->
+            if (isDismissingEarlyBack) return@PredictiveBackHandler
+            val myGen = ++gestureGeneration
+            isHandlingEarlyBack = true
+            earlyBackState.beginGesture()
+            try {
+                progressFlow.collect { event ->
+                    earlyBackState.onBackEvent(event)
+                }
+                isDismissingEarlyBack = true
+                val scaleJob = coroutineScope.launch {
+                    earlyBackState.progressAnimatable.animateTo(
+                        targetValue = 1f,
+                        animationSpec = QingMotionTokens.navPredictiveSpatial(),
+                    )
+                }
+                earlyDismissAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = QingMotionTokens.navPredictiveFadeOut(),
+                )
+                val popped = latestOnImmediateBack?.invoke() == true
+                if (!popped) {
+                    scaleJob.cancel()
+                    earlyDismissAlpha.snapTo(1f)
+                    earlyBackState.snapReset()
+                    isDismissingEarlyBack = false
+                    isHandlingEarlyBack = false
+                }
+            } catch (cancelled: CancellationException) {
+                if (!isDismissingEarlyBack) {
+                    coroutineScope.launch {
+                        try {
+                            earlyBackState.animateReset()
+                        } finally {
+                            if (gestureGeneration == myGen) {
+                                isHandlingEarlyBack = false
+                            }
+                        }
+                    }
+                }
+                throw cancelled
+            }
+        }
+    }
+
     val scrimInteractionSource = remember { MutableInteractionSource() }
+    val density = LocalDensity.current
+    val verticalInsetsPx = with(density) {
+        WindowInsets.systemBars.getTop(density).toFloat() +
+            WindowInsets.systemBars.getBottom(density).toFloat()
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                if (exitFraction > 0.01f) {
+                val earlyProgress = earlyBackState.progress
+                val dismissAlpha = earlyDismissAlpha.value
+                if (earlyProgress > 0f || isDismissingEarlyBack) {
+                    val transform = QingPredictiveBackDefaults.computeTransform(
+                        progress = earlyProgress,
+                        swipeEdge = earlyBackState.swipeEdge,
+                    )
+                    val marginPx = QingPredictiveBackDefaults.CARD_MARGIN_DP.dp.toPx()
+                    val maxShiftX = QingPredictiveBackDefaults.computeMaxShiftPx(size.width, marginPx)
+                    val maxShiftY = QingPredictiveBackDefaults.computeMaxVerticalShiftPx(
+                        containerHeightPx = size.height,
+                        verticalSystemInsetsPx = verticalInsetsPx,
+                        marginPx = marginPx,
+                    )
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    translationX = transform.shiftDirection * transform.easedProgress * maxShiftX
+                    translationY = QingPredictiveBackDefaults.computeVerticalShiftPx(
+                        deltaY = earlyBackState.verticalDelta,
+                        containerHeightPx = size.height,
+                        maxShiftY = maxShiftY,
+                    )
+                    alpha = dismissAlpha.coerceIn(0f, 1f)
+                    shape = QingPredictiveBackDefaults.cachedRoundedShape(transform.cornerRadiusDp)
+                    clip = true
+                } else if (exitFraction > 0.01f) {
                     shape = QingPredictiveBackDefaults.cachedRoundedShape(
                         exitFraction * QingPredictiveBackDefaults.MAX_CORNER_RADIUS_DP,
                     )

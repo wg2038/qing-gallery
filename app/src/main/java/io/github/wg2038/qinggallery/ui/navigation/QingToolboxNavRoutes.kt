@@ -50,7 +50,9 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             ImageEditorScreen(
                 viewModel = vm,
                 initialPreviewUri = if (mediaId > 0L) {
@@ -79,7 +81,9 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
-        QingPredictiveBackRouteContainer {
+        QingPredictiveBackRouteContainer(
+            onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
+        ) {
             VideoEditorScreen(
                 viewModel = vm,
                 onNavigateBack = { navController.popOverlaySafely() },
