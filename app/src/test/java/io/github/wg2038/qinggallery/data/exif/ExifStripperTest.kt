@@ -1078,4 +1078,60 @@ class ExifStripperTest {
             ).mimeType,
         )
     }
+
+    @Test
+    fun `stripGifMetadataExtensions uses whitelist keeping GCE and loop extensions while dropping plain text and private app blocks`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val gifNetscape = ints(0x21, 0xFF, 0x0B) + ascii("NETSCAPE2.0") + ints(0x03, 0x01, 0x00, 0x00, 0x00)
+        val gifAnimexts = ints(0x21, 0xFF, 0x0B) + ascii("ANIMEXTS1.0") + ints(0x03, 0x01, 0x00, 0x00, 0x00)
+        val gifGce = ints(0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00)
+        val gifFrame = ints(0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00)
+        val gifComment = ints(0x21, 0xFE, 0x0E) + ascii("SECRET_COMMENT") + ints(0x00)
+        val gifXmp = ints(0x21, 0xFF, 0x0B) + ascii("XMP DataXMP") +
+            ints(0x0D) + ascii("SECRET_XMP_ID") + ints(0x00)
+        // Plain Text Extension (0x21 0x01, 12-byte header + text sub-block + terminator)
+        val gifPlainText = ints(0x21, 0x01, 0x0C) + ByteArray(12) +
+            ints(0x10) + ascii("SECRET_PLAINTEXT") + ints(0x00)
+        // Arbitrary private Application Extension (e.g. vendor metadata)
+        val gifPrivateApp = ints(0x21, 0xFF, 0x0B) + ascii("PRIVMETA1.0") +
+            ints(0x0E) + ascii("SECRET_PRIVATE") + ints(0x00)
+        val gifBytes = ascii("GIF89a") +
+            ints(0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00) +
+            ints(0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF) +
+            gifNetscape +
+            gifAnimexts +
+            gifComment +
+            gifXmp +
+            gifPlainText +
+            gifPrivateApp +
+            gifGce + gifFrame +
+            ints(0x3B) +
+            ascii("SECRET_TRAILER_TAIL")
+
+        val file = File.createTempFile("strip_gif_whitelist_", ".gif", context.cacheDir)
+        try {
+            file.writeBytes(gifBytes)
+            assertTrue(ExifStripper.stripGifMetadataExtensions(file))
+
+            val cleaned = file.readBytes()
+            for (secret in listOf(
+                "SECRET_COMMENT",
+                "SECRET_XMP_ID",
+                "XMP DataXMP",
+                "SECRET_PLAINTEXT",
+                "PRIVMETA1.0",
+                "SECRET_PRIVATE",
+                "SECRET_TRAILER_TAIL",
+            )) {
+                assertFalse("$secret leaked", containsBytes(cleaned, ascii(secret)))
+            }
+            assertTrue(containsBytes(cleaned, ascii("NETSCAPE2.0")))
+            assertTrue(containsBytes(cleaned, ascii("ANIMEXTS1.0")))
+            assertTrue(containsBytes(cleaned, ints(0x21, 0xF9)))
+            assertEquals(1, cleaned.count { it == 0x2C.toByte() })
+            assertEquals(0x3B.toByte(), cleaned.last())
+        } finally {
+            file.delete()
+        }
+    }
 }

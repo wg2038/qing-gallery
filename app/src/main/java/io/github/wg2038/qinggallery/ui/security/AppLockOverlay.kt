@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,9 @@ fun AppLockOverlay(
 
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    // Null until the first persisted throttle state arrives so biometric auto-prompt
+    // cannot race ahead of an active lockout on cold start.
+    var latestAttemptState by remember(pinAttemptState) { mutableStateOf<PinAttemptState?>(null) }
     // The countdown runs on the monotonic clock so moving the wall clock cannot
     // visually (or actually) end the cooldown early.
     var lockoutUntilElapsedMillis by remember { mutableLongStateOf(0L) }
@@ -135,6 +139,7 @@ fun AppLockOverlay(
                     nowElapsedMillis = nowElapsed
                 }
             }
+            latestAttemptState = state
         }
     }
 
@@ -144,20 +149,42 @@ fun AppLockOverlay(
         errorMessage
     }
 
+    val isAttemptStateReady = latestAttemptState != null
+    val biometricAllowed = canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0
+    val currentAttemptState by rememberUpdatedState(latestAttemptState)
+    val currentLockoutSecondsLeft by rememberUpdatedState(lockoutSecondsLeft)
+    val currentOnBiometricUnlocked by rememberUpdatedState(onBiometricUnlocked)
+
     val launchBiometric = {
-        if (canBiometric && activity != null) {
+        if (biometricAllowed && activity != null) {
             BiometricAuthHelper.authenticate(
                 activity = activity,
                 title = resources.getString(R.string.app_lock_biometric_title),
                 subtitle = resources.getString(R.string.app_lock_biometric_subtitle),
                 negativeButtonText = resources.getString(R.string.security_use_pin),
-                onSuccess = onBiometricUnlocked,
+                onSuccess = {
+                    val state = currentAttemptState
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val stateLockedOut = state == null ||
+                        (PinAttemptPolicy.isFromPreviousBoot(state, nowElapsed) &&
+                            PinAttemptPolicy.hasLockoutMetadata(state)) ||
+                        PinAttemptPolicy.remainingLockoutMillis(
+                            state = state,
+                            nowMillis = System.currentTimeMillis(),
+                            nowElapsedMillis = nowElapsed,
+                        ) > 0L
+                    if (!stateLockedOut && currentLockoutSecondsLeft == 0) {
+                        currentOnBiometricUnlocked()
+                    }
+                },
             )
         }
     }
 
-    LaunchedEffect(canBiometric) {
-        if (canBiometric) {
+    var hasAutoPromptedBiometric by remember(pinAttemptState) { mutableStateOf(false) }
+    LaunchedEffect(canBiometric, isAttemptStateReady) {
+        if (!hasAutoPromptedBiometric && canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0) {
+            hasAutoPromptedBiometric = true
             launchBiometric()
         }
     }
@@ -288,7 +315,7 @@ fun AppLockOverlay(
                 ),
                 pin = pin,
                 errorMessage = displayedError,
-                showBiometricButton = canBiometric,
+                showBiometricButton = biometricAllowed,
                 // The 4th digit auto-verifies, so the redundant unlock button stays hidden.
                 showActionButton = false,
                 shakeTrigger = shakeTrigger,

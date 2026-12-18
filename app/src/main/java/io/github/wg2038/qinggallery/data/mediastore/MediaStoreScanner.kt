@@ -38,6 +38,7 @@ class MediaStoreScanner(
                         dateModifiedSeconds = cursor.safeLong(colIdx.dateModified),
                         isFavorite = cursor.safeInt(colIdx.isFavorite) == 1,
                         isTrashed = cursor.safeInt(colIdx.isTrashed) == 1,
+                        generationModified = cursor.safeLong(colIdx.generationModified),
                     ),
                 )
             }
@@ -179,6 +180,7 @@ class MediaStoreScanner(
             dateTakenMillis = safeLong(idx.dateTaken),
             dateAddedSeconds = safeLong(idx.dateAdded),
             dateModifiedSeconds = safeLong(idx.dateModified),
+            generationModified = safeLong(idx.generationModified),
             sizeBytes = safeLong(idx.size),
             width = displayWidth,
             height = displayHeight,
@@ -220,6 +222,7 @@ class MediaStoreScanner(
         val isFavorite = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
         val isTrashed = cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
         val dateExpires = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
+        val generationModified = cursor.getColumnIndex(MediaStore.MediaColumns.GENERATION_MODIFIED)
     }
 
     companion object {
@@ -231,6 +234,7 @@ class MediaStoreScanner(
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.IS_FAVORITE,
             MediaStore.MediaColumns.IS_TRASHED,
+            MediaStore.MediaColumns.GENERATION_MODIFIED,
         )
 
         internal val PROJECTION = arrayOf(
@@ -252,6 +256,7 @@ class MediaStoreScanner(
             MediaStore.MediaColumns.IS_FAVORITE,
             MediaStore.MediaColumns.IS_TRASHED,
             MediaStore.MediaColumns.DATE_EXPIRES,
+            MediaStore.MediaColumns.GENERATION_MODIFIED,
         )
     }
 }

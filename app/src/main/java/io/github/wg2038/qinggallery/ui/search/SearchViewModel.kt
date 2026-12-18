@@ -211,7 +211,7 @@ class SearchViewModel(
                     }
                 } else {
                     val parsed = SearchQueryParser.parse(filter.rawQuery)
-                    if (parsed.isEmpty) {
+                    if (parsed.isEmpty || parsed.hasConflictingConstraints) {
                         flowOf(emptyList())
                     } else if (
                         parsed.textTerms.isNotEmpty() &&
@@ -225,6 +225,21 @@ class SearchViewModel(
                             val visibleCandidates = ftsResults.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                             SearchMediaMatcher.filter(visibleCandidates, parsed)
                                 .sortedByDescending { it.effectiveDateMillis }
+                        }.flatMapLatest { ftsMatched ->
+                            if (ftsMatched.isNotEmpty()) {
+                                flowOf(ftsMatched)
+                            } else {
+                                // FTS only indexes prefix tokens; fall back to substring matching
+                                // over active media (same path as Han queries) when FTS returns empty.
+                                combine(
+                                    mediaRepository.observeActiveMedia(),
+                                    preferencesRepository.hiddenBucketIds,
+                                ) { activeItems, hiddenBucketIds ->
+                                    val visibleItems = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
+                                    SearchMediaMatcher.filter(visibleItems, parsed)
+                                        .sortedByDescending { it.effectiveDateMillis }
+                                }
+                            }
                         }
                     } else {
                         // Structured-only queries and queries with Han characters (which need

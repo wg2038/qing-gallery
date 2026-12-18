@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
@@ -35,24 +36,37 @@ object ScrollThrottleMath {
  */
 class ScrollThrottleController {
 
-    @Volatile
-    private var isScrollInProgress: Boolean = false
-
-    @Volatile
-    private var isFastScrubbing: Boolean = false
+    private val activeScrollTokens = ConcurrentHashMap.newKeySet<Any>()
+    private val activeFastScrubTokens = ConcurrentHashMap.newKeySet<Any>()
 
     @Volatile
     private var isFlinging: Boolean = false
 
-    fun updateScrollActive(active: Boolean) {
-        isScrollInProgress = active
-        if (!active) {
-            isFlinging = false
+    fun updateScrollActive(active: Boolean, token: Any = DEFAULT_SCROLL_TOKEN) {
+        if (active) {
+            activeScrollTokens.add(token)
+        } else {
+            activeScrollTokens.remove(token)
+            if (activeScrollTokens.isEmpty()) {
+                isFlinging = false
+            }
         }
     }
 
-    fun updateFastScrubbing(scrubbing: Boolean) {
-        isFastScrubbing = scrubbing
+    fun updateFastScrubbing(scrubbing: Boolean, token: Any = DEFAULT_SCRUB_TOKEN) {
+        if (scrubbing) {
+            activeFastScrubTokens.add(token)
+        } else {
+            activeFastScrubTokens.remove(token)
+        }
+    }
+
+    fun releaseScope(token: Any) {
+        activeScrollTokens.remove(token)
+        activeFastScrubTokens.remove(token)
+        if (activeScrollTokens.isEmpty()) {
+            isFlinging = false
+        }
     }
 
     fun onPreFling(velocityY: Float) {
@@ -62,12 +76,17 @@ class ScrollThrottleController {
     }
 
     fun currentDelayMillis(): Long = ScrollThrottleMath.computeDelayMillis(
-        isScrollInProgress = isScrollInProgress,
-        isFastScrubbing = isFastScrubbing,
+        isScrollInProgress = activeScrollTokens.isNotEmpty(),
+        isFastScrubbing = activeFastScrubTokens.isNotEmpty(),
         isFlinging = isFlinging,
     )
 
-    fun isScrolling(): Boolean = isScrollInProgress || isFastScrubbing
+    fun isScrolling(): Boolean = activeScrollTokens.isNotEmpty() || activeFastScrubTokens.isNotEmpty()
+
+    companion object {
+        private val DEFAULT_SCROLL_TOKEN = Any()
+        private val DEFAULT_SCRUB_TOKEN = Any()
+    }
 }
 
 val LocalScrollThrottleController = staticCompositionLocalOf<ScrollThrottleController?> { null }
@@ -76,12 +95,14 @@ val LocalScrollThrottleController = staticCompositionLocalOf<ScrollThrottleContr
 fun BindGridScrollThrottle(
     gridState: LazyGridState,
     controller: ScrollThrottleController?,
+    token: Any = gridState,
 ) {
-    LaunchedEffect(gridState, controller) {
+    LaunchedEffect(gridState, controller, token) {
         if (controller == null) return@LaunchedEffect
         bindScrollStateToThrottle(
             isScrollInProgress = { gridState.isScrollInProgress },
             controller = controller,
+            token = token,
         )
     }
 }
@@ -89,14 +110,15 @@ fun BindGridScrollThrottle(
 internal suspend fun bindScrollStateToThrottle(
     isScrollInProgress: () -> Boolean,
     controller: ScrollThrottleController,
+    token: Any = Any(),
 ) {
     try {
         snapshotFlow(isScrollInProgress)
             .distinctUntilChanged()
             .collect { active ->
-                controller.updateScrollActive(active)
+                controller.updateScrollActive(active, token)
             }
     } finally {
-        controller.updateScrollActive(false)
+        controller.releaseScope(token)
     }
 }

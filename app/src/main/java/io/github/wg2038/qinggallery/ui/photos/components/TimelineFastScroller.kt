@@ -124,7 +124,7 @@ fun TimelineFastScroller(
             } else {
                 (gridState.firstVisibleItemIndex - gridIndexOffset).coerceAtLeast(0)
             }.coerceIn(0, (totalEntriesCount - 1).coerceAtLeast(0))
-            sections.lastOrNull { it.entryIndex <= targetEntryIndex } ?: sections.first()
+            sections[findSectionIndexForEntry(sections, targetEntryIndex).coerceAtLeast(0)]
         }
     }
 
@@ -155,9 +155,14 @@ fun TimelineFastScroller(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(scrollTargetChannel) {
         onDispose {
             scrollTargetChannel.close()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
             latestOnScrubChanged(false)
         }
     }
@@ -185,6 +190,7 @@ fun TimelineFastScroller(
     val latestMaxScrollIndexState by rememberUpdatedState(maxScrollIndexState)
     val latestUsableHeightProvider by rememberUpdatedState(usableHeightProvider)
     val latestThumbOffsetYProvider by rememberUpdatedState(thumbOffsetYProvider)
+    val latestScrollTargetChannel by rememberUpdatedState(scrollTargetChannel)
 
     fun updateDragFraction(pointerY: Float) {
         val f = ((pointerY - topPaddingPx - thumbHeightPx / 2f) / latestUsableHeightProvider())
@@ -197,12 +203,12 @@ fun TimelineFastScroller(
         } else {
             (f * maxScrollIndex).roundToInt().coerceIn(0, (entryCount - 1).coerceAtLeast(0))
         }
-        val sectionIdx = latestSections.indexOfLast { it.entryIndex <= targetEntryIndex }.coerceAtLeast(0)
+        val sectionIdx = findSectionIndexForEntry(latestSections, targetEntryIndex).coerceAtLeast(0)
         if (sectionIdx != lastHapticSectionIndex) {
             lastHapticSectionIndex = sectionIdx
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
-        scrollTargetChannel.trySend(targetEntryIndex + latestGridIndexOffset)
+        latestScrollTargetChannel.trySend(targetEntryIndex + latestGridIndexOffset)
     }
 
     Box(
@@ -248,7 +254,7 @@ fun TimelineFastScroller(
                         .onGloballyPositioned { coords ->
                             thumbCoords = coords
                         }
-                        .pointerInput(Unit) {
+                        .pointerInput(scrollTargetChannel) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
@@ -267,9 +273,8 @@ fun TimelineFastScroller(
                                     }
                                 }
 
-                                updateDragFraction(resolveTrackY(down.position))
-
                                 try {
+                                    updateDragFraction(resolveTrackY(down.position))
                                     val dragStart = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
                                         change.consume()
                                         updateDragFraction(resolveTrackY(change.position))
@@ -316,6 +321,31 @@ fun TimelineFastScroller(
             }
         }
     }
+}
+
+/**
+ * Binary search over [sections] (ordered by non-decreasing [FastScrollSection.entryIndex])
+ * returning the index of the last section with `entryIndex <= targetEntryIndex`,
+ * or `0` when [targetEntryIndex] precedes the first section (or `-1` if [sections] is empty).
+ */
+internal fun findSectionIndexForEntry(
+    sections: List<FastScrollSection>,
+    targetEntryIndex: Int,
+): Int {
+    if (sections.isEmpty()) return -1
+    var low = 0
+    var high = sections.lastIndex
+    var result = 0
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (sections[mid].entryIndex <= targetEntryIndex) {
+            result = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return result
 }
 
 @Composable

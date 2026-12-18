@@ -83,14 +83,11 @@ object LocalProvenanceResolver {
         val sourceAppName = resolveSourceAppName(context, contentUri)
         val externalXmpProvenance = parseXmpProvenance(externalXmp)
         val resolver = context.contentResolver
-        val assetStreamProvider: () -> InputStream? = {
-            val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
-                runCatching { MediaStore.setRequireOriginal(contentUri) }.getOrDefault(contentUri)
-            } else {
-                contentUri
-            }
-            runCatching { resolver.openInputStream(targetUri) }.getOrNull()
-        }
+        val assetStreamProvider = createOriginalAssetStreamProvider(
+            hasMediaLocationPermission = MediaPermissionChecker.hasMediaLocationPermission(context),
+            requireOriginalUri = { runCatching { MediaStore.setRequireOriginal(contentUri) }.getOrNull() },
+            openStream = { uri -> runCatching { resolver.openInputStream(uri) }.getOrNull() },
+        )
         val containerProvenance = try {
             resolver.openInputStream(contentUri)?.use { stream ->
                 scanContainer(stream, externalXmp = externalXmp, assetStreamProvider = assetStreamProvider)
@@ -106,6 +103,23 @@ object LocalProvenanceResolver {
             externalXmp = externalXmpProvenance,
             container = containerProvenance,
         )
+    }
+
+    /**
+     * Only supplies an asset stream for C2PA hard-binding verification when the caller holds
+     * `ACCESS_MEDIA_LOCATION` and `MediaStore.setRequireOriginal` succeeds; otherwise returns null
+     * (or a provider returning null) so system-redacted streams are never misreported as INVALID.
+     */
+    internal fun createOriginalAssetStreamProvider(
+        hasMediaLocationPermission: Boolean,
+        requireOriginalUri: () -> Uri?,
+        openStream: (Uri) -> InputStream?,
+    ): (() -> InputStream?)? {
+        if (!hasMediaLocationPermission) return null
+        return {
+            val originalUri = requireOriginalUri()
+            if (originalUri != null) openStream(originalUri) else null
+        }
     }
 
     internal fun mergeProvenance(

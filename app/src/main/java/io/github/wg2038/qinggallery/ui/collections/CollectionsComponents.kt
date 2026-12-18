@@ -168,7 +168,7 @@ fun AlbumBucketCard(
     val entrySpatial = remember { Animatable(1f) }
     val entryEffects = remember { Animatable(1f) }
     var previousGridColumns by remember { mutableStateOf(gridColumns) }
-    LaunchedEffect(gridColumns, entrySpatialSpec, entryEffectsSpec) {
+    LaunchedEffect(gridColumns) {
         if (previousGridColumns != gridColumns) {
             previousGridColumns = gridColumns
             entrySpatial.snapTo(0f)
@@ -278,48 +278,50 @@ fun AlbumBucketCard(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(spec.menuOuterPadding),
-            ) {
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { onMenuExpandedChange(false) },
+            if (menuExpanded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(spec.menuOuterPadding),
                 ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(
-                                    if (album.isPinned) R.string.album_unpin else R.string.album_pin,
-                                ),
-                            )
-                        },
-                        leadingIcon = { Icon(imageVector = QingIcons.Pin, contentDescription = null) },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onTogglePin()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(
-                                    if (album.isHidden) R.string.album_unhide else R.string.album_hide,
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (album.isHidden) QingIcons.Visibility else QingIcons.VisibilityOff,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            onMenuExpandedChange(false)
-                            onToggleHide()
-                        },
-                    )
+                    DropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { onMenuExpandedChange(false) },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (album.isPinned) R.string.album_unpin else R.string.album_pin,
+                                    ),
+                                )
+                            },
+                            leadingIcon = { Icon(imageVector = QingIcons.Pin, contentDescription = null) },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onTogglePin()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (album.isHidden) R.string.album_unhide else R.string.album_hide,
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (album.isHidden) QingIcons.Visibility else QingIcons.VisibilityOff,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onToggleHide()
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -242,4 +242,24 @@ class ThumbnailDiskStoreTest {
         }
     }
 
+    @Test
+    fun `readFile self-heals corrupt non-empty webp and decrements knownSizeBytes`() {
+        val store = ThumbnailDiskStore(
+            directory = newDir(),
+            maxSizeBytes = 4L * 1024L * 1024L,
+            encodeBitmap = fakeEncoder(),
+        )
+        val bitmap = sampleBitmap(Color.YELLOW)
+        assertTrue(store.write("corrupt_key", bitmap))
+        bitmap.recycle()
+        assertEquals(fakeWebp.size.toLong(), store.knownSizeBytes())
+        assertTrue(store.contains("corrupt_key"))
+
+        // Simulate a decoder failing on a corrupt non-empty .webp file.
+        val decoded: Bitmap? = store.readFile("corrupt_key") { null }
+        assertNull(decoded)
+        assertFalse(store.contains("corrupt_key"))
+        assertEquals(0, store.cachedFileCount())
+        assertEquals(0L, store.knownSizeBytes())
+    }
 }

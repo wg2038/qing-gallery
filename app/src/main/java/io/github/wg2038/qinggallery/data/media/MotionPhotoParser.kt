@@ -22,6 +22,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 data class MotionPhotoInfo(
     val videoOffsetBytes: Long,
@@ -532,55 +534,73 @@ class MotionPhotoExtractor(
 
     suspend fun extractPreviewVideoFile(item: MediaItem, info: MotionPhotoInfo): File? =
         withContext(dispatchers.io) {
-            val cacheDir = File(context.cacheDir, "motion_preview").apply { mkdirs() }
-            val outFile = File(cacheDir, "motion_${item.id}_${item.dateModifiedSeconds}.mp4")
-            if (outFile.exists() && outFile.length() == info.videoLengthBytes) {
-                // Refresh recency so the bounded cache keeps frequently viewed clips.
-                outFile.setLastModified(System.currentTimeMillis())
-                pruneMotionPreviewCache(cacheDir, keepFile = outFile)
-                return@withContext outFile
-            }
-            // Write to a sibling temp file and rename only when complete, so a
-            // failed or interrupted extraction never leaves a partial preview
-            // at the cache path.
-            val tempFile = File.createTempFile("${outFile.name}.", ".tmp", cacheDir)
-            val copied = runCatching {
-                val input = context.contentResolver.openInputStream(item.contentUri.toUri())
-                    ?: throw IllegalStateException("Source stream unavailable")
-                val written = input.use { stream ->
-                    FileOutputStream(tempFile).use { output ->
-                        writeMotionSlice(stream, output, info.videoOffsetBytes, info.videoLengthBytes)
+            motionPreviewCacheLock.withLock {
+                val cacheDir = File(context.cacheDir, "motion_preview").apply { mkdirs() }
+                val outFile = File(cacheDir, "motion_${item.id}_${item.dateModifiedSeconds}.mp4")
+                if (outFile.exists() && outFile.length() == info.videoLengthBytes) {
+                    // Refresh recency so the bounded cache keeps frequently viewed clips.
+                    outFile.setLastModified(System.currentTimeMillis())
+                    pruneMotionPreviewCache(cacheDir, keepFile = outFile)
+                    return@withLock outFile
+                }
+                // Write to a sibling temp file and rename only when complete, so a
+                // failed or interrupted extraction never leaves a partial preview
+                // at the cache path.
+                val tempFile = File.createTempFile("${outFile.name}.", ".tmp", cacheDir)
+                var renamed = false
+                try {
+                    val copied = try {
+                        val input = context.contentResolver.openInputStream(item.contentUri.toUri())
+                            ?: throw IllegalStateException("Source stream unavailable")
+                        val written = input.use { stream ->
+                            FileOutputStream(tempFile).use { output ->
+                                writeMotionSlice(stream, output, info.videoOffsetBytes, info.videoLengthBytes)
+                            }
+                        }
+                        written == info.videoLengthBytes
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!copied) {
+                        return@withLock null
+                    }
+                    renamed = try {
+                        Files.move(
+                            tempFile.toPath(),
+                            outFile.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE,
+                        )
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        try {
+                            Files.move(
+                                tempFile.toPath(),
+                                outFile.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                            )
+                            true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    if (!renamed) {
+                        return@withLock null
+                    }
+                    pruneMotionPreviewCache(cacheDir, keepFile = outFile)
+                    outFile
+                } finally {
+                    if (!renamed) {
+                        tempFile.delete()
                     }
                 }
-                written == info.videoLengthBytes
-            }.getOrDefault(false)
-            if (!copied) {
-                tempFile.delete()
-                return@withContext null
             }
-            val renamed = try {
-                Files.move(
-                    tempFile.toPath(),
-                    outFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-                true
-            } catch (_: Throwable) {
-                runCatching {
-                    Files.move(
-                        tempFile.toPath(),
-                        outFile.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }.isSuccess
-            }
-            if (!renamed) {
-                tempFile.delete()
-                return@withContext null
-            }
-            pruneMotionPreviewCache(cacheDir, keepFile = outFile)
-            outFile
         }
 
     suspend fun exportVideoToGallery(item: MediaItem, info: MotionPhotoInfo): Uri? =
@@ -647,7 +667,8 @@ class MotionPhotoExtractor(
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: return@withContext null
-            val ok = try {
+            var published = false
+            try {
                 val input = resolver.openInputStream(item.contentUri.toUri())
                     ?: throw IllegalStateException("Source stream unavailable")
                 // Open the destination inside input.use so a failed/null output
@@ -670,69 +691,72 @@ class MotionPhotoExtractor(
                 if (updated <= 0) {
                     throw IllegalStateException("Failed to publish still export")
                 }
-                true
+                published = true
+                return@withContext uri
             } catch (ce: CancellationException) {
-                withContext(NonCancellable) { runCatching { resolver.delete(uri, null, null) } }
                 throw ce
             } catch (_: Exception) {
-                runCatching { resolver.delete(uri, null, null) }
-                false
+                return@withContext null
+            } finally {
+                if (!published) {
+                    withContext(NonCancellable) { runCatching { resolver.delete(uri, null, null) } }
+                }
             }
-            return@withContext if (ok) uri else null
         }
 
         // Otherwise extract frame from embedded MP4 via MediaMetadataRetriever
         val previewFile = extractPreviewVideoFile(item, info) ?: return@withContext null
         val retriever = MediaMetadataRetriever()
-        val bitmap: Bitmap? = try {
+        var bitmap: Bitmap? = null
+        var uri: Uri? = null
+        var published = false
+        try {
             retriever.setDataSource(previewFile.absolutePath)
-            retriever.getFrameAtTime(frameTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        } catch (ce: CancellationException) {
-            runCatching { retriever.release() }
-            throw ce
-        } catch (_: Exception) {
-            null
-        }
-        runCatching { retriever.release() }
-        bitmap ?: return@withContext null
+            val extracted = retriever.getFrameAtTime(frameTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return@withContext null
+            bitmap = extracted
 
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "${baseName}_frame.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, MediaStoreExportHelper.QING_EXPORT_RELATIVE_PATH)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: run {
-            bitmap.recycle()
-            return@withContext null
-        }
-        val ok = try {
-            val output = resolver.openOutputStream(uri)
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "${baseName}_frame.jpg")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, MediaStoreExportHelper.QING_EXPORT_RELATIVE_PATH)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return@withContext null
+            uri = insertedUri
+
+            val output = resolver.openOutputStream(insertedUri)
                 ?: throw IllegalStateException("Destination stream unavailable")
             val counting = CountingOutputStream(output)
             val compressed = counting.use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                extracted.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
             if (!compressed || counting.bytesWritten <= 0L) {
                 throw IllegalStateException("Still frame encoding wrote no bytes")
             }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            val updated = resolver.update(uri, values, null, null)
+            val updated = resolver.update(insertedUri, values, null, null)
             if (updated <= 0) {
                 throw IllegalStateException("Failed to publish still frame export")
             }
-            true
+            published = true
+            insertedUri
         } catch (ce: CancellationException) {
-            withContext(NonCancellable) { runCatching { resolver.delete(uri, null, null) } }
-            bitmap.recycle()
             throw ce
         } catch (_: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            false
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+            val pendingUri = uri
+            if (!published && pendingUri != null) {
+                withContext(NonCancellable) { runCatching { resolver.delete(pendingUri, null, null) } }
+            }
         }
-        bitmap.recycle()
-        if (ok) uri else null
     }
 
 }
@@ -858,12 +882,17 @@ internal class CountingOutputStream(
 /** Largest JPEG the motion-photo probe will inspect. */
 internal const val MAX_MOTION_PROBE_BYTES = 64L * 1024L * 1024L
 
+/** Serializes extraction and eviction on the shared `motion_preview` cache directory. */
+private val motionPreviewCacheLock = ReentrantLock()
+
 /** Bounds on the extracted motion-preview cache; see [pruneMotionPreviewCache]. */
 internal const val MAX_MOTION_PREVIEW_FILES = 32
 internal const val MAX_MOTION_PREVIEW_BYTES = 256L * 1024L * 1024L
+internal const val MAX_MOTION_PREVIEW_TMP_AGE_MS = 10L * 60L * 1000L
 
 /**
- * Keeps the motion-preview cache bounded in both count and total bytes.
+ * Keeps the motion-preview cache bounded in both count and total bytes, and
+ * removes orphaned `.tmp` files older than [maxTmpAgeMs].
  * Extracted previews are never invalidated by anything else, so without this
  * they accumulate for every motion photo ever opened. [keepFile] (the preview
  * just produced or reused) always survives; the rest are kept most-recent-first
@@ -874,15 +903,27 @@ internal fun pruneMotionPreviewCache(
     keepFile: File? = null,
     maxFiles: Int = MAX_MOTION_PREVIEW_FILES,
     maxBytes: Long = MAX_MOTION_PREVIEW_BYTES,
+    nowMs: Long = System.currentTimeMillis(),
+    maxTmpAgeMs: Long = MAX_MOTION_PREVIEW_TMP_AGE_MS,
 ) {
-    val candidates = cacheDir.listFiles()
-        ?.filter { file ->
+    val allFiles = cacheDir.listFiles() ?: return
+    for (file in allFiles) {
+        if (file.isFile &&
+            file.name.startsWith("motion_") &&
+            file.name.endsWith(".tmp", ignoreCase = true)
+        ) {
+            if (nowMs - file.lastModified() >= maxTmpAgeMs) {
+                file.delete()
+            }
+        }
+    }
+    val candidates = allFiles
+        .filter { file ->
             file.isFile &&
                 file.name.startsWith("motion_") &&
                 file.name.endsWith(".mp4", ignoreCase = true)
         }
-        ?.sortedByDescending { it.lastModified() }
-        ?: return
+        .sortedByDescending { it.lastModified() }
     val keepPath = keepFile?.let { file ->
         runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
     }

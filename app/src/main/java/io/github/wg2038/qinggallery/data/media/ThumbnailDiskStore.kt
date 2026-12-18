@@ -49,9 +49,13 @@ class ThumbnailDiskStore(
     fun <T> readFile(key: String, decode: (File) -> T?): T? {
         val file = fileForKey(key)
         var deleteEmpty = false
+        var deleteCorrupt = false
+        var corruptLength = 0L
+        var corruptLastModified = 0L
         val result = readLock.withLock {
             if (!file.isFile) return@withLock null
-            if (file.length() <= 0L) {
+            val length = file.length()
+            if (length <= 0L) {
                 deleteEmpty = true
                 null
             } else {
@@ -66,14 +70,26 @@ class ThumbnailDiskStore(
                 }
                 if (decoded != null) {
                     refreshLastModified(file)
+                } else {
+                    deleteCorrupt = true
+                    corruptLength = length
+                    corruptLastModified = runCatching { file.lastModified() }.getOrDefault(0L)
                 }
                 decoded
             }
         }
-        if (deleteEmpty) {
+        if (deleteEmpty || deleteCorrupt) {
             writeLock.withLock {
-                if (file.isFile && file.length() <= 0L) {
-                    deleteFileLocked(file)
+                if (file.isFile) {
+                    if (deleteEmpty && file.length() <= 0L) {
+                        deleteFileLocked(file)
+                    } else if (
+                        deleteCorrupt &&
+                        file.length() == corruptLength &&
+                        runCatching { file.lastModified() }.getOrDefault(0L) == corruptLastModified
+                    ) {
+                        deleteFileLocked(file)
+                    }
                 }
             }
         }
@@ -113,9 +129,14 @@ class ThumbnailDiskStore(
             val target = fileForKey(key)
             val oldSize = if (target.isFile) target.length() else 0L
             if (!tempFile.renameTo(target)) {
-                if (target.exists()) target.delete()
+                val deletedOld = target.exists() && runCatching { target.delete() }.getOrDefault(false)
                 if (!tempFile.renameTo(target)) {
                     deleteQuietly(tempFile)
+                    if (oldSize > 0L && (deletedOld || !target.exists())) {
+                        knownSizeBytes.updateAndGet { current ->
+                            if (current >= 0L) (current - oldSize).coerceAtLeast(0L) else current
+                        }
+                    }
                     return@withLock false
                 }
             }
@@ -137,6 +158,8 @@ class ThumbnailDiskStore(
     internal fun cachedFileCount(): Int = readLock.withLock {
         directory.listFiles()?.count { it.isFile && it.name.endsWith(FILE_SUFFIX) } ?: 0
     }
+
+    internal fun knownSizeBytes(): Long = knownSizeBytes.get()
 
     private fun refreshLastModified(file: File) {
         val now = clockMillis()

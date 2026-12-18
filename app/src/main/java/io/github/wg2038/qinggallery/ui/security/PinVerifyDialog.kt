@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ fun PinVerifyDialog(
 
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var latestAttemptState by remember(pinAttemptState) { mutableStateOf<PinAttemptState?>(null) }
     var lockoutUntilElapsedMillis by remember { mutableLongStateOf(0L) }
     var nowElapsedMillis by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
@@ -130,6 +132,7 @@ fun PinVerifyDialog(
                     nowElapsedMillis = nowElapsed
                 }
             }
+            latestAttemptState = state
         }
     }
 
@@ -139,20 +142,42 @@ fun PinVerifyDialog(
         errorMessage
     }
 
+    val isAttemptStateReady = latestAttemptState != null
+    val biometricAllowed = canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0
+    val currentAttemptState by rememberUpdatedState(latestAttemptState)
+    val currentLockoutSecondsLeft by rememberUpdatedState(lockoutSecondsLeft)
+    val currentOnVerified by rememberUpdatedState(onVerified)
+
     val launchBiometric: () -> Unit = {
-        if (canBiometric && activity != null) {
+        if (biometricAllowed && activity != null) {
             BiometricAuthHelper.authenticate(
                 activity = activity,
                 title = resources.getString(R.string.settings_auth_title),
                 subtitle = resources.getString(R.string.settings_auth_subtitle),
                 negativeButtonText = resources.getString(R.string.security_use_pin),
-                onSuccess = onVerified,
+                onSuccess = {
+                    val state = currentAttemptState
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val stateLockedOut = state == null ||
+                        (PinAttemptPolicy.isFromPreviousBoot(state, nowElapsed) &&
+                            PinAttemptPolicy.hasLockoutMetadata(state)) ||
+                        PinAttemptPolicy.remainingLockoutMillis(
+                            state = state,
+                            nowMillis = System.currentTimeMillis(),
+                            nowElapsedMillis = nowElapsed,
+                        ) > 0L
+                    if (!stateLockedOut && currentLockoutSecondsLeft == 0) {
+                        currentOnVerified()
+                    }
+                },
             )
         }
     }
 
-    LaunchedEffect(canBiometric) {
-        if (canBiometric) {
+    var hasAutoPromptedBiometric by remember(pinAttemptState) { mutableStateOf(false) }
+    LaunchedEffect(canBiometric, isAttemptStateReady) {
+        if (!hasAutoPromptedBiometric && canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0) {
+            hasAutoPromptedBiometric = true
             launchBiometric()
         }
     }
@@ -271,7 +296,7 @@ fun PinVerifyDialog(
                         subtitle = stringResource(R.string.settings_auth_subtitle),
                         pin = pin,
                         errorMessage = displayedError,
-                        showBiometricButton = canBiometric,
+                        showBiometricButton = biometricAllowed,
                         showActionButton = false,
                         shakeTrigger = shakeTrigger,
                         bottomStartIcon = if (pin.isNotEmpty()) QingIcons.Close else null,

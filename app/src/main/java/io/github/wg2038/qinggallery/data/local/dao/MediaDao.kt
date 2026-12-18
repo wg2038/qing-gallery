@@ -259,9 +259,10 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
+        SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
-               partialHidden
+               partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
+               relativePath
         FROM media_items
         """,
     )
@@ -269,9 +270,10 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT id, dateModifiedSeconds, isFavorite, isTrashed,
+        SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
-               partialHidden
+               partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
+               relativePath
         FROM media_items
         WHERE id IN (:ids)
         """,
@@ -409,8 +411,26 @@ interface MediaDao {
                 .associateBy { it.id }
             val entities = upserts.map { item ->
                 val prev = preservedById[item.id]
-                val fileModified = prev != null &&
-                    item.dateModifiedSeconds != prev.dateModifiedSeconds
+                val fileModified = if (prev == null) {
+                    false
+                } else if (item.dateModifiedSeconds != prev.dateModifiedSeconds) {
+                    true
+                } else if (item.generationModified != prev.generationModified) {
+                    val contentMetricsChanged =
+                        item.sizeBytes != prev.sizeBytes ||
+                            item.width != prev.width ||
+                            item.height != prev.height ||
+                            item.durationMillis != prev.durationMillis
+                    val metadataOnlyChanged =
+                        item.displayName != prev.displayName ||
+                            item.bucketId != prev.bucketId ||
+                            item.relativePath != prev.relativePath ||
+                            item.isFavorite != prev.isFavorite ||
+                            item.isTrashed != prev.isTrashed
+                    contentMetricsChanged || !metadataOnlyChanged
+                } else {
+                    false
+                }
                 val resolvedTrashedAt = when {
                     !item.isTrashed -> null
                     prev?.trashedAtMillis != null -> prev.trashedAtMillis

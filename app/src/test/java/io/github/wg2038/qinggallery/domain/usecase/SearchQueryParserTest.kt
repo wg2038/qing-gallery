@@ -251,4 +251,108 @@ class SearchQueryParserTest {
             SearchMediaMatcher.filter(listOf(itemSavedDifferentDay), combined, zone).map { it.id },
         )
     }
+
+    @Test
+    fun `parses yearless month-day queries without leaving trailing day token`() {
+        for (input in listOf("10月15日", "10月15号", "10月15號", "10/15", "10-15", "10.15")) {
+            val parsed = SearchQueryParser.parse(input)
+            assertNull("year should be null for $input", parsed.year)
+            assertEquals("month for $input", 10, parsed.month)
+            assertEquals("day for $input", 15, parsed.day)
+            assertTrue("textTerms should be empty for $input", parsed.textTerms.isEmpty())
+            assertFalse("not empty for $input", parsed.isEmpty)
+        }
+
+        val withCity = SearchQueryParser.parse("10月15日 杭州")
+        assertNull(withCity.year)
+        assertEquals(10, withCity.month)
+        assertEquals(15, withCity.day)
+        assertEquals(listOf("杭州"), withCity.textTerms)
+
+        val filename = SearchQueryParser.parse("IMG_10-15.jpg")
+        assertNull(filename.month)
+        assertNull(filename.day)
+        assertEquals(listOf("IMG_10-15.jpg"), filename.textTerms)
+
+        val oct15Y2024 = MediaItem(
+            id = 101L,
+            contentUri = "content://media/101",
+            displayName = "A.jpg",
+            mimeType = "image/jpeg",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = LocalDate.of(2024, 10, 15).atTime(9, 0).toInstant(zone).toEpochMilli(),
+            dateAddedSeconds = 1L,
+            dateModifiedSeconds = 1L,
+            sizeBytes = 100L,
+            width = 100,
+            height = 100,
+            durationMillis = 0L,
+            bucketId = 1L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+        )
+        val oct15Y2025 = oct15Y2024.copy(
+            id = 102L,
+            dateTakenMillis = LocalDate.of(2025, 10, 15).atTime(18, 0).toInstant(zone).toEpochMilli(),
+        )
+        val oct16Y2025 = oct15Y2024.copy(
+            id = 103L,
+            dateTakenMillis = LocalDate.of(2025, 10, 16).atTime(18, 0).toInstant(zone).toEpochMilli(),
+        )
+        val matches = SearchMediaMatcher.filter(
+            items = listOf(oct15Y2024, oct15Y2025, oct16Y2025),
+            parsed = SearchQueryParser.parse("10月15日"),
+            zoneId = zone,
+        )
+        assertEquals(listOf(101L, 102L), matches.map { it.id })
+    }
+
+    @Test
+    fun `detects mutually exclusive media type and extension constraints`() {
+        val photo = MediaItem(
+            id = 1L,
+            contentUri = "content://media/1",
+            displayName = "IMG_1.png",
+            mimeType = "image/png",
+            mediaType = MediaType.IMAGE,
+            dateTakenMillis = LocalDate.of(2025, 10, 15).atTime(12, 0).toInstant(zone).toEpochMilli(),
+            dateAddedSeconds = 1L,
+            dateModifiedSeconds = 1L,
+            sizeBytes = 100L,
+            width = 100,
+            height = 100,
+            durationMillis = 0L,
+            bucketId = 1L,
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/",
+            isFavorite = false,
+            isTrashed = false,
+        )
+        val video = photo.copy(
+            id = 2L,
+            displayName = "VID_2.mp4",
+            mimeType = "video/mp4",
+            mediaType = MediaType.VIDEO,
+        )
+
+        for (conflicting in listOf("视频 照片", "mp4 png", "jpg png", "视频 raw", "视频 gif")) {
+            val parsed = SearchQueryParser.parse(conflicting)
+            assertTrue("Expected conflict for '$conflicting'", parsed.hasConflictingConstraints)
+            assertFalse(parsed.isEmpty)
+            assertTrue(
+                "Expected empty filter result for '$conflicting'",
+                SearchMediaMatcher.filter(listOf(photo, video), parsed, zone).isEmpty(),
+            )
+            assertFalse(SearchMediaMatcher.matchesItem(photo, parsed, zone))
+            assertFalse(SearchMediaMatcher.matchesItem(video, parsed, zone))
+        }
+
+        for (compatible in listOf("视频 mp4", "jpg jpeg", "照片 png")) {
+            val parsed = SearchQueryParser.parse(compatible)
+            assertFalse("Expected no conflict for '$compatible'", parsed.hasConflictingConstraints)
+        }
+    }
+
 }

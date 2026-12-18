@@ -266,17 +266,140 @@ class MediaSyncDiffCalculatorTest {
         }
     }
 
+    @Test
+    fun `detects external rename or cross-album move via generationModified change`() {
+        val scanned = listOf(
+            stamp(id = 1L, modified = 100L, generationModified = 5L),
+            stamp(id = 2L, modified = 100L, generationModified = 9L),
+        )
+        val existing = listOf(
+            stamp(id = 1L, modified = 100L, generationModified = 5L),
+            stamp(id = 2L, modified = 100L, generationModified = 8L),
+        )
+
+        val delta = MediaSyncDiffCalculator.calculate(scanned, existing)
+
+        assertTrue(delta.hasChanges)
+        assertEquals(listOf(2L), delta.upsertIds)
+        assertTrue(delta.removedIds.isEmpty())
+    }
+
+    @Test
+    fun `merge sync updates name and bucket on generationModified change while preserving location`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val original = mediaItem(id = 42L, modified = 100L).copy(
+                generationModified = 10L,
+                latitude = 31.2304,
+                longitude = 121.4737,
+                locationLabel = "Shanghai",
+                geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+            )
+            dao.upsertAll(listOf(MediaEntity.fromDomain(original)))
+
+            val renamedAndMoved = mediaItem(id = 42L, modified = 100L).copy(
+                displayName = "VACATION_01.jpg",
+                bucketId = 99L,
+                bucketName = "Trips",
+                relativePath = "Pictures/Trips/",
+                generationModified = 11L,
+            )
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(renamedAndMoved),
+                removedIds = emptyList(),
+                nowMillis = 5_000L,
+            )
+
+            val updated = dao.getMediaByIds(listOf(42L)).single()
+            assertEquals("VACATION_01.jpg", updated.displayName)
+            assertEquals(99L, updated.bucketId)
+            assertEquals("Trips", updated.bucketName)
+            assertEquals(11L, updated.generationModified)
+            assertEquals("Shanghai", updated.locationLabel)
+            assertEquals(MediaItem.GEOCODE_RESOLVED, updated.geocodeStatus)
+            assertEquals(11L, dao.getAllPreservedLocalFields().single().generationModified)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `merge sync resets location on same-second in-place edit via generationModified`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val original = mediaItem(id = 51L, modified = 100L).copy(
+                generationModified = 20L,
+                sizeBytes = 2_048L,
+                latitude = 31.2304,
+                longitude = 121.4737,
+                locationLabel = "Shanghai",
+                geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+            )
+            val sameSizeOriginal = mediaItem(id = 52L, modified = 100L).copy(
+                generationModified = 30L,
+                sizeBytes = 2_048L,
+                latitude = 39.9042,
+                longitude = 116.4074,
+                locationLabel = "Beijing",
+                geocodeStatus = MediaItem.GEOCODE_RESOLVED,
+            )
+            dao.upsertAll(
+                listOf(
+                    MediaEntity.fromDomain(original),
+                    MediaEntity.fromDomain(sameSizeOriginal),
+                ),
+            )
+
+            // Same dateModifiedSeconds (100L), bumped generationModified:
+            // - id 51: sizeBytes changed (in-place edit with different file size)
+            // - id 52: identical size/dimensions and identical metadata (in-place same-size EXIF/content edit)
+            val editedSize = mediaItem(id = 51L, modified = 100L).copy(
+                generationModified = 21L,
+                sizeBytes = 4_096L,
+            )
+            val editedSameSize = mediaItem(id = 52L, modified = 100L).copy(
+                generationModified = 31L,
+                sizeBytes = 2_048L,
+            )
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(editedSize, editedSameSize),
+                removedIds = emptyList(),
+                nowMillis = 6_000L,
+            )
+
+            val updated51 = dao.getMediaByIds(listOf(51L)).single()
+            assertNull(updated51.latitude)
+            assertNull(updated51.longitude)
+            assertNull(updated51.locationLabel)
+            assertEquals(MediaItem.GEOCODE_UNCHECKED, updated51.geocodeStatus)
+            assertEquals(21L, updated51.generationModified)
+
+            val updated52 = dao.getMediaByIds(listOf(52L)).single()
+            assertNull(updated52.latitude)
+            assertNull(updated52.longitude)
+            assertNull(updated52.locationLabel)
+            assertEquals(MediaItem.GEOCODE_UNCHECKED, updated52.geocodeStatus)
+            assertEquals(31L, updated52.generationModified)
+        } finally {
+            db.close()
+        }
+    }
+
     private fun stamp(
         id: Long,
         modified: Long,
         favorite: Boolean = false,
         trashed: Boolean = false,
         partialHidden: Boolean = false,
+        generationModified: Long = 0L,
     ): MediaSyncStamp = MediaSyncStamp(
         id = id,
         dateModifiedSeconds = modified,
         isFavorite = favorite,
         isTrashed = trashed,
         partialHidden = partialHidden,
+        generationModified = generationModified,
     )
 }

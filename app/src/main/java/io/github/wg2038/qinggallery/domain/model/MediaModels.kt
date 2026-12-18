@@ -42,6 +42,7 @@ data class MediaItem(
     val dateTakenMillis: Long,
     val dateAddedSeconds: Long,
     val dateModifiedSeconds: Long,
+    val generationModified: Long = 0L,
     val sizeBytes: Long,
     val width: Int,
     val height: Int,

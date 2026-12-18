@@ -320,6 +320,30 @@ internal fun VideoEditorScreen(
         }
     }
 
+    LaunchedEffect(state.showMediaPicker) {
+        if (state.showMediaPicker) {
+            exoPlayer.pause()
+            viewModel.onIntent(
+                VideoEditorIntent.UpdatePlaybackPosition(
+                    positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                    playing = false,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(state.isExtractingFrame) {
+        if (state.isExtractingFrame) {
+            exoPlayer.pause()
+            viewModel.onIntent(
+                VideoEditorIntent.UpdatePlaybackPosition(
+                    positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                    playing = false,
+                ),
+            )
+        }
+    }
+
     LaunchedEffect(state.muteAudio) {
         exoPlayer.volume = if (state.muteAudio) 0f else 1f
     }
@@ -672,10 +696,9 @@ private fun RotatedVideoStagePreview(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val context = LocalContext.current
-    // One TextureView for the whole preview: filter/adjust changes only swap
-    // its RenderEffect, never rebuild the ExoPlayer GL pipeline.
-    val textureView = remember { EditorRotatedTextureView(context) }
+    // Track the live TextureView created by AndroidView(factory = ...) and clear
+    // it in onRelease so a released view is never reused across recompositions.
+    var textureView by remember { mutableStateOf<EditorRotatedTextureView?>(null) }
     // The state derives a fresh FloatArray per read; key on its content so a
     // playback-position recomposition does not re-apply the same effect.
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
@@ -755,8 +778,9 @@ private fun RotatedVideoStagePreview(
         }
 
         LaunchedEffect(textureView, previewCrop, stableMatrix, previewOpticalSpec, texW, texH) {
+            val tv = textureView ?: return@LaunchedEffect
             val matrix = stableMatrix
-            textureView.setRenderEffect(
+            tv.setRenderEffect(
                 when {
                     previewCrop != null || matrix == null -> null
                     previewOpticalSpec != null -> OpticalShader.createPreviewRenderEffect(
@@ -811,10 +835,11 @@ private fun RotatedVideoStagePreview(
                     contentAlignment = Alignment.Center,
                 ) {
                     AndroidView(
-                        factory = { _ ->
-                            textureView.also { tv ->
+                        factory = { viewContext ->
+                            EditorRotatedTextureView(viewContext).also { tv ->
                                 tv.unappliedRotation = unappliedRotationDegrees
                                 exoPlayer.setVideoTextureView(tv)
+                                textureView = tv
                             }
                         },
                         update = { tv ->
@@ -823,6 +848,9 @@ private fun RotatedVideoStagePreview(
                         onRelease = { tv ->
                             tv.setRenderEffect(null)
                             exoPlayer.clearVideoTextureView(tv)
+                            if (textureView === tv) {
+                                textureView = null
+                            }
                         },
                         modifier = Modifier
                             .requiredSize(

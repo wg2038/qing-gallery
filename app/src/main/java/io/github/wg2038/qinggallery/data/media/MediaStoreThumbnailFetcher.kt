@@ -179,32 +179,40 @@ class MediaStoreThumbnailFetcher(
 
         val acquisition = inFlightRequests.acquire(coalesceKey, data.priority)
         val entry = acquisition.entry
-        if (data.priority == ThumbnailRequestPriority.VISIBLE) {
+        val isVisible = data.priority == ThumbnailRequestPriority.VISIBLE
+        if (isVisible) {
             activeVisibleRequests.incrementAndGet()
         }
-        if (acquisition.created) {
-            entry.job = sharedFetchScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    val shared = loadSharedThumbnail(
-                        uri = uri,
-                        requestedDim = requestedDim,
-                        masterDim = masterDim,
-                        diskStore = diskStore,
-                        storeKey = storeKey,
-                        canReadDisk = canReadDisk,
-                        canWriteDisk = canWriteDisk,
-                        entry = entry,
-                    )
-                    entry.deferred.complete(shared)
-                } catch (ce: CancellationException) {
-                    entry.deferred.complete(null)
-                    throw ce
-                } catch (_: Throwable) {
-                    entry.deferred.complete(null)
-                }
-            }
-        }
         try {
+            if (acquisition.created) {
+                val job = try {
+                    sharedFetchScope.launch(start = CoroutineStart.LAZY) {
+                        try {
+                            val shared = loadSharedThumbnail(
+                                uri = uri,
+                                requestedDim = requestedDim,
+                                masterDim = masterDim,
+                                diskStore = diskStore,
+                                storeKey = storeKey,
+                                canReadDisk = canReadDisk,
+                                canWriteDisk = canWriteDisk,
+                                entry = entry,
+                            )
+                            entry.deferred.complete(shared)
+                        } catch (ce: CancellationException) {
+                            entry.deferred.complete(null)
+                            throw ce
+                        } catch (_: Throwable) {
+                            entry.deferred.complete(null)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    entry.deferred.complete(null)
+                    throw t
+                }
+                entry.job = job
+                job.start()
+            }
             val shared = entry.deferred.await() ?: return null
             val bitmap = shared.bitmap
             if (bitmap.isRecycled) return null
@@ -214,7 +222,7 @@ class MediaStoreThumbnailFetcher(
                 dataSource = shared.dataSource,
             )
         } finally {
-            if (data.priority == ThumbnailRequestPriority.VISIBLE) {
+            if (isVisible) {
                 activeVisibleRequests.decrementAndGet()
             }
             if (inFlightRequests.release(coalesceKey, entry)) {
@@ -634,6 +642,7 @@ class MediaStoreThumbnailFetcher(
         val deferred = CompletableDeferred<SharedThumbnail?>()
         val waiters = AtomicInteger(0)
         private val priorityRank = AtomicInteger(initialPriority.rank)
+        @Volatile
         var job: Job? = null
 
         fun promote(priority: ThumbnailRequestPriority) {

@@ -876,10 +876,21 @@ class LocalProvenanceResolverTest {
         val anchors = C2paTrustStore.anchors()
         assertTrue("expected bundled C2PA anchors", anchors.size > 20)
 
+        // Without an asset stream, hard binding is NOT_APPLICABLE so trust stays SIGNED (never TRUSTED).
         val result = C2paVerifier.verify(manifestBytes(), anchors, nowMillis = FIXTURE_NOW_MILLIS)
-        assertEquals(ProvenanceTrust.TRUSTED, result.trust)
+        assertEquals(ProvenanceTrust.SIGNED, result.trust)
         assertEquals("OpenAI OpCo, LLC", result.signerName)
         assertEquals("OpenAI", result.signerBrandName)
+
+        // Verify the fixture's real certificate chain itself passes leaf non-CA, KeyUsage and EKU checks.
+        val active = JumbfParser.findManifests(manifestBytes()).last()
+        val cose = CborDecoder(active.signature).decode().untagged() as CborValue.ArrayValue
+        val header = CborDecoder(cose.items[0].asBytes()!!).decode() as CborValue.MapValue
+        val x5chain = (header.value(33L)?.untagged() as CborValue.ArrayValue).items.map {
+            java.security.cert.CertificateFactory.getInstance("X.509")
+                .generateCertificate(it.asBytes()!!.inputStream()) as java.security.cert.X509Certificate
+        }
+        assertTrue(C2paVerifier.verifyCertificateChain(x5chain, anchors, FIXTURE_NOW_MILLIS))
     }
 
     @Test
@@ -961,7 +972,7 @@ class LocalProvenanceResolverTest {
             C2paTrustStore.anchors(),
             nowMillis = FIXTURE_NOW_MILLIS,
         )
-        assertEquals(ProvenanceTrust.TRUSTED, result.trust)
+        assertEquals(ProvenanceTrust.SIGNED, result.trust)
         assertEquals("OpenAI OpCo, LLC", result.signerName)
     }
 
@@ -1102,7 +1113,45 @@ class LocalProvenanceResolverTest {
             label = "urn:c2pa:this",
         )
 
-        assertTrue(C2paVerifier.verifyClaimAssertionHashes(manifest))
+        // Foreign-only references verify zero own assertions, so it must not return VERIFIED or MISMATCH.
+        assertEquals(
+            C2paVerifier.AssertionHashCheck.UNVERIFIED,
+            C2paVerifier.evaluateClaimAssertionHashes(manifest),
+        )
+        assertFalse(C2paVerifier.verifyClaimAssertionHashes(manifest))
+
+        // Once a valid own assertion hash is also present, the foreign URL is skipped cleanly.
+        val ownHash = java.security.MessageDigest.getInstance("SHA-256").digest(content)
+        val claimWithOwnAndForeign = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText(
+                                    "self#jumbf=/c2pa/urn:c2pa:other/c2pa.assertions/c2pa.hash.data",
+                                ),
+                                cborText("hash") to cborBytes(foreignHash),
+                            ),
+                        ),
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText(
+                                    "self#jumbf=/c2pa/urn:c2pa:this/c2pa.assertions/c2pa.hash.data",
+                                ),
+                                cborText("hash") to cborBytes(ownHash),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(
+            C2paVerifier.verifyClaimAssertionHashes(
+                manifest.copy(claim = claimWithOwnAndForeign),
+            ),
+        )
     }
 
     @Test
@@ -1134,7 +1183,7 @@ class LocalProvenanceResolverTest {
         assertTrue(container.hasContentCredentials)
         assertEquals(AiMediaKind.GENERATED, container.c2paAiKind)
         assertEquals("OpenAI OpCo, LLC", container.c2paSigner)
-        assertEquals(ProvenanceTrust.TRUSTED, container.c2paTrust)
+        assertEquals(ProvenanceTrust.SIGNED, container.c2paTrust)
         assertEquals("OpenAI", container.c2paGenerator)
 
         val merged = LocalProvenanceResolver.mergeProvenance(
@@ -1144,7 +1193,7 @@ class LocalProvenanceResolverTest {
         )
         assertNotNull(merged)
         assertEquals("OpenAI OpCo, LLC", merged!!.signerName)
-        assertEquals(ProvenanceTrust.TRUSTED, merged.trust)
+        assertEquals(ProvenanceTrust.SIGNED, merged.trust)
         assertEquals(
             "OpenAI OpCo, LLC",
             formatAiProvenanceSubtitle(
@@ -1213,7 +1262,7 @@ class LocalProvenanceResolverTest {
             ByteArrayInputStream(buildJpeg(listOf(0xEB to packet(1, 1, manifest)))),
         )
         assertTrue(single.hasContentCredentials)
-        assertEquals(ProvenanceTrust.TRUSTED, single.c2paTrust)
+        assertEquals(ProvenanceTrust.SIGNED, single.c2paTrust)
         assertEquals("OpenAI OpCo, LLC", single.c2paSigner)
 
         val half = manifest.size / 2
@@ -1227,7 +1276,7 @@ class LocalProvenanceResolverTest {
                 ),
             ),
         )
-        assertEquals(ProvenanceTrust.TRUSTED, split.c2paTrust)
+        assertEquals(ProvenanceTrust.SIGNED, split.c2paTrust)
         assertEquals("OpenAI OpCo, LLC", split.c2paSigner)
     }
 
@@ -1495,6 +1544,445 @@ class LocalProvenanceResolverTest {
         items.forEach(out::write)
         return out.toByteArray()
     }
+
+    @Test
+    fun `duplicate assertion labels are rejected as mismatch`() {
+        val content1 = "legitimate hash data".toByteArray(Charsets.UTF_8)
+        val content2 = "forged hash data".toByteArray(Charsets.UTF_8)
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(content2)
+        val claim = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("url") to cborText("self#jumbf=c2pa.assertions/c2pa.hash.data"),
+                                cborText("hash") to cborBytes(expected),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val manifest = C2paVerifier.Manifest(
+            claim = claim,
+            signature = ByteArray(0),
+            assertions = listOf(
+                C2paVerifier.Assertion("c2pa.hash.data", null, content1),
+                C2paVerifier.Assertion("c2pa.hash.data", null, content2),
+            ),
+        )
+
+        assertEquals(
+            C2paVerifier.AssertionHashCheck.MISMATCH,
+            C2paVerifier.evaluateClaimAssertionHashes(manifest),
+        )
+        assertFalse(C2paVerifier.verifyClaimAssertionHashes(manifest))
+    }
+
+    @Test
+    fun `malformed claim assertion entries fail closed as mismatch`() {
+        val content = "payload".toByteArray(Charsets.UTF_8)
+        val claimWithBadEntry = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(
+                    listOf(cborText("not-a-map")),
+                ),
+            ),
+        )
+        val manifest = C2paVerifier.Manifest(
+            claim = claimWithBadEntry,
+            signature = ByteArray(0),
+            assertions = listOf(C2paVerifier.Assertion("c2pa.hash.data", null, content)),
+        )
+        assertEquals(
+            C2paVerifier.AssertionHashCheck.MISMATCH,
+            C2paVerifier.evaluateClaimAssertionHashes(manifest),
+        )
+    }
+
+    @Test
+    fun `ecdsa signatureCandidates handles raw r s starting with 0x30`() {
+        val raw64 = ByteArray(64) { 0x11 }.also { it[0] = 0x30 }
+        val es256 = C2paVerifier.signatureCandidates(-7L, raw64)
+        assertEquals(2, es256.size)
+        assertTrue(es256[0].contentEquals(C2paVerifier.ecdsaSignatureToDer(raw64)))
+        assertTrue(es256[1].contentEquals(raw64))
+
+        val raw96 = ByteArray(96) { 0x22 }.also { it[0] = 0x30 }
+        val es384 = C2paVerifier.signatureCandidates(-35L, raw96)
+        assertEquals(2, es384.size)
+        assertTrue(es384[0].contentEquals(C2paVerifier.ecdsaSignatureToDer(raw96)))
+
+        val raw132 = ByteArray(132) { 0x33 }.also { it[0] = 0x30 }
+        val es512 = C2paVerifier.signatureCandidates(-36L, raw132)
+        assertEquals(2, es512.size)
+        assertTrue(es512[0].contentEquals(C2paVerifier.ecdsaSignatureToDer(raw132)))
+    }
+
+    @Test
+    fun `exclusion overflow is rejected and hashed asset cap returns null consistently`() {
+        val overflowCbor = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("hash") to cborBytes(ByteArray(32)),
+                cborText("exclusions") to cborArray(
+                    listOf(
+                        cborMap(
+                            listOf(
+                                cborText("start") to cborUnsignedLong(Long.MAX_VALUE - 5L),
+                                cborText("length") to cborUnsignedLong(10L),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertNull(C2paVerifier.parseHashDataSpec(overflowCbor))
+
+        val merged = C2paVerifier.mergeExclusions(
+            listOf(
+                C2paVerifier.Exclusion(start = -1L, length = 10L),
+                C2paVerifier.Exclusion(start = 10L, length = 0L),
+                C2paVerifier.Exclusion(start = Long.MAX_VALUE - 5L, length = 10L),
+                C2paVerifier.Exclusion(start = 5L, length = 10L),
+                C2paVerifier.Exclusion(start = 12L, length = 8L),
+            ),
+        )
+        assertEquals(listOf(C2paVerifier.Exclusion(start = 5L, length = 15L)), merged)
+
+        // Exceeding maxHashedBytes inside hashRange (before an exclusion) must return null (UNVERIFIED),
+        // not false (INVALID).
+        val asset = ByteArray(256) { 0x5A }
+        val specBeforeExclusion = C2paVerifier.HashDataSpec(
+            digestName = "SHA-256",
+            expectedHash = ByteArray(32),
+            exclusions = listOf(C2paVerifier.Exclusion(start = 128L, length = 16L)),
+        )
+        assertNull(
+            C2paVerifier.verifyAssetHash(
+                spec = specBeforeExclusion,
+                assetSource = { ByteArrayInputStream(asset) },
+                maxHashedBytes = 64L,
+            ),
+        )
+    }
+
+    @Test
+    fun `original asset stream provider skips hard binding without media location permission`() {
+        val withoutPerm = LocalProvenanceResolver.createOriginalAssetStreamProvider(
+            hasMediaLocationPermission = false,
+            requireOriginalUri = { error("must not be called") },
+            openStream = { error("must not be called") },
+        )
+        assertNull(withoutPerm)
+
+        val failedOriginal = LocalProvenanceResolver.createOriginalAssetStreamProvider(
+            hasMediaLocationPermission = true,
+            requireOriginalUri = { null },
+            openStream = { error("must not be called") },
+        )
+        assertNotNull(failedOriginal)
+        assertNull(failedOriginal!!.invoke())
+    }
+
+    @Test
+    fun `synthetic c2pa manifest promotes to TRUSTED only with verified data hard binding and valid leaf constraints`() {
+        val now = 1_750_000_000_000L
+        val caKeyPair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val leafKeyPair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+
+        val caCert = buildSelfSignedOrIssuedCert(
+            subjectCn = "Test C2PA Root CA",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = caKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06, // keyCertSign (bit 5) + cRLSign
+            ekuOid = null,
+        )
+        val validLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Test C2PA Signer",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80, // digitalSignature (bit 0)
+            ekuOid = "1.3.6.1.5.5.7.3.4", // id-kp-emailProtection
+        )
+        assertTrue(C2paVerifier.verifyCertificateChain(listOf(validLeaf), listOf(caCert), now))
+
+        // Leaf marked as CA must fail chain verification.
+        val caLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Bad CA Leaf",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.4",
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(caLeaf), listOf(caCert), now))
+
+        // Leaf missing KeyUsage extension must fail chain verification.
+        val noKuLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "No KeyUsage Leaf",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = false,
+            keyUsageBits = 0,
+            ekuOid = "1.3.6.1.5.5.7.3.4",
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(noKuLeaf), listOf(caCert), now))
+
+        // Leaf with non-C2PA EKU (serverAuth) must fail chain verification.
+        val serverAuthLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "TLS Leaf",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.1", // serverAuth
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(serverAuthLeaf), listOf(caCert), now))
+
+        // Build a complete signed JUMBF manifest with c2pa.hash.data binding a sample asset.
+        val assetBytes = "verified-c2pa-asset-payload".toByteArray(Charsets.UTF_8)
+        val assetDigest = java.security.MessageDigest.getInstance("SHA-256").digest(assetBytes)
+        val hashDataCbor = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("hash") to cborBytes(assetDigest),
+                cborText("exclusions") to cborArray(emptyList()),
+            ),
+        )
+        val dataManifest = buildSignedJumbfStore(
+            assertionBoxes = listOf("c2pa.hash.data" to hashDataCbor),
+            leafCert = validLeaf,
+            leafPrivateKey = leafKeyPair.private,
+        )
+        // With matching assetSource -> TRUSTED!
+        val trustedResult = C2paVerifier.verify(
+            manifest = dataManifest,
+            anchors = listOf(caCert),
+            nowMillis = now,
+            assetSource = { ByteArrayInputStream(assetBytes) },
+        )
+        assertEquals(ProvenanceTrust.TRUSTED, trustedResult.trust)
+
+        // Without assetSource -> SIGNED (NOT_APPLICABLE never promotes to TRUSTED).
+        val noSourceResult = C2paVerifier.verify(
+            manifest = dataManifest,
+            anchors = listOf(caCert),
+            nowMillis = now,
+            assetSource = null,
+        )
+        assertEquals(ProvenanceTrust.SIGNED, noSourceResult.trust)
+
+        // BMFF hard binding (c2pa.hash.bmff) -> NOT_APPLICABLE -> SIGNED (never TRUSTED).
+        val bmffManifest = buildSignedJumbfStore(
+            assertionBoxes = listOf("c2pa.hash.bmff" to hashDataCbor),
+            leafCert = validLeaf,
+            leafPrivateKey = leafKeyPair.private,
+        )
+        val bmffResult = C2paVerifier.verify(
+            manifest = bmffManifest,
+            anchors = listOf(caCert),
+            nowMillis = now,
+            assetSource = { ByteArrayInputStream(assetBytes) },
+        )
+        assertEquals(ProvenanceTrust.SIGNED, bmffResult.trust)
+    }
+
+    private fun buildSignedJumbfStore(
+        assertionBoxes: List<Pair<String, ByteArray>>,
+        leafCert: java.security.cert.X509Certificate,
+        leafPrivateKey: java.security.PrivateKey,
+    ): ByteArray {
+        val assertionNodes = assertionBoxes.map { (label, cbor) ->
+            val content = buildJumbfDescriptionBox(label) + buildRawBox("cbor", cbor)
+            label to content
+        }
+        val assertionsSuperBox = buildJumbfSuperBox(
+            label = "c2pa.assertions",
+            childBoxes = assertionNodes.map { (_, content) -> buildRawBox("jumb", content) },
+        )
+        val hashedUris = assertionNodes.map { (label, content) ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(content)
+            cborMap(
+                listOf(
+                    cborText("url") to cborText("self#jumbf=c2pa.assertions/$label"),
+                    cborText("hash") to cborBytes(digest),
+                ),
+            )
+        }
+        val claimCbor = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("created_assertions") to cborArray(hashedUris),
+            ),
+        )
+        val protectedHeaders = cborMap(
+            listOf(
+                cborInt(1) to cborNegInt(-7),
+                cborInt(33) to cborArray(listOf(cborBytes(leafCert.encoded))),
+            ),
+        )
+        val sigStructure = CborEncoder.signatureStructure(protectedHeaders, claimCbor)
+        val derSig = java.security.Signature.getInstance("SHA256withECDSA").run {
+            initSign(leafPrivateKey)
+            update(sigStructure)
+            sign()
+        }
+        val rawSig = derToRawSignature(derSig, 32)
+        val coseSign1 = cborArray(
+            listOf(
+                cborBytes(protectedHeaders),
+                cborMap(emptyList()),
+                byteArrayOf(0xF6.toByte()), // null detached payload
+                cborBytes(rawSig),
+            ),
+        )
+        val claimBox = buildJumbfSuperBox("c2pa.claim.v2", listOf(buildRawBox("cbor", claimCbor)))
+        val sigBox = buildJumbfSuperBox("c2pa.signature", listOf(buildRawBox("cbor", coseSign1)))
+        val manifestBox = buildJumbfSuperBox("urn:c2pa:test-manifest", listOf(assertionsSuperBox, claimBox, sigBox))
+        return buildJumbfSuperBox("c2pa", listOf(manifestBox))
+    }
+
+    private fun buildRawBox(type: String, payload: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.writeIntBE(payload.size + 8)
+        out.write(type.toByteArray(Charsets.ISO_8859_1))
+        out.write(payload)
+        return out.toByteArray()
+    }
+
+    private fun buildJumbfDescriptionBox(label: String): ByteArray {
+        val payload = ByteArrayOutputStream().apply {
+            write(ByteArray(16)) // type UUID
+            write(0x02) // label present bit
+            write(label.toByteArray(Charsets.UTF_8))
+            write(0x00) // NUL terminator
+        }.toByteArray()
+        return buildRawBox("jumd", payload)
+    }
+
+    private fun buildJumbfSuperBox(label: String, childBoxes: List<ByteArray>): ByteArray {
+        val body = ByteArrayOutputStream().apply {
+            write(buildJumbfDescriptionBox(label))
+            childBoxes.forEach(::write)
+        }.toByteArray()
+        return buildRawBox("jumb", body)
+    }
+
+    private fun buildSelfSignedOrIssuedCert(
+        subjectCn: String,
+        issuerCn: String,
+        publicKey: java.security.PublicKey,
+        signingKey: java.security.PrivateKey,
+        isCa: Boolean,
+        includeKeyUsage: Boolean,
+        keyUsageBits: Int,
+        ekuOid: String?,
+    ): java.security.cert.X509Certificate {
+        fun derLen(len: Int): ByteArray = when {
+            len < 0x80 -> byteArrayOf(len.toByte())
+            len < 0x100 -> byteArrayOf(0x81.toByte(), len.toByte())
+            else -> byteArrayOf(0x82.toByte(), ((len ushr 8) and 0xFF).toByte(), (len and 0xFF).toByte())
+        }
+        fun tlv(tag: Int, content: ByteArray): ByteArray = byteArrayOf(tag.toByte()) + derLen(content.size) + content
+        fun oid(dotted: String): ByteArray {
+            val parts = dotted.split(".").map { it.toInt() }
+            val out = ByteArrayOutputStream()
+            out.write(parts[0] * 40 + parts[1])
+            for (i in 2 until parts.size) {
+                var v = parts[i]
+                val buf = mutableListOf<Int>()
+                buf.add(v and 0x7F)
+                v = v ushr 7
+                while (v > 0) {
+                    buf.add((v and 0x7F) or 0x80)
+                    v = v ushr 7
+                }
+                buf.reversed().forEach(out::write)
+            }
+            return tlv(0x06, out.toByteArray())
+        }
+        fun name(cn: String): ByteArray {
+            val atv = tlv(0x30, oid("2.5.4.3") + tlv(0x0C, cn.toByteArray(Charsets.UTF_8)))
+            return tlv(0x30, tlv(0x31, atv))
+        }
+        fun ext(oidStr: String, critical: Boolean, value: ByteArray): ByteArray {
+            val body = ByteArrayOutputStream()
+            body.write(oid(oidStr))
+            if (critical) body.write(tlv(0x01, byteArrayOf(0xFF.toByte())))
+            body.write(tlv(0x04, value))
+            return tlv(0x30, body.toByteArray())
+        }
+        val sigAlgId = tlv(0x30, oid("1.2.840.10045.4.3.2")) // ecdsa-with-SHA256
+        val extensions = mutableListOf<ByteArray>()
+        if (isCa) {
+            extensions += ext("2.5.29.19", true, tlv(0x30, tlv(0x01, byteArrayOf(0xFF.toByte()))))
+        } else {
+            extensions += ext("2.5.29.19", true, tlv(0x30, ByteArray(0)))
+        }
+        if (includeKeyUsage) {
+            // BIT STRING: unusedBits=0, single byte of flags
+            extensions += ext("2.5.29.15", true, tlv(0x03, byteArrayOf(0x00, keyUsageBits.toByte())))
+        }
+        if (ekuOid != null) {
+            extensions += ext("2.5.29.37", false, tlv(0x30, oid(ekuOid)))
+        }
+        val validity = tlv(
+            0x30,
+            tlv(0x17, "240101000000Z".toByteArray(Charsets.US_ASCII)) +
+                tlv(0x17, "300101000000Z".toByteArray(Charsets.US_ASCII)),
+        )
+        val tbsBody = ByteArrayOutputStream().apply {
+            write(tlv(0xA0, tlv(0x02, byteArrayOf(0x02)))) // v3
+            write(tlv(0x02, byteArrayOf(0x01))) // serial
+            write(sigAlgId)
+            write(name(issuerCn))
+            write(validity)
+            write(name(subjectCn))
+            write(publicKey.encoded)
+            write(tlv(0xA3, tlv(0x30, extensions.fold(ByteArray(0)) { a, b -> a + b })))
+        }.toByteArray()
+        val tbs = tlv(0x30, tbsBody)
+        val sig = java.security.Signature.getInstance("SHA256withECDSA").run {
+            initSign(signingKey)
+            update(tbs)
+            sign()
+        }
+        val certDer = tlv(0x30, tbs + sigAlgId + tlv(0x03, byteArrayOf(0x00) + sig))
+        return java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(certDer.inputStream()) as java.security.cert.X509Certificate
+    }
+
+    private fun cborInt(value: Int): ByteArray = cborHeader(0x00, value)
+
+    private fun cborNegInt(value: Int): ByteArray = cborHeader(0x20, -1 - value)
+
+    private fun cborUnsignedLong(value: Long): ByteArray = byteArrayOf(
+        0x1B.toByte(),
+        ((value ushr 56) and 0xFF).toByte(),
+        ((value ushr 48) and 0xFF).toByte(),
+        ((value ushr 40) and 0xFF).toByte(),
+        ((value ushr 32) and 0xFF).toByte(),
+        ((value ushr 24) and 0xFF).toByte(),
+        ((value ushr 16) and 0xFF).toByte(),
+        ((value ushr 8) and 0xFF).toByte(),
+        (value and 0xFF).toByte(),
+    )
 
     private fun cborMap(entries: List<Pair<ByteArray, ByteArray>>): ByteArray {
         val out = ByteArrayOutputStream()

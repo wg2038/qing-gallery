@@ -14,7 +14,7 @@ enum class MediaAccessLevel {
     /** Neither full library nor user-selected partial media access has been granted yet. */
     DENIED,
 
-    /** Android 14+ partial access (`READ_MEDIA_VISUAL_USER_SELECTED`) is active without full access. */
+    /** Android 14+ partial access (`READ_MEDIA_VISUAL_USER_SELECTED`) or single-media-type access (only images or only video). */
     PARTIAL,
 
     /** Full access to device images and videos (`READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`). */
@@ -48,19 +48,18 @@ object MediaPermissionEvaluator {
     /**
      * Evaluates the effective [MediaAccessLevel] on Android 13+.
      *
-     * Note: On Android 14+, if the user grants partial access, [READ_MEDIA_VISUAL_USER_SELECTED]
-     * is granted while [READ_MEDIA_IMAGES] and [READ_MEDIA_VIDEO] remain denied.
-     * Any fully granted media type (images or video) counts as [FULL] access and
-     * supersedes a lingering user-selected flag, which must be checked only when
-     * neither full permission is granted.
+     * Note: Only when both [READ_MEDIA_IMAGES] and [READ_MEDIA_VIDEO] are granted is the
+     * effective level [FULL]. A single-media-type grant (only images or only video) or
+     * Android 14+ [READ_MEDIA_VISUAL_USER_SELECTED] returns [PARTIAL] so incremental sync
+     * hides ungranted rows instead of permanently deleting their local metadata.
      */
     fun evaluate(
         hasImages: Boolean,
         hasVideo: Boolean,
         hasPartialSelected: Boolean,
     ): MediaAccessLevel = when {
-        hasImages || hasVideo -> MediaAccessLevel.FULL
-        hasPartialSelected -> MediaAccessLevel.PARTIAL
+        hasImages && hasVideo -> MediaAccessLevel.FULL
+        hasImages || hasVideo || hasPartialSelected -> MediaAccessLevel.PARTIAL
         else -> MediaAccessLevel.DENIED
     }
 

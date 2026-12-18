@@ -11,7 +11,7 @@ data class ViewerTransform(
     val offsetY: Float = 0f,
 ) {
     val isZoomed: Boolean
-        get() = scale > 1.02f
+        get() = scale > ViewerGestureMath.ZOOMED_THRESHOLD
 }
 
 /**
@@ -33,6 +33,41 @@ object ViewerGestureMath {
     const val MIN_SCALE = 1f
     const val MAX_SCALE = 4f
     const val DOUBLE_TAP_ZOOM = 2.5f
+    const val ZOOMED_THRESHOLD = 1.05f
+    const val PINCH_ZOOM_MIN_FRAME_RATIO = 0.85f
+    const val PINCH_ZOOM_MAX_FRAME_RATIO = 1.18f
+    const val PINCH_SNAP_RESET_MAX_SCALE = 1.12f
+
+    /**
+     * Computes a bounded per-frame pinch zoom ratio from previous and current finger spans.
+     * Guards against near-zero denominators when fingers start or pinch close together, and
+     * clamps each frame's ratio to [[minFrameRatio], [maxFrameRatio]].
+     */
+    fun computeSafePinchZoom(
+        previousSpan: Float,
+        currentSpan: Float,
+        minSpanPx: Float,
+        minFrameRatio: Float = PINCH_ZOOM_MIN_FRAME_RATIO,
+        maxFrameRatio: Float = PINCH_ZOOM_MAX_FRAME_RATIO,
+    ): Float {
+        if (!previousSpan.isFinite() ||
+            !currentSpan.isFinite() ||
+            !minSpanPx.isFinite() ||
+            previousSpan <= 0f ||
+            currentSpan <= 0f
+        ) {
+            return 1f
+        }
+        val safeMinSpan = minSpanPx.coerceAtLeast(1f)
+        if (previousSpan < safeMinSpan && currentSpan < safeMinSpan) {
+            return 1f
+        }
+        val safePrev = maxOf(previousSpan, safeMinSpan)
+        val safeCurr = maxOf(currentSpan, safeMinSpan)
+        val ratio = safeCurr / safePrev
+        if (!ratio.isFinite() || ratio <= 0f) return 1f
+        return ratio.coerceIn(minFrameRatio, maxFrameRatio)
+    }
 
     private fun resolveFittedSize(
         viewportWidth: Float,

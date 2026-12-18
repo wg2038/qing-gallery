@@ -222,37 +222,45 @@ class MediaRepositoryImpl(
 
     override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> {
         val clean = rawQuery.trim()
-        if (clean.isEmpty()) return observeActiveMedia()
+        if (clean.isEmpty()) return observeTimelineMedia()
 
-        val spec = buildSearchSqlSpec(
-            rawQuery = clean,
-            ftsReady = QingDatabase.isFtsTableReady,
-        )
-        val ftsFlow = mediaDao.searchFts(
-            SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
-        ).map { entities -> entities.map(MediaEntity::toDomain) }
-        if (!spec.usesFts) {
-            return ftsFlow.catch { error ->
-                if (error is CancellationException) throw error
-                emit(emptyList())
+        return preferencesRepository.hiddenBucketIds
+            .distinctUntilChanged()
+            .flatMapLatest { hiddenIds ->
+                val spec = buildSearchSqlSpec(
+                    rawQuery = clean,
+                    ftsReady = QingDatabase.isFtsTableReady,
+                    hiddenBucketIds = hiddenIds,
+                )
+                val ftsFlow = mediaDao.searchFts(
+                    SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
+                ).map { entities -> entities.map(MediaEntity::toDomain) }
+                if (!spec.usesFts) {
+                    ftsFlow.catch { error ->
+                        if (error is CancellationException) throw error
+                        emit(emptyList())
+                    }
+                } else {
+                    // Defense in depth: any MATCH syntax the builder failed to anticipate (or a
+                    // dropped FTS table) must degrade to the LIKE scan instead of crashing the
+                    // collecting ViewModel with an uncaught SQLiteException.
+                    val likeSpec = buildLikeSearchSqlSpec(
+                        rawQuery = clean,
+                        hiddenBucketIds = hiddenIds,
+                    )
+                    val likeFlow = mediaDao.searchFts(
+                        SimpleSQLiteQuery(likeSpec.sql, likeSpec.bindArgs.toTypedArray()),
+                    ).map { entities -> entities.map(MediaEntity::toDomain) }
+                        .catch { error ->
+                            if (error is CancellationException) throw error
+                            emit(emptyList())
+                        }
+                    ftsFlow.catch { error ->
+                        if (error is CancellationException) throw error
+                        emitAll(likeFlow)
+                    }
+                }
             }
-        }
-
-        // Defense in depth: any MATCH syntax the builder failed to anticipate (or a
-        // dropped FTS table) must degrade to the LIKE scan instead of crashing the
-        // collecting ViewModel with an uncaught SQLiteException.
-        val likeSpec = buildLikeSearchSqlSpec(clean)
-        val likeFlow = mediaDao.searchFts(
-            SimpleSQLiteQuery(likeSpec.sql, likeSpec.bindArgs.toTypedArray()),
-        ).map { entities -> entities.map(MediaEntity::toDomain) }
-            .catch { error ->
-                if (error is CancellationException) throw error
-                emit(emptyList())
-            }
-        return ftsFlow.catch { error ->
-            if (error is CancellationException) throw error
-            emitAll(likeFlow)
-        }
     }
 
     override fun invalidateSyncGenerationCache() {
@@ -449,7 +457,7 @@ class MediaRepositoryImpl(
 
     internal data class MediaSearchSqlSpec(
         val sql: String,
-        val bindArgs: List<String>,
+        val bindArgs: List<Any>,
         val usesFts: Boolean = false,
     )
 
@@ -507,7 +515,10 @@ class MediaRepositoryImpl(
          * no FTS table is available, and as the runtime fallback if a MATCH query
          * ever fails to prepare.
          */
-        internal fun buildLikeSearchSqlSpec(rawQuery: String): MediaSearchSqlSpec {
+        internal fun buildLikeSearchSqlSpec(
+            rawQuery: String,
+            hiddenBucketIds: Set<Long> = emptySet(),
+        ): MediaSearchSqlSpec {
             // One parenthesised OR-group per whitespace token, ANDed together: a
             // multi-word query (CJK, accented, ...) then matches when every word
             // appears in some field, instead of demanding the whole phrase verbatim
@@ -528,13 +539,20 @@ class MediaRepositoryImpl(
                     "$field LIKE ? ESCAPE '\\'"
                 }
             }
+            val sortedHidden = hiddenBucketIds.sorted()
+            val hiddenClause = if (sortedHidden.isEmpty()) {
+                ""
+            } else {
+                val placeholders = sortedHidden.joinToString(", ") { "?" }
+                " AND m.bucketId NOT IN ($placeholders)"
+            }
             return MediaSearchSqlSpec(
                 sql = """
                 SELECT m.* FROM media_items m
-                WHERE m.isTrashed = 0 AND m.partialHidden = 0 AND $tokenConditions
+                WHERE m.isTrashed = 0 AND m.partialHidden = 0$hiddenClause AND $tokenConditions
                 ORDER BY m.effectiveDateMillis DESC, m.id DESC
                 """.trimIndent(),
-                bindArgs = effectiveTokens.flatMap { token ->
+                bindArgs = sortedHidden + effectiveTokens.flatMap { token ->
                     val likePattern = "%${escapeLikePattern(token)}%"
                     listOf(likePattern, likePattern, likePattern, likePattern, likePattern)
                 },
@@ -544,6 +562,7 @@ class MediaRepositoryImpl(
         internal fun buildSearchSqlSpec(
             rawQuery: String,
             ftsReady: Boolean,
+            hiddenBucketIds: Set<Long> = emptySet(),
         ): MediaSearchSqlSpec {
             val clean = rawQuery.trim()
             // Split on FTS-special punctuation instead of deleting it: the index
@@ -564,20 +583,27 @@ class MediaRepositoryImpl(
                 isFtsIndexFriendlyQuery(sanitizedTokens) &&
                 !containsCjkText(clean)
             return if (useFts) {
+                val sortedHidden = hiddenBucketIds.sorted()
+                val hiddenClause = if (sortedHidden.isEmpty()) {
+                    ""
+                } else {
+                    val placeholders = sortedHidden.joinToString(", ") { "?" }
+                    " AND m.bucketId NOT IN ($placeholders)"
+                }
                 // Plain ASCII words are fully served by the FTS index; adding OR LIKE here forced
                 // SQLite to scan every media row, defeating the index for the common search path.
                 MediaSearchSqlSpec(
                     sql = """
                     SELECT m.* FROM media_items m
-                    WHERE m.isTrashed = 0 AND m.partialHidden = 0 AND
+                    WHERE m.isTrashed = 0 AND m.partialHidden = 0$hiddenClause AND
                         m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),
-                    bindArgs = listOf(ftsTokens),
+                    bindArgs = sortedHidden + listOf(ftsTokens),
                     usesFts = true,
                 )
             } else {
-                buildLikeSearchSqlSpec(clean)
+                buildLikeSearchSqlSpec(clean, hiddenBucketIds = hiddenBucketIds)
             }
         }
     }

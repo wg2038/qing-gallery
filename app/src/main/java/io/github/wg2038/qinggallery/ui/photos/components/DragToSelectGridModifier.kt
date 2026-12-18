@@ -3,7 +3,7 @@ package io.github.wg2038.qinggallery.ui.photos.components
 import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -22,11 +22,13 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
+import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -86,52 +88,75 @@ private class TimelinePinchZoomNode(
     init {
         delegate(
             SuspendingPointerInputModifierNode {
+                val pinchTouchSlop = viewConfiguration.touchSlop * 1.5f
+                val minSpanPx = 48.dp.toPx()
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     var isPinching = false
                     var hasPinchedInSequence = false
+                    var accumulatedSpanDelta = 0f
 
                     try {
                         do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (!enabled) {
-                            if (isPinching) {
-                                isPinching = false
-                                onPinchEnd()
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (!enabled) {
+                                if (isPinching) {
+                                    isPinching = false
+                                    onPinchEnd()
+                                }
+                                continue
                             }
-                            continue
-                        }
-                        val pressedChanges = event.changes.filter { it.pressed }
-                        val justStartedPinch = pressedChanges.size >= 2 && !isPinching
-                        if (justStartedPinch) {
-                            isPinching = true
-                            hasPinchedInSequence = true
-                            val cx = pressedChanges.sumOf { it.position.x.toDouble() } / pressedChanges.size
-                            val cy = pressedChanges.sumOf { it.position.y.toDouble() } / pressedChanges.size
-                            val w = size.width.coerceAtLeast(1)
-                            val h = size.height.coerceAtLeast(1)
-                            onPinchStart(
-                                (cx / w).toFloat().coerceIn(0f, 1f),
-                                (cy / h).toFloat().coerceIn(0f, 1f),
-                            )
-                        }
-                        // Once two fingers have initiated a pinch, consume EVERY pointer event until
-                        // all fingers lift off so a lingering single finger can never fling the grid
-                        // or pop up the fast scrollbar.
-                        if (hasPinchedInSequence) {
-                            event.changes.forEach { it.consume() }
-                        }
-                        if (isPinching && !justStartedPinch) {
+                            val pressedChanges = event.changes.filter { it.pressed }
+                            var justStartedPinch = false
                             if (pressedChanges.size >= 2) {
-                                val zoom = event.calculateZoom()
-                                if (zoom.isFinite() && zoom > 0f && zoom != 1f) {
-                                    onZoomDelta(zoom)
+                                val previousSpan = event.calculateCentroidSize(useCurrent = false) * 2f
+                                val currentSpan = event.calculateCentroidSize(useCurrent = true) * 2f
+                                if (!isPinching) {
+                                    if (previousSpan > 0f && currentSpan > 0f) {
+                                        val effectivePrev = max(previousSpan, minSpanPx)
+                                        val effectiveCurr = max(currentSpan, minSpanPx)
+                                        accumulatedSpanDelta += abs(effectiveCurr - effectivePrev)
+                                    }
+                                    if (accumulatedSpanDelta >= pinchTouchSlop) {
+                                        isPinching = true
+                                        hasPinchedInSequence = true
+                                        justStartedPinch = true
+                                        val cx = pressedChanges.sumOf { it.position.x.toDouble() } / pressedChanges.size
+                                        val cy = pressedChanges.sumOf { it.position.y.toDouble() } / pressedChanges.size
+                                        val w = size.width.coerceAtLeast(1)
+                                        val h = size.height.coerceAtLeast(1)
+                                        onPinchStart(
+                                            (cx / w).toFloat().coerceIn(0f, 1f),
+                                            (cy / h).toFloat().coerceIn(0f, 1f),
+                                        )
+                                    }
+                                }
+                                // Once two fingers have crossed the pinch threshold, consume EVERY
+                                // pointer event until all fingers lift off so a lingering single
+                                // finger can never fling the grid or pop up the fast scrollbar.
+                                if (hasPinchedInSequence) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (isPinching && !justStartedPinch) {
+                                    val zoom = ViewerGestureMath.computeSafePinchZoom(
+                                        previousSpan = previousSpan,
+                                        currentSpan = currentSpan,
+                                        minSpanPx = minSpanPx,
+                                    )
+                                    if (zoom != 1f) {
+                                        onZoomDelta(zoom)
+                                    }
                                 }
                             } else {
-                                isPinching = false
-                                onPinchEnd()
+                                accumulatedSpanDelta = 0f
+                                if (hasPinchedInSequence) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (isPinching) {
+                                    isPinching = false
+                                    onPinchEnd()
+                                }
                             }
-                        }
                         } while (event.changes.any { it.pressed })
                     } finally {
                         if (isPinching) {
@@ -163,7 +188,7 @@ fun Modifier.dragToSelectTimeline(
     val latestApply by rememberUpdatedState(onApplyRangeSelection)
 
     pointerInput(gridState, coroutineScope) {
-        var anchorEntryIndex: Int? = null
+        var anchorMediaId: Long? = null
         var baselineSelection: Set<Long> = emptySet()
         var autoScrollSpeed = 0f
         var autoScrollJob: Job? = null
@@ -171,22 +196,26 @@ fun Modifier.dragToSelectTimeline(
         var lastPointerX = 0f
 
         fun updateSelectionAt(position: Offset) {
-            val anchor = anchorEntryIndex ?: return
+            val anchorId = anchorMediaId ?: return
+            val entriesSnapshot = latestEntries
+            val anchor = findMediaEntryIndexById(entriesSnapshot, anchorId) ?: return
             val hitEntryIdx = hitTestMediaEntryIndex(
                 gridState = gridState,
-                entries = latestEntries,
+                entries = entriesSnapshot,
                 gridIndexOffset = latestOffset,
                 position = position,
+                allowNearestFallback = true,
             ) ?: return
             val start = min(anchor, hitEntryIdx)
             val end = max(anchor, hitEntryIdx)
-            val rangeIds = collectMediaIdsInRange(latestEntries, start, end)
+            val rangeIds = collectMediaIdsInRange(entriesSnapshot, start, end)
             latestApply(rangeIds, baselineSelection)
         }
 
         try {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (down.isConsumed) return@awaitEachGesture
                 val deadlineMs = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                 var currentPos = down.position
                 var cancelledBeforeLongPress = false
@@ -216,19 +245,21 @@ fun Modifier.dragToSelectTimeline(
 
                 if (cancelledBeforeLongPress) return@awaitEachGesture
 
+                val entriesAtLongPress = latestEntries
                 val hitIdx = hitTestMediaEntryIndex(
                     gridState = gridState,
-                    entries = latestEntries,
+                    entries = entriesAtLongPress,
                     gridIndexOffset = latestOffset,
                     position = currentPos,
+                    allowNearestFallback = false,
                 ) ?: return@awaitEachGesture
 
+                val initialId = (entriesAtLongPress[hitIdx] as TimelineEntry.MediaTile).media.id
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                anchorEntryIndex = hitIdx
+                anchorMediaId = initialId
                 baselineSelection = latestSelected
                 lastPointerX = currentPos.x
                 lastPointerY = currentPos.y
-                val initialId = (latestEntries[hitIdx] as TimelineEntry.MediaTile).media.id
                 latestApply(listOf(initialId), baselineSelection)
 
                 while (true) {
@@ -267,7 +298,7 @@ fun Modifier.dragToSelectTimeline(
                     }
                 }
 
-                anchorEntryIndex = null
+                anchorMediaId = null
                 autoScrollSpeed = 0f
                 autoScrollJob?.cancel()
                 autoScrollJob = null
@@ -310,11 +341,25 @@ internal fun computeDragAutoScrollSpeed(
     }
 }
 
+internal fun findMediaEntryIndexById(
+    entries: List<TimelineEntry>,
+    mediaId: Long,
+): Int? {
+    for (i in entries.indices) {
+        val entry = entries[i]
+        if (entry is TimelineEntry.MediaTile && entry.media.id == mediaId) {
+            return i
+        }
+    }
+    return null
+}
+
 private fun hitTestMediaEntryIndex(
     gridState: LazyGridState,
     entries: List<TimelineEntry>,
     gridIndexOffset: Int,
     position: Offset,
+    allowNearestFallback: Boolean,
 ): Int? {
     val visible = gridState.layoutInfo.visibleItemsInfo
     if (visible.isEmpty()) return null
@@ -332,6 +377,7 @@ private fun hitTestMediaEntryIndex(
             position.y <= info.offset.y + info.size.height
     }
     if (directHit != null) return directHit.index - gridIndexOffset
+    if (!allowNearestFallback) return null
 
     // Fallback to nearest visible media cell by Euclidean center distance for gap tolerance
     val nearest = visible.filter(::isMediaItem).minByOrNull { info ->

@@ -35,6 +35,7 @@ object MediaSyncDiffCalculator {
             val changed = forceFullReplace ||
                 existing == null ||
                 existing.dateModifiedSeconds != stamp.dateModifiedSeconds ||
+                existing.generationModified != stamp.generationModified ||
                 existing.isFavorite != stamp.isFavorite ||
                 existing.isTrashed != stamp.isTrashed ||
                 existing.partialHidden != stamp.partialHidden

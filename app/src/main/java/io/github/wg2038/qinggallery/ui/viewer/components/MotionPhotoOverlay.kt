@@ -53,14 +53,19 @@ fun MotionPhotoVideoOverlay(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val exoPlayer = remember(videoFile.absolutePath, loopWhilePlaying) {
-        newGalleryExoPlayer(context).apply {
-            repeatMode = if (loopWhilePlaying) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            volume = if (isMuted) 0f else 1f
-            setMediaItem(Media3Item.fromUri(videoFile.toUri()))
-            prepare()
-            playWhenReady = true
-        }
+    val exoPlayer = remember(videoFile.absolutePath) {
+        newGalleryExoPlayer(context)
+    }
+    val attachedTextureView = remember { arrayOfNulls<MotionTextureView>(1) }
+
+    LaunchedEffect(exoPlayer, videoFile.absolutePath) {
+        exoPlayer.setMediaItem(Media3Item.fromUri(videoFile.toUri()))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
+    }
+
+    LaunchedEffect(exoPlayer, loopWhilePlaying) {
+        exoPlayer.repeatMode = if (loopWhilePlaying) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
     // Volume was only applied at player creation; toggling mute during
@@ -75,8 +80,9 @@ fun MotionPhotoVideoOverlay(
     var videoHeight by remember(videoFile.absolutePath) { mutableFloatStateOf(9f) }
     var unappliedRotationDegrees by remember(videoFile.absolutePath) { mutableIntStateOf(0) }
 
-    // The listener outlives single compositions; always invoke the latest callback.
+    // The listener outlives single compositions; always invoke the latest callback and loop state.
     val latestOnPlaybackEnded by rememberUpdatedState(onPlaybackEnded)
+    val latestLoopWhilePlaying by rememberUpdatedState(loopWhilePlaying)
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -87,7 +93,7 @@ fun MotionPhotoVideoOverlay(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && !loopWhilePlaying) {
+                if (playbackState == Player.STATE_ENDED && !latestLoopWhilePlaying) {
                     latestOnPlaybackEnded()
                 }
             }
@@ -106,6 +112,12 @@ fun MotionPhotoVideoOverlay(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
+            attachedTextureView[0]?.let { view ->
+                exoPlayer.clearVideoTextureView(view)
+                if (view.tag === exoPlayer) {
+                    view.tag = null
+                }
+            }
             exoPlayer.release()
         }
     }
@@ -137,10 +149,12 @@ fun MotionPhotoVideoOverlay(
                     )
                     exoPlayer.setVideoTextureView(this)
                     tag = exoPlayer
+                    attachedTextureView[0] = this
                 }
             },
             update = { view ->
                 view.unappliedRotation = unappliedRotationDegrees
+                attachedTextureView[0] = view
                 if (view.tag !== exoPlayer) {
                     (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
                     exoPlayer.setVideoTextureView(view)
@@ -150,6 +164,9 @@ fun MotionPhotoVideoOverlay(
             onRelease = { view ->
                 (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
                 view.tag = null
+                if (attachedTextureView[0] === view) {
+                    attachedTextureView[0] = null
+                }
             },
             modifier = Modifier
                 .fillMaxSize()

@@ -14,8 +14,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -473,7 +474,7 @@ fun ZoomableMediaPage(
 
     fun startZoomedFling(velocity: Velocity) {
         val current = transform
-        if (!current.isZoomed || animScale <= 1.02f) return
+        if (!current.isZoomed || animScale <= ViewerGestureMath.ZOOMED_THRESHOLD) return
         zoomAnimJob?.cancel()
         val scale = current.scale
         val state = AnimationState(
@@ -701,7 +702,7 @@ fun ZoomableMediaPage(
                         coroutineScope.launch {
                             delay(longPressTimeout)
                             if (!motionHoldActive &&
-                                animScale <= 1.02f &&
+                                animScale <= ViewerGestureMath.ZOOMED_THRESHOLD &&
                                 !transform.isZoomed
                             ) {
                                 finishEarlyEnterIfNeeded()
@@ -718,6 +719,8 @@ fun ZoomableMediaPage(
                         addPosition(firstDown.uptimeMillis, firstDown.position)
                     }
                     val activeTouchSlop = viewConfiguration.touchSlop
+                    val pinchTouchSlop = activeTouchSlop * 1.5f
+                    val minPinchSpanPx = 48.dp.toPx()
                     var totalDx = 0f
                     var totalDy = 0f
                     var verticalGestureMode = 0 // 0=undecided, 1=dismiss-down, 2=exif-up, -1=horizontal/pinch
@@ -726,6 +729,11 @@ fun ZoomableMediaPage(
                     val dismissStartOffset = Offset(animDismiss.x, animDismiss.y.coerceAtLeast(0f))
                     var dismissDragActive = false
                     var zoomedPanActive = false
+                    var hadMultiTouch = false
+                    var pinchPastTouchSlop = false
+                    var accumulatedPinchSpanDelta = 0f
+                    var accumulatedPinchPan = Offset.Zero
+                    var lastSinglePointerId: PointerId? = firstDown.id
                     fun updateDismissDragState(active: Boolean) {
                         if (dismissDragActive != active) {
                             dismissDragActive = active
@@ -744,6 +752,13 @@ fun ZoomableMediaPage(
                             heroTransition.enterProgress.value < 0.85f
 
                         if (pressed.size >= 2 && !enterBlocking) {
+                            if (!hadMultiTouch) {
+                                hadMultiTouch = true
+                                lastSinglePointerId = null
+                                velocityTracker.resetTracking()
+                            }
+                            motionHoldJob?.cancel()
+                            motionHoldJob = null
                             zoomedPanActive = false
                             finishEarlyEnterIfNeeded()
                             if (zoomAnimJob?.isActive == true) {
@@ -763,39 +778,70 @@ fun ZoomableMediaPage(
                             }
                             verticalGestureMode = -1
                             trackedDismissOffset = Offset.Zero
-                            // Multi-touch pinch zoom
-                            val zoom = event.calculateZoom()
+                            // Always consume every pointer change in multi-touch so the first
+                            // pinch frame never leaks to detectTapGestures as a stray tap.
+                            event.changes.forEach { it.consume() }
+
+                            val previousSpan = event.calculateCentroidSize(useCurrent = false) * 2f
+                            val currentSpan = event.calculateCentroidSize(useCurrent = true) * 2f
                             val pan = event.calculatePan()
                             val centroid = event.calculateCentroid(useCurrent = true)
-                            if ((zoom != 1f || pan != Offset.Zero) &&
+                            if (!pinchPastTouchSlop) {
+                                if (previousSpan > 0f && currentSpan > 0f) {
+                                    val effectivePrev = maxOf(previousSpan, minPinchSpanPx)
+                                    val effectiveCurr = maxOf(currentSpan, minPinchSpanPx)
+                                    accumulatedPinchSpanDelta += abs(effectiveCurr - effectivePrev)
+                                }
+                                accumulatedPinchPan += pan
+                                if (accumulatedPinchSpanDelta >= pinchTouchSlop ||
+                                    accumulatedPinchPan.getDistance() >= pinchTouchSlop
+                                ) {
+                                    pinchPastTouchSlop = true
+                                }
+                            }
+                            if (pinchPastTouchSlop &&
                                 centroid.isSpecified &&
                                 centroid.x.isFinite() &&
                                 centroid.y.isFinite()
                             ) {
-                                val next = ViewerGestureMath.onPinchZoom(
-                                    current = transform,
-                                    zoomFactor = zoom,
-                                    panDx = pan.x,
-                                    panDy = pan.y,
-                                    centroidX = centroid.x,
-                                    centroidY = centroid.y,
-                                    viewportWidth = viewportW.toFloat(),
-                                    viewportHeight = viewportH.toFloat(),
-                                    mediaWidth = resolvedMediaW,
-                                    mediaHeight = resolvedMediaH,
+                                val zoom = ViewerGestureMath.computeSafePinchZoom(
+                                    previousSpan = previousSpan,
+                                    currentSpan = currentSpan,
+                                    minSpanPx = minPinchSpanPx,
                                 )
-                                transform = next
-                                animScale = next.scale
-                                animOffset = Offset(next.offsetX, next.offsetY)
-                                event.changes.forEach { it.consume() }
+                                if (zoom != 1f || pan != Offset.Zero) {
+                                    val next = ViewerGestureMath.onPinchZoom(
+                                        current = transform,
+                                        zoomFactor = zoom,
+                                        panDx = pan.x,
+                                        panDy = pan.y,
+                                        centroidX = centroid.x,
+                                        centroidY = centroid.y,
+                                        viewportWidth = viewportW.toFloat(),
+                                        viewportHeight = viewportH.toFloat(),
+                                        mediaWidth = resolvedMediaW,
+                                        mediaHeight = resolvedMediaH,
+                                    )
+                                    transform = next
+                                    animScale = next.scale
+                                    animOffset = Offset(next.offsetX, next.offsetY)
+                                }
                             }
+                        } else if (pressed.size == 1 && hadMultiTouch) {
+                            // Consume the lingering single finger after a pinch until all fingers
+                            // lift so uneven finger release never pans or triggers a stray fling.
+                            event.changes.forEach { it.consume() }
                         } else if (pressed.size == 1) {
                             val change = pressed.first()
+                            if (lastSinglePointerId != change.id) {
+                                lastSinglePointerId = change.id
+                                velocityTracker.resetTracking()
+                            }
                             val delta = change.positionChange()
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
 
                             val isCurrentlyZoomed = transform.isZoomed ||
-                                (zoomAnimJob?.isActive == true && animScale > 1.02f)
+                                (zoomAnimJob?.isActive == true && animScale > ViewerGestureMath.ZOOMED_THRESHOLD)
                             if (isCurrentlyZoomed) {
                                 if (zoomAnimJob?.isActive == true) {
                                     zoomAnimJob?.cancel()
@@ -920,7 +966,30 @@ fun ZoomableMediaPage(
                     motionHoldJob?.cancel()
                     motionHoldJob = null
 
-                    if (zoomedPanActive && !latestIsPagerScrolling()) {
+                    if (hadMultiTouch &&
+                        animScale in 1.001f..ViewerGestureMath.PINCH_SNAP_RESET_MAX_SCALE
+                    ) {
+                        zoomAnimJob?.cancel()
+                        transform = ViewerTransform()
+                        val scaleAnimation = Animatable(animScale)
+                        val offsetAnimation = Animatable(animOffset, Offset.VectorConverter)
+                        zoomAnimJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            coroutineScope {
+                                launch {
+                                    scaleAnimation.animateTo(1f, doubleTapScaleSpec) {
+                                        animScale = value
+                                    }
+                                }
+                                launch {
+                                    offsetAnimation.animateTo(Offset.Zero, doubleTapOffsetSpec) {
+                                        animOffset = value
+                                    }
+                                }
+                            }
+                            animScale = 1f
+                            animOffset = Offset.Zero
+                        }
+                    } else if (!hadMultiTouch && zoomedPanActive && !latestIsPagerScrolling()) {
                         val velocity = velocityTracker.calculateVelocity()
                         if (abs(velocity.x) >= FLING_MIN_VELOCITY_PX_PER_SEC ||
                             abs(velocity.y) >= FLING_MIN_VELOCITY_PX_PER_SEC

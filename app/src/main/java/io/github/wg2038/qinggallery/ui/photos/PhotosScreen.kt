@@ -32,7 +32,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -77,6 +76,8 @@ import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
 import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectTimeline
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -189,32 +190,14 @@ fun PhotosScreen(
     var isRestoringAnchor by remember { mutableStateOf(false) }
     var committedGroupingFeed by remember { mutableStateOf<CommittedGroupingFeed?>(null) }
     val timelineFeed = committedGroupingFeed?.feed ?: state.timelineFeed
-    val alternateTimelineFeed by produceState<TimelineFeed?>(
-        initialValue = null,
-        state.timelineFeed,
-        todayLabel,
-        yesterdayLabel,
-        activeLocale,
-    ) {
-        val baseFeed = state.timelineFeed
-        if (baseFeed.isEmpty) {
-            value = null
-            return@produceState
-        }
-        val alternateMode = if (baseFeed.isMonthlyGrouped) {
-            GridDensityMode.STANDARD_3
-        } else {
-            GridDensityMode.MONTHLY_5
-        }
-        value = withContext(Dispatchers.Default) {
-            buildTimelineFeedForMode(
-                currentFeed = baseFeed,
-                targetMode = alternateMode,
-                groupingUseCase = groupingUseCase,
-                todayLabel = todayLabel,
-                yesterdayLabel = yesterdayLabel,
-                locale = activeLocale,
-            )
+    var alternateTimelineFeed by remember { mutableStateOf<TimelineFeed?>(null) }
+    var alternateFeedJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(state.timelineFeed, todayLabel, yesterdayLabel, activeLocale) {
+        if (!isPinching) {
+            alternateFeedJob?.cancel()
+            alternateFeedJob = null
+            alternateTimelineFeed = null
         }
     }
     val suppressScrollUi = isPinching ||
@@ -226,7 +209,11 @@ fun PhotosScreen(
         onPinchInteractionChanged(suppressScrollUi)
     }
     DisposableEffect(Unit) {
-        onDispose { onPinchInteractionChanged(false) }
+        onDispose {
+            alternateFeedJob?.cancel()
+            alternateFeedJob = null
+            onPinchInteractionChanged(false)
+        }
     }
 
     var displayedColumns by remember { mutableIntStateOf(state.densityMode.columns) }
@@ -417,6 +404,30 @@ fun PhotosScreen(
                                 isPinching = true
                                 pinchMachine.onPinchStart()
                                 pinchScaleState.begin(pivotX = pivotX, pivotY = pivotY)
+                                val baseFeed = state.timelineFeed
+                                if (!baseFeed.isEmpty) {
+                                    val alternateMode = if (baseFeed.isMonthlyGrouped) {
+                                        GridDensityMode.STANDARD_3
+                                    } else {
+                                        GridDensityMode.MONTHLY_5
+                                    }
+                                    alternateFeedJob?.cancel()
+                                    alternateFeedJob = coroutineScope.launch(Dispatchers.Default) {
+                                        val built = buildTimelineFeedForMode(
+                                            currentFeed = baseFeed,
+                                            targetMode = alternateMode,
+                                            groupingUseCase = groupingUseCase,
+                                            todayLabel = todayLabel,
+                                            yesterdayLabel = yesterdayLabel,
+                                            locale = activeLocale,
+                                        )
+                                        withContext(Dispatchers.Main.immediate) {
+                                            if (isPinching && state.timelineFeed === baseFeed) {
+                                                alternateTimelineFeed = built
+                                            }
+                                        }
+                                    }
+                                }
                             },
                             onZoomDelta = { zoom ->
                                 if (!pinchMachine.isLocked) {
@@ -437,18 +448,12 @@ fun PhotosScreen(
                                         ) {
                                             val readyAlt = alternateTimelineFeed
                                                 ?.takeIf { it.isMonthlyGrouped == targetMonthly }
-                                                ?: buildTimelineFeedForMode(
-                                                    currentFeed = state.timelineFeed,
-                                                    targetMode = target,
-                                                    groupingUseCase = groupingUseCase,
-                                                    todayLabel = todayLabel,
-                                                    yesterdayLabel = yesterdayLabel,
-                                                    locale = activeLocale,
+                                            committedGroupingFeed = readyAlt?.let {
+                                                CommittedGroupingFeed(
+                                                    mode = target,
+                                                    feed = it,
                                                 )
-                                            committedGroupingFeed = CommittedGroupingFeed(
-                                                mode = target,
-                                                feed = readyAlt,
-                                            )
+                                            }
                                         } else {
                                             committedGroupingFeed = null
                                         }
@@ -469,6 +474,9 @@ fun PhotosScreen(
                             },
                             onPinchEnd = {
                                 isPinching = false
+                                alternateFeedJob?.cancel()
+                                alternateFeedJob = null
+                                alternateTimelineFeed = null
                                 if (!pinchMachine.hasCommittedInGesture) {
                                     pinchScaleState.animateCancelBack()
                                 }
@@ -569,7 +577,7 @@ fun PhotosScreen(
                     gridIndexOffset = gridIndexOffset,
                     totalEntriesCount = timelineFeed.entries.size,
                     onFastScrubbingChanged = { dragging ->
-                        throttleController?.updateFastScrubbing(dragging)
+                        throttleController?.updateFastScrubbing(dragging, token = gridState)
                     },
                     autoShowSuppressed = suppressScrollUi,
                 )

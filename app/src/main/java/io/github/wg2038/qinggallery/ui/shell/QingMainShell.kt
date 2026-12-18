@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -224,12 +225,12 @@ fun QingMainShell(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val throttleController = LocalScrollThrottleController.current
-    var isNavBarScrollVisible by remember { mutableStateOf(true) }
+    val isNavBarScrollVisibleState = remember { mutableStateOf(true) }
     var isGridPinchScrollSuppressed by remember { mutableStateOf(false) }
     val scrollThresholdPx = with(density) { 16.dp.toPx() }
 
     LaunchedEffect(selectedTab, selectionCount) {
-        isNavBarScrollVisible = true
+        isNavBarScrollVisibleState.value = true
         isGridPinchScrollSuppressed = false
     }
 
@@ -249,7 +250,7 @@ fun QingMainShell(
         }
             .distinctUntilChanged()
             .collect { atTop ->
-                if (atTop) isNavBarScrollVisible = true
+                if (atTop) isNavBarScrollVisibleState.value = true
             }
     }
 
@@ -268,11 +269,11 @@ fun QingMainShell(
                     accumulatedDelta = 0f
                 }
                 accumulatedDelta += dy
-                if (accumulatedDelta <= -scrollThresholdPx && isNavBarScrollVisible) {
-                    isNavBarScrollVisible = false
+                if (accumulatedDelta <= -scrollThresholdPx && isNavBarScrollVisibleState.value) {
+                    isNavBarScrollVisibleState.value = false
                     accumulatedDelta = 0f
-                } else if (accumulatedDelta >= scrollThresholdPx && !isNavBarScrollVisible) {
-                    isNavBarScrollVisible = true
+                } else if (accumulatedDelta >= scrollThresholdPx && !isNavBarScrollVisibleState.value) {
+                    isNavBarScrollVisibleState.value = true
                     accumulatedDelta = 0f
                 }
                 return Offset.Zero
@@ -366,7 +367,6 @@ fun QingMainShell(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val useNavigationRail = shouldUseNavigationRail(maxWidth)
-        val hasVisibleBottomBar = inSelectionMode || (!useNavigationRail && isNavBarScrollVisible)
         CompositionLocalProvider(
             LocalQingNavigationBottomInset provides if (useNavigationRail) 0.dp else 96.dp,
         ) {
@@ -374,6 +374,8 @@ fun QingMainShell(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = {
+            val hasVisibleBottomBar = inSelectionMode ||
+                (!useNavigationRail && isNavBarScrollVisibleState.value)
             QingM3eSnackbarHost(
                 hostState = snackbarHostState,
                 bottomClearance = if (hasVisibleBottomBar) 92.dp else 0.dp,
@@ -539,7 +541,7 @@ fun QingMainShell(
             // selection bar (e.g., on rail layouts after Trash) never props the snackbar up and
             // then drops it when the exit animation completes.
             MainShellFloatingBottomBar(
-                visible = hasVisibleBottomBar,
+                isNavBarScrollVisible = isNavBarScrollVisibleState,
                 inSelectionMode = inSelectionMode,
                 useNavigationRail = useNavigationRail,
                 selectedTab = selectedTab,
@@ -562,7 +564,7 @@ fun QingMainShell(
 
 @Composable
 private fun MainShellFloatingBottomBar(
-    visible: Boolean,
+    isNavBarScrollVisible: State<Boolean>,
     inSelectionMode: Boolean,
     useNavigationRail: Boolean,
     selectedTab: QingMainTab,
@@ -574,6 +576,7 @@ private fun MainShellFloatingBottomBar(
     onTrashSelected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visible = inSelectionMode || (!useNavigationRail && isNavBarScrollVisible.value)
     val spatialEnterSpec = MotionScheme.expressive().defaultSpatialSpec<IntOffset>()
     val spatialScaleEnterSpec = MotionScheme.expressive().defaultSpatialSpec<Float>()
     val spatialExitSpec = MotionScheme.expressive().fastSpatialSpec<IntOffset>()

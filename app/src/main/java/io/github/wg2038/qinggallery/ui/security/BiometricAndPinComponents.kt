@@ -3,6 +3,9 @@
 package io.github.wg2038.qinggallery.ui.security
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.animateColorAsState
@@ -64,11 +67,62 @@ import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 
 object BiometricAuthHelper {
 
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val BIOMETRIC_KEY_ALIAS = "qing_gallery_biometric_strong_key"
+    private const val CIPHER_TRANSFORMATION = "AES/GCM/NoPadding"
+
+    internal const val ALLOWED_AUTHENTICATORS: Int =
+        BiometricManager.Authenticators.BIOMETRIC_STRONG
+
     fun canUseBiometric(context: Context): Boolean {
         val manager = BiometricManager.from(context)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
-        return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        return manager.canAuthenticate(ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun createCryptoObject(): BiometricPrompt.CryptoObject? {
+        return try {
+            val cipher = initEncryptCipher(recreateOnInvalidation = true) ?: return null
+            BiometricPrompt.CryptoObject(cipher)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun initEncryptCipher(recreateOnInvalidation: Boolean): javax.crypto.Cipher? {
+        val keyStore = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val key = getOrCreateBiometricKey(keyStore) ?: return null
+        val cipher = javax.crypto.Cipher.getInstance(CIPHER_TRANSFORMATION)
+        return try {
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            cipher
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            if (!recreateOnInvalidation) return null
+            runCatching { keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS) }
+            initEncryptCipher(recreateOnInvalidation = false)
+        }
+    }
+
+    private fun getOrCreateBiometricKey(keyStore: java.security.KeyStore): javax.crypto.SecretKey? {
+        val existing = runCatching {
+            keyStore.getKey(BIOMETRIC_KEY_ALIAS, null) as? javax.crypto.SecretKey
+        }.getOrNull()
+        if (existing != null) return existing
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE,
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            BIOMETRIC_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setUserAuthenticationRequired(true)
+            .setInvalidatedByBiometricEnrollment(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
     }
 
     fun authenticate(
@@ -79,13 +133,30 @@ object BiometricAuthHelper {
         onSuccess: () -> Unit,
         onError: () -> Unit = {},
     ) {
+        // Require a Keystore-backed CryptoObject for strong biometric authentication.
+        // If Keystore key creation or cipher initialization fails, fall back gracefully to PIN
+        // rather than downgrading to weak/non-cryptographic biometric auth.
+        val cryptoObject = createCryptoObject()
+        if (cryptoObject == null) {
+            onError()
+            return
+        }
         val executor = ContextCompat.getMainExecutor(activity)
         val prompt = BiometricPrompt(
             activity,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
+                    val authenticatedCipher = result.cryptoObject?.cipher
+                    val cryptoVerified = authenticatedCipher != null && runCatching {
+                        authenticatedCipher.doFinal(byteArrayOf(0))
+                        true
+                    }.getOrDefault(false)
+                    if (cryptoVerified) {
+                        onSuccess()
+                    } else {
+                        onError()
+                    }
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -97,12 +168,13 @@ object BiometricAuthHelper {
             .setTitle(title)
             .setSubtitle(subtitle)
             .setNegativeButtonText(negativeButtonText)
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK,
-            )
+            .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
-        prompt.authenticate(info)
+        try {
+            prompt.authenticate(info, cryptoObject)
+        } catch (_: Throwable) {
+            onError()
+        }
     }
 }
 

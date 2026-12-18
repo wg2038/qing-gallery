@@ -13,6 +13,8 @@ import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -373,5 +375,59 @@ class ImageEditorRendererTest {
             out.recycle()
             source.recycle()
         }
+    }
+
+    @Test
+    fun `renderFullEditedBitmap reuses mutable ARGB_8888 stage in place when color matrix is identity`() {
+        val source = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.rgb(80, 120, 160))
+        val out = ImageEditorRenderer.renderFullEditedBitmap(
+            source = source,
+            transform = EditorTransformState(),
+            adjustments = EditorAdjustments(),
+            preset = EditorFilterPreset.ORIGINAL,
+            strokes = emptyList(),
+            recycleSource = true,
+        )
+        try {
+            assertSame(source, out)
+            assertFalse(out.isRecycled)
+            assertEquals(Color.rgb(80, 120, 160), out.getPixel(8, 8))
+        } finally {
+            if (!out.isRecycled) out.recycle()
+        }
+    }
+
+    @Test
+    fun `copyToMutableArgb8888OrThrow throws OutOfMemoryError without recycling source when copy returns null`() {
+        val source = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        try {
+            assertThrows(OutOfMemoryError::class.java) {
+                ImageEditorRenderer.copyToMutableArgb8888OrThrow(
+                    bitmap = source,
+                    recycleOld = true,
+                    copyFn = { null },
+                )
+            }
+            assertFalse(source.isRecycled)
+        } finally {
+            if (!source.isRecycled) source.recycle()
+        }
+    }
+
+    @Test
+    fun `copyToMutableArgb8888OrThrow recycles old bitmap only when copy succeeds and recycleOld is true`() {
+        val owned = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val copiedOwned = ImageEditorRenderer.copyToMutableArgb8888OrThrow(owned, recycleOld = true)
+        assertTrue(owned.isRecycled)
+        assertFalse(copiedOwned.isRecycled)
+        copiedOwned.recycle()
+
+        val kept = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val copiedKept = ImageEditorRenderer.copyToMutableArgb8888OrThrow(kept, recycleOld = false)
+        assertFalse(kept.isRecycled)
+        assertFalse(copiedKept.isRecycled)
+        copiedKept.recycle()
+        kept.recycle()
     }
 }

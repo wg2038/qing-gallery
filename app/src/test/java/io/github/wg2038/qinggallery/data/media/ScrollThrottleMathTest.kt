@@ -59,4 +59,41 @@ class ScrollThrottleMathTest {
 
         assertEquals(0L, controller.currentDelayMillis())
     }
+
+    @Test
+    fun `cancelling bindScrollStateToThrottle releases fast scrubbing token without clobbering other scopes`() = runTest {
+        val controller = ScrollThrottleController()
+        val scopeA = Any()
+        val scopeB = Any()
+        val scrollA = mutableStateOf(true)
+        val collectJobA = launch {
+            bindScrollStateToThrottle(
+                isScrollInProgress = { scrollA.value },
+                controller = controller,
+                token = scopeA,
+            )
+        }
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+
+        controller.updateFastScrubbing(true, token = scopeA)
+        assertEquals(ScrollThrottleMath.FLING_DELAY_MILLIS, controller.currentDelayMillis())
+        assertEquals(true, controller.isScrolling())
+
+        // Disposing scopeA must reset fast scrubbing even if no explicit false callback ran.
+        collectJobA.cancel()
+        runCurrent()
+        assertEquals(0L, controller.currentDelayMillis())
+        assertEquals(false, controller.isScrolling())
+
+        // Concurrent scopes remain isolated: releasing scopeA must not clear scopeB.
+        controller.updateFastScrubbing(true, token = scopeA)
+        controller.updateFastScrubbing(true, token = scopeB)
+        controller.releaseScope(scopeA)
+        assertEquals(ScrollThrottleMath.FLING_DELAY_MILLIS, controller.currentDelayMillis())
+        assertEquals(true, controller.isScrolling())
+        controller.releaseScope(scopeB)
+        assertEquals(0L, controller.currentDelayMillis())
+        assertEquals(false, controller.isScrolling())
+    }
 }

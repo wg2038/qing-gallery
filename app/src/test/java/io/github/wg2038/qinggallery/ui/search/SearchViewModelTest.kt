@@ -286,4 +286,44 @@ class SearchViewModelTest {
         assertNull(vm.uiState.value.selectedBucketId)
         assertEquals(listOf(2L), vm.uiState.value.results.map { it.id })
     }
+
+    @Test
+    fun `falls back to active-media substring matching when FTS returns empty`() = runTest(testDispatcher) {
+        val visiblePhoto = testItem(
+            id = 1L,
+            bucketId = 10L,
+            bucketName = "Camera",
+            displayName = "IMG_vacation_001.jpg",
+        )
+        val hiddenPhoto = testItem(
+            id = 2L,
+            bucketId = 99L,
+            bucketName = "Secret",
+            displayName = "IMG_vacation_002.jpg",
+        )
+        val mediaRepo = object : MediaRepository by FakeMediaRepo(listOf(visiblePhoto, hiddenPhoto)) {
+            private val items = MutableStateFlow(listOf(visiblePhoto, hiddenPhoto))
+            override fun observeActiveMedia(): Flow<List<MediaItem>> = items
+            // Simulate FTS prefix index missing a mid-word substring.
+            override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = flowOf(emptyList())
+        }
+        val prefsRepo = FakePrefsRepo(initialHidden = setOf(99L))
+        val vm = SearchViewModel(
+            mediaRepository = mediaRepo,
+            preferencesRepository = prefsRepo,
+            dispatchers = object : DispatcherProvider {
+                override val io: CoroutineDispatcher = testDispatcher
+                override val main: CoroutineDispatcher = testDispatcher
+                override val default: CoroutineDispatcher = testDispatcher
+            },
+        )
+        advanceUntilIdle()
+
+        vm.onIntent(SearchIntent.QueryChanged("cation"))
+        advanceTimeBy(150L)
+        advanceUntilIdle()
+
+        assertEquals(listOf(1L), vm.uiState.value.results.map { it.id })
+    }
+
 }

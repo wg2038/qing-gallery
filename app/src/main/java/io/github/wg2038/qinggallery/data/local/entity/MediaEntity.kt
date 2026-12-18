@@ -54,6 +54,8 @@ data class MediaEntity(
      */
     @ColumnInfo(defaultValue = "0")
     val partialHidden: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val generationModified: Long = 0L,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -64,6 +66,7 @@ data class MediaEntity(
         dateTakenMillis = dateTakenMillis,
         dateAddedSeconds = dateAddedSeconds,
         dateModifiedSeconds = dateModifiedSeconds,
+        generationModified = generationModified,
         sizeBytes = sizeBytes,
         width = width,
         height = height,
@@ -91,6 +94,7 @@ data class MediaEntity(
             dateTakenMillis = item.dateTakenMillis,
             dateAddedSeconds = item.dateAddedSeconds,
             dateModifiedSeconds = item.dateModifiedSeconds,
+            generationModified = item.generationModified,
             effectiveDateMillis = item.effectiveDateMillis,
             sizeBytes = item.sizeBytes,
             width = item.width,
@@ -120,6 +124,7 @@ data class MediaSyncStamp(
     val isFavorite: Boolean,
     val isTrashed: Boolean,
     val partialHidden: Boolean = false,
+    val generationModified: Long = 0L,
 )
 
 /**
@@ -137,6 +142,14 @@ data class MediaPreservedLocalFields(
     val trashedAtMillis: Long?,
     val geocodeStatus: Int,
     val partialHidden: Boolean = false,
+    val generationModified: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val durationMillis: Long = 0L,
+    val displayName: String = "",
+    val bucketId: Long = 0L,
+    val relativePath: String = "",
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
         id = id,
@@ -144,6 +157,7 @@ data class MediaPreservedLocalFields(
         isFavorite = isFavorite,
         isTrashed = isTrashed,
         partialHidden = partialHidden,
+        generationModified = generationModified,
     )
 }
 

@@ -227,7 +227,9 @@ class StartupReadinessAndAppLockTest {
 
             assertTrue(container.isThemeConfigLoaded.value)
             assertTrue(container.appLockManager.isLockStateReady.value)
-            assertFalse(container.appLockManager.isAppLocked.value)
+            assertTrue(container.appLockManager.isAppLocked.value)
+            assertTrue(container.appLockManager.hasStorageReadFailure.value)
+            assertFalse(container.appLockManager.unlockAppViaBiometric())
 
             // CancellationException must not be swallowed into readiness state.
             val cancellingDataStore = object : DataStore<Preferences> {
@@ -271,5 +273,135 @@ class StartupReadinessAndAppLockTest {
         val reenabledWithoutPin = store.privacySettings.first()
         assertFalse(reenabledWithoutPin.appLockEnabled)
         assertFalse(reenabledWithoutPin.hasPin)
+    }
+
+    @Test
+    fun `appLockManager fails closed on IOException and corrupted security DataStore`() = runTest {
+        val ioFailingDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                throw java.io.IOException("disk read error")
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw java.io.IOException("disk write error")
+        }
+        val ioStore = SecurityPreferencesStore(ioFailingDataStore)
+        val ioManager = AppLockManager(ioStore, backgroundScope)
+        assertTrue(ioManager.isLockStateReady.first { it })
+        assertTrue(ioManager.isAppLocked.value)
+        assertTrue(ioManager.hasStorageReadFailure.value)
+        assertTrue(ioStore.hasStorageReadFailure.value)
+        assertFalse(ioManager.unlockAppViaBiometric())
+        assertTrue(ioManager.isAppLocked.value)
+
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val corruptFile = java.io.File(context.cacheDir, "corrupt_lock_${System.nanoTime()}.preferences_pb")
+        try {
+            corruptFile.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0xAB.toByte(), 0xCD.toByte()))
+            val corruptDataStore = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(
+                corruptionHandler = io.github.wg2038.qinggallery.data.security.securityPreferencesCorruptionHandler(),
+                produceFile = { corruptFile },
+            )
+            val corruptStore = SecurityPreferencesStore(corruptDataStore)
+            val corruptManager = AppLockManager(corruptStore, backgroundScope)
+            assertTrue(corruptManager.isLockStateReady.first { it })
+            assertTrue(corruptManager.isAppLocked.value)
+            assertTrue(corruptManager.hasStorageReadFailure.value)
+        } finally {
+            corruptFile.delete()
+        }
+    }
+
+    @Test
+    fun `biometric requires BIOMETRIC_STRONG and cannot bypass active PIN lockout`() = runTest {
+        assertEquals(
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG,
+            io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper.ALLOWED_AUTHENTICATORS,
+        )
+
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val store = SecurityPreferencesStore(context)
+        assertTrue(store.saveNewPin("1234"))
+        store.setAppLockEnabled(true)
+
+        val manager = AppLockManager(store, backgroundScope)
+        assertTrue(manager.isLockStateReady.first { it })
+        assertTrue(manager.isAppLocked.value)
+
+        val nowWall = 2_000_000L
+        val nowElapsed = 50_000L
+        repeat(5) {
+            store.verifyPin(pin = "9999", nowMillis = nowWall, nowElapsedMillis = nowElapsed)
+        }
+        // Wait for AppLockManager to observe the updated lockout attempt state.
+        store.pinAttemptState.first { it.failedAttempts >= 5 }
+        advanceUntilIdle()
+
+        // During lockout, biometric unlock is rejected and failure count is preserved.
+        assertFalse(
+            manager.unlockAppViaBiometric(
+                nowMillis = nowWall + 1_000L,
+                nowElapsedMillis = nowElapsed + 1_000L,
+            ),
+        )
+        assertTrue(manager.isAppLocked.value)
+        assertEquals(5, store.pinAttemptState.first().failedAttempts)
+
+        // Direct store reset also refuses during active lockout.
+        assertFalse(
+            store.resetPinAttempts(
+                nowMillis = nowWall + 1_000L,
+                nowElapsedMillis = nowElapsed + 1_000L,
+            ),
+        )
+        assertEquals(5, store.pinAttemptState.first().failedAttempts)
+    }
+
+    @Test
+    fun `appLockManager syncs persisted PIN lockout before marking lock state ready`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val storeFile = java.io.File(context.cacheDir, "lockout_ready_${System.nanoTime()}.preferences_pb")
+        try {
+            val dataStore = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(
+                produceFile = { storeFile },
+            )
+            val store = SecurityPreferencesStore(dataStore)
+            assertTrue(store.saveNewPin("1234"))
+            store.setAppLockEnabled(true)
+
+            val nowWall = System.currentTimeMillis()
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            repeat(5) {
+                store.verifyPin(pin = "9999", nowMillis = nowWall, nowElapsedMillis = nowElapsed)
+            }
+
+            val manager = AppLockManager(store, backgroundScope)
+            // Do NOT wait for secondary collectors; readiness itself must already have latestAttemptState.
+            assertTrue(manager.isLockStateReady.first { it })
+            assertTrue(manager.isAppLocked.value)
+            assertTrue(manager.isPinLockedOut(nowMillis = nowWall + 500L, nowElapsedMillis = nowElapsed + 500L))
+            assertFalse(
+                manager.unlockAppViaBiometric(
+                    nowMillis = nowWall + 500L,
+                    nowElapsedMillis = nowElapsed + 500L,
+                ),
+            )
+            assertTrue(manager.isAppLocked.value)
+        } finally {
+            storeFile.delete()
+        }
+    }
+
+    @Test
+    fun `appLockManager rejects biometric unlock before lock state is ready`() = runTest {
+        val neverEmittingDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                kotlinx.coroutines.awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw UnsupportedOperationException()
+        }
+        val manager = AppLockManager(SecurityPreferencesStore(neverEmittingDataStore), backgroundScope)
+        assertFalse(manager.isLockStateReady.value)
+        assertFalse(manager.unlockAppViaBiometric())
     }
 }

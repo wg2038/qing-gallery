@@ -3,7 +3,10 @@ package io.github.wg2038.qinggallery.domain.usecase
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Parses ISO-6709 coordinate strings commonly embedded in MP4/MOV video metadata
@@ -290,7 +293,18 @@ object LocationClusterUseCase {
             val firstWithLabel = sorted.firstOrNull { !it.locationLabel.isNullOrBlank() }
             val geoBucket = sorted.filter { LocationNormalizer.isValidCoordinate(it.latitude, it.longitude) }
             val meanLat = if (geoBucket.isNotEmpty()) geoBucket.sumOf { it.latitude!! } / geoBucket.size else null
-            val meanLon = if (geoBucket.isNotEmpty()) geoBucket.sumOf { it.longitude!! } / geoBucket.size else null
+            val meanLon = if (geoBucket.isNotEmpty()) {
+                var sinSum = 0.0
+                var cosSum = 0.0
+                for (item in geoBucket) {
+                    val rad = Math.toRadians(item.longitude!!)
+                    sinSum += sin(rad)
+                    cosSum += cos(rad)
+                }
+                Math.toDegrees(atan2(sinSum, cosSum))
+            } else {
+                null
+            }
 
             val title: String
             val subtitle: String?

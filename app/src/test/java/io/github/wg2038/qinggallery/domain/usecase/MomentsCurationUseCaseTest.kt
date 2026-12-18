@@ -449,4 +449,53 @@ class MomentsCurationUseCaseTest {
         assertTrue(curation.yearCapsules.isNotEmpty())
         assertTrue(curation.candidatePool.isNotEmpty())
     }
+
+    @Test
+    fun `buildRediscoverDeck scales to large libraries with date diversity and supports alreadyFiltered`() {
+        val start = LocalDate.of(2024, 1, 1)
+        val candidates = (1L..5_000L).map { id ->
+            media(
+                id = id,
+                date = start.plusDays(id % 365L),
+                width = 4000,
+                height = 3000,
+            )
+        }
+        val filtered = useCase.filterMemoryCandidates(candidates)
+
+        val startNanos = System.nanoTime()
+        val deck = useCase.buildRediscoverDeck(
+            candidates = filtered,
+            seed = 12345L,
+            limit = 6,
+            zone = zone,
+            alreadyFiltered = true,
+        )
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertEquals(5_000, deck.size)
+        assertEquals(5_000, deck.map { it.id }.distinct().size)
+        assertTrue("Expected O(N log N) deck build under 2000ms, took ${elapsedMs}ms", elapsedMs < 2_000L)
+
+        // First 20 consecutive 6-item batches should each span 6 distinct calendar days.
+        for (batchIndex in 0 until 20) {
+            val slice = deck.subList(batchIndex * 6, batchIndex * 6 + 6)
+            val distinctDays = slice
+                .map { Instant.ofEpochMilli(it.effectiveDateMillis).atZone(zone).toLocalDate() }
+                .distinct()
+                .size
+            assertEquals("Batch $batchIndex should have 6 distinct dates", 6, distinctDays)
+        }
+
+        // Skipping filterMemoryCandidates on an already-filtered pool produces the exact same deck.
+        val deckWithFilter = useCase.buildRediscoverDeck(
+            candidates = filtered,
+            seed = 12345L,
+            limit = 6,
+            zone = zone,
+            alreadyFiltered = false,
+        )
+        assertEquals(deckWithFilter.map { it.id }, deck.map { it.id })
+    }
+
 }

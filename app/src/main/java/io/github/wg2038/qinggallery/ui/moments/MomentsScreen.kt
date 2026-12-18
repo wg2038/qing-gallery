@@ -39,9 +39,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,11 +89,11 @@ fun MomentsScreen(
     onScreenResumed: () -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { onScreenResumed() }
+    val latestOnScreenResumed by rememberUpdatedState(onScreenResumed)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                onScreenResumed()
+                latestOnScreenResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -368,6 +368,7 @@ private fun RediscoverSection(
         val slideSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
         AnimatedContent(
             targetState = items,
+            contentKey = { list -> list.map { it.id } },
             transitionSpec = {
                 (
                     fadeIn(effectsSpec) +

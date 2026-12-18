@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery.ui.editor
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
@@ -470,37 +471,39 @@ class ImageEditorViewModel(
         viewModelScope.launch {
             val savedUri = try {
                 withContext(dispatchers.io) {
-                    val fullResSource = MediaStoreExportHelper.loadOrientedBitmap(
-                        context = appContext,
-                        uri = media.contentUri.toUri(),
-                        maxEdgePx = 8192,
-                    ) ?: return@withContext null
-
-                    var rendered: Bitmap? = null
-                    try {
-                        rendered = ImageEditorRenderer.renderFullEditedBitmap(
-                            source = fullResSource,
-                            transform = stateSnapshot.transform,
-                            adjustments = stateSnapshot.adjustments,
-                            preset = stateSnapshot.filterPreset,
-                            strokes = stateSnapshot.strokes,
-                            filterIntensity = stateSnapshot.filterIntensity,
-                            recycleSource = true,
-                        )
-                        MediaStoreExportHelper.saveBitmapToPictures(
-                            context = appContext,
-                            bitmap = rendered,
-                            filePrefix = "QING_EDIT",
-                            exifSourceUri = media.contentUri.toUri(),
-                        )
-                    } finally {
-                        if (rendered != null && !rendered.isRecycled) {
-                            rendered.recycle()
-                        }
-                        if (!fullResSource.isRecycled) {
-                            fullResSource.recycle()
-                        }
-                    }
+                    exportEditedBitmapWithOomFallback(
+                        loadSource = { maxEdgePx ->
+                            MediaStoreExportHelper.loadOrientedBitmap(
+                                context = appContext,
+                                uri = media.contentUri.toUri(),
+                                maxEdgePx = maxEdgePx,
+                            )
+                        },
+                        renderAndSave = { fullResSource ->
+                            var rendered: Bitmap? = null
+                            try {
+                                rendered = ImageEditorRenderer.renderFullEditedBitmap(
+                                    source = fullResSource,
+                                    transform = stateSnapshot.transform,
+                                    adjustments = stateSnapshot.adjustments,
+                                    preset = stateSnapshot.filterPreset,
+                                    strokes = stateSnapshot.strokes,
+                                    filterIntensity = stateSnapshot.filterIntensity,
+                                    recycleSource = true,
+                                )
+                                MediaStoreExportHelper.saveBitmapToPictures(
+                                    context = appContext,
+                                    bitmap = rendered,
+                                    filePrefix = "QING_EDIT",
+                                    exifSourceUri = media.contentUri.toUri(),
+                                )
+                            } finally {
+                                if (rendered != null && !rendered.isRecycled) {
+                                    rendered.recycle()
+                                }
+                            }
+                        },
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -548,4 +551,27 @@ class ImageEditorViewModel(
             )
         }
     }
+}
+
+internal val IMAGE_EXPORT_EDGE_STEPS = intArrayOf(8192, 4096, 2048)
+
+internal inline fun exportEditedBitmapWithOomFallback(
+    edgeSteps: IntArray = IMAGE_EXPORT_EDGE_STEPS,
+    loadSource: (maxEdgePx: Int) -> Bitmap?,
+    renderAndSave: (Bitmap) -> Uri?,
+): Uri? {
+    for (maxEdge in edgeSteps) {
+        var source: Bitmap? = null
+        try {
+            source = loadSource(maxEdge) ?: return null
+            return renderAndSave(source)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: OutOfMemoryError) {
+            // Step down to the next max-edge budget and retry.
+        } finally {
+            source?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+    return null
 }

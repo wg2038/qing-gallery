@@ -36,6 +36,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Background worker extracting EXIF / ISO-6709 coordinates and resolving city/country labels
  * using Android 13+ async Geocoder so timeline search FTS and Places Footprint work seamlessly.
  */
+internal sealed interface CoordinateExtractionResult {
+    data class Found(val latitude: Double, val longitude: Double) : CoordinateExtractionResult
+    data object NoGps : CoordinateExtractionResult
+    data object Unavailable : CoordinateExtractionResult
+}
+
 class ReverseGeocodeWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -102,8 +108,13 @@ class ReverseGeocodeWorker(
             if (isStopped) break
             val wasUnchecked = item.geocodeStatus == MediaItem.GEOCODE_UNCHECKED
 
-            val coords = extractCoordinates(item, hasMediaLocation)
-            if (coords == null) {
+            val coordResult = extractCoordinates(item, hasMediaLocation)
+            if (coordResult is CoordinateExtractionResult.Unavailable) {
+                // Missing ACCESS_MEDIA_LOCATION or transient I/O failure: keep GEOCODE_UNCHECKED
+                // and preserve any existing locationLabel instead of permanently marking NO_GPS.
+                continue
+            }
+            if (coordResult is CoordinateExtractionResult.NoGps) {
                 if (wasUnchecked) processedUnchecked++
                 queueLocationWrite(
                     id = item.id,
@@ -117,7 +128,9 @@ class ReverseGeocodeWorker(
                 continue
             }
 
-            val (lat, lon) = coords
+            val found = coordResult as CoordinateExtractionResult.Found
+            val lat = found.latitude
+            val lon = found.longitude
             val existingLabel = item.locationLabel?.takeIf { it.isNotBlank() }
             val existingMatchesLanguage = existingLabel != null &&
                 LocationNormalizer.matchesLanguage(existingLabel, appLocale, item.locationLocale)
@@ -203,14 +216,17 @@ class ReverseGeocodeWorker(
         Result.success()
     }
 
-    private fun extractCoordinates(item: MediaItem, hasMediaLocation: Boolean): Pair<Double, Double>? {
+    internal fun extractCoordinates(
+        item: MediaItem,
+        hasMediaLocation: Boolean,
+    ): CoordinateExtractionResult {
         if (LocationNormalizer.isValidCoordinate(item.latitude, item.longitude)) {
-            return item.latitude!! to item.longitude!!
+            return CoordinateExtractionResult.Found(item.latitude!!, item.longitude!!)
         }
         val uri = try {
             item.contentUri.toUri()
         } catch (_: IllegalArgumentException) {
-            return null
+            return CoordinateExtractionResult.NoGps
         }
         val targetUri = if (hasMediaLocation) {
             try {
@@ -222,43 +238,63 @@ class ReverseGeocodeWorker(
             uri
         }
 
-        return when (item.mediaType) {
-            MediaType.IMAGE -> extractImageExifLatLong(targetUri) ?: if (targetUri != uri) {
-                extractImageExifLatLong(uri)
-            } else {
-                null
-            }
-            MediaType.VIDEO -> extractVideoIso6709(targetUri) ?: if (targetUri != uri) {
-                extractVideoIso6709(uri)
-            } else {
-                null
-            }
+        val primary = when (item.mediaType) {
+            MediaType.IMAGE -> extractImageExifLatLong(targetUri)
+            MediaType.VIDEO -> extractVideoIso6709(targetUri)
         }
+        val resolved = if (primary !is CoordinateExtractionResult.Found && targetUri != uri) {
+            val fallback = when (item.mediaType) {
+                MediaType.IMAGE -> extractImageExifLatLong(uri)
+                MediaType.VIDEO -> extractVideoIso6709(uri)
+            }
+            resolveFallbackExtractionResult(primary, fallback)
+        } else {
+            primary
+        }
+        return finalizeCoordinateExtractionResult(resolved, hasMediaLocation)
     }
 
-    private fun extractImageExifLatLong(uri: Uri): Pair<Double, Double>? {
+    private fun extractImageExifLatLong(uri: Uri): CoordinateExtractionResult {
         return try {
-            applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
-                val latLong = ExifInterface(stream).latLong ?: return null
+            val stream = applicationContext.contentResolver.openInputStream(uri)
+                ?: return CoordinateExtractionResult.Unavailable
+            stream.use { input ->
+                val latLong = ExifInterface(input).latLong
+                    ?: return CoordinateExtractionResult.NoGps
                 val lat = latLong.getOrNull(0)
                 val lon = latLong.getOrNull(1)
-                if (LocationNormalizer.isValidCoordinate(lat, lon)) lat!! to lon!! else null
+                if (LocationNormalizer.isValidCoordinate(lat, lon)) {
+                    CoordinateExtractionResult.Found(lat!!, lon!!)
+                } else {
+                    CoordinateExtractionResult.NoGps
+                }
             }
         } catch (_: IOException) {
-            null
+            CoordinateExtractionResult.Unavailable
+        } catch (_: SecurityException) {
+            CoordinateExtractionResult.Unavailable
         } catch (_: RuntimeException) {
-            null
+            CoordinateExtractionResult.Unavailable
         }
     }
 
-    private fun extractVideoIso6709(uri: Uri): Pair<Double, Double>? {
+    private fun extractVideoIso6709(uri: Uri): CoordinateExtractionResult {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(applicationContext, uri)
             val rawLocation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
-            Iso6709LocationParser.parse(rawLocation)
+            val parsed = Iso6709LocationParser.parse(rawLocation)
+            if (parsed != null) {
+                CoordinateExtractionResult.Found(parsed.first, parsed.second)
+            } else {
+                CoordinateExtractionResult.NoGps
+            }
+        } catch (_: IOException) {
+            CoordinateExtractionResult.Unavailable
+        } catch (_: SecurityException) {
+            CoordinateExtractionResult.Unavailable
         } catch (_: RuntimeException) {
-            null
+            CoordinateExtractionResult.Unavailable
         } finally {
             try {
                 retriever.release()
@@ -323,8 +359,8 @@ class ReverseGeocodeWorker(
         private const val UNIQUE_WORK_NAME = "qing_reverse_geocode_indexer"
         private const val UNIQUE_CONNECTED_RETRY_NAME = "qing_reverse_geocode_connected_retry"
         private const val KEY_RESET_MISSING_GPS = "reset_missing_gps"
-        private const val KEY_RETRY_ATTEMPT = "retry_attempt"
-        private const val KEY_IS_CONTINUATION = "is_continuation"
+        internal const val KEY_RETRY_ATTEMPT = "retry_attempt"
+        internal const val KEY_IS_CONTINUATION = "is_continuation"
 
         /** Upper bound for consecutive network-gated re-runs without any resolved label. */
         private const val MAX_CONNECTED_RETRIES = 3
@@ -369,6 +405,30 @@ class ReverseGeocodeWorker(
             )
         }
 
+        internal fun resolveFallbackExtractionResult(
+            primary: CoordinateExtractionResult,
+            fallback: CoordinateExtractionResult,
+        ): CoordinateExtractionResult = when {
+            fallback is CoordinateExtractionResult.Found -> fallback
+            primary is CoordinateExtractionResult.NoGps && fallback is CoordinateExtractionResult.NoGps ->
+                CoordinateExtractionResult.NoGps
+            else -> CoordinateExtractionResult.Unavailable
+        }
+
+        internal fun finalizeCoordinateExtractionResult(
+            result: CoordinateExtractionResult,
+            hasMediaLocation: Boolean,
+        ): CoordinateExtractionResult = when {
+            result is CoordinateExtractionResult.Found -> result
+            !hasMediaLocation -> CoordinateExtractionResult.Unavailable
+            else -> result
+        }
+
+        internal fun buildConnectedRetryInputData(attempt: Int) = workDataOf(
+            KEY_RETRY_ATTEMPT to attempt,
+            KEY_IS_CONTINUATION to true,
+        )
+
         private fun enqueueConnectedRetry(context: Context, attempt: Int) {
             if (!WorkManager.isInitialized()) return
             if (attempt > MAX_CONNECTED_RETRIES) return
@@ -377,7 +437,7 @@ class ReverseGeocodeWorker(
                 .build()
             val request = OneTimeWorkRequestBuilder<ReverseGeocodeWorker>()
                 .setConstraints(constraints)
-                .setInputData(workDataOf(KEY_RETRY_ATTEMPT to attempt))
+                .setInputData(buildConnectedRetryInputData(attempt))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_CONNECTED_RETRY_NAME,

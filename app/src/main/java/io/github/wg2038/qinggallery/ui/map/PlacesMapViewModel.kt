@@ -7,7 +7,6 @@ import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
-import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,12 +42,7 @@ class PlacesMapViewModel(
                 // Resolved per emission so a language switch does not leave stale labels behind.
                 coordinateFallbackTitle = appContext.getString(fallbackCityLabelRes),
             )
-            val totalGeoCount = visibleMedia.count {
-                !it.isTrashed && (
-                    !it.locationLabel.isNullOrBlank() ||
-                        LocationNormalizer.isValidCoordinate(it.latitude, it.longitude)
-                    )
-            }
+            val totalGeoCount = cities.sumOf { it.items.size }
             cities to totalGeoCount
         }
             .flowOn(dispatchers.default)

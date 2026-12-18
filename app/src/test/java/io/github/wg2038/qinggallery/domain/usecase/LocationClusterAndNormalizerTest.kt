@@ -251,4 +251,27 @@ class LocationClusterAndNormalizerTest {
         longitude = lon,
         locationLabel = label,
     )
+
+    @Test
+    fun `buildCityPlaces computes circular mean longitude across the antimeridian`() {
+        val east = sampleMedia(id = 1, lat = -16.5, lon = 179.0, label = "Taveuni · Fiji", date = 1000L)
+        val west = sampleMedia(id = 2, lat = -16.5, lon = -179.0, label = "Taveuni · Fiji", date = 2000L)
+
+        val symmetric = LocationClusterUseCase.buildCityPlaces(
+            items = listOf(east, west),
+            coordinateFallbackTitle = "Pinned Coordinates",
+        )
+        assertEquals(1, symmetric.size)
+        val symLon = symmetric.first().centerLon!!
+        assertEquals(180.0, kotlin.math.abs(symLon), 1e-6)
+
+        val east2 = sampleMedia(id = 3, lat = -16.5, lon = 179.5, label = "Fiji", date = 1000L)
+        val west2 = sampleMedia(id = 4, lat = -16.5, lon = -178.5, label = "Fiji", date = 2000L)
+        val shifted = LocationClusterUseCase.buildCityPlaces(
+            items = listOf(east2, west2),
+            coordinateFallbackTitle = "Pinned Coordinates",
+        )
+        assertEquals(-179.5, shifted.first().centerLon!!, 1e-3)
+    }
+
 }

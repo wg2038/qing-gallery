@@ -9,8 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,8 +75,10 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
+import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.WallpaperCropMath
 import io.github.wg2038.qinggallery.domain.usecase.WallpaperTransformState
+import kotlin.math.abs
 
 private val PreviewFrameShape = RoundedCornerShape(24.dp)
 
@@ -274,26 +276,77 @@ fun WallpaperPreviewOverlay(
                     .onSizeChanged { frameSize = it }
                     .pointerInput(media.id, imageW, imageH, frameW, frameH, isApplying) {
                         if (isApplying) return@pointerInput
+                        val activeTouchSlop = viewConfiguration.touchSlop
+                        val pinchTouchSlop = activeTouchSlop * 1.5f
+                        val minPinchSpanPx = 48.dp.toPx()
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
+                            var gestureActive = false
+                            var pinchActive = false
+                            var accumulatedPan = Offset.Zero
+                            var accumulatedSpanDelta = 0f
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Main)
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.isEmpty()) break
-                                val zoom = event.calculateZoom()
                                 val pan = event.calculatePan()
-                                if (zoom != 1f || pan != Offset.Zero) {
-                                    transform = WallpaperCropMath.applyGesture(
-                                        current = transform,
-                                        zoomFactor = zoom,
-                                        panDx = pan.x,
-                                        panDy = pan.y,
-                                        imageWidth = imageW,
-                                        imageHeight = imageH,
-                                        frameWidth = frameW,
-                                        frameHeight = frameH,
-                                    )
-                                    event.changes.forEach { it.consume() }
+                                if (pressed.size >= 2) {
+                                    val previousSpan = event.calculateCentroidSize(useCurrent = false) * 2f
+                                    val currentSpan = event.calculateCentroidSize(useCurrent = true) * 2f
+                                    if (!pinchActive) {
+                                        if (previousSpan > 0f && currentSpan > 0f) {
+                                            val effectivePrev = maxOf(previousSpan, minPinchSpanPx)
+                                            val effectiveCurr = maxOf(currentSpan, minPinchSpanPx)
+                                            accumulatedSpanDelta += abs(effectiveCurr - effectivePrev)
+                                        }
+                                        accumulatedPan += pan
+                                        if (accumulatedSpanDelta >= pinchTouchSlop ||
+                                            accumulatedPan.getDistance() >= activeTouchSlop
+                                        ) {
+                                            pinchActive = true
+                                            gestureActive = true
+                                        }
+                                    }
+                                    if (pinchActive) {
+                                        val zoom = ViewerGestureMath.computeSafePinchZoom(
+                                            previousSpan = previousSpan,
+                                            currentSpan = currentSpan,
+                                            minSpanPx = minPinchSpanPx,
+                                        )
+                                        if (zoom != 1f || pan != Offset.Zero) {
+                                            transform = WallpaperCropMath.applyGesture(
+                                                current = transform,
+                                                zoomFactor = zoom,
+                                                panDx = pan.x,
+                                                panDy = pan.y,
+                                                imageWidth = imageW,
+                                                imageHeight = imageH,
+                                                frameWidth = frameW,
+                                                frameHeight = frameH,
+                                            )
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } else {
+                                    if (!gestureActive) {
+                                        accumulatedPan += pan
+                                        if (accumulatedPan.getDistance() >= activeTouchSlop) {
+                                            gestureActive = true
+                                        }
+                                    }
+                                    if (gestureActive && pan != Offset.Zero) {
+                                        transform = WallpaperCropMath.applyGesture(
+                                            current = transform,
+                                            zoomFactor = 1f,
+                                            panDx = pan.x,
+                                            panDy = pan.y,
+                                            imageWidth = imageW,
+                                            imageHeight = imageH,
+                                            frameWidth = frameW,
+                                            frameHeight = frameH,
+                                        )
+                                        event.changes.forEach { it.consume() }
+                                    }
                                 }
                             } while (event.changes.any { it.pressed })
                         }

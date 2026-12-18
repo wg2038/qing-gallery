@@ -269,7 +269,11 @@ fun QingNavGraph(
                             permissionResyncToken = permissionResyncToken,
                             // A lambda, not a value: only the screens that care about foreground
                             // state re-read it, so the shell body is not recomposed for it.
-                            isForeground = { !overlayActiveState.value },
+                            isForeground = {
+                                !overlayActiveState.value &&
+                                    viewerSessionState.value == null &&
+                                    !editorOverlayActiveState.value
+                            },
                         )
                     }
                 } else {
@@ -452,7 +456,17 @@ fun QingNavGraph(
                             viewModel = detailViewModel,
                             onNavigateBack = { navController.popOverlayEntrySafely(entry.id) },
                             onOpenViewer = { mediaId ->
-                                openViewer(mediaId, "all")
+                                val resultIds = detailViewModel.uiState.value.items.map { it.id }
+                                val scope = if (resultIds.isNotEmpty()) {
+                                    val scopeKey = appContainer.memoryScopeRegistry.register(
+                                        ids = resultIds,
+                                        key = "search_${entry.id}",
+                                    )
+                                    "scope_$scopeKey"
+                                } else {
+                                    "ids_$mediaId"
+                                }
+                                openViewer(mediaId, scope)
                             },
                         )
                     }

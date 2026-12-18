@@ -88,10 +88,13 @@ class VideoEditorViewModel(
 ) {
     private var exportJob: Job? = null
     private var thumbnailJob: Job? = null
+    private var extractFrameJob: Job? = null
     private var pickerObserverJob: Job? = null
     private var thumbnailsLoadedForMediaId: Long = -1L
     private var activeTransformer: Transformer? = null
     private var activeExportToken: Long = 0L
+    private var activeExtractToken: Long = 0L
+    internal var frameExtractorOverride: (suspend (MediaItem) -> Uri?)? = null
 
     init {
         if (initialMediaId > 0L) {
@@ -281,6 +284,19 @@ class VideoEditorViewModel(
     }
 
     private fun selectVideo(media: MediaItem) {
+        activeExportToken++
+        exportJob?.cancel()
+        exportJob = null
+        try {
+            activeTransformer?.cancel()
+        } catch (_: RuntimeException) {
+            // Transformer already stopped.
+        }
+        activeTransformer = null
+
+        activeExtractToken++
+        extractFrameJob?.cancel()
+        extractFrameJob = null
         thumbnailJob?.cancel()
         thumbnailsLoadedForMediaId = -1L
         val dur = media.durationMillis.coerceAtLeast(0L)
@@ -307,6 +323,9 @@ class VideoEditorViewModel(
                 resolvedDisplayWidth = 0,
                 resolvedDisplayHeight = 0,
                 isLoadingThumbnails = dur > 0L,
+                isExtractingFrame = false,
+                isExportingVideo = false,
+                exportProgressPercent = 0,
                 isLoading = false,
             )
         }
@@ -408,6 +427,7 @@ class VideoEditorViewModel(
     private fun extractCurrentFrame() {
         val media = currentState.selectedMedia ?: return
         if (currentState.isExtractingFrame) return
+        val myToken = ++activeExtractToken
         val positionUs = currentState.currentPositionMs.coerceAtLeast(0L) * 1000L
         val rotationDeg = currentState.rotationDegrees
         val flip = currentState.flipHorizontal
@@ -421,111 +441,154 @@ class VideoEditorViewModel(
             currentState.filterIntensity,
         )
         setState { copy(isExtractingFrame = true) }
+        sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
-        viewModelScope.launch {
-            val saved = withContext(dispatchers.io) {
-                val retriever = MediaMetadataRetriever()
-                var working: Bitmap? = null
-                fun swapWorking(next: Bitmap) {
-                    val prev = working
-                    working = next
-                    if (prev != null && prev !== next && !prev.isRecycled) {
-                        prev.recycle()
-                    }
-                }
-                try {
-                    retriever.setDataSource(appContext, media.contentUri.toUri())
-                    val rawFrame = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                        ?: retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        ?: return@withContext null
-                    working = rawFrame
-                    if (rotationDeg != 0 || flip) {
-                        val current = working
-                        val matrix = Matrix().apply {
-                            if (flip) postScale(-1f, 1f)
-                            if (rotationDeg != 0) postRotate(rotationDeg.toFloat())
-                        }
-                        val oriented = Bitmap.createBitmap(
-                            current,
-                            0,
-                            0,
-                            current.width,
-                            current.height,
-                            matrix,
-                            true,
-                        )
-                        swapWorking(oriented)
-                    }
-                    // Crop in display-oriented coordinates, after rotation/flip and before
-                    // the colour passes, so the saved still matches the preview framing.
-                    val preCrop = working
-                    if (!cropRect.isFullFrame && preCrop.width > 0 && preCrop.height > 0) {
-                        val cropX = (preCrop.width * cropRect.left).roundToInt()
-                            .coerceIn(0, preCrop.width - 1)
-                        val cropY = (preCrop.height * cropRect.top).roundToInt()
-                            .coerceIn(0, preCrop.height - 1)
-                        val cropW = (preCrop.width * cropRect.width).roundToInt()
-                            .coerceIn(1, preCrop.width - cropX)
-                        val cropH = (preCrop.height * cropRect.height).roundToInt()
-                            .coerceIn(1, preCrop.height - cropY)
-                        val cropped = Bitmap.createBitmap(preCrop, cropX, cropY, cropW, cropH)
-                        swapWorking(cropped)
-                    }
-                    // Optical order, mirroring the preview shaders: vignette
-                    // multiplies into RGB before the colour matrix, then tone
-                    // rolloff and grain run on the filtered frame.
-                    if (opticalSpec != null) {
-                        val current = working
-                        if (!current.isMutable) {
-                            val mutableCopy = current.copy(Bitmap.Config.ARGB_8888, true)
-                            swapWorking(mutableCopy)
-                        }
-                        ImageEditorRenderer.applyVignetteInPlace(working, opticalSpec)
-                    }
-                    if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix) || opticalSpec != null) {
-                        val current = working
-                        val filtered = createBitmap(
-                            current.width,
-                            current.height,
-                            Bitmap.Config.ARGB_8888,
-                        )
-                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                            colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrix))
-                        }
-                        Canvas(filtered).drawBitmap(current, 0f, 0f, paint)
-                        swapWorking(filtered)
-                        if (opticalSpec != null) {
-                            ImageEditorRenderer.applyToneRolloffAndGrainInPlace(working, opticalSpec)
-                        }
-                    }
-                    MediaStoreExportHelper.saveBitmapToPictures(
-                        context = appContext,
-                        bitmap = working,
-                        filePrefix = "QING_FRAME",
-                    )
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: IOException) {
-                    null
-                } catch (_: RuntimeException) {
-                    null
-                } catch (_: OutOfMemoryError) {
-                    null
-                } finally {
-                    working?.let { if (!it.isRecycled) it.recycle() }
+        extractFrameJob?.cancel()
+        extractFrameJob = viewModelScope.launch {
+            try {
+                val override = frameExtractorOverride
+                val saved = if (override != null) {
+                    override(media)
+                } else withContext(dispatchers.io) {
+                    val retriever = MediaMetadataRetriever()
                     try {
-                        retriever.release()
+                        retriever.setDataSource(appContext, media.contentUri.toUri())
+                        extractStillFrameWithOomFallback(
+                            decodeAtMaxEdge = { maxEdgePx ->
+                                retriever.getScaledFrameAtTime(
+                                    positionUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST,
+                                    maxEdgePx,
+                                    maxEdgePx,
+                                ) ?: retriever.getScaledFrameAtTime(
+                                    positionUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                    maxEdgePx,
+                                    maxEdgePx,
+                                ) ?: if (maxEdgePx >= VIDEO_FRAME_EXTRACT_EDGE_STEPS.first()) {
+                                    retriever.getFrameAtTime(
+                                        positionUs,
+                                        MediaMetadataRetriever.OPTION_CLOSEST,
+                                    ) ?: retriever.getFrameAtTime(
+                                        positionUs,
+                                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                    )
+                                } else {
+                                    null
+                                }
+                            },
+                            processAndSave = { rawFrame ->
+                                var working: Bitmap = rawFrame
+                                fun swapWorking(next: Bitmap) {
+                                    val prev = working
+                                    working = next
+                                    if (prev !== next && !prev.isRecycled) {
+                                        prev.recycle()
+                                    }
+                                }
+                                try {
+                                    if (rotationDeg != 0 || flip) {
+                                        val current = working
+                                        val matrix = Matrix().apply {
+                                            if (flip) postScale(-1f, 1f)
+                                            if (rotationDeg != 0) postRotate(rotationDeg.toFloat())
+                                        }
+                                        val oriented = Bitmap.createBitmap(
+                                            current,
+                                            0,
+                                            0,
+                                            current.width,
+                                            current.height,
+                                            matrix,
+                                            true,
+                                        )
+                                        swapWorking(oriented)
+                                    }
+                                    // Crop in display-oriented coordinates, after rotation/flip and before
+                                    // the colour passes, so the saved still matches the preview framing.
+                                    val preCrop = working
+                                    if (!cropRect.isFullFrame && preCrop.width > 0 && preCrop.height > 0) {
+                                        val cropX = (preCrop.width * cropRect.left).roundToInt()
+                                            .coerceIn(0, preCrop.width - 1)
+                                        val cropY = (preCrop.height * cropRect.top).roundToInt()
+                                            .coerceIn(0, preCrop.height - 1)
+                                        val cropW = (preCrop.width * cropRect.width).roundToInt()
+                                            .coerceIn(1, preCrop.width - cropX)
+                                        val cropH = (preCrop.height * cropRect.height).roundToInt()
+                                            .coerceIn(1, preCrop.height - cropY)
+                                        val cropped = Bitmap.createBitmap(preCrop, cropX, cropY, cropW, cropH)
+                                        swapWorking(cropped)
+                                    }
+                                    // Optical order, mirroring the preview shaders: vignette
+                                    // multiplies into RGB before the colour matrix, then tone
+                                    // rolloff and grain run on the filtered frame.
+                                    if (opticalSpec != null) {
+                                        val current = working
+                                        if (!current.isMutable) {
+                                            val mutableCopy: Bitmap? = current.copy(Bitmap.Config.ARGB_8888, true)
+                                            if (mutableCopy == null) {
+                                                throw OutOfMemoryError("Failed to allocate mutable video frame copy")
+                                            }
+                                            swapWorking(mutableCopy)
+                                        }
+                                        ImageEditorRenderer.applyVignetteInPlace(working, opticalSpec)
+                                    }
+                                    if (!ImageEditorMath.isIdentityColorMatrix4x5(colorMatrix)) {
+                                        val current = working
+                                        val filtered = createBitmap(
+                                            current.width,
+                                            current.height,
+                                            Bitmap.Config.ARGB_8888,
+                                        )
+                                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                                            colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrix))
+                                        }
+                                        Canvas(filtered).drawBitmap(current, 0f, 0f, paint)
+                                        swapWorking(filtered)
+                                    }
+                                    if (opticalSpec != null) {
+                                        ImageEditorRenderer.applyToneRolloffAndGrainInPlace(working, opticalSpec)
+                                    }
+                                    MediaStoreExportHelper.saveBitmapToPictures(
+                                        context = appContext,
+                                        bitmap = working,
+                                        filePrefix = "QING_FRAME",
+                                    )
+                                } finally {
+                                    if (!working.isRecycled) {
+                                        working.recycle()
+                                    }
+                                }
+                            },
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: IOException) {
+                        null
                     } catch (_: RuntimeException) {
-                        // Retriever already released or in an invalid native state.
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    } finally {
+                        try {
+                            retriever.release()
+                        } catch (_: RuntimeException) {
+                            // Retriever already released or in an invalid native state.
+                        }
                     }
                 }
+                if (activeExtractToken == myToken && currentState.selectedMedia?.id == media.id) {
+                    if (saved != null) {
+                        mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    } else {
+                        sendEffect(VideoEditorEffect.ShowMessage(R.string.video_frame_failed))
+                    }
+                }
+            } finally {
+                if (activeExtractToken == myToken && currentState.selectedMedia?.id == media.id) {
+                    setState { copy(isExtractingFrame = false) }
+                }
             }
-            if (saved != null) {
-                mediaRepository.syncWithMediaStore(forceFullScan = false)
-            } else {
-                sendEffect(VideoEditorEffect.ShowMessage(R.string.video_frame_failed))
-            }
-            setState { copy(isExtractingFrame = false) }
         }
     }
 
@@ -832,6 +895,7 @@ class VideoEditorViewModel(
     override fun onCleared() {
         activeExportToken++
         thumbnailJob?.cancel()
+        extractFrameJob?.cancel()
         pickerObserverJob?.cancel()
         exportJob?.cancel()
         try {
@@ -855,6 +919,29 @@ class VideoEditorViewModel(
  * adding 2 quarter-turns keeps `rotationQuarterTurns` non-negative and coherent
  * with `animatedRotation` and `% 4` semantics.
  */
+internal val VIDEO_FRAME_EXTRACT_EDGE_STEPS = intArrayOf(4096, 2048)
+
+internal inline fun extractStillFrameWithOomFallback(
+    edgeSteps: IntArray = VIDEO_FRAME_EXTRACT_EDGE_STEPS,
+    decodeAtMaxEdge: (maxEdgePx: Int) -> Bitmap?,
+    processAndSave: (Bitmap) -> Uri?,
+): Uri? {
+    for (maxEdge in edgeSteps) {
+        var decoded: Bitmap? = null
+        try {
+            decoded = decodeAtMaxEdge(maxEdge) ?: return null
+            return processAndSave(decoded)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: OutOfMemoryError) {
+            // Step down to the next max-edge budget and retry.
+        } finally {
+            decoded?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+    return null
+}
+
 internal fun applyVideoFlipHorizontal(state: VideoEditorUiState): VideoEditorUiState {
     val adjustedTurns = if ((state.rotationQuarterTurns % 2) != 0) {
         state.rotationQuarterTurns + 2

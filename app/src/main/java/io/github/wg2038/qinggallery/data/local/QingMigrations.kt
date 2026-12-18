@@ -145,6 +145,18 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v10 persists MediaStore's per-row `GENERATION_MODIFIED` counter so external renames and
+     * cross-album moves that leave `DATE_MODIFIED` untouched are caught by incremental stamp diffs.
+     */
+    val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `media_items` ADD COLUMN `generationModified` INTEGER NOT NULL DEFAULT 0",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -154,5 +166,6 @@ object QingMigrations {
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
+        MIGRATION_9_10,
     )
 }

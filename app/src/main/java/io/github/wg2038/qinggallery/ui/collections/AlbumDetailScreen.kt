@@ -490,7 +490,7 @@ fun AlbumDetailScreen(
                                 end = innerPadding.calculateEndPadding(layoutDirection),
                             ),
                             onFastScrubbingChanged = { dragging ->
-                                throttleController?.updateFastScrubbing(dragging)
+                                throttleController?.updateFastScrubbing(dragging, token = gridState)
                             },
                             autoShowSuppressed = suppressScrollUi,
                         )

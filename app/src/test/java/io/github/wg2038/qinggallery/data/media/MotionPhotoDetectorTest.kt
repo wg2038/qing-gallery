@@ -146,6 +146,34 @@ class MotionPhotoDetectorTest {
     }
 
     @Test
+    fun `pruneMotionPreviewCache deletes stale orphaned tmp files and keeps recent ones`() {
+        val dir = Files.createTempDirectory("motion_preview_prune_tmp_").toFile()
+        try {
+            val now = 1_700_000_000_000L
+            val staleTmp = File(dir, "motion_1_100.mp4.stale.tmp").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(now - MAX_MOTION_PREVIEW_TMP_AGE_MS - 1_000L)
+            }
+            val recentTmp = File(dir, "motion_2_200.mp4.active.tmp").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(now - 60_000L)
+            }
+            val unrelatedTmp = File(dir, "other.tmp").apply {
+                writeBytes(ByteArray(16))
+                setLastModified(now - MAX_MOTION_PREVIEW_TMP_AGE_MS - 10_000L)
+            }
+
+            pruneMotionPreviewCache(dir, nowMs = now)
+
+            assertFalse(staleTmp.exists())
+            assertTrue(recentTmp.exists())
+            assertTrue(unrelatedTmp.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `streaming detection matches array detection for xmp length`() {
         val xmp = """<x:xmpmeta><rdf:RDF><rdf:Description GCamera:MotionPhoto="1" GCamera:MotionPhotoPresentationTimestampUs="125000"><Container:Directory><rdf:Seq><rdf:li Container:Item:Semantic="MotionPhoto" Container:Item:Length="2048"/></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"""
         val combined = buildFakeJpeg(xmp) + buildFakeMp4Box(totalLen = 2048, brand = "mp42")

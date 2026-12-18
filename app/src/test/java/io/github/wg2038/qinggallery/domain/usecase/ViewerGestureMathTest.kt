@@ -440,4 +440,71 @@ class ViewerGestureMathTest {
         assertTrue(fromCorruptState.offsetY.isFinite())
         assertEquals(1.5f, fromCorruptState.scale, 0.001f)
     }
+
+    @Test
+    fun `isZoomed uses 1_05f threshold consistently across pan and double tap`() {
+        assertFalse(ViewerTransform(scale = 1.0f).isZoomed)
+        assertFalse(ViewerTransform(scale = 1.02f).isZoomed)
+        assertFalse(ViewerTransform(scale = 1.05f).isZoomed)
+        assertTrue(ViewerTransform(scale = 1.051f).isZoomed)
+        assertTrue(ViewerTransform(scale = 1.12f).isZoomed)
+
+        // Sub-threshold scale must not consume pan and double-tap should zoom in rather than reset.
+        val slight = ViewerTransform(scale = 1.04f)
+        val panAtSlight = ViewerGestureMath.onZoomedPan(
+            current = slight,
+            panDx = -20f,
+            panDy = -10f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertFalse(panAtSlight.consumedHorizontal)
+        assertFalse(panAtSlight.consumedVertical)
+
+        val doubleTapFromSlight = ViewerGestureMath.onDoubleTap(
+            current = slight,
+            tapX = 500f,
+            tapY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(ViewerGestureMath.DOUBLE_TAP_ZOOM, doubleTapFromSlight.scale, 0.001f)
+
+        val doubleTapAboveThreshold = ViewerGestureMath.onDoubleTap(
+            current = ViewerTransform(scale = 1.06f),
+            tapX = 500f,
+            tapY = 1000f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertEquals(1f, doubleTapAboveThreshold.scale, 0.001f)
+    }
+
+    @Test
+    fun `computeSafePinchZoom enforces minSpanPx deadzone, prevents ratio spikes, and clamps per-frame ratio`() {
+        val minSpan = 48f
+
+        // Both spans below minSpanPx -> deadzone returns 1f (no jitter or blowup).
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(10f, 35f, minSpan), 0.0001f)
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(47.9f, 12f, minSpan), 0.0001f)
+
+        // Near-zero previousSpan jumping outward -> denominator protected by minSpanPx and clamped to maxFrameRatio.
+        val spikeOut = ViewerGestureMath.computeSafePinchZoom(4f, 200f, minSpan)
+        assertEquals(ViewerGestureMath.PINCH_ZOOM_MAX_FRAME_RATIO, spikeOut, 0.0001f)
+
+        // Sharp pinch-in collapsing below minSpanPx -> clamped to minFrameRatio.
+        val spikeIn = ViewerGestureMath.computeSafePinchZoom(300f, 20f, minSpan)
+        assertEquals(ViewerGestureMath.PINCH_ZOOM_MIN_FRAME_RATIO, spikeIn, 0.0001f)
+
+        // Smooth normal pinch in / out within bounds -> exact ratio preserved.
+        assertEquals(1.1f, ViewerGestureMath.computeSafePinchZoom(200f, 220f, minSpan), 0.0001f)
+        assertEquals(0.9f, ViewerGestureMath.computeSafePinchZoom(200f, 180f, minSpan), 0.0001f)
+
+        // Non-finite or non-positive spans -> safe neutral 1f.
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(0f, 100f, minSpan), 0.0001f)
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(100f, 0f, minSpan), 0.0001f)
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(-50f, 100f, minSpan), 0.0001f)
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(Float.NaN, 100f, minSpan), 0.0001f)
+        assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(100f, Float.POSITIVE_INFINITY, minSpan), 0.0001f)
+    }
 }

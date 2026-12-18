@@ -193,4 +193,28 @@ class MediaSearchSqlBuilderTest {
         assertEquals(fallback.sql, like.sql)
         assertEquals(fallback.bindArgs, like.bindArgs)
     }
+
+    @Test
+    fun `search sql builders exclude hidden bucket ids in both fts and like modes`() {
+        val hidden = setOf(30L, 10L)
+        val ftsSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "sunset",
+            ftsReady = true,
+            hiddenBucketIds = hidden,
+        )
+        assertTrue(ftsSpec.usesFts)
+        assertTrue(ftsSpec.sql.contains("m.bucketId NOT IN (?, ?)"))
+        assertEquals(listOf(10L, 30L, "sunset*"), ftsSpec.bindArgs)
+
+        val likeSpec = MediaRepositoryImpl.buildLikeSearchSqlSpec(
+            rawQuery = "杭州",
+            hiddenBucketIds = hidden,
+        )
+        assertFalse(likeSpec.usesFts)
+        assertTrue(likeSpec.sql.contains("m.bucketId NOT IN (?, ?)"))
+        assertEquals(10L, likeSpec.bindArgs[0])
+        assertEquals(30L, likeSpec.bindArgs[1])
+        assertEquals("%杭州%", likeSpec.bindArgs[2])
+        assertEquals(7, likeSpec.bindArgs.size)
+    }
 }

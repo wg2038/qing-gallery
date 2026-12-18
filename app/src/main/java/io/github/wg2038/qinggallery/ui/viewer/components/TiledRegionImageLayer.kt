@@ -68,6 +68,9 @@ private const val DECODER_PREWARM_DELAY_MS = 700L
 /** Coalescing window for pinch-driven decode requests; keeps one decode in flight per gesture. */
 private const val TILE_DECODE_THROTTLE_MS = 64L
 
+/** Grace period after leaving the active page before releasing the native `BitmapRegionDecoder`. */
+private const val INACTIVE_DECODER_RELEASE_DELAY_MS = 400L
+
 private data class DecodedTileState(
     val spec: RegionRequestSpec,
     val imageBitmap: ImageBitmap,
@@ -201,6 +204,13 @@ private class SerialRegionDecoder(private val context: Context) {
         )
     }
 
+    suspend fun closeDecoder() {
+        mutex.withLock {
+            decoder?.let { runCatching { it.recycle() } }
+            decoder = null
+        }
+    }
+
     fun release() {
         released = true
         scope.launch {
@@ -258,6 +268,20 @@ fun TiledRegionImageLayer(
         }
     }
 
+    // Release the active tile immediately when the page becomes inactive, and free the native
+    // BitmapRegionDecoder once the page stays inactive past the grace period so paging back and
+    // forth does not hold multiple native decoders in memory.
+    LaunchedEffect(decoderSession, isActivePage) {
+        if (!isActivePage) {
+            activeTile = null
+            delay(INACTIVE_DECODER_RELEASE_DELAY_MS)
+            isDecoderReady = false
+            withContext(REGION_DECODER_DISPATCHER) {
+                decoderSession.closeDecoder()
+            }
+        }
+    }
+
     // Pre-warm off the main thread once the page has fully settled: by the time the user starts a
     // pinch the decoder is already open, so crossing the zoom threshold never opens it on the
     // gesture path. The delay is long enough to stay clear of the entrance animation.
@@ -286,18 +310,24 @@ fun TiledRegionImageLayer(
     LaunchedEffect(media.id, media.dateModifiedSeconds, media.contentUri) {
         snapshotFlow { currentScaleProvider() > TILE_ZOOM_THRESHOLD }
             .distinctUntilChanged()
-            .collect { isTileZoomActive = it }
+            .collect { active ->
+                isTileZoomActive = active
+                if (!active) {
+                    activeTile = null
+                }
+            }
     }
 
     LaunchedEffect(
         decoderSession,
+        isActivePage,
         isDecoderReady,
         viewportWidth,
         viewportHeight,
         displayW,
         displayH,
     ) {
-        if (!isDecoderReady || displayW <= 0 || displayH <= 0) return@LaunchedEffect
+        if (!isActivePage || !isDecoderReady || displayW <= 0 || displayH <= 0) return@LaunchedEffect
         snapshotFlow {
             if (currentScaleProvider() <= TILE_ZOOM_THRESHOLD) {
                 null
@@ -312,7 +342,10 @@ fun TiledRegionImageLayer(
         }
             .distinctUntilChanged()
             .collectLatest { transform ->
-                if (transform == null) return@collectLatest
+                if (transform == null) {
+                    activeTile = null
+                    return@collectLatest
+                }
                 // Debounce: a still-moving pinch cancels the pending decode instead of queueing one
                 // per touch frame. Zooming out only stops drawing; the decoder is left alone.
                 delay(TILE_DECODE_THROTTLE_MS)

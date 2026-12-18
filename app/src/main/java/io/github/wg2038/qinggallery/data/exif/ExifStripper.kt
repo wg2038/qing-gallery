@@ -1124,6 +1124,8 @@ object ExifStripper {
             return false
         }
         val xmpAppId = "XMP DataXMP".toByteArray(Charsets.US_ASCII)
+        val netscapeAppId = "NETSCAPE2.0".toByteArray(Charsets.US_ASCII)
+        val animextsAppId = "ANIMEXTS1.0".toByteArray(Charsets.US_ASCII)
         var succeeded = false
         try {
             BufferedInputStream(file.inputStream()).use { input ->
@@ -1192,8 +1194,13 @@ object ExifStripper {
                                     break
                                 }
                                 when (label) {
-                                    0xFE -> {
-                                        if (!skipGifSubBlocks(input)) {
+                                    // Whitelist only Graphic Control Extension (frame timing/transparency)
+                                    // and animation loop Application Extensions (NETSCAPE2.0 / ANIMEXTS1.0).
+                                    // Drop Comment (0xFE), Plain Text (0x01), XMP, and all private app blocks.
+                                    0xF9 -> {
+                                        output.write(0x21)
+                                        output.write(0xF9)
+                                        if (!copyGifSubBlocks(input, output)) {
                                             failed = true
                                             break
                                         }
@@ -1204,37 +1211,44 @@ object ExifStripper {
                                             failed = true
                                             break
                                         }
-                                        if (blockSize == 0) {
-                                            output.write(0x21)
-                                            output.write(0xFF)
-                                            output.write(0)
-                                        } else {
+                                        if (blockSize > 0) {
                                             val appHeader = ByteArray(blockSize)
                                             if (!readFully(input, appHeader)) {
                                                 failed = true
                                                 break
                                             }
-                                            if (blockSize == 11 && appHeader.contentEquals(xmpAppId)) {
-                                                if (!skipXmpGifPayload(input)) {
-                                                    failed = true
-                                                    break
+                                            val isAllowedLoopExt = blockSize == 11 && (
+                                                appHeader.contentEquals(netscapeAppId) ||
+                                                    appHeader.contentEquals(animextsAppId)
+                                                )
+                                            when {
+                                                blockSize == 11 && appHeader.contentEquals(xmpAppId) -> {
+                                                    if (!skipXmpGifPayload(input)) {
+                                                        failed = true
+                                                        break
+                                                    }
                                                 }
-                                            } else {
-                                                output.write(0x21)
-                                                output.write(0xFF)
-                                                output.write(blockSize)
-                                                output.write(appHeader)
-                                                if (!copyGifSubBlocks(input, output)) {
-                                                    failed = true
-                                                    break
+                                                isAllowedLoopExt -> {
+                                                    output.write(0x21)
+                                                    output.write(0xFF)
+                                                    output.write(blockSize)
+                                                    output.write(appHeader)
+                                                    if (!copyGifSubBlocks(input, output)) {
+                                                        failed = true
+                                                        break
+                                                    }
+                                                }
+                                                else -> {
+                                                    if (!skipGifSubBlocks(input)) {
+                                                        failed = true
+                                                        break
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                     else -> {
-                                        output.write(0x21)
-                                        output.write(label)
-                                        if (!copyGifSubBlocks(input, output)) {
+                                        if (!skipGifSubBlocks(input)) {
                                             failed = true
                                             break
                                         }

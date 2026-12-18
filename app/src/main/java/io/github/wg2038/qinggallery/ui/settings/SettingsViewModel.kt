@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.ui.settings
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -14,12 +15,14 @@ import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.domain.usecase.AlbumAggregationUseCase
+import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
 import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -244,8 +247,12 @@ class SettingsViewModel(
 
             SettingsIntent.AuthVerified -> {
                 val action = currentState.pendingAuthAction ?: return
-                setState { copy(pendingAuthAction = null) }
-                viewModelScope.launch { applyProtectedAction(action) }
+                viewModelScope.launch {
+                    if (!canProceedAfterAuth()) return@launch
+                    if (currentState.pendingAuthAction != action) return@launch
+                    setState { copy(pendingAuthAction = null) }
+                    applyProtectedAction(action)
+                }
             }
 
             SettingsIntent.DismissAuthPrompt -> {
@@ -276,6 +283,38 @@ class SettingsViewModel(
             }
             SettingsIntent.CloseHiddenSheet -> setState { copy(showHiddenSheet = false) }
         }
+    }
+
+    private suspend fun canProceedAfterAuth(
+        nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
+    ): Boolean {
+        if (securityStore.hasStorageReadFailure.value) return false
+        val readState = try {
+            securityStore.privacySettingsReadState.first()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            return false
+        }
+        if (readState.storageReadFailed) return false
+        val attemptState = try {
+            securityStore.pinAttemptState.first()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            return false
+        }
+        if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis) &&
+            PinAttemptPolicy.hasLockoutMetadata(attemptState)
+        ) {
+            return false
+        }
+        return PinAttemptPolicy.remainingLockoutMillis(
+            state = attemptState,
+            nowMillis = nowMillis,
+            nowElapsedMillis = nowElapsedMillis,
+        ) == 0L
     }
 
     private suspend fun applyProtectedAction(action: SettingsAuthAction) {

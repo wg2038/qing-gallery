@@ -22,6 +22,7 @@ data class ParsedSearchQuery(
     val onlyGifs: Boolean = false,
     val onlyRaw: Boolean = false,
     val textTerms: List<String> = emptyList(),
+    val hasConflictingConstraints: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = year == null &&
@@ -33,6 +34,7 @@ data class ParsedSearchQuery(
             !onlyScreenshots &&
             !onlyGifs &&
             !onlyRaw &&
+            !hasConflictingConstraints &&
             textTerms.isEmpty()
 }
 
@@ -54,6 +56,9 @@ object SearchQueryParser {
     )
     private val yearMonthRegex = Regex("""(?<!\d)(19\d{2}|20\d{2})\s*[年\-/.]\s*(1[0-2]|0?[1-9])月?(?!\d)""")
     private val yearOnlyRegex = Regex("""(?<!\d)(19\d{2}|20\d{2})年?(?!\d)""")
+    private val monthDayRegex = Regex(
+        """(?<!\d)(1[0-2]|0?[1-9])(?:\s*月\s*(3[01]|[12]\d|0?[1-9])[日号號]?|\s*[\-/.]\s*(3[01]|[12]\d|0?[1-9]))(?!\d)""",
+    )
     private val monthOnlyRegex = Regex("""(?<!\d)(1[0-2]|0?[1-9])月(?!\d)""")
 
     private val videoKeywords = setOf("视频", "录像", "視頻", "影片", "video", "videos", "movie")
@@ -92,10 +97,20 @@ object SearchQueryParser {
                     year = yMatch.groupValues[1].toIntOrNull()
                     remaining = remaining.removeRange(yMatch.range)
                 }
-                val mMatch = findStandaloneDateMatch(remaining, monthOnlyRegex)
-                if (mMatch != null) {
-                    month = mMatch.groupValues[1].toIntOrNull()
-                    remaining = remaining.removeRange(mMatch.range)
+                val mdMatch = findStandaloneDateMatch(remaining, monthDayRegex)
+                val mdDay = mdMatch?.let { m ->
+                    m.groupValues[2].ifEmpty { m.groupValues[3] }.toIntOrNull()
+                }
+                if (mdMatch != null && mdDay != null && mdDay in 1..31) {
+                    month = mdMatch.groupValues[1].toIntOrNull()
+                    day = mdDay
+                    remaining = remaining.removeRange(mdMatch.range)
+                } else {
+                    val mMatch = findStandaloneDateMatch(remaining, monthOnlyRegex)
+                    if (mMatch != null) {
+                        month = mMatch.groupValues[1].toIntOrNull()
+                        remaining = remaining.removeRange(mMatch.range)
+                    }
                 }
             }
         }
@@ -106,29 +121,46 @@ object SearchQueryParser {
         var onlyScreenshots = false
         var onlyGifs = false
         var onlyRaw = false
+        var hasConflictingConstraints = false
         val freeTokens = mutableListOf<String>()
+
+        fun requireMediaType(type: MediaType) {
+            if (requiredMediaType != null && requiredMediaType != type) {
+                hasConflictingConstraints = true
+            } else {
+                requiredMediaType = type
+            }
+        }
+
+        fun requireMimeExtension(ext: String) {
+            if (requiredMimeExtension != null && requiredMimeExtension != ext) {
+                hasConflictingConstraints = true
+            } else {
+                requiredMimeExtension = ext
+            }
+        }
 
         val tokens = remaining.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         for (rawToken in tokens) {
             val normalized = rawToken.trim().trimStart('.').lowercase()
             when {
-                normalized in videoKeywords -> requiredMediaType = MediaType.VIDEO
+                normalized in videoKeywords -> requireMediaType(MediaType.VIDEO)
                 normalized in videoExtensions -> {
-                    requiredMediaType = MediaType.VIDEO
-                    requiredMimeExtension = normalized
+                    requireMediaType(MediaType.VIDEO)
+                    requireMimeExtension(normalized)
                 }
-                normalized in imageKeywords -> requiredMediaType = MediaType.IMAGE
+                normalized in imageKeywords -> requireMediaType(MediaType.IMAGE)
                 normalized in rawKeywords -> {
                     onlyRaw = true
-                    requiredMediaType = MediaType.IMAGE
+                    requireMediaType(MediaType.IMAGE)
                 }
                 normalized in imageExtensions -> {
-                    requiredMediaType = MediaType.IMAGE
-                    requiredMimeExtension = if (normalized == "jpg") "jpeg" else normalized
+                    requireMediaType(MediaType.IMAGE)
+                    requireMimeExtension(if (normalized == "jpg") "jpeg" else normalized)
                 }
                 normalized in gifKeywords -> {
                     onlyGifs = true
-                    requiredMediaType = MediaType.IMAGE
+                    requireMediaType(MediaType.IMAGE)
                 }
                 normalized in screenshotKeywords -> onlyScreenshots = true
                 normalized in favoriteKeywords -> onlyFavorites = true
@@ -148,6 +180,7 @@ object SearchQueryParser {
             onlyGifs = onlyGifs,
             onlyRaw = onlyRaw,
             textTerms = freeTokens,
+            hasConflictingConstraints = hasConflictingConstraints,
         )
     }
 
@@ -178,14 +211,20 @@ object SearchQueryParser {
  */
 object SearchMediaMatcher {
 
+    private data class NormalizedTextTerm(
+        val lower: String,
+        val simplifiedLower: String,
+    )
+
     fun filter(
         items: List<MediaItem>,
         parsed: ParsedSearchQuery,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<MediaItem> {
-        if (parsed.isEmpty) return emptyList()
+        if (parsed.isEmpty || parsed.hasConflictingConstraints) return emptyList()
+        val normalizedTerms = precomputeTerms(parsed.textTerms)
         return items.filter { item ->
-            !item.isTrashed && matchesItem(item, parsed, zoneId)
+            !item.isTrashed && matchesItemInternal(item, parsed, normalizedTerms, zoneId)
         }
     }
 
@@ -193,7 +232,27 @@ object SearchMediaMatcher {
         item: MediaItem,
         parsed: ParsedSearchQuery,
         zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = matchesItemInternal(item, parsed, precomputeTerms(parsed.textTerms), zoneId)
+
+    private fun precomputeTerms(terms: List<String>): List<NormalizedTextTerm> {
+        if (terms.isEmpty()) return emptyList()
+        return terms.map { term ->
+            NormalizedTextTerm(
+                lower = term.lowercase(),
+                simplifiedLower = LocationLabelScript
+                    .normalize(term, Locale.SIMPLIFIED_CHINESE)
+                    .lowercase(),
+            )
+        }
+    }
+
+    private fun matchesItemInternal(
+        item: MediaItem,
+        parsed: ParsedSearchQuery,
+        normalizedTerms: List<NormalizedTextTerm>,
+        zoneId: ZoneId,
     ): Boolean {
+        if (parsed.hasConflictingConstraints) return false
         if (parsed.requiredMediaType != null && item.mediaType != parsed.requiredMediaType) {
             return false
         }
@@ -216,7 +275,7 @@ object SearchMediaMatcher {
             if (parsed.day != null && date.dayOfMonth != parsed.day) return false
         }
 
-        if (parsed.textTerms.isNotEmpty()) {
+        if (normalizedTerms.isNotEmpty()) {
             val searchable = buildString {
                 append(item.displayName).append(' ')
                 append(item.bucketName).append(' ')
@@ -226,19 +285,15 @@ object SearchMediaMatcher {
             }.lowercase()
             var normalizedLocation: String? = null
 
-            for (term in parsed.textTerms) {
-                val lowerTerm = term.lowercase()
-                if (searchable.contains(lowerTerm)) continue
+            for (term in normalizedTerms) {
+                if (searchable.contains(term.lower)) continue
                 val locationLabel = item.locationLabel
                 if (locationLabel != null) {
                     val normLoc = normalizedLocation ?: LocationLabelScript
                         .normalize(locationLabel, Locale.SIMPLIFIED_CHINESE)
                         .lowercase()
                         .also { normalizedLocation = it }
-                    val normTerm = LocationLabelScript
-                        .normalize(term, Locale.SIMPLIFIED_CHINESE)
-                        .lowercase()
-                    if (normLoc.contains(normTerm)) continue
+                    if (normLoc.contains(term.simplifiedLower)) continue
                 }
                 return false
             }

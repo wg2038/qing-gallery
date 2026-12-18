@@ -398,24 +398,65 @@ class MomentsCurationUseCase {
         limit: Int = 6,
         zone: ZoneId = ZoneId.systemDefault(),
         firstBatchExcludeIds: Set<Long> = emptySet(),
+        alreadyFiltered: Boolean = false,
     ): List<MediaItem> {
-        val pool = filterMemoryCandidates(candidates)
+        val pool = if (alreadyFiltered) candidates else filterMemoryCandidates(candidates)
         if (pool.isEmpty() || limit <= 0) return emptyList()
-        val remaining = weightedOrder(pool, seed).toMutableList()
-        val deck = ArrayList<MediaItem>(remaining.size)
-        var isFirstBatch = true
-        while (remaining.isNotEmpty()) {
-            val batchSource = if (isFirstBatch && remaining.size > limit && firstBatchExcludeIds.isNotEmpty()) {
-                val filtered = remaining.filterNot { it.id in firstBatchExcludeIds }
-                if (filtered.size >= limit) filtered else remaining
-            } else {
-                remaining
+        val ordered = weightedOrder(pool, seed)
+        val itemCount = ordered.size
+        // Precompute LocalDate once per item to avoid repeated Instant -> ZonedDateTime conversions.
+        val dates = Array(itemCount) { index -> localDate(ordered[index], zone) }
+        val deck = ArrayList<MediaItem>(itemCount)
+        val used = BooleanArray(itemCount)
+
+        if (itemCount > limit && firstBatchExcludeIds.isNotEmpty()) {
+            var eligibleCount = 0
+            for (i in 0 until itemCount) {
+                if (ordered[i].id !in firstBatchExcludeIds) {
+                    eligibleCount++
+                    if (eligibleCount >= limit) break
+                }
             }
-            val batch = pickDateDiverseBatch(batchSource, limit, zone)
-            val batchIds = batch.mapTo(HashSet()) { it.id }
-            deck += batch
-            remaining.removeAll { it.id in batchIds }
-            isFirstBatch = false
+            if (eligibleCount >= limit) {
+                val usedDates = HashSet<LocalDate>(limit * 2)
+                for (i in 0 until itemCount) {
+                    if (deck.size >= limit) break
+                    val item = ordered[i]
+                    if (item.id in firstBatchExcludeIds) continue
+                    if (usedDates.add(dates[i])) {
+                        deck += item
+                        used[i] = true
+                    }
+                }
+                if (deck.size < limit) {
+                    for (i in 0 until itemCount) {
+                        if (deck.size >= limit) break
+                        if (used[i]) continue
+                        val item = ordered[i]
+                        if (item.id in firstBatchExcludeIds) continue
+                        deck += item
+                        used[i] = true
+                    }
+                }
+            }
+        }
+
+        // Bucket remaining items by LocalDate in weightedOrder and drain round-robin in O(N).
+        val bucketsByDate = LinkedHashMap<LocalDate, ArrayDeque<MediaItem>>()
+        for (i in 0 until itemCount) {
+            if (used[i]) continue
+            bucketsByDate.getOrPut(dates[i]) { ArrayDeque() }.addLast(ordered[i])
+        }
+        val bucketQueue = ArrayDeque<ArrayDeque<MediaItem>>(bucketsByDate.size)
+        for (bucket in bucketsByDate.values) {
+            bucketQueue.addLast(bucket)
+        }
+        while (bucketQueue.isNotEmpty()) {
+            val bucket = bucketQueue.removeFirst()
+            deck += bucket.removeFirst()
+            if (bucket.isNotEmpty()) {
+                bucketQueue.addLast(bucket)
+            }
         }
         return deck
     }

@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -310,11 +311,13 @@ fun QingFloatingNavBar(
                 stiffness = Spring.StiffnessMediumLow,
             )
         }
-        val maxRightBoundPx = remember(rowWidthPx, tabBounds.size, tabBounds.values.toList()) {
-            max(
-                rowWidthPx,
-                tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
-            )
+        val maxRightBoundPxState = remember {
+            derivedStateOf {
+                max(
+                    rowWidthPx,
+                    tabBounds.values.maxOfOrNull { it.leftPx + it.widthPx } ?: 0f,
+                )
+            }
         }
 
         LaunchedEffect(selectedBounds) {
@@ -355,7 +358,7 @@ fun QingFloatingNavBar(
                         val rawWidthPx = lerp(start.widthPx, target.widthPx, t)
                         val safeWidthPx = rawWidthPx.coerceAtLeast(0f)
                         if (safeWidthPx <= 0.5f) return@drawBehind
-                        val maxOffsetX = (maxRightBoundPx - safeWidthPx).coerceAtLeast(0f)
+                        val maxOffsetX = (maxRightBoundPxState.value - safeWidthPx).coerceAtLeast(0f)
                         val safeOffsetX = rawOffsetX.coerceIn(0f, maxOffsetX)
                         val top = ((size.height - innerHeightPx) * 0.5f).coerceAtLeast(0f)
                         val radius = innerHeightPx * 0.5f

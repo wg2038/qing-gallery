@@ -243,6 +243,13 @@ class QingAppContainer internal constructor(
     }
 
     private suspend fun warmRecentThumbnails() {
+        // Respect App Lock and media-permission boundaries before querying or decoding any
+        // thumbnails so locked cold starts never decode private media and ungranted launches
+        // never suspend indefinitely waiting for non-empty timeline rows.
+        appLockManager.isLockStateReady.first { it }
+        appLockManager.isAppLocked.first { !it }
+        if (!MediaPermissionChecker.readSnapshot(appContext).canBrowseLibrary) return
+
         val recentItems = try {
             mediaRepository.observeTimelineMedia()
                 .filter { it.isNotEmpty() }
@@ -261,6 +268,7 @@ class QingAppContainer internal constructor(
             return
         }
         for (media in recentItems) {
+            if (appLockManager.isAppLocked.value) return
             val diskKey = mediaThumbnailDiskCacheKey(
                 mediaId = media.id,
                 dateModifiedSeconds = media.dateModifiedSeconds,
@@ -368,63 +376,64 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
             // Only the first crash wins: concurrent faults on several threads
             // must not race into recovery launches and process exits together.
             if (crashHandled.compareAndSet(false, true)) {
-                val summary = "${throwable::class.java.simpleName}: ${throwable.message ?: "Unexpected error"}"
-                Log.e("QingGalleryApp", summary, throwable)
-                val fullTrace = buildCrashReportText(thread.name, throwable)
+                var launchedRecovery = false
                 try {
-                    File(filesDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
-                } catch (_: IOException) {
-                    // Crash reporting is best effort; the recovery screen still receives the trace.
-                } catch (_: SecurityException) {
-                    // Storage is unavailable in this crash context.
-                }
-                // Background crashes must not yank the user into a recovery
-                // screen: hand those straight to the previous handler.
-                val isForeground = isAppInForeground()
-                val launchedRecovery = if (isForeground) {
+                    val summary = safeCrashSummary(throwable)
                     try {
-                        startActivity(
-                            CrashRecoveryActivity.createLaunchIntent(
-                                context = this,
-                                summary = summary.take(512),
-                                // A deep recursive crash can produce a trace far beyond
-                                // the Binder transaction limit; the full text is already
-                                // in last_crash.txt, so only a bounded prefix goes in
-                                // the Intent extra.
-                                stackTrace = fullTrace.take(MAX_CRASH_TRACE_EXTRA_CHARS),
-                            ),
-                        )
-                        true
+                        Log.e("QingGalleryApp", summary, throwable)
                     } catch (_: Throwable) {
+                        // Best-effort logging; never let OOM during log formatting abort recovery.
+                    }
+                    val fullTrace = buildCrashReportText(thread.name, throwable)
+                    try {
+                        File(filesDir, "last_crash.txt").writeText(fullTrace, Charsets.UTF_8)
+                    } catch (_: Throwable) {
+                        // Crash reporting is best effort; the recovery screen still receives the trace.
+                    }
+                    // Background crashes must not yank the user into a recovery
+                    // screen: hand those straight to the previous handler.
+                    val isForeground = isAppInForeground()
+                    launchedRecovery = if (isForeground) {
+                        try {
+                            startActivity(
+                                CrashRecoveryActivity.createLaunchIntent(
+                                    context = this,
+                                    summary = summary.take(512),
+                                    // A deep recursive crash can produce a trace far beyond
+                                    // the Binder transaction limit; the full text is already
+                                    // in last_crash.txt, so only a bounded prefix goes in
+                                    // the Intent extra.
+                                    stackTrace = fullTrace.take(MAX_CRASH_TRACE_EXTRA_CHARS),
+                                ),
+                            )
+                            true
+                        } catch (_: Throwable) {
+                            false
+                        }
+                    } else {
                         false
                     }
-                } else {
-                    false
-                }
-                if (!launchedRecovery && previousHandler != null) {
-                    previousHandler.uncaughtException(thread, throwable)
-                } else {
-                    Process.killProcess(Process.myPid())
-                    exitProcess(10)
+                } catch (_: Throwable) {
+                    launchedRecovery = false
+                } finally {
+                    if (!launchedRecovery && previousHandler != null) {
+                        try {
+                            previousHandler.uncaughtException(thread, throwable)
+                        } catch (_: Throwable) {
+                            Process.killProcess(Process.myPid())
+                            exitProcess(10)
+                        }
+                    } else {
+                        Process.killProcess(Process.myPid())
+                        exitProcess(10)
+                    }
                 }
             }
         }
     }
 
-    private fun buildCrashReportText(threadName: String, throwable: Throwable): String {
-        val trace = StringWriter().also { writer ->
-            throwable.printStackTrace(PrintWriter(writer))
-        }.toString()
-        return buildString {
-            appendLine("Qing Gallery Crash Report")
-            appendLine("Time: ${Instant.now()}")
-            appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
-            appendLine("Thread: $threadName")
-            appendLine()
-            append(trace)
-        }
-    }
+    private fun buildCrashReportText(threadName: String, throwable: Throwable): String =
+        formatCrashReportSafe(threadName, throwable)
 
     override fun newImageLoader(context: Context): ImageLoader {
         // The :crash process returns from onCreate before the container exists;
@@ -460,4 +469,35 @@ class QingGalleryApp : Application(), SingletonImageLoader.Factory {
             .crossfade(false)
             .build()
     }
+}
+
+internal fun safeCrashSummary(throwable: Throwable): String = try {
+    val name = throwable::class.java.simpleName.ifEmpty { "Throwable" }
+    val msg = throwable.message ?: "Unexpected error"
+    "$name: $msg"
+} catch (_: Throwable) {
+    "Fatal error"
+}
+
+internal fun formatCrashReportSafe(
+    threadName: String,
+    throwable: Throwable,
+    traceFormatter: (Throwable) -> String = { t ->
+        StringWriter().also { writer ->
+            t.printStackTrace(PrintWriter(writer))
+        }.toString()
+    },
+): String = try {
+    val trace = traceFormatter(throwable)
+    buildString {
+        appendLine("Qing Gallery Crash Report")
+        appendLine("Time: ${Instant.now()}")
+        appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
+        appendLine("Thread: $threadName")
+        appendLine()
+        append(trace)
+    }
+} catch (_: Throwable) {
+    safeCrashSummary(throwable)
 }

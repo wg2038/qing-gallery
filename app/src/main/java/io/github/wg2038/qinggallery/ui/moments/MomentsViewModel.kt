@@ -43,14 +43,18 @@ class MomentsRediscoverSession(
     private val curationUseCase: MomentsCurationUseCase = MomentsCurationUseCase(),
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
 ) {
+    private data class DeckSnapshot(
+        val deck: List<Long> = emptyList(),
+        val cursor: Int = 0,
+        val lastShownIds: Set<Long> = emptySet(),
+        val seedCounter: Int = 0,
+        val deckCandidateIds: List<Long> = emptyList(),
+        val deckCandidatePool: List<MediaItem>? = null,
+        val deckDay: LocalDate? = null,
+    )
+
     private val lock = Any()
-    private var deck: List<Long> = emptyList()
-    private var cursor: Int = 0
-    private var lastShownIds: Set<Long> = emptySet()
-    private var seedCounter: Int = 0
-    private var deckCandidateIds: List<Long> = emptyList()
-    private var deckCandidatePool: List<MediaItem>? = null
-    private var deckDay: LocalDate? = null
+    private var state: DeckSnapshot = DeckSnapshot()
     private var cachedCuration: MomentsCachedCuration? = null
 
     internal fun cachedCurationFor(today: LocalDate): MomentsCachedCuration? = synchronized(lock) {
@@ -70,14 +74,17 @@ class MomentsRediscoverSession(
      */
     internal fun tryTakeCachedBatch(today: LocalDate): List<Long>? = synchronized(lock) {
         val cached = cachedCuration ?: return null
+        val snap = state
         if (cached.today != today || cached.candidatePool.isEmpty() || batchSize <= 0) return null
-        if (deckCandidatePool !== cached.candidatePool) return null
-        if (deckDay != today || deck.isEmpty() || cursor >= deck.size) return null
+        if (snap.deckCandidatePool !== cached.candidatePool) return null
+        if (snap.deckDay != today || snap.deck.isEmpty() || snap.cursor >= snap.deck.size) return null
 
-        val nextCursor = (cursor + batchSize).coerceAtMost(deck.size)
-        val batch = deck.subList(cursor, nextCursor).toList()
-        cursor = nextCursor
-        lastShownIds = batch.toSet()
+        val nextCursor = (snap.cursor + batchSize).coerceAtMost(snap.deck.size)
+        val batch = snap.deck.subList(snap.cursor, nextCursor).toList()
+        state = snap.copy(
+            cursor = nextCursor,
+            lastShownIds = batch.toSet(),
+        )
         batch
     }
 
@@ -85,32 +92,63 @@ class MomentsRediscoverSession(
         candidates: List<MediaItem>,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): List<Long> = synchronized(lock) {
-        val pool = resolvePoolLocked(candidates)
-        if (pool.isEmpty() || batchSize <= 0) return emptyList()
+    ): List<Long> {
+        if (batchSize <= 0) return emptyList()
+        val (snap, cachedPool) = synchronized(lock) { state to cachedCuration?.candidatePool }
+        val pool = resolvePool(candidates, cachedPool)
+        if (pool.isEmpty()) return emptyList()
 
         val candidateIds = pool.map { it.id }
-        val needsRebuild = deck.isEmpty() ||
-            candidateIds != deckCandidateIds ||
-            deckDay != today ||
-            cursor >= deck.size
-        if (needsRebuild) {
-            rebuildDeckLocked(
-                pool = pool,
-                candidateIds = candidateIds,
-                today = today,
-                zone = zone,
-                firstBatchExcludeIds = lastShownIds,
-            )
-        } else {
-            deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
+        val sameCandidates = snap.deckCandidatePool === pool || snap.deckCandidateIds == candidateIds
+        val needsRebuild = snap.deck.isEmpty() ||
+            !sameCandidates ||
+            snap.deckDay != today ||
+            snap.cursor >= snap.deck.size
+
+        if (!needsRebuild) {
+            val fastBatch = synchronized(lock) {
+                val current = state
+                if (current === snap && current.cursor < current.deck.size) {
+                    val nextCursor = (current.cursor + batchSize).coerceAtMost(current.deck.size)
+                    val batch = current.deck.subList(current.cursor, nextCursor).toList()
+                    state = current.copy(
+                        cursor = nextCursor,
+                        lastShownIds = batch.toSet(),
+                        deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool },
+                    )
+                    batch
+                } else {
+                    null
+                }
+            }
+            if (fastBatch != null) return fastBatch
         }
 
-        val nextCursor = (cursor + batchSize).coerceAtMost(deck.size)
-        val batch = deck.subList(cursor, nextCursor).toList()
-        cursor = nextCursor
-        lastShownIds = batch.toSet()
-        batch
+        // Heavy shuffle runs outside `lock` so main-thread initial state reads never block on it.
+        val nextSeedCounter = if (snap.deck.isNotEmpty()) snap.seedCounter + 1 else snap.seedCounter
+        val newDeck = buildDeckIds(
+            pool = pool,
+            today = today,
+            seedCounter = nextSeedCounter,
+            zone = zone,
+            firstBatchExcludeIds = snap.lastShownIds,
+        )
+        val nextCursor = batchSize.coerceAtMost(newDeck.size)
+        val batch = newDeck.subList(0, nextCursor).toList()
+        val batchSet = batch.toSet()
+
+        synchronized(lock) {
+            state = DeckSnapshot(
+                deck = newDeck,
+                cursor = nextCursor,
+                lastShownIds = batchSet,
+                seedCounter = nextSeedCounter,
+                deckCandidateIds = candidateIds,
+                deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool },
+                deckDay = today,
+            )
+        }
+        return batch
     }
 
     /**
@@ -124,10 +162,11 @@ class MomentsRediscoverSession(
         existingIds: List<Long>,
         targetSize: Int = batchSize,
         zone: ZoneId = ZoneId.systemDefault(),
-    ): List<Long> = synchronized(lock) {
-        if (targetSize <= 0) return emptyList()
-        val pool = resolvePoolLocked(candidates)
-        if (pool.isEmpty() || batchSize <= 0) return emptyList()
+    ): List<Long> {
+        if (targetSize <= 0 || batchSize <= 0) return emptyList()
+        val (snap, cachedPool) = synchronized(lock) { state to cachedCuration?.candidatePool }
+        val pool = resolvePool(candidates, cachedPool)
+        if (pool.isEmpty()) return emptyList()
 
         val candidateIds = pool.map { it.id }
         val validIds = candidateIds.toHashSet()
@@ -139,86 +178,109 @@ class MomentsRediscoverSession(
                 if (result.size == targetSize) break
             }
         }
+
+        var curDeck = snap.deck
+        var curCursor = snap.cursor
+        var curSeedCounter = snap.seedCounter
+        var curDeckCandidateIds = snap.deckCandidateIds
+        var curDeckDay = snap.deckDay
+
         if (result.size < targetSize && result.size < validIds.size) {
-            val needsRebuild = deck.isEmpty() ||
-                candidateIds != deckCandidateIds ||
-                deckDay != today ||
-                cursor >= deck.size
+            val sameCandidates = snap.deckCandidatePool === pool || curDeckCandidateIds == candidateIds
+            val needsRebuild = curDeck.isEmpty() ||
+                !sameCandidates ||
+                curDeckDay != today ||
+                curCursor >= curDeck.size
             if (needsRebuild) {
-                rebuildDeckLocked(
+                if (curDeck.isNotEmpty()) curSeedCounter += 1
+                curDeck = buildDeckIds(
                     pool = pool,
-                    candidateIds = candidateIds,
                     today = today,
+                    seedCounter = curSeedCounter,
                     zone = zone,
-                    firstBatchExcludeIds = if (result.isNotEmpty()) resultIds else lastShownIds,
+                    firstBatchExcludeIds = if (result.isNotEmpty()) resultIds else snap.lastShownIds,
                 )
-            } else {
-                deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
+                curDeckCandidateIds = candidateIds
+                curDeckDay = today
+                curCursor = 0
             }
 
             var rebuilds = 0
             while (result.size < targetSize && result.size < validIds.size) {
-                if (cursor >= deck.size) {
+                if (curCursor >= curDeck.size) {
                     if (rebuilds >= MAX_REFILL_REBUILDS) break
                     rebuilds += 1
-                    rebuildDeckLocked(
+                    if (curDeck.isNotEmpty()) curSeedCounter += 1
+                    curDeck = buildDeckIds(
                         pool = pool,
-                        candidateIds = candidateIds,
                         today = today,
+                        seedCounter = curSeedCounter,
                         zone = zone,
                         firstBatchExcludeIds = resultIds,
                     )
+                    curDeckCandidateIds = candidateIds
+                    curDeckDay = today
+                    curCursor = 0
                 }
-                while (cursor < deck.size && result.size < targetSize && result.size < validIds.size) {
-                    val id = deck[cursor++]
+                while (curCursor < curDeck.size && result.size < targetSize && result.size < validIds.size) {
+                    val id = curDeck[curCursor++]
                     if (id in validIds && resultIds.add(id)) {
                         result += id
                     }
                 }
             }
         }
-        if (result.isNotEmpty()) {
-            lastShownIds = result.toSet()
-            if (cursor < deck.size && resultIds.isNotEmpty()) {
-                val remaining = deck.subList(cursor, deck.size)
+
+        val updatedLastShown = if (result.isNotEmpty()) {
+            if (curCursor < curDeck.size && resultIds.isNotEmpty()) {
+                val remaining = curDeck.subList(curCursor, curDeck.size)
                 val filtered = remaining.filterNot { it in resultIds }
                 if (filtered.size != remaining.size) {
-                    deck = deck.subList(0, cursor) + filtered
+                    curDeck = curDeck.subList(0, curCursor) + filtered
                 }
             }
-        }
-        result
-    }
-
-    private fun resolvePoolLocked(candidates: List<MediaItem>): List<MediaItem> {
-        val cachedPool = cachedCuration?.candidatePool
-        return if (cachedPool === candidates) {
-            candidates
+            result.toSet()
         } else {
-            curationUseCase.filterMemoryCandidates(candidates)
+            snap.lastShownIds
         }
+
+        synchronized(lock) {
+            state = DeckSnapshot(
+                deck = curDeck,
+                cursor = curCursor,
+                lastShownIds = updatedLastShown,
+                seedCounter = curSeedCounter,
+                deckCandidateIds = curDeckCandidateIds,
+                deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool },
+                deckDay = curDeckDay,
+            )
+        }
+        return result
     }
 
-    private fun rebuildDeckLocked(
+    private fun resolvePool(
+        candidates: List<MediaItem>,
+        cachedPool: List<MediaItem>?,
+    ): List<MediaItem> = if (cachedPool === candidates) {
+        candidates
+    } else {
+        curationUseCase.filterMemoryCandidates(candidates)
+    }
+
+    private fun buildDeckIds(
         pool: List<MediaItem>,
-        candidateIds: List<Long>,
         today: LocalDate,
+        seedCounter: Int,
         zone: ZoneId,
         firstBatchExcludeIds: Set<Long>,
-    ) {
-        if (deck.isNotEmpty()) seedCounter += 1
-        deck = curationUseCase.buildRediscoverDeck(
-            candidates = pool,
-            seed = curationUseCase.rediscoverSeedFor(today, seedCounter, pool.size),
-            limit = batchSize,
-            zone = zone,
-            firstBatchExcludeIds = firstBatchExcludeIds,
-        ).map { it.id }
-        deckCandidateIds = candidateIds
-        deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool }
-        deckDay = today
-        cursor = 0
-    }
+    ): List<Long> = curationUseCase.buildRediscoverDeck(
+        candidates = pool,
+        seed = curationUseCase.rediscoverSeedFor(today, seedCounter, pool.size),
+        limit = batchSize,
+        zone = zone,
+        firstBatchExcludeIds = firstBatchExcludeIds,
+        alreadyFiltered = true,
+    ).map { it.id }
 
     private companion object {
         const val DEFAULT_BATCH_SIZE = 6

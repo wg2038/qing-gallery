@@ -63,31 +63,38 @@ class MediaPermissionEvaluatorTest {
     }
 
     @Test
-    fun `evaluate returns FULL for a single full media grant even with the partial flag set`() {
-        assertEquals(
-            MediaAccessLevel.FULL,
-            MediaPermissionEvaluator.evaluate(
-                hasImages = true,
-                hasVideo = false,
-                hasPartialSelected = true,
-            ),
+    fun `evaluate returns PARTIAL for a single media type grant so ungranted type is hidden not deleted`() {
+        val imagesOnlyWithPartialFlag = MediaPermissionSnapshot(
+            hasImages = true,
+            hasVideo = false,
+            hasPartialSelected = true,
         )
-        assertEquals(
-            MediaAccessLevel.FULL,
-            MediaPermissionEvaluator.evaluate(
-                hasImages = false,
-                hasVideo = true,
-                hasPartialSelected = true,
-            ),
+        assertEquals(MediaAccessLevel.PARTIAL, imagesOnlyWithPartialFlag.accessLevel)
+        assertTrue(imagesOnlyWithPartialFlag.canBrowseLibrary)
+
+        val videoOnlyWithPartialFlag = MediaPermissionSnapshot(
+            hasImages = false,
+            hasVideo = true,
+            hasPartialSelected = true,
         )
-        assertEquals(
-            MediaAccessLevel.FULL,
-            MediaPermissionEvaluator.evaluate(
-                hasImages = true,
-                hasVideo = false,
-                hasPartialSelected = false,
-            ),
+        assertEquals(MediaAccessLevel.PARTIAL, videoOnlyWithPartialFlag.accessLevel)
+        assertTrue(videoOnlyWithPartialFlag.canBrowseLibrary)
+
+        val imagesOnlyAndroid13 = MediaPermissionSnapshot(
+            hasImages = true,
+            hasVideo = false,
+            hasPartialSelected = false,
         )
+        assertEquals(MediaAccessLevel.PARTIAL, imagesOnlyAndroid13.accessLevel)
+        assertTrue(imagesOnlyAndroid13.canBrowseLibrary)
+
+        val videoOnlyAndroid13 = MediaPermissionSnapshot(
+            hasImages = false,
+            hasVideo = true,
+            hasPartialSelected = false,
+        )
+        assertEquals(MediaAccessLevel.PARTIAL, videoOnlyAndroid13.accessLevel)
+        assertTrue(videoOnlyAndroid13.canBrowseLibrary)
     }
 
     @Test

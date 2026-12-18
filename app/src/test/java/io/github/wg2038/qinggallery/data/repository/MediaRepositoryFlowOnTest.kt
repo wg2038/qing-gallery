@@ -248,6 +248,10 @@ class MediaRepositoryFlowOnTest {
                 assertEquals(listOf(1L), repo.observeGeotaggedMedia().first().map { it.id })
                 assertEquals(emptyList<Long>(), repo.observeMediaByType(MediaType.VIDEO).first().map { it.id })
                 assertEquals(1, repo.observePlacesCount().first())
+                // Search (both empty query and text query) must also exclude hidden buckets.
+                assertEquals(listOf(1L), repo.searchFtsText("").first().map { it.id })
+                assertEquals(emptyList<Long>(), repo.searchFtsText("Tokyo").first().map { it.id })
+                assertEquals(listOf(1L), repo.searchFtsText("Shanghai").first().map { it.id })
 
                 val quickByType = repo.observeQuickCollectionSummaries().first().associateBy { it.type }
                 assertEquals(1, quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.FAVORITES]?.count)

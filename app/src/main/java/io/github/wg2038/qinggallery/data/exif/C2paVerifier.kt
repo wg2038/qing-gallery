@@ -50,12 +50,17 @@ internal object C2paVerifier {
         UNVERIFIED,
     }
 
-    private data class Exclusion(val start: Long, val length: Long)
+    internal data class Exclusion(val start: Long, val length: Long)
 
-    private data class HashDataSpec(
+    internal data class HashDataSpec(
         val digestName: String,
         val expectedHash: ByteArray,
         val exclusions: List<Exclusion>,
+    )
+
+    private data class AssertionHashEvaluation(
+        val check: AssertionHashCheck,
+        val verifiedAssertions: List<Assertion> = emptyList(),
     )
 
     fun verify(
@@ -102,14 +107,17 @@ internal object C2paVerifier {
             return Result(trust = ProvenanceTrust.INVALID)
         }
 
-        val assertionCheck = evaluateClaimAssertionHashes(manifest)
-        if (assertionCheck == AssertionHashCheck.MISMATCH) {
+        val assertionEval = evaluateClaimAssertionHashesDetailed(manifest)
+        if (assertionEval.check == AssertionHashCheck.MISMATCH) {
             // The signed claim references assertion boxes whose bytes do not match the signed
-            // hashes (an assertion was swapped or removed after signing).
+            // hashes, or duplicate assertion labels / malformed entries exist.
             return Result(trust = ProvenanceTrust.INVALID)
         }
 
-        val hardBinding = evaluateHardBinding(manifest, assetSource)
+        val hardBinding = evaluateHardBinding(
+            verifiedAssertions = assertionEval.verifiedAssertions,
+            assetSource = assetSource,
+        )
         if (hardBinding == HardBinding.MISMATCH) {
             // The signed manifest does not describe this asset (e.g. a transplanted manifest).
             return Result(trust = ProvenanceTrust.INVALID)
@@ -118,9 +126,9 @@ internal object C2paVerifier {
         val signerName = certificateDisplayName(leaf)
         val chainTrusted = verifyCertificateChain(chain, anchors, nowMillis)
         val trust = when {
-            hardBinding == HardBinding.UNVERIFIED ||
-                assertionCheck == AssertionHashCheck.UNVERIFIED -> ProvenanceTrust.SIGNED
-            chainTrusted -> ProvenanceTrust.TRUSTED
+            hardBinding == HardBinding.VERIFIED &&
+                assertionEval.check == AssertionHashCheck.VERIFIED &&
+                chainTrusted -> ProvenanceTrust.TRUSTED
             else -> ProvenanceTrust.SIGNED
         }
         return Result(
@@ -137,11 +145,11 @@ internal object C2paVerifier {
      * supplied or when the manifest carries a non-data hash binding (e.g. BMFF Merkle hashes).
      */
     private fun evaluateHardBinding(
-        manifest: Manifest,
+        verifiedAssertions: List<Assertion>,
         assetSource: (() -> InputStream?)?,
     ): HardBinding {
         if (assetSource == null) return HardBinding.NOT_APPLICABLE
-        val hashAssertions = manifest.assertions.filter { it.label.startsWith(HASH_ASSERTION_PREFIX) }
+        val hashAssertions = verifiedAssertions.filter { it.label.startsWith(HASH_ASSERTION_PREFIX) }
         if (hashAssertions.isEmpty()) return HardBinding.UNVERIFIED
         val hashData = hashAssertions.firstOrNull {
             it.label == HASH_DATA_LABEL && it.cbor != null
@@ -170,8 +178,20 @@ internal object C2paVerifier {
     internal fun verifyClaimAssertionHashes(manifest: Manifest): Boolean =
         evaluateClaimAssertionHashes(manifest) == AssertionHashCheck.VERIFIED
 
-    internal fun evaluateClaimAssertionHashes(manifest: Manifest): AssertionHashCheck {
+    internal fun evaluateClaimAssertionHashes(manifest: Manifest): AssertionHashCheck =
+        evaluateClaimAssertionHashesDetailed(manifest).check
+
+    private fun evaluateClaimAssertionHashesDetailed(manifest: Manifest): AssertionHashEvaluation {
         return try {
+            // Reject duplicate assertion labels so claim-hash verification and hard-binding
+            // lookup can never resolve to different assertion boxes.
+            val assertionByLabel = LinkedHashMap<String, Assertion>(manifest.assertions.size)
+            for (assertion in manifest.assertions) {
+                if (assertionByLabel.put(assertion.label, assertion) != null) {
+                    return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
+                }
+            }
+
             // Claims may use CBOR features this minimal decoder does not support (for example the
             // indefinite-length v1 claim encoding used by some writers). Never mark such a claim
             // INVALID falsely, but also never promote it to TRUSTED without verifying assertion
@@ -180,14 +200,14 @@ internal object C2paVerifier {
                 CborDecoder(manifest.claim).decode().untagged() as? CborValue.MapValue
             } catch (_: Exception) {
                 null
-            } ?: return AssertionHashCheck.UNVERIFIED
+            } ?: return AssertionHashEvaluation(AssertionHashCheck.UNVERIFIED)
             val digestName = when (
                 (claimMap.value("alg") as? CborValue.TextString)?.value?.lowercase()
             ) {
                 "sha256", null -> "SHA-256"
                 "sha384" -> "SHA-384"
                 "sha512" -> "SHA-512"
-                else -> return AssertionHashCheck.MISMATCH
+                else -> return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
             }
             val ownPrefixes = buildList {
                 add(OWN_ASSERTIONS_URL_PREFIX)
@@ -195,33 +215,55 @@ internal object C2paVerifier {
                     add("self#jumbf=/c2pa/$label/c2pa.assertions/")
                 }
             }
-            val assertionByLabel = manifest.assertions.associateBy { it.label }
+            val verifiedByLabel = LinkedHashMap<String, Assertion>()
             // v2 splits assertions into created/gathered; v1 stores a single assertions array.
             for (key in listOf("created_assertions", "gathered_assertions", "assertions")) {
-                val entries = claimMap.value(key) as? CborValue.ArrayValue ?: continue
+                val rawEntries = claimMap.value(key) ?: continue
+                val entries = rawEntries as? CborValue.ArrayValue
+                    ?: return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
                 for (item in entries.items) {
-                    val entry = item as? CborValue.MapValue ?: continue
-                    val url = (entry.value("url") as? CborValue.TextString)?.value ?: continue
+                    val entry = item as? CborValue.MapValue
+                        ?: return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
+                    val url = (entry.value("url") as? CborValue.TextString)?.value
+                        ?: return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
                     val expected = (entry.value("hash") as? CborValue.ByteString)?.value
-                        ?: continue
+                        ?: return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
                     // Resolve both manifest-relative and store-relative references to this
                     // manifest's own assertions. References into parent/ingredient manifests are
                     // validated with their own manifest context instead.
                     val prefix = ownPrefixes.firstOrNull { url.startsWith(it) } ?: continue
                     val suffix = url.removePrefix(prefix)
                     val label = suffix.substringBefore('/').substringBefore('?')
-                    val assertion = assertionByLabel[label] ?: return AssertionHashCheck.MISMATCH
+                    val assertion = assertionByLabel[label]
+                        ?: return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
                     val actual = MessageDigest.getInstance(digestName).digest(assertion.content)
-                    if (!MessageDigest.isEqual(actual, expected)) return AssertionHashCheck.MISMATCH
+                    if (!MessageDigest.isEqual(actual, expected)) {
+                        return AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
+                    }
+                    verifiedByLabel[label] = assertion
                 }
             }
-            AssertionHashCheck.VERIFIED
+            if (verifiedByLabel.isEmpty()) {
+                return AssertionHashEvaluation(AssertionHashCheck.UNVERIFIED)
+            }
+            val hasHashAssertion = manifest.assertions.any {
+                it.label.startsWith(HASH_ASSERTION_PREFIX)
+            }
+            if (hasHashAssertion &&
+                verifiedByLabel.keys.none { it.startsWith(HASH_ASSERTION_PREFIX) }
+            ) {
+                return AssertionHashEvaluation(AssertionHashCheck.UNVERIFIED)
+            }
+            AssertionHashEvaluation(
+                check = AssertionHashCheck.VERIFIED,
+                verifiedAssertions = verifiedByLabel.values.toList(),
+            )
         } catch (_: Exception) {
-            AssertionHashCheck.MISMATCH
+            AssertionHashEvaluation(AssertionHashCheck.MISMATCH)
         }
     }
 
-    private fun parseHashDataSpec(cbor: ByteArray): HashDataSpec? = try {
+    internal fun parseHashDataSpec(cbor: ByteArray): HashDataSpec? = try {
         val map = CborDecoder(cbor).decode().untagged() as? CborValue.MapValue ?: return null
         val digestName = when ((map.value("alg") as? CborValue.TextString)?.value?.lowercase()) {
             "sha256" -> "SHA-256"
@@ -230,12 +272,21 @@ internal object C2paVerifier {
             else -> return null
         }
         val expected = (map.value("hash") as? CborValue.ByteString)?.value ?: return null
-        val exclusions = (map.value("exclusions") as? CborValue.ArrayValue)?.items?.mapNotNull { item ->
-            val entry = item as? CborValue.MapValue ?: return@mapNotNull null
-            val start = entry.value("start")?.asLong() ?: return@mapNotNull null
-            val length = entry.value("length")?.asLong() ?: return@mapNotNull null
-            Exclusion(start = start, length = length)
-        }.orEmpty()
+        val rawExclusions = map.value("exclusions")
+        val exclusions = if (rawExclusions != null) {
+            val array = rawExclusions as? CborValue.ArrayValue ?: return null
+            buildList(array.items.size) {
+                for (item in array.items) {
+                    val entry = item as? CborValue.MapValue ?: return null
+                    val start = entry.value("start")?.asLong() ?: return null
+                    val length = entry.value("length")?.asLong() ?: return null
+                    if (start < 0L || length <= 0L || length > Long.MAX_VALUE - start) return null
+                    add(Exclusion(start = start, length = length))
+                }
+            }
+        } else {
+            emptyList()
+        }
         HashDataSpec(
             digestName = digestName,
             expectedHash = expected,
@@ -247,11 +298,13 @@ internal object C2paVerifier {
 
     /**
      * Hashes the asset stream while skipping the manifest exclusion ranges. Returns null when the
-     * asset cannot be opened so callers can distinguish a failure from a hash mismatch.
+     * asset cannot be opened or exceeds [maxHashedBytes] so callers distinguish inability to verify
+     * from a hash mismatch.
      */
-    private fun verifyAssetHash(
+    internal fun verifyAssetHash(
         spec: HashDataSpec,
         assetSource: () -> InputStream?,
+        maxHashedBytes: Long = MAX_HASHED_ASSET_BYTES,
     ): Boolean? {
         val input = try {
             assetSource()
@@ -271,6 +324,7 @@ internal object C2paVerifier {
                 var position = 0L
                 var hashedBytes = 0L
                 var reachedEof = false
+                var exceededLimit = false
 
                 fun hashRange(count: Long): Boolean {
                     var remaining = count
@@ -281,7 +335,10 @@ internal object C2paVerifier {
                         remaining -= read
                         position += read
                         hashedBytes += read
-                        if (hashedBytes > MAX_HASHED_ASSET_BYTES) return false
+                        if (hashedBytes > maxHashedBytes) {
+                            exceededLimit = true
+                            return false
+                        }
                     }
                     return true
                 }
@@ -308,6 +365,7 @@ internal object C2paVerifier {
                     if (end <= position) continue
                     val gapEnd = maxOf(position, start)
                     if (!hashRange(gapEnd - position)) {
+                        if (exceededLimit) return null
                         reachedEof = true
                         break
                     }
@@ -322,7 +380,7 @@ internal object C2paVerifier {
                         if (read < 0) break
                         digest.update(buffer, 0, read)
                         hashedBytes += read
-                        if (hashedBytes > MAX_HASHED_ASSET_BYTES) return null
+                        if (hashedBytes > maxHashedBytes) return null
                     }
                 }
             }
@@ -332,9 +390,9 @@ internal object C2paVerifier {
         return MessageDigest.isEqual(digest.digest(), spec.expectedHash)
     }
 
-    private fun mergeExclusions(raw: List<Exclusion>): List<Exclusion> {
+    internal fun mergeExclusions(raw: List<Exclusion>): List<Exclusion> {
         val sorted = raw
-            .filter { it.start >= 0L && it.length > 0L }
+            .filter { it.start >= 0L && it.length > 0L && it.length <= Long.MAX_VALUE - it.start }
             .sortedBy { it.start }
         val merged = mutableListOf<Exclusion>()
         for (entry in sorted) {
@@ -395,9 +453,17 @@ internal object C2paVerifier {
      * COSE encodes ECDSA signatures as raw `r || s`, while JCA expects DER. RSA signatures
      * are byte-identical in both worlds, so they pass through untouched.
      */
-    private fun signatureCandidates(algorithm: Long, signature: ByteArray): List<ByteArray> {
-        val isEcdsa = algorithm == -7L || algorithm == -35L || algorithm == -36L
-        if (!isEcdsa || signature.size < 2 || signature[0] == DER_SEQUENCE_TAG) {
+    internal fun signatureCandidates(algorithm: Long, signature: ByteArray): List<ByteArray> {
+        val expectedRawSize = when (algorithm) {
+            -7L -> 64
+            -35L -> 96
+            -36L -> 132
+            else -> return listOf(signature)
+        }
+        if (signature.size == expectedRawSize) {
+            return listOf(ecdsaSignatureToDer(signature), signature)
+        }
+        if (signature.size < 2 || signature[0] == DER_SEQUENCE_TAG) {
             return listOf(signature)
         }
         return listOf(ecdsaSignatureToDer(signature), signature)
@@ -484,14 +550,16 @@ internal object C2paVerifier {
         )
     }
 
-    private fun verifyCertificateChain(
+    internal fun verifyCertificateChain(
         chain: List<X509Certificate>,
         anchors: List<X509Certificate>,
         nowMillis: Long,
     ): Boolean {
-        var current = chain.firstOrNull() ?: return false
+        val current = chain.firstOrNull() ?: return false
         if (!isValidAt(current, nowMillis)) return false
-        if (!allowsKeyUsage(current, KEY_USAGE_DIGITAL_SIGNATURE)) return false
+        if (current.basicConstraints >= 0) return false
+        if (!allowsKeyUsage(current, KEY_USAGE_DIGITAL_SIGNATURE, requirePresent = true)) return false
+        if (!hasAllowedSigningEku(current)) return false
         val remaining = chain.drop(1).toMutableList()
         var intermediatesBelow = 0
         var depth = 0
@@ -556,13 +624,26 @@ internal object C2paVerifier {
         return allowsKeyUsage(certificate, KEY_USAGE_KEY_CERT_SIGN)
     }
 
-    private fun allowsKeyUsage(certificate: X509Certificate, index: Int): Boolean {
+    private fun allowsKeyUsage(
+        certificate: X509Certificate,
+        index: Int,
+        requirePresent: Boolean = false,
+    ): Boolean {
         val keyUsage = try {
             certificate.keyUsage
         } catch (_: Exception) {
-            null
-        } ?: return true
+            return false
+        } ?: return !requirePresent
         return index in keyUsage.indices && keyUsage[index]
+    }
+
+    private fun hasAllowedSigningEku(certificate: X509Certificate): Boolean {
+        val eku = try {
+            certificate.extendedKeyUsage
+        } catch (_: Exception) {
+            return false
+        } ?: return true
+        return eku.any { it in ALLOWED_SIGNING_EKU_OIDS }
     }
 
     private fun verifySignedBy(certificate: X509Certificate, issuer: X509Certificate): Boolean = try {
@@ -642,6 +723,11 @@ internal object C2paVerifier {
     private const val OWN_ASSERTIONS_URL_PREFIX = "self#jumbf=c2pa.assertions/"
     private const val KEY_USAGE_DIGITAL_SIGNATURE = 0
     private const val KEY_USAGE_KEY_CERT_SIGN = 5
+    private val ALLOWED_SIGNING_EKU_OIDS = setOf(
+        "1.3.6.1.5.5.7.3.4", // id-kp-emailProtection
+        "1.3.6.1.5.5.7.3.36", // id-kp-documentSigning
+        "1.3.6.1.5.5.7.3.8", // id-kp-timeStamping
+    )
 }
 
 /**

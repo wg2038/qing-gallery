@@ -36,6 +36,21 @@ import kotlin.math.sqrt
  */
 object ImageEditorRenderer {
 
+    internal fun copyToMutableArgb8888OrThrow(
+        bitmap: Bitmap,
+        recycleOld: Boolean,
+        copyFn: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, true) },
+    ): Bitmap {
+        val copy: Bitmap? = copyFn(bitmap)
+        if (copy == null) {
+            throw OutOfMemoryError("Failed to copy bitmap to mutable ARGB_8888")
+        }
+        if (recycleOld && copy !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        return copy
+    }
+
     fun buildTransformedStageBitmap(
         source: Bitmap,
         transform: EditorTransformState,
@@ -105,23 +120,15 @@ object ImageEditorRenderer {
                 if (recycleSource && source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
                     source
                 } else {
-                    val copy = source.copy(Bitmap.Config.ARGB_8888, true)
-                    if (recycleSource && copy !== source && !source.isRecycled) {
-                        source.recycle()
-                    }
-                    copy
+                    copyToMutableArgb8888OrThrow(source, recycleOld = recycleSource)
                 }
             } else if (!current.isMutable) {
-                val copy = current.copy(Bitmap.Config.ARGB_8888, true)
-                if (copy !== current && ownedTemp != null && !ownedTemp.isRecycled) {
-                    ownedTemp.recycle()
-                }
-                copy
+                copyToMutableArgb8888OrThrow(current, recycleOld = ownedTemp != null)
             } else {
                 current
             }
         } catch (t: Throwable) {
-            if (ownedTemp != null && !ownedTemp.isRecycled && (recycleSource || ownedTemp !== source)) {
+            if (ownedTemp != null && ownedTemp !== source && !ownedTemp.isRecycled) {
                 ownedTemp.recycle()
             }
             throw t
@@ -163,16 +170,24 @@ object ImageEditorRenderer {
             if (opticalSpec != null) {
                 applyVignetteInPlace(stage, opticalSpec)
             }
-            val result = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
-            out = result
-            val canvas = Canvas(result)
             val matrix = ImageEditorMath.buildCombinedColorMatrix4x5(adjustments, preset, filterIntensity)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
-            }
-            canvas.drawBitmap(stage, 0f, 0f, paint)
-            if (stage !== result && !stage.isRecycled) {
-                stage.recycle()
+            val result: Bitmap
+            val canvas: Canvas
+            if (ImageEditorMath.isIdentityColorMatrix4x5(matrix)) {
+                result = stage
+                canvas = Canvas(result)
+            } else {
+                val filtered = createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
+                out = filtered
+                canvas = Canvas(filtered)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+                }
+                canvas.drawBitmap(stage, 0f, 0f, paint)
+                if (stage !== filtered && !stage.isRecycled) {
+                    stage.recycle()
+                }
+                result = filtered
             }
             if (opticalSpec != null) {
                 applyToneRolloffAndGrainInPlace(result, opticalSpec)

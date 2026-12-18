@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,14 @@ fun ImageEditorCanvas(
 
     val colorFilter = if (isComparingOriginal) null else ColorFilter.colorMatrix(ColorMatrix(colorMatrix4x5))
     val activePoints = remember { mutableStateListOf<NormalizedPoint>() }
+    DisposableEffect(activeTab, isComparingOriginal) {
+        if (activeTab != EditorTab.MARKUP || isComparingOriginal) {
+            activePoints.clear()
+        }
+        onDispose {
+            activePoints.clear()
+        }
+    }
     val latestCropRect by rememberUpdatedState(cropRect)
     val latestOnCropDrag by rememberUpdatedState(onCropDrag)
     val latestOnCommit by rememberUpdatedState(onStrokeCommitted)
@@ -173,8 +182,9 @@ fun ImageEditorCanvas(
                 }
             }
 
+            val cropInteractive = !isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied
             AnimatedVisibility(
-                visible = !isComparingOriginal && activeTab == EditorTab.CROP && !isCropApplied,
+                visible = cropInteractive,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 modifier = Modifier.fillMaxSize(),
@@ -184,31 +194,37 @@ fun ImageEditorCanvas(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(fitW, fitH) {
-                            detectDragGestures(
-                                onDragStart = { start ->
-                                    latestOnCanvasInteraction()
-                                    activeHandle = detectNearestCropHandle(
-                                        point = start,
-                                        width = fitW,
-                                        height = fitH,
-                                        rect = latestCropRect,
-                                        thresholdPx = 28.dp.toPx(),
+                        .then(
+                            if (cropInteractive) {
+                                Modifier.pointerInput(fitW, fitH) {
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            latestOnCanvasInteraction()
+                                            activeHandle = detectNearestCropHandle(
+                                                point = start,
+                                                width = fitW,
+                                                height = fitH,
+                                                rect = latestCropRect,
+                                                thresholdPx = 28.dp.toPx(),
+                                            )
+                                        },
+                                        onDragEnd = { activeHandle = null },
+                                        onDragCancel = { activeHandle = null },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val handle = activeHandle ?: return@detectDragGestures
+                                            latestOnCropDrag(
+                                                handle,
+                                                dragAmount.x / fitW,
+                                                dragAmount.y / fitH,
+                                            )
+                                        },
                                     )
-                                },
-                                onDragEnd = { activeHandle = null },
-                                onDragCancel = { activeHandle = null },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val handle = activeHandle ?: return@detectDragGestures
-                                    latestOnCropDrag(
-                                        handle,
-                                        dragAmount.x / fitW,
-                                        dragAmount.y / fitH,
-                                    )
-                                },
-                            )
-                        },
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     drawCropOverlay(cropRect, primaryColor)
                 }
