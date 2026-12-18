@@ -32,9 +32,10 @@ import kotlin.math.min
 
 /**
  * Conflict-free two-finger pinch detector backed by [ModifierNodeElement] (zero `Modifier.composed`
- * allocation overhead). Leaves single-finger vertical scrolling untouched, reports the initial
- * normalized finger centroid as the zoom pivot, and will not start a second pinch in the same
- * pointer sequence until every finger has lifted.
+ * allocation overhead). Leaves single-finger vertical scrolling untouched, reports the normalized
+ * finger centroid as the zoom pivot, allows starting a fresh pinch if one finger stays planted and
+ * the second finger lifts and returns, and consumes all remaining pointer events until every finger
+ * lifts so a lingering single finger can never scroll or pop up the fast scrollbar.
  */
 fun Modifier.timelinePinchZoom(
     enabled: Boolean,
@@ -100,7 +101,8 @@ private class TimelinePinchZoomNode(
                             continue
                         }
                         val pressedChanges = event.changes.filter { it.pressed }
-                        if (pressedChanges.size >= 2 && !hasPinchedInSequence) {
+                        val justStartedPinch = pressedChanges.size >= 2 && !isPinching
+                        if (justStartedPinch) {
                             isPinching = true
                             hasPinchedInSequence = true
                             val cx = pressedChanges.sumOf { it.position.x.toDouble() } / pressedChanges.size
@@ -118,7 +120,7 @@ private class TimelinePinchZoomNode(
                         if (hasPinchedInSequence) {
                             event.changes.forEach { it.consume() }
                         }
-                        if (isPinching) {
+                        if (isPinching && !justStartedPinch) {
                             if (pressedChanges.size >= 2) {
                                 val zoom = event.calculateZoom()
                                 if (zoom.isFinite() && zoom > 0f && zoom != 1f) {

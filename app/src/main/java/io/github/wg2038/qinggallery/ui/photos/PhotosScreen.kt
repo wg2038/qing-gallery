@@ -412,7 +412,7 @@ fun PhotosScreen(
                         .fillMaxSize()
                         .clipToBounds()
                         .timelinePinchZoom(
-                            enabled = !state.isSelectionMode && !pinchScaleState.isSettling,
+                            enabled = !state.isSelectionMode,
                             onPinchStart = { pivotX, pivotY ->
                                 isPinching = true
                                 pinchMachine.onPinchStart()
