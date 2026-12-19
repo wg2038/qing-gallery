@@ -64,6 +64,7 @@
     <string name="video_playback_retry">Retry</string>
     <string name="exif_camera_section">Camera</string>
     <string name="exif_video_section">Video</string>
+    <string name="exif_lens_section">Lens</string>
     <string name="exif_flash_fired">Flash fired</string>
     <string name="exif_wb_auto">AWB</string>
     <string name="exif_wb_manual">MWB</string>

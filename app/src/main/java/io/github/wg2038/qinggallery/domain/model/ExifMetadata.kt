@@ -115,6 +115,7 @@ data class ExifMetadata(
     val videoHdrLabel: String? = null,
     val audioSpecFormatted: String? = null,
     val provenance: MediaProvenance? = null,
+    val lensName: String? = null,
 )
 
 /**
@@ -284,6 +285,99 @@ object ExifFormatter {
             else -> "$cleanMake $cleanModel"
         }
     }
+
+    /**
+     * Builds a readable lens description from EXIF lens tags, falling back to the
+     * `LensSpecification` range (`24-70mm f/2.8`) when the model string is absent.
+     */
+    fun formatLensName(
+        lensMake: String?,
+        lensModel: String?,
+        lensSpecification: String? = null,
+    ): String? {
+        val cleanMake = lensMake
+            ?.trim()
+            ?.replace(LOOSE_CORPORATE_SUFFIX, "")
+            ?.trim()
+            .orEmpty()
+        val cleanModel = lensModel?.trim().orEmpty()
+        val modelText = when {
+            cleanModel.isNotEmpty() && cleanMake.isNotEmpty() &&
+                !cleanModel.startsWith(cleanMake, ignoreCase = true) -> "$cleanMake $cleanModel"
+            cleanModel.isNotEmpty() -> cleanModel
+            else -> null
+        }
+        return modelText?.takeIf { it.isNotBlank() }
+            ?: formatLensSpecification(lensSpecification)
+    }
+
+    fun formatLensSpecification(raw: String?): String? {
+        val tokens = raw
+            ?.trim()
+            ?.split(Regex("""[\s,;]+"""))
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        if (tokens.size != 4) return null
+        val values = tokens.map { token ->
+            val parts = token.split('/')
+            when (parts.size) {
+                1 -> parts[0].toDoubleOrNull()
+                2 -> {
+                    val numerator = parts[0].toDoubleOrNull()
+                    val denominator = parts[1].toDoubleOrNull()
+                    if (numerator != null && denominator != null && denominator != 0.0) {
+                        numerator / denominator
+                    } else {
+                        null
+                    }
+                }
+                else -> null
+            }
+        }
+        if (values.any { it == null || !it.isFinite() || it <= 0.0 }) return null
+        val minFocal = values[0]!!
+        val maxFocal = values[1]!!
+        val minAperture = values[2]!!
+        val maxAperture = values[3]!!
+        val focal = if (abs(minFocal - maxFocal) < 0.05) {
+            "${formatLensNumber(minFocal)}mm"
+        } else {
+            "${formatLensNumber(minFocal)}-${formatLensNumber(maxFocal)}mm"
+        }
+        val aperture = if (abs(minAperture - maxAperture) < 0.05) {
+            "f/${formatLensNumber(minAperture)}"
+        } else {
+            "f/${formatLensNumber(minAperture)}-${formatLensNumber(maxAperture)}"
+        }
+        return "$focal $aperture"
+    }
+
+    fun extractLensFromXmp(xmp: String?): String? {
+        if (xmp.isNullOrBlank()) return null
+        val tags = listOf("aux:Lens", "exifEX:LensModel", "tiff:LensModel", "aux:LensModel")
+        for (tag in tags) {
+            val escaped = Regex.escape(tag)
+            val attribute = Regex("""(?i)$escaped\s*=\s*["']([^"']+)["']""")
+                .find(xmp)?.groupValues?.getOrNull(1)?.trim()
+            if (!attribute.isNullOrBlank()) return attribute
+            val element = Regex("""(?is)<$escaped>\s*([^<]+?)\s*</""")
+                .find(xmp)?.groupValues?.getOrNull(1)?.trim()
+            if (!element.isNullOrBlank()) return element
+        }
+        return null
+    }
+
+    private fun formatLensNumber(value: Double): String {
+        val rounded = (value * 10.0).roundToInt() / 10.0
+        return if (abs(rounded - rounded.roundToInt()) < 0.05) {
+            rounded.roundToInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", rounded)
+        }
+    }
+
+    private val LOOSE_CORPORATE_SUFFIX =
+        Regex("""(?i)\s+(corporation|corp\.?|co\.,?\s*ltd\.?|inc\.?|ag)$""")
 
     /**
      * Maps MIME type (with filename extension fallback) to a compact uppercase badge label

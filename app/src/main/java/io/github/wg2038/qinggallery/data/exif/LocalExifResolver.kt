@@ -41,6 +41,7 @@ class LocalExifResolver(
     suspend fun resolve(item: MediaItem): ExifMetadata = withContext(dispatchers.io) {
         var make: String? = null
         var model: String? = null
+        var lensName: String? = null
         var capturedDateMillis: Long? = null
         var aperture: Double? = null
         var exposure: Double? = null
@@ -105,6 +106,14 @@ class LocalExifResolver(
                 inputStream?.use { stream ->
                     val exif = ExifInterface(stream)
                     capturedDateMillis = CapturedDateResolver.resolveFromExif(exif)
+                    val lensMake = exif.getAttribute(ExifInterface.TAG_LENS_MAKE)
+                    val lensModel = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)
+                    val lensSpecification = exif.getAttribute(ExifInterface.TAG_LENS_SPECIFICATION)
+                    lensName = ExifFormatter.formatLensName(
+                        lensMake = lensMake,
+                        lensModel = lensModel,
+                        lensSpecification = lensSpecification,
+                    )
                     make = exif.getAttribute(ExifInterface.TAG_MAKE)
                     model = exif.getAttribute(ExifInterface.TAG_MODEL)
                     aperture = exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, -1.0)
@@ -138,6 +147,9 @@ class LocalExifResolver(
                         ?: exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0)
                             .takeIf { it > 0.0 }
                     xmpData = exif.getAttribute(ExifInterface.TAG_XMP)
+                    if (lensName == null) {
+                        lensName = ExifFormatter.extractLensFromXmp(xmpData)
+                    }
 
                     if (exifWidth <= 0 || exifHeight <= 0) {
                         val w = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
@@ -426,6 +438,7 @@ class LocalExifResolver(
             videoHdrLabel = videoHdrLabel,
             audioSpecFormatted = audioSpecFormatted,
             provenance = provenance,
+            lensName = lensName,
         )
     }
 

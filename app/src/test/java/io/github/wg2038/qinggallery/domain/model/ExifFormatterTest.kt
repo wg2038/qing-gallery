@@ -64,6 +64,32 @@ class ExifFormatterTest {
     }
 
     @Test
+    fun `formats lens names from exif tags, specification fallback, and xmp`() {
+        assertEquals(
+            "Canon RF24-70mm F2.8 L IS USM",
+            ExifFormatter.formatLensName("Canon", "RF24-70mm F2.8 L IS USM", null),
+        )
+        assertEquals(
+            "Canon RF24-70mm F2.8 L IS USM",
+            ExifFormatter.formatLensName("Canon", "Canon RF24-70mm F2.8 L IS USM", null),
+        )
+        assertEquals(
+            "24-70mm f/2.8",
+            ExifFormatter.formatLensName(null, null, "24/1,70/1,28/10,28/10"),
+        )
+        assertEquals(
+            "70-200mm f/2.8-4",
+            ExifFormatter.formatLensSpecification("70,200,2.8,4"),
+        )
+        assertEquals(
+            "SIGMA 35mm F1.4 DG DN Art",
+            ExifFormatter.extractLensFromXmp(
+                """<rdf:Description aux:Lens="SIGMA 35mm F1.4 DG DN Art"/>""",
+            ),
+        )
+    }
+
+    @Test
     fun `maps mime types and extensions to compact uppercase format badges`() {
         assertEquals("HEIC", ExifFormatter.formatMediaBadge("image/heic"))
         assertEquals("HEIC", ExifFormatter.formatMediaBadge("image/heif", "IMG_001.HEIC"))

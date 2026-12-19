@@ -674,6 +674,18 @@ private fun ExifInfoSheetContent(
                         }
                     }
 
+                    metadata.lensName?.takeIf { it.isNotBlank() }?.let { lensName ->
+                        item { shape ->
+                            CompactMetadataRowCard(
+                                shape = shape,
+                                icon = QingIcons.CaptureFrame,
+                                title = stringResource(R.string.exif_lens_section),
+                                subtitle = lensName,
+                                subtitleMaxLines = 2,
+                            )
+                        }
+                    }
+
                     item { shape ->
                         CompactMetadataRowCard(
                             shape = shape,
