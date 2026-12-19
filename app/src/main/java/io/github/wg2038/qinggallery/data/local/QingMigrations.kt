@@ -157,6 +157,21 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v11 tracks whether EXIF/XMP date resolution has been attempted for rows whose MediaStore
+     * `DATE_TAKEN` was missing, so one post-upgrade sync can backfill historical capture dates.
+     */
+    val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `media_items` ADD COLUMN `dateTakenProbed` INTEGER NOT NULL DEFAULT 1",
+            )
+            db.execSQL(
+                "UPDATE `media_items` SET `dateTakenProbed` = 0 WHERE `dateTakenMillis` <= 0",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -167,5 +182,6 @@ object QingMigrations {
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
+        MIGRATION_10_11,
     )
 }

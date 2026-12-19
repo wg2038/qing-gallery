@@ -262,7 +262,7 @@ interface MediaDao {
         SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
                partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
-               relativePath
+               relativePath, dateTakenProbed
         FROM media_items
         """,
     )
@@ -273,7 +273,7 @@ interface MediaDao {
         SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
                partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
-               relativePath
+               relativePath, dateTakenProbed
         FROM media_items
         WHERE id IN (:ids)
         """,
@@ -450,6 +450,7 @@ interface MediaDao {
                         } else {
                             prev?.geocodeStatus ?: item.geocodeStatus
                         },
+                        dateTakenProbed = item.dateTakenProbed || prev?.dateTakenProbed == true,
                     ),
                 ).copy(partialHidden = false)
             }

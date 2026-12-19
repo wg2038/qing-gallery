@@ -58,6 +58,8 @@ data class MediaItem(
     val locationLocale: String? = null,
     val trashedAtMillis: Long? = null,
     val geocodeStatus: Int = GEOCODE_UNCHECKED,
+    /** Whether EXIF/XMP date fallback has already been attempted for a missing MediaStore date. */
+    val dateTakenProbed: Boolean = true,
 ) {
     /** Effective timestamp in milliseconds prioritizing DATE_TAKEN over DATE_ADDED. */
     val effectiveDateMillis: Long

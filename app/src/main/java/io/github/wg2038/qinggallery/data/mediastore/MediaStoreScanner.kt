@@ -3,8 +3,10 @@ package io.github.wg2038.qinggallery.data.mediastore
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import io.github.wg2038.qinggallery.data.exif.CapturedDateResolver
 import io.github.wg2038.qinggallery.data.local.entity.MediaSyncStamp
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -39,6 +41,7 @@ class MediaStoreScanner(
                         isFavorite = cursor.safeInt(colIdx.isFavorite) == 1,
                         isTrashed = cursor.safeInt(colIdx.isTrashed) == 1,
                         generationModified = cursor.safeLong(colIdx.generationModified),
+                        dateTakenProbed = true,
                     ),
                 )
             }
@@ -163,6 +166,18 @@ class MediaStoreScanner(
         val displayHeight = if (swapDimensions) rawWidth else rawHeight
 
         val isTrashed = safeInt(idx.isTrashed) == 1
+        val mediaStoreDateTaken = safeLong(idx.dateTaken)
+        val dateTakenMillis = if (mediaStoreDateTaken > 0L) {
+            mediaStoreDateTaken
+        } else {
+            runCatching {
+                CapturedDateResolver.resolve(
+                    contentResolver = contentResolver,
+                    contentUri = Uri.parse(contentUri),
+                    mediaType = mediaType,
+                )
+            }.getOrNull() ?: 0L
+        }
         val dateExpiresSeconds = safeLong(idx.dateExpires)
         val trashedAtMillis = if (isTrashed && dateExpiresSeconds > 0L) {
             (dateExpiresSeconds * 1000L - MEDIASTORE_TRASH_RETENTION_MILLIS)
@@ -177,7 +192,8 @@ class MediaStoreScanner(
             displayName = displayName,
             mimeType = mimeType,
             mediaType = mediaType,
-            dateTakenMillis = safeLong(idx.dateTaken),
+            dateTakenMillis = dateTakenMillis,
+            dateTakenProbed = true,
             dateAddedSeconds = safeLong(idx.dateAdded),
             dateModifiedSeconds = safeLong(idx.dateModified),
             generationModified = safeLong(idx.generationModified),

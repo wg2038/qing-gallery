@@ -56,6 +56,8 @@ data class MediaEntity(
     val partialHidden: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val generationModified: Long = 0L,
+    @ColumnInfo(defaultValue = "1")
+    val dateTakenProbed: Boolean = true,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -82,6 +84,7 @@ data class MediaEntity(
         locationLocale = locationLocale,
         trashedAtMillis = trashedAtMillis,
         geocodeStatus = geocodeStatus,
+        dateTakenProbed = dateTakenProbed,
     )
 
     companion object {
@@ -111,6 +114,7 @@ data class MediaEntity(
             locationLocale = item.locationLocale,
             trashedAtMillis = item.trashedAtMillis,
             geocodeStatus = item.geocodeStatus,
+            dateTakenProbed = item.dateTakenProbed,
         )
     }
 }
@@ -125,6 +129,7 @@ data class MediaSyncStamp(
     val isTrashed: Boolean,
     val partialHidden: Boolean = false,
     val generationModified: Long = 0L,
+    val dateTakenProbed: Boolean = true,
 )
 
 /**
@@ -150,6 +155,7 @@ data class MediaPreservedLocalFields(
     val displayName: String = "",
     val bucketId: Long = 0L,
     val relativePath: String = "",
+    val dateTakenProbed: Boolean = true,
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
         id = id,
@@ -158,6 +164,7 @@ data class MediaPreservedLocalFields(
         isTrashed = isTrashed,
         partialHidden = partialHidden,
         generationModified = generationModified,
+        dateTakenProbed = dateTakenProbed,
     )
 }
 

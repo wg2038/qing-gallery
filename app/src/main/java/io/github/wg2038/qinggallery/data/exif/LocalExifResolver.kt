@@ -41,6 +41,7 @@ class LocalExifResolver(
     suspend fun resolve(item: MediaItem): ExifMetadata = withContext(dispatchers.io) {
         var make: String? = null
         var model: String? = null
+        var capturedDateMillis: Long? = null
         var aperture: Double? = null
         var exposure: Double? = null
         var iso: String? = null
@@ -103,6 +104,7 @@ class LocalExifResolver(
                 }
                 inputStream?.use { stream ->
                     val exif = ExifInterface(stream)
+                    capturedDateMillis = CapturedDateResolver.resolveFromExif(exif)
                     make = exif.getAttribute(ExifInterface.TAG_MAKE)
                     model = exif.getAttribute(ExifInterface.TAG_MODEL)
                     aperture = exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, -1.0)
@@ -214,6 +216,9 @@ class LocalExifResolver(
                     retriever.setDataSource(context, sourceUri)
                 }.isSuccess)
                 if (retrieverReady) {
+                    if (capturedDateMillis == null) {
+                        capturedDateMillis = CapturedDateResolver.resolveFromVideoMetadata(retriever)
+                    }
                     if (videoDurationMs <= 0L) {
                         videoDurationMs = retriever.extractMetadata(
                             MediaMetadataRetriever.METADATA_KEY_DURATION,
@@ -378,7 +383,9 @@ class LocalExifResolver(
             mediaId = item.id,
             displayName = item.displayName,
             mimeType = item.mimeType,
-            dateTimeFormatted = ExifFormatter.formatDateTime(item.effectiveDateMillis),
+            dateTimeFormatted = ExifFormatter.formatDateTime(
+                capturedDateMillis ?: item.effectiveDateMillis,
+            ),
             resolutionText = resolutionText,
             aspectRatioText = ExifFormatter.formatAspectRatio(exifWidth, exifHeight),
             megapixelsText = ExifFormatter.formatMegapixels(exifWidth, exifHeight),

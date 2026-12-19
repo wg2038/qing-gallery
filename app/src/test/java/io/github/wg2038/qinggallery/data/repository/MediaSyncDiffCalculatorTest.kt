@@ -84,6 +84,22 @@ class MediaSyncDiffCalculatorTest {
     }
 
     @Test
+    fun `rows missing a probed capture date are upserted for exif fallback`() {
+        val scanned = listOf(
+            stamp(id = 1L, modified = 100L, dateTakenProbed = true),
+            stamp(id = 2L, modified = 100L, dateTakenProbed = true),
+        )
+        val existing = listOf(
+            stamp(id = 1L, modified = 100L, dateTakenProbed = true),
+            stamp(id = 2L, modified = 100L, dateTakenProbed = false),
+        )
+
+        val delta = MediaSyncDiffCalculator.calculate(scanned, existing)
+
+        assertEquals(listOf(2L), delta.upsertIds)
+    }
+
+    @Test
     fun `force full replace upserts every scanned id`() {
         val scanned = listOf(stamp(id = 1L, modified = 1L), stamp(id = 2L, modified = 2L))
         val existing = listOf(stamp(id = 1L, modified = 1L), stamp(id = 2L, modified = 2L))
@@ -394,6 +410,7 @@ class MediaSyncDiffCalculatorTest {
         trashed: Boolean = false,
         partialHidden: Boolean = false,
         generationModified: Long = 0L,
+        dateTakenProbed: Boolean = true,
     ): MediaSyncStamp = MediaSyncStamp(
         id = id,
         dateModifiedSeconds = modified,
@@ -401,5 +418,6 @@ class MediaSyncDiffCalculatorTest {
         isTrashed = trashed,
         partialHidden = partialHidden,
         generationModified = generationModified,
+        dateTakenProbed = dateTakenProbed,
     )
 }
