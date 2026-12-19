@@ -244,6 +244,34 @@ class BulkWriteQueueAndTrashUndoTest {
     }
 
     @Test
+    fun `album detail drag selection merges dragged range with baseline selection`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val items = (1L..3L).map(::item)
+        val vm = AlbumDetailViewModel(
+            target = CollectionTarget.BUCKET,
+            bucketId = 10L,
+            initialTitle = "Camera",
+            appContext = context,
+            mediaRepository = FakeMediaRepo(items),
+            preferencesRepository = FakePrefsRepo(),
+            dispatchers = testDispatchers(),
+        )
+        runCurrent()
+        assertEquals(3, vm.uiState.value.items.size)
+
+        vm.onIntent(AlbumDetailIntent.ToggleSelection(1L))
+        vm.onIntent(
+            AlbumDetailIntent.ApplyDragSelection(
+                rangeIds = listOf(1L, 2L),
+                baselineSelectedIds = setOf(3L),
+            ),
+        )
+        runCurrent()
+        assertEquals(setOf(1L, 2L, 3L), vm.uiState.value.selectedIds)
+        assertTrue(vm.uiState.value.isSelectionMode)
+    }
+
+    @Test
     fun `album detail non-MANAGE_MEDIA trash emits undo snackbar and guards reentrancy across cancel, null sender, and direct write`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val items = (1L..3L).map(::item)

@@ -328,6 +328,10 @@ class AlbumDetailViewModel internal constructor(
 
             is AlbumDetailIntent.ToggleSelection -> toggleId(intent.mediaId)
 
+            is AlbumDetailIntent.ApplyDragSelection -> {
+                setState { copy(selectedIds = intent.baselineSelectedIds + intent.rangeIds) }
+            }
+
             AlbumDetailIntent.EnterSelectionModeClicked -> {
                 if (currentState.items.isNotEmpty()) {
                     setState { copy(isSelectionActive = true) }

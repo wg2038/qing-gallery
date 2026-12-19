@@ -90,6 +90,10 @@ sealed interface AlbumDetailIntent : UiIntent {
     data class DensityModeChanged(val mode: GridDensityMode) : AlbumDetailIntent
     data class ItemTapped(val media: MediaItem) : AlbumDetailIntent
     data class ToggleSelection(val mediaId: Long) : AlbumDetailIntent
+    data class ApplyDragSelection(
+        val rangeIds: List<Long>,
+        val baselineSelectedIds: Set<Long>,
+    ) : AlbumDetailIntent
     data object EnterSelectionModeClicked : AlbumDetailIntent
     data object SelectAllClicked : AlbumDetailIntent
     data object ClearSelectionClicked : AlbumDetailIntent

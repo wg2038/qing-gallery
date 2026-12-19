@@ -91,6 +91,7 @@ import io.github.wg2038.qinggallery.ui.photos.components.MediaGridTile
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionFloatingActionBar
 import io.github.wg2038.qinggallery.ui.photos.components.SelectionTopBar
 import io.github.wg2038.qinggallery.ui.photos.components.TimelineFastScroller
+import io.github.wg2038.qinggallery.ui.photos.components.dragToSelectMediaGrid
 import io.github.wg2038.qinggallery.ui.photos.components.timelinePinchZoom
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -458,6 +459,20 @@ fun AlbumDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .dragToSelectMediaGrid(
+                                        gridState = gridState,
+                                        items = state.items,
+                                        currentSelectedIds = state.selectedIds,
+                                        coroutineScope = coroutineScope,
+                                        onApplyRangeSelection = { rangeIds, baseline ->
+                                            viewModel.onIntent(
+                                                AlbumDetailIntent.ApplyDragSelection(
+                                                    rangeIds = rangeIds,
+                                                    baselineSelectedIds = baseline,
+                                                ),
+                                            )
+                                        },
+                                    )
                                     .gridPinchVisualLayer(pinchScaleState),
                             ) {
                             items(

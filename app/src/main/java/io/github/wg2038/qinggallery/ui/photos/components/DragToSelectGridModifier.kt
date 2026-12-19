@@ -21,6 +21,7 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
+import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.usecase.TimelineEntry
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import kotlinx.coroutines.CoroutineScope
@@ -180,9 +181,55 @@ fun Modifier.dragToSelectTimeline(
     currentSelectedIds: Set<Long>,
     coroutineScope: CoroutineScope,
     onApplyRangeSelection: (rangeIds: List<Long>, baselineSelectedIds: Set<Long>) -> Unit,
+): Modifier = dragToSelectGrid(
+    gridState = gridState,
+    entryCount = entries.size,
+    gridIndexOffset = gridIndexOffset,
+    mediaIdAt = { index -> (entries.getOrNull(index) as? TimelineEntry.MediaTile)?.media?.id },
+    indexOfMediaId = { mediaId -> findMediaEntryIndexById(entries, mediaId) },
+    currentSelectedIds = currentSelectedIds,
+    coroutineScope = coroutineScope,
+    onApplyRangeSelection = onApplyRangeSelection,
+)
+
+/**
+ * Google Photos-style long-press + drag-to-select for flat media grids (folders, albums, Trash)
+ * where every grid item is a [MediaItem] and there are no header/banner rows.
+ */
+fun Modifier.dragToSelectMediaGrid(
+    gridState: LazyGridState,
+    items: List<MediaItem>,
+    currentSelectedIds: Set<Long>,
+    coroutineScope: CoroutineScope,
+    onApplyRangeSelection: (rangeIds: List<Long>, baselineSelectedIds: Set<Long>) -> Unit,
+): Modifier = dragToSelectGrid(
+    gridState = gridState,
+    entryCount = items.size,
+    gridIndexOffset = 0,
+    mediaIdAt = { index -> items.getOrNull(index)?.id },
+    indexOfMediaId = { mediaId ->
+        val index = items.indexOfFirst { it.id == mediaId }
+        index.takeIf { it >= 0 }
+    },
+    currentSelectedIds = currentSelectedIds,
+    coroutineScope = coroutineScope,
+    onApplyRangeSelection = onApplyRangeSelection,
+)
+
+private fun Modifier.dragToSelectGrid(
+    gridState: LazyGridState,
+    entryCount: Int,
+    gridIndexOffset: Int,
+    mediaIdAt: (Int) -> Long?,
+    indexOfMediaId: (Long) -> Int?,
+    currentSelectedIds: Set<Long>,
+    coroutineScope: CoroutineScope,
+    onApplyRangeSelection: (rangeIds: List<Long>, baselineSelectedIds: Set<Long>) -> Unit,
 ): Modifier = composed {
     val haptics = LocalHapticFeedback.current
-    val latestEntries by rememberUpdatedState(entries)
+    val latestEntryCount by rememberUpdatedState(entryCount)
+    val latestMediaIdAt by rememberUpdatedState(mediaIdAt)
+    val latestIndexOfMediaId by rememberUpdatedState(indexOfMediaId)
     val latestOffset by rememberUpdatedState(gridIndexOffset)
     val latestSelected by rememberUpdatedState(currentSelectedIds)
     val latestApply by rememberUpdatedState(onApplyRangeSelection)
@@ -197,18 +244,18 @@ fun Modifier.dragToSelectTimeline(
 
         fun updateSelectionAt(position: Offset) {
             val anchorId = anchorMediaId ?: return
-            val entriesSnapshot = latestEntries
-            val anchor = findMediaEntryIndexById(entriesSnapshot, anchorId) ?: return
+            val anchor = latestIndexOfMediaId(anchorId) ?: return
             val hitEntryIdx = hitTestMediaEntryIndex(
                 gridState = gridState,
-                entries = entriesSnapshot,
+                entryCount = latestEntryCount,
+                mediaIdAt = latestMediaIdAt,
                 gridIndexOffset = latestOffset,
                 position = position,
                 allowNearestFallback = true,
             ) ?: return
             val start = min(anchor, hitEntryIdx)
             val end = max(anchor, hitEntryIdx)
-            val rangeIds = collectMediaIdsInRange(entriesSnapshot, start, end)
+            val rangeIds = collectMediaIdsInRange(latestEntryCount, latestMediaIdAt, start, end)
             latestApply(rangeIds, baselineSelection)
         }
 
@@ -245,16 +292,16 @@ fun Modifier.dragToSelectTimeline(
 
                 if (cancelledBeforeLongPress) return@awaitEachGesture
 
-                val entriesAtLongPress = latestEntries
                 val hitIdx = hitTestMediaEntryIndex(
                     gridState = gridState,
-                    entries = entriesAtLongPress,
+                    entryCount = latestEntryCount,
+                    mediaIdAt = latestMediaIdAt,
                     gridIndexOffset = latestOffset,
                     position = currentPos,
                     allowNearestFallback = false,
                 ) ?: return@awaitEachGesture
 
-                val initialId = (entriesAtLongPress[hitIdx] as TimelineEntry.MediaTile).media.id
+                val initialId = latestMediaIdAt(hitIdx) ?: return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 anchorMediaId = initialId
                 baselineSelection = latestSelected
@@ -356,7 +403,8 @@ internal fun findMediaEntryIndexById(
 
 private fun hitTestMediaEntryIndex(
     gridState: LazyGridState,
-    entries: List<TimelineEntry>,
+    entryCount: Int,
+    mediaIdAt: (Int) -> Long?,
     gridIndexOffset: Int,
     position: Offset,
     allowNearestFallback: Boolean,
@@ -366,7 +414,7 @@ private fun hitTestMediaEntryIndex(
 
     fun isMediaItem(info: LazyGridItemInfo): Boolean {
         val entryIdx = info.index - gridIndexOffset
-        return entryIdx in entries.indices && entries[entryIdx] is TimelineEntry.MediaTile
+        return entryIdx in 0 until entryCount && mediaIdAt(entryIdx) != null
     }
 
     val directHit = visible.firstOrNull { info ->
@@ -391,18 +439,19 @@ private fun hitTestMediaEntryIndex(
 }
 
 private fun collectMediaIdsInRange(
-    entries: List<TimelineEntry>,
+    entryCount: Int,
+    mediaIdAt: (Int) -> Long?,
     startIndex: Int,
     endIndex: Int,
 ): List<Long> {
-    if (entries.isEmpty()) return emptyList()
-    val safeStart = startIndex.coerceIn(0, entries.lastIndex)
-    val safeEnd = endIndex.coerceIn(safeStart, entries.lastIndex)
+    if (entryCount <= 0) return emptyList()
+    val safeStart = startIndex.coerceIn(0, entryCount - 1)
+    val safeEnd = endIndex.coerceIn(safeStart, entryCount - 1)
     val ids = ArrayList<Long>(safeEnd - safeStart + 1)
     for (i in safeStart..safeEnd) {
-        val entry = entries[i]
-        if (entry is TimelineEntry.MediaTile) {
-            ids.add(entry.media.id)
+        val mediaId = mediaIdAt(i)
+        if (mediaId != null) {
+            ids.add(mediaId)
         }
     }
     return ids
