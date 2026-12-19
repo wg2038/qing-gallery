@@ -1755,6 +1755,31 @@ class LocalProvenanceResolverTest {
         )
         assertFalse(C2paVerifier.verifyCertificateChain(listOf(serverAuthLeaf), listOf(caCert), now))
 
+        // Leaf with TSA EKU (timeStamping) or absent EKU must fail chain verification (H-03).
+        val tsaLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "TSA Leaf",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.8", // id-kp-timeStamping
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(tsaLeaf), listOf(caCert), now))
+
+        val noEkuLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "No EKU Leaf",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = null,
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(noEkuLeaf), listOf(caCert), now))
+
         // Build a complete signed JUMBF manifest with c2pa.hash.data binding a sample asset.
         val assetBytes = "verified-c2pa-asset-payload".toByteArray(Charsets.UTF_8)
         val assetDigest = java.security.MessageDigest.getInstance("SHA-256").digest(assetBytes)

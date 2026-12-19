@@ -15,8 +15,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -69,6 +82,9 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
 import io.github.wg2038.qinggallery.data.media.LocalScrollThrottleController
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
+import io.github.wg2038.qinggallery.ui.components.QingM3eSnackbarHost
+import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
+import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailScreen
 import io.github.wg2038.qinggallery.ui.collections.AlbumDetailViewModel
@@ -84,6 +100,8 @@ import io.github.wg2038.qinggallery.ui.viewer.MediaViewerViewModel
 import io.github.wg2038.qinggallery.ui.viewer.ViewerSharedBoundsRegistry
 import io.github.wg2038.qinggallery.ui.viewer.sharePointerInputWithSiblings
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private data class ViewerOverlaySession(
@@ -525,6 +543,77 @@ fun QingNavGraph(
             // shell's own graphics layers mid drag-out, so the bar can never paint over the photo.
             // No elevation here — a shadowElevation on a fullscreen layer casts a visible shadow
             // band around the screen edges.
+            val hoistedTrashUndoSnackbarHost = remember { SnackbarHostState() }
+            val hoistedUndoScope = rememberCoroutineScope()
+            var pendingHoistedUndoIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+            val hoistedUndoLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult(),
+            ) { result ->
+                val ids = pendingHoistedUndoIds
+                pendingHoistedUndoIds = emptyList()
+                if (result.resultCode == Activity.RESULT_OK && ids.isNotEmpty()) {
+                    hoistedUndoScope.launch {
+                        appContainer.mediaRepository.applyTrashedState(ids, isTrashed = false)
+                        appContainer.mediaRepository.syncWithMediaStore(forceFullScan = false)
+                    }
+                }
+            }
+            val showClosingTrashUndo: (List<MediaItem>) -> Unit = { trashedItems ->
+                if (trashedItems.isNotEmpty()) {
+                    hoistedUndoScope.launch {
+                        hoistedTrashUndoSnackbarHost.currentSnackbarData?.dismiss()
+                        val result = hoistedTrashUndoSnackbarHost.showSnackbar(
+                            message = resources.getString(R.string.msg_moved_to_trash),
+                            actionLabel = resources.getString(R.string.action_undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            val appCtx = context.applicationContext
+                            val uris = trashedItems.map { it.contentUri.toUri() }
+                            val failedUris = if (SystemMediaRequests.canManageMedia(appCtx)) {
+                                withContext(appContainer.dispatchers.io) {
+                                    SystemMediaRequests.tryDirectTrashFailedUris(
+                                        context = appCtx,
+                                        uris = uris,
+                                        isTrashed = false,
+                                    )
+                                }
+                            } else {
+                                uris
+                            }
+                            val failedSet = failedUris.toSet()
+                            val succeededIds = trashedItems
+                                .filter { it.contentUri.toUri() !in failedSet }
+                                .map { it.id }
+                            if (succeededIds.isNotEmpty()) {
+                                appContainer.mediaRepository.applyTrashedState(succeededIds, isTrashed = false)
+                                appContainer.mediaRepository.syncWithMediaStore(forceFullScan = false)
+                            }
+                            if (failedUris.isNotEmpty()) {
+                                val failedIds = trashedItems
+                                    .filter { it.contentUri.toUri() in failedSet }
+                                    .map { it.id }
+                                val intentSender = SystemMediaRequests.createTrashIntentSender(
+                                    context = appCtx,
+                                    uris = failedUris,
+                                    isTrashed = false,
+                                )
+                                if (intentSender != null && failedIds.isNotEmpty()) {
+                                    pendingHoistedUndoIds = failedIds
+                                    runCatching {
+                                        hoistedUndoLauncher.launch(
+                                            IntentSenderRequest.Builder(intentSender).build(),
+                                        )
+                                    }.onFailure {
+                                        pendingHoistedUndoIds = emptyList()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             ViewerSessionHost(
                 sessionState = viewerSessionState,
                 editorNavController = editorNavController,
@@ -532,9 +621,20 @@ fun QingNavGraph(
                 boundsRegistry = boundsRegistry,
                 revealState = viewerRevealState,
                 memoryScopeRegistry = appContainer.memoryScopeRegistry,
+                onShowClosingTrashUndo = showClosingTrashUndo,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f),
+            )
+
+            QingM3eSnackbarHost(
+                hostState = hoistedTrashUndoSnackbarHost,
+                bottomClearance = 88.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2.5f)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp),
             )
 
             // Editor-only layer above the viewer. Its transparent start route lets the viewer show
@@ -609,6 +709,7 @@ private fun ViewerSessionHost(
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
     memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
+    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val session = sessionState.value ?: return
@@ -651,6 +752,7 @@ private fun ViewerSessionHost(
             boundsRegistry = boundsRegistry,
             revealState = revealState,
             memoryScopeRegistry = memoryScopeRegistry,
+            onShowClosingTrashUndo = onShowClosingTrashUndo,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (closingInterrupted) 0f else 1f },
@@ -719,6 +821,7 @@ private fun ViewerSessionOverlay(
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
     memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
+    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
     modifier: Modifier = Modifier,
     onClosingChanged: (Boolean) -> Unit = {},
     onClose: (Long) -> Unit,
@@ -793,6 +896,7 @@ private fun ViewerSessionOverlay(
                             editorNavController.navigateSingleTop(QingToolboxRoute.imageEditor(targetId))
                         }
                     },
+                    onShowClosingTrashUndo = onShowClosingTrashUndo,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

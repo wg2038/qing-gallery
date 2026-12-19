@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBa
 import io.github.wg2038.qinggallery.core.designsystem.component.isRouteTransitionEntering
 import io.github.wg2038.qinggallery.core.designsystem.component.isRouteTransitionSettled
 import io.github.wg2038.qinggallery.core.designsystem.component.shouldInterceptEarlyPredictiveBack
+import io.github.wg2038.qinggallery.core.designsystem.component.shouldSwallowBackgroundTaps
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.ui.navigation.QingRoute
@@ -437,5 +438,13 @@ class QingPredictiveBackTest {
         assertFalse(suppressed)
         assertNotNull(revealState.activeScaleProvider)
         assertNotNull(revealState.activeAlphaProvider)
+    }
+
+    @Test
+    fun `background tap scrim is disabled while dismissing or exiting`() {
+        assertTrue(shouldSwallowBackgroundTaps(isDismissingEarlyBack = false, targetState = EnterExitState.Visible))
+        assertTrue(shouldSwallowBackgroundTaps(isDismissingEarlyBack = false, targetState = EnterExitState.PreEnter))
+        assertFalse(shouldSwallowBackgroundTaps(isDismissingEarlyBack = true, targetState = EnterExitState.Visible))
+        assertFalse(shouldSwallowBackgroundTaps(isDismissingEarlyBack = false, targetState = EnterExitState.PostExit))
     }
 }

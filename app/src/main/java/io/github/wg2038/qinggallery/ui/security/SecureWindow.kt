@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.ui.security
 
 import android.view.Window
 import android.view.WindowManager
+import java.util.WeakHashMap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -37,6 +38,38 @@ internal fun configureFullscreenDialogWindow(window: Window) {
 }
 
 /**
+ * Reference-counts active `FLAG_SECURE` holders per [Window] so disposing one secure overlay
+ * (e.g. `AppLockOverlay`) can never prematurely strip protection still required by another holder
+ * (e.g. `MainActivity` while lock state is active).
+ */
+internal object SecureWindowFlagController {
+    private val holderCounts = WeakHashMap<Window, Int>()
+
+    @Synchronized
+    fun acquire(window: Window) {
+        val next = (holderCounts[window] ?: 0) + 1
+        holderCounts[window] = next
+        if (next == 1) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    @Synchronized
+    fun release(window: Window) {
+        val current = holderCounts[window] ?: return
+        if (current <= 1) {
+            holderCounts.remove(window)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            holderCounts[window] = current - 1
+        }
+    }
+
+    @Synchronized
+    internal fun activeCount(window: Window): Int = holderCounts[window] ?: 0
+}
+
+/**
  * Keeps the hosting window out of screenshots, screen recordings and the system Recents
  * snapshot while [enabled]. Applied to the privacy shield and the Locked Folder so locked
  * media can never leak through an OS-level surface capture.
@@ -48,9 +81,13 @@ fun SecureWindowEffect(enabled: Boolean = true) {
         if (!enabled) return@DisposableEffect onDispose {}
 
         val window = view.context.findHostActivity()?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (window != null) {
+            SecureWindowFlagController.acquire(window)
+        }
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (window != null) {
+                SecureWindowFlagController.release(window)
+            }
         }
     }
 }

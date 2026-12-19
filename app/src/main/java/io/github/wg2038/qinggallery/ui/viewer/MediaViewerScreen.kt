@@ -161,6 +161,11 @@ internal fun shouldResumeVideoAfterSystemWrite(
  * shared-bounds enter, real-time drag-to-dismiss reveal over the live underlying grid,
  * predictive back tracking, and spring Hero Return to the active page's visible slot.
  */
+internal fun shouldHoistTrashUndoSnackbar(
+    currentItemCount: Int,
+    trashedItemCount: Int,
+): Boolean = currentItemCount <= trashedItemCount
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaViewerScreen(
@@ -174,6 +179,7 @@ fun MediaViewerScreen(
     // instead of driving the viewer's own hero-dismiss underneath it.
     isCoveredByEditor: Boolean = false,
     onClosingChanged: (Boolean) -> Unit = {},
+    onShowClosingTrashUndo: ((List<MediaItem>) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -864,15 +870,30 @@ fun MediaViewerScreen(
                     clipboard?.setPrimaryClip(ClipData.newPlainText(effect.label, effect.text))
                 }
                 is MediaViewerEffect.ShowTrashUndoSnackbar -> {
-                    coroutineScope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        val result = snackbarHostState.showSnackbar(
-                            message = resources.getString(R.string.msg_moved_to_trash),
-                            actionLabel = resources.getString(R.string.action_undo),
-                            duration = SnackbarDuration.Short,
+                    val hoistedUndo = onShowClosingTrashUndo
+                    val currentItems = viewModel.uiState.value.items
+                    val trashedIds = effect.items.mapTo(HashSet()) { it.id }
+                    val trashedStillPresent = currentItems.count { it.id in trashedIds }
+                    // Reconstruct the pre-trash count so a state update racing the effect
+                    // collection cannot make a multi-item viewer look like its last item left.
+                    val originalItemCount = currentItems.size + (effect.items.size - trashedStillPresent)
+                    if (hoistedUndo != null && shouldHoistTrashUndoSnackbar(
+                            currentItemCount = originalItemCount,
+                            trashedItemCount = effect.items.size,
                         )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            viewModel.onIntent(MediaViewerIntent.UndoTrashClicked(effect.items))
+                    ) {
+                        hoistedUndo(effect.items)
+                    } else {
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.msg_moved_to_trash),
+                                actionLabel = resources.getString(R.string.action_undo),
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.onIntent(MediaViewerIntent.UndoTrashClicked(effect.items))
+                            }
                         }
                     }
                 }

@@ -343,6 +343,11 @@ internal fun isRouteTransitionSettled(
     targetState: EnterExitState,
 ): Boolean = currentState == EnterExitState.Visible && targetState == EnterExitState.Visible
 
+internal fun shouldSwallowBackgroundTaps(
+    isDismissingEarlyBack: Boolean,
+    targetState: EnterExitState,
+): Boolean = !isDismissingEarlyBack && targetState != EnterExitState.PostExit
+
 /**
  * Optional hook provided by an overlay `NavHost` so an early predictive-back commit can suppress
  * the redundant `SyncOverlayReveal` fade-from-black on the already-visible layer underneath.
@@ -533,19 +538,21 @@ private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
             }
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // Opaque page: swallow taps that land on areas this page does not handle itself so they can
-        // never reach a screen mounted underneath. A bare clickable consumes the gesture without
-        // installing a full tap recognizer, and the empty semantics keep it out of the a11y tree.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clearAndSetSemantics {}
-                .clickable(
-                    interactionSource = scrimInteractionSource,
-                    indication = null,
-                    onClick = {},
-                ),
-        )
+        // Opaque page: swallow taps that land on areas this page does not handle itself while
+        // the route is active. Stop swallowing as soon as early-back dismiss or PostExit starts so
+        // taps on the already-visible screen underneath are never eaten during exit transitions.
+        if (shouldSwallowBackgroundTaps(isDismissingEarlyBack, transition.targetState)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clearAndSetSemantics {}
+                    .clickable(
+                        interactionSource = scrimInteractionSource,
+                        indication = null,
+                        onClick = {},
+                    ),
+            )
+        }
         content(requestBack)
     }
 }

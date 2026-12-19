@@ -9,7 +9,10 @@ import java.security.spec.MGF1ParameterSpec
 import java.security.spec.PSSParameterSpec
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import javax.security.auth.x500.X500Principal
 
 /**
@@ -26,6 +29,7 @@ internal object C2paVerifier {
         val signerName: String? = null,
         val signerBrandName: String? = null,
         val trust: ProvenanceTrust = ProvenanceTrust.UNVERIFIED,
+        val verifiedAtSigningTime: Boolean = false,
     )
 
     data class Manifest(
@@ -124,7 +128,13 @@ internal object C2paVerifier {
         }
 
         val signerName = certificateDisplayName(leaf)
-        val chainTrusted = verifyCertificateChain(chain, anchors, nowMillis)
+        val unprotectedHeader = items[1].untagged() as? CborValue.MapValue
+        val signingTimeMillis = extractBoundTimestampMillis(
+            unprotectedHeader = unprotectedHeader,
+            coseSignature = signature,
+        )
+        val validationTimeMillis = signingTimeMillis ?: nowMillis
+        val chainTrusted = verifyCertificateChain(chain, anchors, validationTimeMillis)
         val trust = when {
             hardBinding == HardBinding.VERIFIED &&
                 assertionEval.check == AssertionHashCheck.VERIFIED &&
@@ -135,6 +145,7 @@ internal object C2paVerifier {
             signerName = signerName,
             signerBrandName = signerName?.let { AiGeneratorCatalog.findSigner(it)?.displayName },
             trust = trust,
+            verifiedAtSigningTime = signingTimeMillis != null && chainTrusted,
         )
     }
 
@@ -642,8 +653,175 @@ internal object C2paVerifier {
             certificate.extendedKeyUsage
         } catch (_: Exception) {
             return false
-        } ?: return true
+        } ?: return false
         return eku.any { it in ALLOWED_SIGNING_EKU_OIDS }
+    }
+
+    /**
+     * Extracts a bound RFC 3161 signing timestamp (`sigTst`) from the COSE unprotected header.
+     *
+     * Verifies that the embedded `TSTInfo` `messageImprint` matches the cryptographic digest of
+     * [coseSignature] before accepting its `genTime` as the certificate validation timestamp.
+     * Returns `null` when no valid, signature-bound timestamp token is present so verification
+     * falls back to the caller-supplied `nowMillis`.
+     */
+    internal fun extractBoundTimestampMillis(
+        unprotectedHeader: CborValue.MapValue?,
+        coseSignature: ByteArray,
+    ): Long? {
+        if (unprotectedHeader == null || coseSignature.isEmpty()) return null
+        val sigTst = (unprotectedHeader.value("sigTst") as? CborValue.MapValue) ?: return null
+        val tstTokens = (sigTst.value("tstTokens") as? CborValue.ArrayValue) ?: return null
+        for (tokenItem in tstTokens.items) {
+            val tokenMap = tokenItem as? CborValue.MapValue ?: continue
+            val derToken = tokenMap.value("val")?.asBytes() ?: continue
+            val parsedTime = parseBoundTstInfoTimeMillis(derToken, coseSignature)
+            if (parsedTime != null) return parsedTime
+        }
+        return null
+    }
+
+    internal fun parseBoundTstInfoTimeMillis(
+        cmsDer: ByteArray,
+        coseSignature: ByteArray,
+    ): Long? {
+        // Locate embedded RFC 3161 TSTInfo (OID 1.2.840.113549.1.9.16.1.4) octet string inside CMS SignedData.
+        val tstInfoBytes = findDerOctetStringAfterOid(cmsDer, OID_ID_CT_TSTINFO_DER) ?: return null
+        // TSTInfo ::= SEQUENCE { version INTEGER, policy OID, messageImprint MessageImprint,
+        //                        serialNumber INTEGER, genTime GeneralizedTime, ... }
+        val outer = readDerElement(tstInfoBytes, 0) ?: return null
+        if (outer.tag != 0x30) return null
+        var offset = outer.valueStart
+        val end = outer.nextOffset
+
+        val version = readDerElement(tstInfoBytes, offset) ?: return null
+        if (version.tag != 0x02) return null
+        offset = version.nextOffset
+
+        val policy = readDerElement(tstInfoBytes, offset) ?: return null
+        if (policy.tag != 0x06) return null
+        offset = policy.nextOffset
+
+        val messageImprint = readDerElement(tstInfoBytes, offset) ?: return null
+        if (messageImprint.tag != 0x30) return null
+        if (!verifyMessageImprint(tstInfoBytes, messageImprint, coseSignature)) return null
+        offset = messageImprint.nextOffset
+
+        val serialNumber = readDerElement(tstInfoBytes, offset) ?: return null
+        if (serialNumber.tag != 0x02) return null
+        offset = serialNumber.nextOffset
+
+        if (offset >= end) return null
+        val genTime = readDerElement(tstInfoBytes, offset) ?: return null
+        if (genTime.tag != 0x18) return null
+        val timeText = String(tstInfoBytes, genTime.valueStart, genTime.valueLength, Charsets.US_ASCII)
+        return parseGeneralizedTimeMillis(timeText)
+    }
+
+    private fun verifyMessageImprint(
+        data: ByteArray,
+        imprintSeq: DerElement,
+        coseSignature: ByteArray,
+    ): Boolean {
+        val algId = readDerElement(data, imprintSeq.valueStart) ?: return false
+        if (algId.tag != 0x30) return false
+        val algOid = readDerElement(data, algId.valueStart) ?: return false
+        if (algOid.tag != 0x06) return false
+        val oidBytes = data.copyOfRange(algOid.valueStart, algOid.valueStart + algOid.valueLength)
+        val digestName = when {
+            oidBytes.contentEquals(OID_SHA256_DER) -> "SHA-256"
+            oidBytes.contentEquals(OID_SHA384_DER) -> "SHA-384"
+            oidBytes.contentEquals(OID_SHA512_DER) -> "SHA-512"
+            else -> return false
+        }
+        val hashedMsg = readDerElement(data, algId.nextOffset) ?: return false
+        if (hashedMsg.tag != 0x04) return false
+        val expectedDigest = data.copyOfRange(hashedMsg.valueStart, hashedMsg.valueStart + hashedMsg.valueLength)
+        val actualDigest = MessageDigest.getInstance(digestName).digest(coseSignature)
+        return MessageDigest.isEqual(actualDigest, expectedDigest)
+    }
+
+    private fun findDerOctetStringAfterOid(data: ByteArray, oidValueBytes: ByteArray): ByteArray? {
+        val needle = ByteArray(2 + oidValueBytes.size).apply {
+            this[0] = 0x06
+            this[1] = oidValueBytes.size.toByte()
+            oidValueBytes.copyInto(this, 2)
+        }
+        var searchFrom = 0
+        while (searchFrom + needle.size < data.size) {
+            val match = indexOfBytes(data, needle, searchFrom)
+            if (match < 0) return null
+            val afterOid = match + needle.size
+            // Next element in EncapsulatedContentInfo is [0] EXPLICIT OCTET STRING
+            val explicitCtx = readDerElement(data, afterOid)
+            if (explicitCtx != null && explicitCtx.tag == 0xA0) {
+                val octet = readDerElement(data, explicitCtx.valueStart)
+                if (octet != null && octet.tag == 0x04) {
+                    return data.copyOfRange(octet.valueStart, octet.valueStart + octet.valueLength)
+                }
+            }
+            searchFrom = match + 1
+        }
+        return null
+    }
+
+    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, fromIndex: Int): Int {
+        val limit = haystack.size - needle.size
+        outer@ for (i in fromIndex..limit) {
+            for (j in needle.indices) {
+                if (haystack[i + j] != needle[j]) continue@outer
+            }
+            return i
+        }
+        return -1
+    }
+
+    private data class DerElement(
+        val tag: Int,
+        val valueStart: Int,
+        val valueLength: Int,
+        val nextOffset: Int,
+    )
+
+    private fun readDerElement(data: ByteArray, offset: Int): DerElement? {
+        if (offset < 0 || offset + 2 > data.size) return null
+        val tag = data[offset].toInt() and 0xFF
+        val firstLen = data[offset + 1].toInt() and 0xFF
+        val valueStart: Int
+        val valueLength: Int
+        if ((firstLen and 0x80) == 0) {
+            valueStart = offset + 2
+            valueLength = firstLen
+        } else {
+            val count = firstLen and 0x7F
+            if (count == 0 || count > 4 || offset + 2 + count > data.size) return null
+            var len = 0
+            for (i in 0 until count) {
+                len = (len shl 8) or (data[offset + 2 + i].toInt() and 0xFF)
+            }
+            if (len < 0) return null
+            valueStart = offset + 2 + count
+            valueLength = len
+        }
+        if (valueStart + valueLength > data.size) return null
+        return DerElement(
+            tag = tag,
+            valueStart = valueStart,
+            valueLength = valueLength,
+            nextOffset = valueStart + valueLength,
+        )
+    }
+
+    private fun parseGeneralizedTimeMillis(raw: String): Long? {
+        if (!raw.endsWith("Z") || raw.length < 15) return null
+        val core = raw.substring(0, 14)
+        if (!core.all { it in '0'..'9' }) return null
+        val formatter = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val baseMillis = runCatching { formatter.parse(core)?.time }.getOrNull() ?: return null
+        return baseMillis
     }
 
     private fun verifySignedBy(certificate: X509Certificate, issuer: X509Certificate): Boolean = try {
@@ -726,8 +904,15 @@ internal object C2paVerifier {
     private val ALLOWED_SIGNING_EKU_OIDS = setOf(
         "1.3.6.1.5.5.7.3.4", // id-kp-emailProtection
         "1.3.6.1.5.5.7.3.36", // id-kp-documentSigning
-        "1.3.6.1.5.5.7.3.8", // id-kp-timeStamping
     )
+    // 1.2.840.113549.1.9.16.1.4 (id-ct-TSTInfo)
+    private val OID_ID_CT_TSTINFO_DER = byteArrayOf(
+        0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x09, 0x10, 0x01, 0x04,
+    )
+    // 2.16.840.1.101.3.4.2.1 (SHA-256), .2 (SHA-384), .3 (SHA-512)
+    private val OID_SHA256_DER = byteArrayOf(0x60, 0x86.toByte(), 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01)
+    private val OID_SHA384_DER = byteArrayOf(0x60, 0x86.toByte(), 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02)
+    private val OID_SHA512_DER = byteArrayOf(0x60, 0x86.toByte(), 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03)
 }
 
 /**

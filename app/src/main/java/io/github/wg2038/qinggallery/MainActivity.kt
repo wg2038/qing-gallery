@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingGalleryTheme
 import io.github.wg2038.qinggallery.ui.navigation.QingNavGraph
 import io.github.wg2038.qinggallery.ui.security.AppLockOverlay
+import io.github.wg2038.qinggallery.ui.security.SecureWindowFlagController
 
 internal fun shouldAllowFirstDraw(
     isThemeLoaded: Boolean,
@@ -172,13 +173,12 @@ class MainActivity : FragmentActivity() {
                 isLockReady = isLockReady,
                 isAppLocked = isAppLocked,
             )
-            DisposableEffect(protectActivityWindow) {
-                if (protectActivityWindow) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            DisposableEffect(protectActivityWindow, window) {
+                if (!protectActivityWindow) return@DisposableEffect onDispose {}
+                SecureWindowFlagController.acquire(window)
+                onDispose {
+                    SecureWindowFlagController.release(window)
                 }
-                onDispose {}
             }
 
             // With App Lock active (or before lock state is loaded) the Recents snapshot must not
