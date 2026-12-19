@@ -88,9 +88,10 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         // Fail closed on Recents snapshots and window capture before Compose mounts so no frame
-        // can leak prior to DataStore confirming whether App Lock is disabled.
+        // can leak prior to DataStore confirming whether App Lock is disabled. Track this startup
+        // holder through the controller so it can be released cleanly once lock state is known.
         setRecentsScreenshotEnabled(false)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        SecureWindowFlagController.acquire(window)
 
         appContainer = (application as QingGalleryApp).container
 
@@ -173,6 +174,13 @@ class MainActivity : FragmentActivity() {
                 isLockReady = isLockReady,
                 isAppLocked = isAppLocked,
             )
+            var startupSecureReleased by remember { mutableStateOf(false) }
+            LaunchedEffect(isLockReady) {
+                if (isLockReady && !startupSecureReleased) {
+                    startupSecureReleased = true
+                    SecureWindowFlagController.release(window)
+                }
+            }
             DisposableEffect(protectActivityWindow, window) {
                 if (!protectActivityWindow) return@DisposableEffect onDispose {}
                 SecureWindowFlagController.acquire(window)
