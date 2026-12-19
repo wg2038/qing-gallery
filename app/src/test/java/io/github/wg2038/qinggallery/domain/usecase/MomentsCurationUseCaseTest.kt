@@ -426,6 +426,30 @@ class MomentsCurationUseCaseTest {
     }
 
     @Test
+    fun `year capsules include every active item even when story curation filters noise`() {
+        val items = listOf(
+            media(1L, LocalDate.of(2024, 5, 15)),
+            media(
+                2L,
+                LocalDate.of(2023, 6, 1),
+                bucketName = "Downloads",
+                relativePath = "Download/",
+                displayName = "downloaded.jpg",
+            ),
+        )
+
+        val curation = useCase.curate(
+            visibleItems = items,
+            today = LocalDate.of(2026, 5, 15),
+            zone = zone,
+            coordinateFallbackTitle = "Unknown",
+        )
+
+        assertEquals(listOf(2024, 2023), curation.yearCapsules.map { it.year })
+        assertEquals(listOf(1, 1), curation.yearCapsules.map { it.count })
+    }
+
+    @Test
     fun `curate combines stories and capsules within story cap`() {
         val today = LocalDate.of(2026, 5, 15)
         val items = (1L..18L).map { id ->

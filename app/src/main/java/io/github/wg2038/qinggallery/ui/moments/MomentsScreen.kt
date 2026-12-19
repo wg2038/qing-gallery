@@ -147,7 +147,7 @@ fun MomentsScreen(
             }
         }
 
-        if (state.yearCapsules.size >= 2) {
+        if (state.yearCapsules.isNotEmpty()) {
             item(key = "years") {
                 YearCapsulesSection(
                     capsules = state.yearCapsules,

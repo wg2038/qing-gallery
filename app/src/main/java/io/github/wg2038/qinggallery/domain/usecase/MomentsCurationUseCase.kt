@@ -72,7 +72,9 @@ class MomentsCurationUseCase {
             zone = zone,
             coordinateFallbackTitle = coordinateFallbackTitle,
         ).take(MAX_STORIES)
-        val yearCapsules = buildYearCapsules(candidates, zone)
+        // Time capsules are a complete year-by-year archive, so they include every active item
+        // even when screenshots/downloads/low-resolution media are filtered out of story curation.
+        val yearCapsules = buildYearCapsules(visible, zone)
         return MomentsCuration(
             stories = stories,
             yearCapsules = yearCapsules,
