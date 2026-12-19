@@ -172,6 +172,18 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v12 queues every existing image for one EXIF/XMP capture-date probe so photos whose
+     * MediaStore `DATE_TAKEN` was filled with the import timestamp are corrected as well.
+     */
+    val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "UPDATE `media_items` SET `dateTakenProbed` = 0 WHERE `mediaType` = 'IMAGE'",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -183,5 +195,6 @@ object QingMigrations {
         MIGRATION_8_9,
         MIGRATION_9_10,
         MIGRATION_10_11,
+        MIGRATION_11_12,
     )
 }

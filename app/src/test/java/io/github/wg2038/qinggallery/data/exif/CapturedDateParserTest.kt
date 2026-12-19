@@ -1,5 +1,6 @@
 package io.github.wg2038.qinggallery.data.exif
 
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,6 +55,34 @@ class CapturedDateParserTest {
             CapturedDateParser.extractXmpDateMillis(
                 xmp = """<photoshop:DateCreated>2020-02-03T04:05:06+08:00</photoshop:DateCreated>""",
                 defaultZone = ZoneOffset.UTC,
+            ),
+        )
+    }
+
+    @Test
+    fun `images prefer embedded capture date while videos trust media store date`() {
+        assertEquals(
+            1_600_000_000_000L,
+            CapturedDateResolver.chooseCaptureDate(
+                mediaStoreDateMillis = 1_700_000_000_000L,
+                embeddedDateMillis = 1_600_000_000_000L,
+                mediaType = MediaType.IMAGE,
+            ),
+        )
+        assertEquals(
+            1_700_000_000_000L,
+            CapturedDateResolver.chooseCaptureDate(
+                mediaStoreDateMillis = 1_700_000_000_000L,
+                embeddedDateMillis = 1_600_000_000_000L,
+                mediaType = MediaType.VIDEO,
+            ),
+        )
+        assertEquals(
+            1_600_000_000_000L,
+            CapturedDateResolver.chooseCaptureDate(
+                mediaStoreDateMillis = 0L,
+                embeddedDateMillis = 1_600_000_000_000L,
+                mediaType = MediaType.VIDEO,
             ),
         )
     }

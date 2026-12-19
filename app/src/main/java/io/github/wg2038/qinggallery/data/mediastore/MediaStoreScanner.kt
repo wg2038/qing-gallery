@@ -167,17 +167,23 @@ class MediaStoreScanner(
 
         val isTrashed = safeInt(idx.isTrashed) == 1
         val mediaStoreDateTaken = safeLong(idx.dateTaken)
-        val dateTakenMillis = if (mediaStoreDateTaken > 0L) {
-            mediaStoreDateTaken
-        } else {
+        val shouldProbeEmbeddedDate = mediaType == MediaType.IMAGE || mediaStoreDateTaken <= 0L
+        val embeddedDateTaken = if (shouldProbeEmbeddedDate) {
             runCatching {
                 CapturedDateResolver.resolve(
                     contentResolver = contentResolver,
                     contentUri = Uri.parse(contentUri),
                     mediaType = mediaType,
                 )
-            }.getOrNull() ?: 0L
+            }.getOrNull()
+        } else {
+            null
         }
+        val dateTakenMillis = CapturedDateResolver.chooseCaptureDate(
+            mediaStoreDateMillis = mediaStoreDateTaken,
+            embeddedDateMillis = embeddedDateTaken,
+            mediaType = mediaType,
+        )
         val dateExpiresSeconds = safeLong(idx.dateExpires)
         val trashedAtMillis = if (isTrashed && dateExpiresSeconds > 0L) {
             (dateExpiresSeconds * 1000L - MEDIASTORE_TRASH_RETENTION_MILLIS)

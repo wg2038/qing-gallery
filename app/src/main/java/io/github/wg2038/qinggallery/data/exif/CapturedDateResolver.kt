@@ -42,6 +42,25 @@ internal object CapturedDateResolver {
         return CapturedDateParser.extractXmpDateMillis(xmp, defaultZone)
     }
 
+    /**
+     * Images prefer embedded capture metadata over MediaStore's index, because `DATE_TAKEN` is
+     * sometimes filled with the import/copy timestamp. Videos keep trusting MediaStore when it is
+     * present and only fall back to container metadata when it is missing.
+     */
+    fun chooseCaptureDate(
+        mediaStoreDateMillis: Long,
+        embeddedDateMillis: Long?,
+        mediaType: MediaType,
+    ): Long {
+        val storeDate = mediaStoreDateMillis.takeIf { it > 0L }
+        val embeddedDate = embeddedDateMillis?.takeIf { it > 0L }
+        return if (mediaType == MediaType.IMAGE) {
+            embeddedDate ?: storeDate ?: 0L
+        } else {
+            storeDate ?: embeddedDate ?: 0L
+        }
+    }
+
     fun resolveFromVideoMetadata(
         retriever: MediaMetadataRetriever,
         defaultZone: ZoneId = ZoneId.systemDefault(),

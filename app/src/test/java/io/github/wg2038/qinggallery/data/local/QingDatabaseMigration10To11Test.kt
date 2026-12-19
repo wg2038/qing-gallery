@@ -74,7 +74,8 @@ class QingDatabaseMigration10To11Test {
 
         try {
             val rows = roomDb.mediaDao().observeAllIndexedMedia().first().associateBy { it.id }
-            assertTrue(rows.getValue(401L).dateTakenProbed)
+            // Full migration to the latest version also queues images for the v12 reprobe.
+            assertFalse(rows.getValue(401L).dateTakenProbed)
             assertFalse(rows.getValue(402L).dateTakenProbed)
         } finally {
             roomDb.close()
