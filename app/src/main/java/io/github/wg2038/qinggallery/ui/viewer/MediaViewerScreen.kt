@@ -209,7 +209,7 @@ fun MediaViewerScreen(
     val sharedPlayerHolder = remember(context) {
         object {
             var player: ExoPlayer? = null
-            fun obtain(): ExoPlayer = player ?: newGalleryExoPlayer(context).also { player = it }
+            fun obtain(): ExoPlayer = player ?: newGalleryExoPlayer(context, handleAudioFocus = false).also { player = it }
             fun pauseIfCreated() {
                 player?.pause()
             }

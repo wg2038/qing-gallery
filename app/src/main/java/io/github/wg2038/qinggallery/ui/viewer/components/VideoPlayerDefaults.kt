@@ -34,18 +34,38 @@ private fun newLocalGalleryLoadControl(): DefaultLoadControl =
  * listening to), pauses when headphones are unplugged, and plays each clip once instead of
  * looping it forever.
  */
+internal val GalleryMovieAudioAttributes: AudioAttributes =
+    AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
+internal fun shouldHandleGalleryAudioFocus(isMuted: Boolean): Boolean = !isMuted
+
+internal fun ExoPlayer.applyGalleryMuteState(isMuted: Boolean) {
+    volume = if (isMuted) 0f else 1f
+    setAudioAttributes(
+        GalleryMovieAudioAttributes,
+        /* handleAudioFocus = */ shouldHandleGalleryAudioFocus(isMuted),
+    )
+}
+
 @OptIn(UnstableApi::class)
 internal fun newGalleryExoPlayer(context: Context): ExoPlayer =
+    newGalleryExoPlayer(context = context, handleAudioFocus = true)
+
+@OptIn(UnstableApi::class)
+internal fun newGalleryExoPlayer(
+    context: Context,
+    handleAudioFocus: Boolean,
+): ExoPlayer =
     ExoPlayer.Builder(context.applicationContext)
         .setLoadControl(newLocalGalleryLoadControl())
         .build()
         .apply {
             setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                /* handleAudioFocus = */ true,
+                GalleryMovieAudioAttributes,
+                /* handleAudioFocus = */ handleAudioFocus,
             )
             setHandleAudioBecomingNoisy(true)
             repeatMode = Player.REPEAT_MODE_OFF

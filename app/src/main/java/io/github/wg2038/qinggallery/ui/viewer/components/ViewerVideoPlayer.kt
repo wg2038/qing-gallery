@@ -236,7 +236,7 @@ fun ViewerVideoPlayer(
 
             val ownsPlayer = sharedExoPlayer == null
             val exoPlayer = remember(media.id, sharedExoPlayer) {
-                sharedExoPlayer ?: newGalleryExoPlayer(context)
+                sharedExoPlayer ?: newGalleryExoPlayer(context, handleAudioFocus = shouldHandleGalleryAudioFocus(isMuted))
             }
             SideEffect { boundExoPlayer = exoPlayer }
             // True only after this item is staged on this player instance.
@@ -301,8 +301,8 @@ fun ViewerVideoPlayer(
                 }
             }
 
-            LaunchedEffect(isMuted) {
-                exoPlayer.volume = if (isMuted) 0f else 1f
+            LaunchedEffect(exoPlayer, isMuted) {
+                exoPlayer.applyGalleryMuteState(isMuted)
             }
 
             DisposableEffect(exoPlayer, ownsPlayer) {

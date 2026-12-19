@@ -61,6 +61,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.LocalEarlyBackPopSuppressor
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackDefaults
 import io.github.wg2038.qinggallery.core.designsystem.component.QingBackAwarePredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
@@ -171,7 +172,11 @@ fun QingNavGraph(
 
     DisposableEffect(navController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            overlayActiveState.value = isOverlayRoute(destination.route)
+            val isOverlay = isOverlayRoute(destination.route)
+            overlayActiveState.value = isOverlay
+            if (isOverlay) {
+                shellRevealState.suppressNextReveal = false
+            }
         }
         navController.addOnDestinationChangedListener(listener)
         overlayActiveState.value = isOverlayRoute(navController.currentDestination?.route)
@@ -182,7 +187,11 @@ fun QingNavGraph(
 
     DisposableEffect(editorNavController) {
         val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            editorOverlayActiveState.value = isOverlayRoute(destination.route)
+            val isOverlay = isOverlayRoute(destination.route)
+            editorOverlayActiveState.value = isOverlay
+            if (isOverlay) {
+                viewerRevealState.suppressNextReveal = false
+            }
         }
         editorNavController.addOnDestinationChangedListener(listener)
         editorOverlayActiveState.value = isOverlayRoute(editorNavController.currentDestination?.route)
@@ -321,6 +330,12 @@ fun QingNavGraph(
             // through to the shell while both surfaces are faded out.
             SecondaryNavBackdrop(navController = navController)
             val motionScheme = MaterialTheme.motionScheme
+            CompositionLocalProvider(
+                LocalEarlyBackPopSuppressor provides { suppress ->
+                    shellRevealState.suppressNextReveal = suppress &&
+                        navController.previousBackStackEntry?.destination?.route == QingRoute.OVERLAY_EMPTY
+                },
+            ) {
             NavHost(
                 navController = navController,
                 startDestination = QingRoute.OVERLAY_EMPTY,
@@ -501,6 +516,7 @@ fun QingNavGraph(
                     onOpenMediaViewer = openViewer,
                 )
             }
+            }
 
             // Reading the session inside this host keeps opening or closing the viewer out of the
             // graph's recompose scope, so the secondary `NavHost` is never rebuilt for it.
@@ -531,6 +547,12 @@ fun QingNavGraph(
                     .zIndex(3f),
             ) {
                 SecondaryNavBackdrop(navController = editorNavController)
+                CompositionLocalProvider(
+                    LocalEarlyBackPopSuppressor provides { suppress ->
+                        viewerRevealState.suppressNextReveal = suppress &&
+                            editorNavController.previousBackStackEntry?.destination?.route == QingRoute.OVERLAY_EMPTY
+                    },
+                ) {
                 NavHost(
                     navController = editorNavController,
                     startDestination = QingRoute.OVERLAY_EMPTY,
@@ -569,6 +591,7 @@ fun QingNavGraph(
                         navController = editorNavController,
                         appContainer = appContainer,
                     )
+                }
                 }
             }
         }
@@ -827,15 +850,45 @@ private class OverlayNavigationGate {
 }
 
 @Stable
-private class OverlayRevealState {
+internal class OverlayRevealState {
     var activeScaleProvider by mutableStateOf<(() -> Float)?>(null)
     var activeAlphaProvider by mutableStateOf<(() -> Float)?>(null)
+    var suppressNextReveal: Boolean = false
+}
+
+internal fun syncOverlayRevealState(
+    revealState: OverlayRevealState,
+    isPopReveal: Boolean,
+    wasSuppressedForTransition: Boolean,
+    scaleProvider: () -> Float,
+    alphaProvider: () -> Float,
+): Boolean {
+    if (!isPopReveal) {
+        revealState.activeScaleProvider = null
+        revealState.activeAlphaProvider = null
+        return false
+    }
+    val suppressed = if (!wasSuppressedForTransition && revealState.suppressNextReveal) {
+        revealState.suppressNextReveal = false
+        true
+    } else {
+        wasSuppressedForTransition
+    }
+    if (suppressed) {
+        revealState.activeScaleProvider = null
+        revealState.activeAlphaProvider = null
+    } else {
+        revealState.activeScaleProvider = scaleProvider
+        revealState.activeAlphaProvider = alphaProvider
+    }
+    return suppressed
 }
 
 @Composable
 private fun AnimatedVisibilityScope.SyncOverlayReveal(revealState: OverlayRevealState) {
     val isPopReveal = transition.currentState == EnterExitState.PreEnter &&
         transition.targetState == EnterExitState.Visible
+    var suppressedForCurrentTransition by remember { mutableStateOf(false) }
     val scaleProgressState = transition.animateFloat(
         transitionSpec = { QingMotionTokens.navPredictiveSpatial() },
         label = "overlay_reveal_scale",
@@ -850,13 +903,13 @@ private fun AnimatedVisibilityScope.SyncOverlayReveal(revealState: OverlayReveal
     }
 
     SideEffect {
-        if (isPopReveal) {
-            revealState.activeScaleProvider = { scaleProgressState.value }
-            revealState.activeAlphaProvider = { revealAlphaState.value }
-        } else {
-            revealState.activeScaleProvider = null
-            revealState.activeAlphaProvider = null
-        }
+        suppressedForCurrentTransition = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = isPopReveal,
+            wasSuppressedForTransition = suppressedForCurrentTransition,
+            scaleProvider = { scaleProgressState.value },
+            alphaProvider = { revealAlphaState.value },
+        )
     }
 
     DisposableEffect(revealState) {

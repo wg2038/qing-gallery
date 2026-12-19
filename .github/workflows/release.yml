@@ -58,6 +58,8 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
+        env:
+          BUMP_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.bump || 'patch' }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -68,7 +70,7 @@ jobs:
               core="${latest_tag#v}"
               core="${core%%-*}"
               IFS='.' read -r major minor patch <<< "$core"
-              case "${{ inputs.bump }}" in
+              case "$BUMP_INPUT" in
                 major)
                   major=$((major + 1))
                   minor=0
@@ -125,14 +127,15 @@ jobs:
           QING_KEY_PASSWORD: ${{ secrets.QING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "${QING_KEYSTORE_BASE64:-}" ] && [ -n "${QING_KEYSTORE_PASSWORD:-}" ] && [ -n "${QING_KEY_ALIAS:-}" ] && [ -n "${QING_KEY_PASSWORD:-}" ]; then
-            printf '%s' "$QING_KEYSTORE_BASE64" | base64 --decode > qing-release.keystore
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "Release signing is configured."
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release signing repository secrets are not configured (QING_KEYSTORE_BASE64, QING_KEYSTORE_PASSWORD, QING_KEY_ALIAS, QING_KEY_PASSWORD). The release APK will be unsigned."
+          if [ -z "${QING_KEYSTORE_BASE64:-}" ] || [ -z "${QING_KEYSTORE_PASSWORD:-}" ] || [ -z "${QING_KEY_ALIAS:-}" ] || [ -z "${QING_KEY_PASSWORD:-}" ]; then
+            echo "::error::Release signing repository secrets are required (QING_KEYSTORE_BASE64, QING_KEYSTORE_PASSWORD, QING_KEY_ALIAS, QING_KEY_PASSWORD). Refusing to publish an unsigned release APK."
+            exit 1
           fi
+          keystore_path="$RUNNER_TEMP/qing-release.keystore"
+          printf '%s' "$QING_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          echo "keystore_path=$keystore_path" >> "$GITHUB_OUTPUT"
+          echo "Release signing is configured."
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
@@ -141,31 +144,40 @@ jobs:
         env:
           QING_VERSION_NAME: ${{ steps.version.outputs.version }}
           QING_VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          QING_KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && 'qing-release.keystore' || '' }}
+          QING_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           QING_KEYSTORE_PASSWORD: ${{ secrets.QING_KEYSTORE_PASSWORD }}
           QING_KEY_ALIAS: ${{ secrets.QING_KEY_ALIAS }}
           QING_KEY_PASSWORD: ${{ secrets.QING_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
+      - name: Clean up signing keystore
+        if: always()
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+        run: |
+          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "$KEYSTORE_PATH" ]; then
+            rm -f "$KEYSTORE_PATH"
+          fi
+
       - name: Prepare release assets
+        id: assets
         shell: bash
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
           CUSTOM_NOTES: ${{ github.event_name == 'workflow_dispatch' && inputs.notes || '' }}
         run: |
           set -euo pipefail
-          if [ "$RELEASE_SIGNED" = "true" ]; then
-            src="app/build/outputs/apk/release/app-release.apk"
-            dst="QingGallery-${RELEASE_TAG}-release.apk"
-          else
-            src="app/build/outputs/apk/release/app-release-unsigned.apk"
-            dst="QingGallery-${RELEASE_TAG}-release-unsigned.apk"
-          fi
+          src="app/build/outputs/apk/release/app-release.apk"
+          dst="QingGallery-${RELEASE_TAG}-release.apk"
           cp "$src" "$dst"
           sha256sum "$dst" > "$dst.sha256"
+          {
+            echo "apk_file=$dst"
+            echo "sha256_file=$dst.sha256"
+          } >> "$GITHUB_OUTPUT"
 
           python3 - << 'PY' > release-notes.md
           import os
@@ -236,8 +248,8 @@ jobs:
         with:
           name: QingGallery-${{ steps.version.outputs.tag }}
           path: |
-            QingGallery-*-release*.apk
-            QingGallery-*-release*.apk.sha256
+            ${{ steps.assets.outputs.apk_file }}
+            ${{ steps.assets.outputs.sha256_file }}
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -245,10 +257,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          APK_FILE: ${{ steps.assets.outputs.apk_file }}
+          SHA256_FILE: ${{ steps.assets.outputs.sha256_file }}
           PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
         run: |
           set -euo pipefail
-          assets=(QingGallery-*-release*.apk QingGallery-*-release*.apk.sha256)
+          assets=("$APK_FILE" "$SHA256_FILE")
           create_args=(--title "Qing Gallery $RELEASE_TAG" --notes-file release-notes.md)
           if [ "$PRERELEASE" = "true" ]; then
             create_args+=(--prerelease)

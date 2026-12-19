@@ -15,7 +15,11 @@ import io.github.wg2038.qinggallery.core.designsystem.component.shouldInterceptE
 import io.github.wg2038.qinggallery.core.designsystem.theme.HeroEnterEasing
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.ui.navigation.QingRoute
+import io.github.wg2038.qinggallery.ui.navigation.OverlayRevealState
 import io.github.wg2038.qinggallery.ui.navigation.shouldRenderSecondaryNavBackdrop
+import io.github.wg2038.qinggallery.ui.navigation.syncOverlayRevealState
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -356,5 +360,82 @@ class QingPredictiveBackTest {
         assertTrue(isRouteTransitionSettled(EnterExitState.Visible, EnterExitState.Visible))
         assertFalse(isRouteTransitionEntering(EnterExitState.Visible, EnterExitState.Visible))
         assertFalse(isRouteTransitionSettled(EnterExitState.Visible, EnterExitState.PostExit))
+    }
+
+    @Test
+    fun `early back pop suppresses redundant overlay reveal fade from black`() {
+        val revealState = OverlayRevealState()
+        val scaleProvider = { 0f }
+        val alphaProvider = { 0f }
+
+        // Normal pop reveal binds providers so ShellOverlayGate runs 110%->100% + fade-in.
+        var suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = true,
+            wasSuppressedForTransition = false,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertFalse(suppressed)
+        assertNotNull(revealState.activeScaleProvider)
+        assertNotNull(revealState.activeAlphaProvider)
+
+        // Settling clears providers.
+        suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = false,
+            wasSuppressedForTransition = suppressed,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertFalse(suppressed)
+        assertNull(revealState.activeScaleProvider)
+        assertNull(revealState.activeAlphaProvider)
+
+        // Early-back pop sets suppressNextReveal = true before popBackStack().
+        revealState.suppressNextReveal = true
+        suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = true,
+            wasSuppressedForTransition = false,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertTrue(suppressed)
+        assertFalse(revealState.suppressNextReveal)
+        assertNull(revealState.activeScaleProvider)
+        assertNull(revealState.activeAlphaProvider)
+
+        // Subsequent recompositions during the same pop transition remain suppressed.
+        suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = true,
+            wasSuppressedForTransition = suppressed,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertTrue(suppressed)
+        assertNull(revealState.activeScaleProvider)
+        assertNull(revealState.activeAlphaProvider)
+
+        // Once transition settles, the next normal pop reveal works again.
+        suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = false,
+            wasSuppressedForTransition = suppressed,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertFalse(suppressed)
+        suppressed = syncOverlayRevealState(
+            revealState = revealState,
+            isPopReveal = true,
+            wasSuppressedForTransition = suppressed,
+            scaleProvider = scaleProvider,
+            alphaProvider = alphaProvider,
+        )
+        assertFalse(suppressed)
+        assertNotNull(revealState.activeScaleProvider)
+        assertNotNull(revealState.activeAlphaProvider)
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -342,6 +343,12 @@ internal fun isRouteTransitionSettled(
     targetState: EnterExitState,
 ): Boolean = currentState == EnterExitState.Visible && targetState == EnterExitState.Visible
 
+/**
+ * Optional hook provided by an overlay `NavHost` so an early predictive-back commit can suppress
+ * the redundant `SyncOverlayReveal` fade-from-black on the already-visible layer underneath.
+ */
+internal val LocalEarlyBackPopSuppressor = compositionLocalOf<((Boolean) -> Unit)?> { null }
+
 @Composable
 fun AnimatedVisibilityScope.QingPredictiveBackRouteContainer(
     modifier: Modifier = Modifier,
@@ -403,6 +410,7 @@ private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
     val earlyDismissAlpha = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
     val latestOnImmediateBack by rememberUpdatedState(onImmediateBack)
+    val latestEarlyBackSuppressor by rememberUpdatedState(LocalEarlyBackPopSuppressor.current)
 
     val earlyBackEnabled = shouldInterceptEarlyPredictiveBack(
         hasImmediateBackHandler = onImmediateBack != null,
@@ -451,8 +459,10 @@ private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
                     targetValue = 0f,
                     animationSpec = QingMotionTokens.navPredictiveFadeOut(),
                 )
+                latestEarlyBackSuppressor?.invoke(true)
                 val popped = latestOnImmediateBack?.invoke() == true
                 if (!popped) {
+                    latestEarlyBackSuppressor?.invoke(false)
                     scaleJob.cancel()
                     earlyDismissAlpha.snapTo(1f)
                     earlyBackState.snapReset()

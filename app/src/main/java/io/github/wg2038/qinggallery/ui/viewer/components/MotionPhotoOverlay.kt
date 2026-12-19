@@ -54,7 +54,7 @@ fun MotionPhotoVideoOverlay(
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(videoFile.absolutePath) {
-        newGalleryExoPlayer(context)
+        newGalleryExoPlayer(context, handleAudioFocus = shouldHandleGalleryAudioFocus(isMuted))
     }
     val attachedTextureView = remember { arrayOfNulls<MotionTextureView>(1) }
 
@@ -71,7 +71,7 @@ fun MotionPhotoVideoOverlay(
     // Volume was only applied at player creation; toggling mute during
     // playback now updates the live player.
     LaunchedEffect(exoPlayer, isMuted) {
-        exoPlayer.volume = if (isMuted) 0f else 1f
+        exoPlayer.applyGalleryMuteState(isMuted)
     }
 
     // Stream dimensions drive the fit measurement below; defaults assume the
