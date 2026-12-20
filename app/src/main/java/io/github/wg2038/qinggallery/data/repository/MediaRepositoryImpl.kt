@@ -235,7 +235,7 @@ class MediaRepositoryImpl(
                 )
                 val ftsFlow = mediaDao.searchFts(
                     SimpleSQLiteQuery(spec.sql, spec.bindArgs.toTypedArray()),
-                ).map { entities -> entities.map(MediaEntity::toDomain) }
+                ).map { entities -> mapSearchEntities(entities, hiddenIds, spec.filterHiddenInMemory) }
                 if (!spec.usesFts) {
                     ftsFlow.catch { error ->
                         if (error is CancellationException) throw error
@@ -251,7 +251,7 @@ class MediaRepositoryImpl(
                     )
                     val likeFlow = mediaDao.searchFts(
                         SimpleSQLiteQuery(likeSpec.sql, likeSpec.bindArgs.toTypedArray()),
-                    ).map { entities -> entities.map(MediaEntity::toDomain) }
+                    ).map { entities -> mapSearchEntities(entities, hiddenIds, likeSpec.filterHiddenInMemory) }
                         .catch { error ->
                             if (error is CancellationException) throw error
                             emit(emptyList())
@@ -471,10 +471,23 @@ class MediaRepositoryImpl(
         val sql: String,
         val bindArgs: List<Any>,
         val usesFts: Boolean = false,
+        val filterHiddenInMemory: Boolean = false,
     )
 
     companion object {
+        internal const val MAX_SQL_HIDDEN_BUCKET_BIND_ARGS = 500
         private val asciiSearchToken = Regex("[A-Za-z0-9]+")
+
+        private fun mapSearchEntities(
+            entities: List<MediaEntity>,
+            hiddenIds: Set<Long>,
+            filterHiddenInMemory: Boolean,
+        ): List<MediaItem> = entities.asSequence()
+            .let { seq ->
+                if (filterHiddenInMemory) seq.filterNot { it.bucketId in hiddenIds } else seq
+            }
+            .map(MediaEntity::toDomain)
+            .toList()
 
         /**
          * Bare uppercase `AND`/`OR`/`NOT`/`NEAR` are FTS4/FTS5 operators: unquoted
@@ -552,10 +565,12 @@ class MediaRepositoryImpl(
                 }
             }
             val sortedHidden = hiddenBucketIds.sorted()
-            val hiddenClause = if (sortedHidden.isEmpty()) {
+            val filterHiddenInMemory = sortedHidden.size > MAX_SQL_HIDDEN_BUCKET_BIND_ARGS
+            val sqlHidden = if (filterHiddenInMemory) emptyList() else sortedHidden
+            val hiddenClause = if (sqlHidden.isEmpty()) {
                 ""
             } else {
-                val placeholders = sortedHidden.joinToString(", ") { "?" }
+                val placeholders = sqlHidden.joinToString(", ") { "?" }
                 " AND m.bucketId NOT IN ($placeholders)"
             }
             return MediaSearchSqlSpec(
@@ -564,10 +579,11 @@ class MediaRepositoryImpl(
                 WHERE m.isTrashed = 0 AND m.partialHidden = 0$hiddenClause AND $tokenConditions
                 ORDER BY m.effectiveDateMillis DESC, m.id DESC
                 """.trimIndent(),
-                bindArgs = sortedHidden + effectiveTokens.flatMap { token ->
+                bindArgs = sqlHidden + effectiveTokens.flatMap { token ->
                     val likePattern = "%${escapeLikePattern(token)}%"
                     listOf(likePattern, likePattern, likePattern, likePattern, likePattern)
                 },
+                filterHiddenInMemory = filterHiddenInMemory,
             )
         }
 
@@ -596,10 +612,12 @@ class MediaRepositoryImpl(
                 !containsCjkText(clean)
             return if (useFts) {
                 val sortedHidden = hiddenBucketIds.sorted()
-                val hiddenClause = if (sortedHidden.isEmpty()) {
+                val filterHiddenInMemory = sortedHidden.size > MAX_SQL_HIDDEN_BUCKET_BIND_ARGS
+                val sqlHidden = if (filterHiddenInMemory) emptyList() else sortedHidden
+                val hiddenClause = if (sqlHidden.isEmpty()) {
                     ""
                 } else {
-                    val placeholders = sortedHidden.joinToString(", ") { "?" }
+                    val placeholders = sqlHidden.joinToString(", ") { "?" }
                     " AND m.bucketId NOT IN ($placeholders)"
                 }
                 // Plain ASCII words are fully served by the FTS index; adding OR LIKE here forced
@@ -611,8 +629,9 @@ class MediaRepositoryImpl(
                         m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?)
                     ORDER BY m.effectiveDateMillis DESC, m.id DESC
                     """.trimIndent(),
-                    bindArgs = sortedHidden + listOf(ftsTokens),
+                    bindArgs = sqlHidden + listOf(ftsTokens),
                     usesFts = true,
+                    filterHiddenInMemory = filterHiddenInMemory,
                 )
             } else {
                 buildLikeSearchSqlSpec(clean, hiddenBucketIds = hiddenBucketIds)

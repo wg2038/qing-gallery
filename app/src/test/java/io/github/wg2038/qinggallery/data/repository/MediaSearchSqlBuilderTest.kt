@@ -216,5 +216,32 @@ class MediaSearchSqlBuilderTest {
         assertEquals(30L, likeSpec.bindArgs[1])
         assertEquals("%杭州%", likeSpec.bindArgs[2])
         assertEquals(7, likeSpec.bindArgs.size)
+        assertFalse(ftsSpec.filterHiddenInMemory)
+        assertFalse(likeSpec.filterHiddenInMemory)
+    }
+
+    @Test
+    fun `search sql builders switch to in-memory hidden filtering when over bind arg threshold`() {
+        val manyHidden = (1L..605L).toSet()
+
+        val ftsSpec = MediaRepositoryImpl.buildSearchSqlSpec(
+            rawQuery = "sunset",
+            ftsReady = true,
+            hiddenBucketIds = manyHidden,
+        )
+        assertTrue(ftsSpec.usesFts)
+        assertTrue(ftsSpec.filterHiddenInMemory)
+        assertFalse(ftsSpec.sql.contains("NOT IN"))
+        assertEquals(listOf("sunset*"), ftsSpec.bindArgs)
+
+        val likeSpec = MediaRepositoryImpl.buildLikeSearchSqlSpec(
+            rawQuery = "杭州",
+            hiddenBucketIds = manyHidden,
+        )
+        assertFalse(likeSpec.usesFts)
+        assertTrue(likeSpec.filterHiddenInMemory)
+        assertFalse(likeSpec.sql.contains("NOT IN"))
+        assertEquals(5, likeSpec.bindArgs.size)
+        assertEquals("%杭州%", likeSpec.bindArgs.first())
     }
 }
