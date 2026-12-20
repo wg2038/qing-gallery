@@ -60,6 +60,11 @@ data class MediaItem(
     val geocodeStatus: Int = GEOCODE_UNCHECKED,
     /** Whether EXIF/XMP date fallback has already been attempted for a missing MediaStore date. */
     val dateTakenProbed: Boolean = true,
+    /**
+     * True when the file carries explicit camera exposure metadata (camera model plus lens or
+     * exposure parameters), used to keep edited/social/screenshot junk out of Moments.
+     */
+    val hasCameraExif: Boolean = false,
 ) {
     /** Effective timestamp in milliseconds prioritizing DATE_TAKEN over DATE_ADDED. */
     val effectiveDateMillis: Long

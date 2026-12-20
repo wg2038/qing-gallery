@@ -14,6 +14,11 @@ import java.time.ZoneId
  */
 internal object CapturedDateResolver {
 
+    data class ImageMetadataProbe(
+        val capturedDateMillis: Long?,
+        val hasCameraExif: Boolean,
+    )
+
     fun resolve(
         contentResolver: ContentResolver,
         contentUri: Uri,
@@ -22,6 +27,59 @@ internal object CapturedDateResolver {
     ): Long? = when (mediaType) {
         MediaType.IMAGE -> resolveImage(contentResolver, contentUri, defaultZone)
         MediaType.VIDEO -> resolveVideo(contentResolver, contentUri, defaultZone)
+    }
+
+    /**
+     * Reads both capture date and camera-exposure metadata from one EXIF open so the MediaStore
+     * scanner can index Moments eligibility without reopening the file later.
+     */
+    fun probeImage(
+        contentResolver: ContentResolver,
+        contentUri: Uri,
+        defaultZone: ZoneId = ZoneId.systemDefault(),
+    ): ImageMetadataProbe? = runCatching {
+        contentResolver.openInputStream(contentUri)?.use { stream ->
+            val exif = ExifInterface(stream)
+            ImageMetadataProbe(
+                capturedDateMillis = resolveFromExif(exif, defaultZone),
+                hasCameraExif = hasClearCameraExif(exif),
+            )
+        }
+    }.getOrNull()
+
+    /**
+     * Any explicit camera EXIF qualifies: camera identity (Make/Model), lens metadata, optical
+     * or exposure parameters, or GPS coordinates. Date-only, dimension-only, screenshot, and
+     * re-encoded social media files fail this check.
+     */
+    fun hasClearCameraExif(exif: ExifInterface): Boolean {
+        fun attr(tag: String): String? =
+            runCatching { exif.getAttribute(tag) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
+        if (attr(ExifInterface.TAG_MAKE) != null || attr(ExifInterface.TAG_MODEL) != null) {
+            return true
+        }
+        if (attr(ExifInterface.TAG_LENS_MODEL) != null ||
+            attr(ExifInterface.TAG_LENS_SPECIFICATION) != null
+        ) {
+            return true
+        }
+        val focal = runCatching {
+            exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, -1.0) > 0.0 ||
+                exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, -1.0) > 0.0
+        }.getOrDefault(false)
+        val aperture = runCatching {
+            exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, -1.0) > 0.0
+        }.getOrDefault(false)
+        val exposure = runCatching {
+            exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, -1.0) > 0.0
+        }.getOrDefault(false)
+        val iso = @Suppress("DEPRECATION") (
+            attr(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
+                ?: attr(ExifInterface.TAG_ISO_SPEED_RATINGS)
+            ) != null
+        val hasGps = runCatching { exif.latLong != null }.getOrDefault(false)
+        return focal || aperture || exposure || iso || hasGps
     }
 
     fun resolveFromExif(

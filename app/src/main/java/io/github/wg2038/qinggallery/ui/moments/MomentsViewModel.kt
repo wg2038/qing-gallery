@@ -424,6 +424,11 @@ class MomentsViewModel(
     fun activate() {
         if (activated) return
         activated = true
+        // Ensure upgraded rows have fresh EXIF eligibility even when the Photos screen has not
+        // triggered an initial MediaStore sync in this process.
+        viewModelScope.launch {
+            mediaRepository.syncWithMediaStore(forceFullScan = false)
+        }
         viewModelScope.launch {
             var hasEmittedFirst = false
             val libraryFlow = combine(
@@ -555,6 +560,7 @@ class MomentsViewModel(
             hash = mix(hash, item.longitude?.toRawBits() ?: 0L)
             hash = mix(hash, item.locationLabel.hashCode().toLong())
             hash = mix(hash, item.locationLocale.hashCode().toLong())
+            hash = mix(hash, if (item.hasCameraExif) 1L else 0L)
         }
         return hash
     }

@@ -139,6 +139,7 @@
         <item quantity="other">共 %1$d 项珍藏</item>
     </plurals>
     <string name="moments_event_burst_title">%1$s 精选</string>
+    <string name="moments_session_burst_title">%1$s 此刻</string>
     <string name="moments_trip_fallback_title">旅程</string>
     <string name="moments_year_title">%1$d 年</string>
     <string name="moments_year_capsules_title">时光胶囊</string>

@@ -58,6 +58,8 @@ data class MediaEntity(
     val generationModified: Long = 0L,
     @ColumnInfo(defaultValue = "1")
     val dateTakenProbed: Boolean = true,
+    @ColumnInfo(defaultValue = "0")
+    val hasCameraExif: Boolean = false,
 ) {
     fun toDomain(): MediaItem = MediaItem(
         id = id,
@@ -85,6 +87,7 @@ data class MediaEntity(
         trashedAtMillis = trashedAtMillis,
         geocodeStatus = geocodeStatus,
         dateTakenProbed = dateTakenProbed,
+        hasCameraExif = hasCameraExif,
     )
 
     companion object {
@@ -115,6 +118,7 @@ data class MediaEntity(
             trashedAtMillis = item.trashedAtMillis,
             geocodeStatus = item.geocodeStatus,
             dateTakenProbed = item.dateTakenProbed,
+            hasCameraExif = item.hasCameraExif,
         )
     }
 }

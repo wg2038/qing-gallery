@@ -184,6 +184,34 @@ object QingMigrations {
         }
     }
 
+    /**
+     * v13 persists whether each image carries explicit camera exposure EXIF so Moments can
+     * exclude edited/social/screenshot junk without reopening every file during curation. Existing
+     * images are queued for one metadata reprobe via the capture-date probe flag.
+     */
+    val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `media_items` ADD COLUMN `hasCameraExif` INTEGER NOT NULL DEFAULT 0",
+            )
+            db.execSQL(
+                "UPDATE `media_items` SET `dateTakenProbed` = 0 WHERE `mediaType` = 'IMAGE'",
+            )
+        }
+    }
+
+    /**
+     * v14 requeues image metadata once more after broadening camera EXIF detection so photos
+     * with Make/Model-only EXIF are no longer treated as missing metadata.
+     */
+    val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "UPDATE `media_items` SET `dateTakenProbed` = 0 WHERE `mediaType` = 'IMAGE'",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -196,5 +224,7 @@ object QingMigrations {
         MIGRATION_9_10,
         MIGRATION_10_11,
         MIGRATION_11_12,
+        MIGRATION_12_13,
+        MIGRATION_13_14,
     )
 }

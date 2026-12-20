@@ -167,8 +167,17 @@ class MediaStoreScanner(
 
         val isTrashed = safeInt(idx.isTrashed) == 1
         val mediaStoreDateTaken = safeLong(idx.dateTaken)
-        val shouldProbeEmbeddedDate = mediaType == MediaType.IMAGE || mediaStoreDateTaken <= 0L
-        val embeddedDateTaken = if (shouldProbeEmbeddedDate) {
+        var hasCameraExif = false
+        val embeddedDateTaken = if (mediaType == MediaType.IMAGE) {
+            val probe = runCatching {
+                CapturedDateResolver.probeImage(
+                    contentResolver = contentResolver,
+                    contentUri = contentUri.toUri(),
+                )
+            }.getOrNull()
+            hasCameraExif = probe?.hasCameraExif == true
+            probe?.capturedDateMillis
+        } else if (mediaStoreDateTaken <= 0L) {
             runCatching {
                 CapturedDateResolver.resolve(
                     contentResolver = contentResolver,
@@ -200,6 +209,7 @@ class MediaStoreScanner(
             mediaType = mediaType,
             dateTakenMillis = dateTakenMillis,
             dateTakenProbed = true,
+            hasCameraExif = hasCameraExif,
             dateAddedSeconds = safeLong(idx.dateAdded),
             dateModifiedSeconds = safeLong(idx.dateModified),
             generationModified = safeLong(idx.generationModified),

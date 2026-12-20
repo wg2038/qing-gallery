@@ -31,6 +31,7 @@ class MomentsCurationUseCaseTest {
         longitude: Double? = null,
         locationLabel: String? = null,
         isTrashed: Boolean = false,
+        hasCameraExif: Boolean = true,
     ): MediaItem {
         val millis = date.atTime(12, 0).toInstant(zone).toEpochMilli()
         return MediaItem(
@@ -54,11 +55,12 @@ class MomentsCurationUseCaseTest {
             latitude = latitude,
             longitude = longitude,
             locationLabel = locationLabel,
+            hasCameraExif = hasCameraExif,
         )
     }
 
     @Test
-    fun `filters screenshots downloads gifs and falls back when only noise exists`() {
+    fun `keeps every image with camera exif regardless of folder or mime`() {
         val items = listOf(
             media(1L, LocalDate.of(2026, 5, 1)),
             media(
@@ -70,69 +72,46 @@ class MomentsCurationUseCaseTest {
                 displayName = "Screenshot_2.png",
             ),
             media(
-                3L,
-                LocalDate.of(2026, 5, 1),
-                bucketId = 21L,
-                bucketName = "截屏",
-                relativePath = "Pictures/截屏/",
-            ),
-            media(
                 4L,
                 LocalDate.of(2026, 5, 1),
                 bucketId = 30L,
                 bucketName = "Download",
                 relativePath = "Download/",
             ),
-            media(
-                5L,
-                LocalDate.of(2026, 5, 1),
-                bucketId = 31L,
-                bucketName = "下载",
-                relativePath = "Pictures/下载/",
-            ),
-            media(
-                6L,
-                LocalDate.of(2026, 5, 1),
-                mimeType = "image/gif",
-                displayName = "anim6.gif",
-            ),
-            media(
-                7L,
-                LocalDate.of(2026, 5, 1),
-                mimeType = "image/*",
-                displayName = "anim7.gif",
-            ),
             media(8L, LocalDate.of(2026, 5, 1), isTrashed = true),
+            media(9L, LocalDate.of(2026, 5, 1), hasCameraExif = false),
         )
 
-        assertEquals(listOf(1L), useCase.filterMemoryCandidates(items).map { it.id })
-
-        val noiseOnly = items.filter { it.id in listOf(2L, 4L, 6L) }
         assertEquals(
-            noiseOnly.map { it.id }.toSet(),
-            useCase.filterMemoryCandidates(noiseOnly).map { it.id }.toSet(),
+            setOf(1L, 2L, 4L),
+            useCase.filterMemoryCandidates(items).map { it.id }.toSet(),
         )
+        assertTrue(useCase.filterMemoryCandidates(items.filter { it.id == 9L }).isEmpty())
     }
 
     @Test
-    fun `filters tiny app-icon images but falls back when the whole pool is tiny`() {
+    fun `keeps tiny images when they carry camera exif`() {
         val date = LocalDate.of(2026, 5, 1)
         val items = listOf(
             media(1L, date, width = 1024, height = 768),
             media(2L, date, width = 511, height = 1000),
             media(3L, date, width = 0, height = 0),
+            media(4L, date, width = 300, height = 300, hasCameraExif = false),
         )
 
-        assertEquals(setOf(1L, 3L), useCase.filterMemoryCandidates(items).map { it.id }.toSet())
+        assertEquals(setOf(1L, 2L, 3L), useCase.filterMemoryCandidates(items).map { it.id }.toSet())
+    }
 
-        val tinyOnly = listOf(
-            media(4L, date, width = 300, height = 300),
-            media(5L, date, width = 128, height = 512),
+    @Test
+    fun `filters files without explicit camera exif and videos`() {
+        val date = LocalDate.of(2026, 5, 1)
+        val items = listOf(
+            media(1L, date),
+            media(2L, date, hasCameraExif = false),
+            media(3L, date, mediaType = MediaType.VIDEO, hasCameraExif = true),
         )
-        assertEquals(
-            setOf(4L, 5L),
-            useCase.filterMemoryCandidates(tinyOnly).map { it.id }.toSet(),
-        )
+
+        assertEquals(listOf(1L), useCase.filterMemoryCandidates(items).map { it.id })
     }
 
     @Test
@@ -394,6 +373,7 @@ class MomentsCurationUseCaseTest {
             bucketName = "Screenshots",
             relativePath = "Pictures/Screenshots/",
             displayName = "Screenshot_99.png",
+            hasCameraExif = false,
         )
 
         val deck = useCase.buildRediscoverDeck(candidates, seed = 42L, limit = 6, zone = zone)
@@ -426,7 +406,7 @@ class MomentsCurationUseCaseTest {
     }
 
     @Test
-    fun `year capsules include every active item even when story curation filters noise`() {
+    fun `year capsules include every photo with camera exif including downloads`() {
         val items = listOf(
             media(1L, LocalDate.of(2024, 5, 15)),
             media(
@@ -522,4 +502,48 @@ class MomentsCurationUseCaseTest {
         assertEquals(deckWithFilter.map { it.id }, deck.map { it.id })
     }
 
+
+    @Test
+    fun `splits away cities within 48 hours into separate trip cards`() {
+        val today = LocalDate.of(2026, 6, 1)
+        val home = (1L..8L).map { id ->
+            media(id, LocalDate.of(2026, 1, 1).plusDays(id), locationLabel = "Shanghai · China")
+        }
+        val hangzhou = (101L..103L).map { id ->
+            media(id, LocalDate.of(2026, 3, 1), locationLabel = "Hangzhou · China")
+        }
+        val tokyo = (201L..203L).map { id ->
+            media(id, LocalDate.of(2026, 3, 2), locationLabel = "Tokyo · Japan")
+        }
+
+        val trips = useCase.buildMemoryStories(home + hangzhou + tokyo, today, zone, "Unknown")
+            .filter { it.kind == MemoryStoryKind.TRIP }
+
+        assertEquals(2, trips.size)
+        assertEquals(setOf("Hangzhou", "Tokyo"), trips.mapNotNull { it.cityName }.toSet())
+        assertTrue(trips.all { trip -> trip.items.all { it.locationLabel == trip.items.first().locationLabel } })
+    }
+
+    @Test
+    fun `session burst groups continuous shots without mixing places`() {
+        val today = LocalDate.of(2026, 6, 1)
+        val base = LocalDate.of(2026, 5, 10).atTime(10, 0).toInstant(zone).toEpochMilli()
+        val burst = (1L..10L).map { id ->
+            media(id, LocalDate.of(2026, 5, 10), locationLabel = "Shanghai · China").copy(
+                dateTakenMillis = base + id * 60_000L,
+                dateAddedSeconds = (base + id * 60_000L) / 1000L,
+            )
+        }
+        val otherCity = media(11L, LocalDate.of(2026, 5, 10), locationLabel = "Hangzhou · China").copy(
+            dateTakenMillis = base + 11 * 60_000L,
+            dateAddedSeconds = (base + 11 * 60_000L) / 1000L,
+        )
+
+        val sessions = useCase.buildMemoryStories(burst + otherCity, today, zone, "Unknown")
+            .filter { it.kind == MemoryStoryKind.SESSION_BURST }
+
+        assertEquals(1, sessions.size)
+        assertEquals(10, sessions.first().count)
+        assertTrue(sessions.first().items.all { it.locationLabel == "Shanghai · China" })
+    }
 }

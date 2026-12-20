@@ -26,6 +26,10 @@ internal fun memoryStoryTitle(
         R.string.moments_event_burst_title,
         formatShortDate(story.startMillis, locale, ZoneId.systemDefault()),
     )
+    MemoryStoryKind.SESSION_BURST -> resources.getString(
+        R.string.moments_session_burst_title,
+        formatShortDate(story.startMillis, locale, ZoneId.systemDefault()),
+    )
     MemoryStoryKind.FAVORITES -> resources.getString(R.string.moments_favorites_title)
 }
 
@@ -42,12 +46,10 @@ internal fun memoryStorySubtitle(
         -> yearsText ?: yearsAgoLabel(resources, story, zone)
         MemoryStoryKind.LAST_YEAR_THIS_MONTH -> formatYearMonth(story.startMillis, locale, zone)
         MemoryStoryKind.RECENT_HIGHLIGHT -> formatDateRangeMaybe(story.startMillis, story.endMillis, locale, zone)
-        MemoryStoryKind.TRIP -> {
-            val days = story.dayCount.coerceAtLeast(1)
-            val daysText = resources.getQuantityString(R.plurals.moments_days_count, days, days)
-            "${formatYearMonth(story.startMillis, locale, zone)} · $daysText"
-        }
-        MemoryStoryKind.EVENT_BURST -> {
+        MemoryStoryKind.TRIP -> formatYearMonth(story.startMillis, locale, zone)
+        MemoryStoryKind.EVENT_BURST,
+        MemoryStoryKind.SESSION_BURST,
+        -> {
             val yearText = formatYear(story.startMillis, locale, zone)
             val place = story.cityName?.takeIf { it.isNotBlank() }
             if (place != null) {

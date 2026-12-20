@@ -151,6 +151,7 @@
         <item quantity="other">%1$d favorites</item>
     </plurals>
     <string name="moments_event_burst_title">%1$s highlight</string>
+    <string name="moments_session_burst_title">%1$s moments</string>
     <string name="moments_trip_fallback_title">Trip</string>
     <string name="moments_year_title">%1$d</string>
     <string name="moments_year_capsules_title">Time capsules</string>

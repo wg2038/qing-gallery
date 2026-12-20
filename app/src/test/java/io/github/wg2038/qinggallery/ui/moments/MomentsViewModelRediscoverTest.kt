@@ -152,6 +152,7 @@ class MomentsViewModelRediscoverTest {
             relativePath = "DCIM/Camera/",
             isFavorite = false,
             isTrashed = false,
+            hasCameraExif = true,
         )
     }
 
