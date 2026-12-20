@@ -264,6 +264,7 @@ class MainActivity : FragmentActivity() {
                                 onReanchorLockout = {
                                     appContainer.securityPreferencesStore.reanchorLockoutIfFromPreviousBoot()
                                 },
+                                useDialogWindow = hasUnlockedSinceLaunch,
                             )
                         }
                     }

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,12 +63,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.QingExpressivePill
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
@@ -118,12 +124,16 @@ internal fun rememberPinVerificationController(
 ): PinVerificationController {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
     val activity = context.findHostActivity() as? FragmentActivity
     val coroutineScope = rememberCoroutineScope()
 
     // Biometric capability queries the platform over Binder; probe it off the
     // main thread instead of blocking the composition that draws the lock shield.
     var canBiometric by remember(biometricEnabled, context) { mutableStateOf(false) }
+    var biometricCryptoFailed by remember(biometricEnabled, context) { mutableStateOf(false) }
+    var activeBiometricPrompt by remember { mutableStateOf<BiometricPrompt?>(null) }
     LaunchedEffect(biometricEnabled, context) {
         canBiometric = if (!biometricEnabled) {
             false
@@ -131,6 +141,13 @@ internal fun rememberPinVerificationController(
             withContext(Dispatchers.IO) {
                 BiometricAuthHelper.canUseBiometric(context)
             }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { activeBiometricPrompt?.cancelAuthentication() }
+            activeBiometricPrompt = null
         }
     }
 
@@ -194,8 +211,9 @@ internal fun rememberPinVerificationController(
         errorMessage
     }
 
+    val effectiveCanBiometric = canBiometric && !biometricCryptoFailed
     val isAttemptStateReady = latestAttemptState != null
-    val biometricAllowed = canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0
+    val biometricAllowed = effectiveCanBiometric && isAttemptStateReady && lockoutSecondsLeft == 0
     val currentAttemptState by rememberUpdatedState(latestAttemptState)
     val currentLockoutSecondsLeft by rememberUpdatedState(lockoutSecondsLeft)
     val currentOnPinVerified by rememberUpdatedState(onPinVerified)
@@ -203,12 +221,14 @@ internal fun rememberPinVerificationController(
 
     val launchBiometric: () -> Unit = {
         if (biometricAllowed && activity != null) {
-            BiometricAuthHelper.authenticate(
+            runCatching { activeBiometricPrompt?.cancelAuthentication() }
+            activeBiometricPrompt = BiometricAuthHelper.authenticate(
                 activity = activity,
                 title = resources.getString(biometricTitleRes),
                 subtitle = resources.getString(biometricSubtitleRes),
                 negativeButtonText = resources.getString(R.string.security_use_pin),
                 onSuccess = {
+                    activeBiometricPrompt = null
                     val state = currentAttemptState
                     val nowElapsed = SystemClock.elapsedRealtime()
                     val stateLockedOut = state == null ||
@@ -223,13 +243,43 @@ internal fun rememberPinVerificationController(
                         currentOnBiometricVerified()
                     }
                 },
+                onErrorDetail = { errorCode, errString ->
+                    activeBiometricPrompt = null
+                    if (errorCode == BiometricAuthHelper.ERROR_CRYPTO_UNAVAILABLE) {
+                        biometricCryptoFailed = true
+                    } else if (!BiometricAuthHelper.isUserDismissalError(errorCode) &&
+                        errString.isNotBlank()
+                    ) {
+                        errorMessage = errString.toString()
+                    }
+                },
             )
         }
     }
 
     var hasAutoPromptedBiometric by remember(pinAttemptState) { mutableStateOf(false) }
-    LaunchedEffect(canBiometric, isAttemptStateReady) {
-        if (!hasAutoPromptedBiometric && canBiometric && isAttemptStateReady && lockoutSecondsLeft == 0) {
+    DisposableEffect(lifecycleOwner, pinAttemptState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                runCatching { activeBiometricPrompt?.cancelAuthentication() }
+                activeBiometricPrompt = null
+                // Allow biometric prompt again after genuinely leaving the app (e.g. Back/Home).
+                hasAutoPromptedBiometric = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Wait until the hosting window (Activity or Dialog) actually has focus before launching the
+    // system BiometricPrompt so it never races window attachment or strands focus on dismissal.
+    LaunchedEffect(effectiveCanBiometric, isAttemptStateReady, windowInfo.isWindowFocused) {
+        if (!hasAutoPromptedBiometric &&
+            effectiveCanBiometric &&
+            isAttemptStateReady &&
+            lockoutSecondsLeft == 0 &&
+            windowInfo.isWindowFocused
+        ) {
             hasAutoPromptedBiometric = true
             launchBiometric()
         }
@@ -288,7 +338,7 @@ internal fun rememberPinVerificationController(
     return PinVerificationController(
         pin = pin,
         displayedError = displayedError,
-        canBiometric = canBiometric,
+        canBiometric = effectiveCanBiometric,
         biometricAllowed = biometricAllowed,
         shakeTrigger = shakeTrigger,
         isVerifying = isVerifying,
@@ -309,12 +359,20 @@ internal fun rememberPinVerificationController(
 
 object BiometricAuthHelper {
 
+    private const val TAG = "BiometricAuthHelper"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val BIOMETRIC_KEY_ALIAS = "qing_gallery_biometric_strong_key"
     private const val CIPHER_TRANSFORMATION = "AES/GCM/NoPadding"
 
+    internal const val ERROR_CRYPTO_UNAVAILABLE = -1001
+
     internal const val ALLOWED_AUTHENTICATORS: Int =
         BiometricManager.Authenticators.BIOMETRIC_STRONG
+
+    internal fun isUserDismissalError(errorCode: Int): Boolean =
+        errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+            errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+            errorCode == BiometricPrompt.ERROR_CANCELED
 
     fun canUseBiometric(context: Context): Boolean {
         val manager = BiometricManager.from(context)
@@ -325,7 +383,8 @@ object BiometricAuthHelper {
         return try {
             val cipher = initEncryptCipher(recreateOnInvalidation = true) ?: return null
             BiometricPrompt.CryptoObject(cipher)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialize biometric CryptoObject", t)
             null
         }
     }
@@ -339,6 +398,7 @@ object BiometricAuthHelper {
             cipher
         } catch (_: KeyPermanentlyInvalidatedException) {
             if (!recreateOnInvalidation) return null
+            Log.w(TAG, "Biometric key invalidated; recreating once")
             runCatching { keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS) }
             initEncryptCipher(recreateOnInvalidation = false)
         }
@@ -374,14 +434,20 @@ object BiometricAuthHelper {
         negativeButtonText: String,
         onSuccess: () -> Unit,
         onError: () -> Unit = {},
-    ) {
+        onErrorDetail: (errorCode: Int, errString: CharSequence) -> Unit = { _, _ -> onError() },
+    ): BiometricPrompt? {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onErrorDetail(BiometricPrompt.ERROR_CANCELED, "")
+            return null
+        }
         // Require a Keystore-backed CryptoObject for strong biometric authentication.
         // If Keystore key creation or cipher initialization fails, fall back gracefully to PIN
         // rather than downgrading to weak/non-cryptographic biometric auth.
         val cryptoObject = createCryptoObject()
         if (cryptoObject == null) {
-            onError()
-            return
+            Log.w(TAG, "Strong biometric unavailable: CryptoObject creation returned null")
+            onErrorDetail(ERROR_CRYPTO_UNAVAILABLE, "")
+            return null
         }
         val executor = ContextCompat.getMainExecutor(activity)
         val prompt = BiometricPrompt(
@@ -393,16 +459,21 @@ object BiometricAuthHelper {
                     val cryptoVerified = authenticatedCipher != null && runCatching {
                         authenticatedCipher.doFinal(byteArrayOf(0))
                         true
+                    }.onFailure { t ->
+                        Log.e(TAG, "Biometric cipher finalization failed", t)
                     }.getOrDefault(false)
                     if (cryptoVerified) {
                         onSuccess()
                     } else {
-                        onError()
+                        onErrorDetail(ERROR_CRYPTO_UNAVAILABLE, "")
                     }
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    onError()
+                    if (!isUserDismissalError(errorCode)) {
+                        Log.w(TAG, "Biometric auth error $errorCode: $errString")
+                    }
+                    onErrorDetail(errorCode, errString)
                 }
             },
         )
@@ -412,10 +483,13 @@ object BiometricAuthHelper {
             .setNegativeButtonText(negativeButtonText)
             .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
-        try {
+        return try {
             prompt.authenticate(info, cryptoObject)
-        } catch (_: Throwable) {
-            onError()
+            prompt
+        } catch (t: Throwable) {
+            Log.e(TAG, "BiometricPrompt.authenticate failed", t)
+            onErrorDetail(ERROR_CRYPTO_UNAVAILABLE, "")
+            null
         }
     }
 }

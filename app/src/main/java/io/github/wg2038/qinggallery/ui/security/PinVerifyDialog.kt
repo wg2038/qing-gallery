@@ -17,6 +17,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -40,20 +45,23 @@ fun PinVerifyDialog(
     onDismiss: () -> Unit,
     onReanchorLockout: suspend () -> Unit = {},
 ) {
-    val controller = rememberPinVerificationController(
-        biometricEnabled = biometricEnabled,
-        pinAttemptState = pinAttemptState,
-        biometricTitleRes = R.string.settings_auth_title,
-        biometricSubtitleRes = R.string.settings_auth_subtitle,
-        onVerifyPin = onVerifyPin,
-        onPinVerified = onVerified,
-        onBiometricVerified = onVerified,
-        onReanchorLockout = onReanchorLockout,
-    )
-
+    var isVerifying by remember { mutableStateOf(false) }
     SecureFullscreenDialog(
-        onDismissRequest = { if (!controller.isVerifying) onDismiss() },
+        onDismissRequest = { if (!isVerifying) onDismiss() },
     ) {
+        val controller = rememberPinVerificationController(
+            biometricEnabled = biometricEnabled,
+            pinAttemptState = pinAttemptState,
+            biometricTitleRes = R.string.settings_auth_title,
+            biometricSubtitleRes = R.string.settings_auth_subtitle,
+            onVerifyPin = onVerifyPin,
+            onPinVerified = onVerified,
+            onBiometricVerified = onVerified,
+            onReanchorLockout = onReanchorLockout,
+        )
+        LaunchedEffect(controller.isVerifying) {
+            isVerifying = controller.isVerifying
+        }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surface,

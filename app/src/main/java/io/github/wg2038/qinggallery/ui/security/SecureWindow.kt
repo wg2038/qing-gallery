@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.findHostActivity
@@ -33,6 +34,7 @@ internal fun SecureFullscreenDialog(
             dismissOnClickOutside = dismissOnClickOutside,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
+            securePolicy = SecureFlagPolicy.SecureOn,
         ),
     ) {
         val dialogView = LocalView.current
@@ -40,7 +42,6 @@ internal fun SecureFullscreenDialog(
         if (!dialogView.isInEditMode) {
             SideEffect {
                 val window = dialogWindow ?: return@SideEffect
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 val insetsController = WindowCompat.getInsetsController(window, dialogView)
                 insetsController.isAppearanceLightStatusBars = !isDarkTheme
                 insetsController.isAppearanceLightNavigationBars = !isDarkTheme
