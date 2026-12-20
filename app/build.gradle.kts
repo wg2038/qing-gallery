@@ -74,6 +74,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    androidResources {
+        // Keep only English and Simplified/Traditional Chinese matching res/xml/locales_config.xml,
+        // plus zh-rTW/zh-rHK for AndroidX/Biometric/Media3 regional strings on Traditional Chinese devices.
+        localeFilters += listOf("en", "zh-rCN", "b+zh+Hant", "zh-rTW", "zh-rHK")
+    }
+
     val keystorePropsFile = rootProject.file("keystore.properties")
     val keystoreProps = Properties().apply {
         if (keystorePropsFile.isFile) {
