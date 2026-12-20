@@ -417,10 +417,19 @@ object ExifStripper {
             remuxed = false
         } finally {
             if (muxerStarted) {
-                runCatching { muxer?.stop() }
+                try {
+                    muxer?.stop()
+                } catch (_: Throwable) {
+                }
             }
-            runCatching { muxer?.release() }
-            runCatching { extractor.release() }
+            try {
+                muxer?.release()
+            } catch (_: Throwable) {
+            }
+            try {
+                extractor.release()
+            } catch (_: Throwable) {
+            }
             if (!remuxed) {
                 destFile.delete()
             }
@@ -443,7 +452,10 @@ object ExifStripper {
         } catch (_: Exception) {
             0
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 

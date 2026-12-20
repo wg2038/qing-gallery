@@ -179,8 +179,14 @@ class UpdateManager(
                 } catch (t: Throwable) {
                     // The copy fallback may have left a half-written dest
                     // file behind; remove both temp and dest on any failure.
-                    runCatching { activeTempFile.delete() }
-                    runCatching { destFile.delete() }
+                    try {
+                        activeTempFile.delete()
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        destFile.delete()
+                    } catch (_: Throwable) {
+                    }
                     throw t
                 }
                 purgeStaleUpdateFiles(updatesDir, keep = destFile)
@@ -211,7 +217,10 @@ class UpdateManager(
                 )
             } finally {
                 tempFile?.let { file ->
-                    runCatching { if (file.exists()) file.delete() }
+                    try {
+                        if (file.exists()) file.delete()
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         }
@@ -399,7 +408,10 @@ internal fun purgeStaleUpdateFiles(updatesDir: File, keep: File) {
             (file.name.endsWith(".apk", ignoreCase = true) ||
                 file.name.endsWith(".part", ignoreCase = true))
         ) {
-            runCatching { file.delete() }
+            try {
+                file.delete()
+            } catch (_: Throwable) {
+            }
         }
     }
 }

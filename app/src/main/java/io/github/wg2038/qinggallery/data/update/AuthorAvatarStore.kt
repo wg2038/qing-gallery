@@ -339,7 +339,10 @@ class AuthorAvatarStore internal constructor(
                 FileOutputStream(tempFile).use { out ->
                     out.write(bytes)
                     out.flush()
-                    runCatching { out.fd.sync() }
+                    try {
+                        out.fd.sync()
+                    } catch (_: Throwable) {
+                    }
                 }
                 try {
                     Files.move(

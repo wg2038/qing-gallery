@@ -65,7 +65,7 @@ class LocalExifResolver(
 
         if (item.mediaType == MediaType.IMAGE) {
             val sourceUri = item.contentUri.toUri()
-            runCatching {
+            try {
                 // Without requireOriginal, MediaStore redacts GPS EXIF from the
                 // stream unless ACCESS_MEDIA_LOCATION was granted for this read.
                 val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
@@ -162,6 +162,7 @@ class LocalExifResolver(
                         }
                     }
                 }
+            } catch (_: Throwable) {
             }
 
             provenance = LocalProvenanceResolver.resolve(
@@ -278,7 +279,10 @@ class LocalExifResolver(
             } catch (_: Exception) {
                 // Metadata extraction is best effort; indexed values still apply.
             } finally {
-                runCatching { retriever.release() }
+                try {
+                    retriever.release()
+                } catch (_: Throwable) {
+                }
             }
 
             val extractor = MediaExtractor()
@@ -352,7 +356,10 @@ class LocalExifResolver(
             } catch (_: Exception) {
                 // Track probing is best effort; indexed values still apply.
             } finally {
-                runCatching { extractor.release() }
+                try {
+                    extractor.release()
+                } catch (_: Throwable) {
+                }
             }
 
             // Videos carry C2PA / XMP inside ISOBMFF boxes too (Sora, Veo, Kling, phones).

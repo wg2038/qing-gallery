@@ -136,7 +136,10 @@ private class SerialRegionDecoder(private val context: Context) {
         }.getOrNull()
 
         if (released) {
-            runCatching { created?.recycle() }
+            try {
+                created?.recycle()
+            } catch (_: Throwable) {
+            }
             return@withLock null
         }
         if (created == null) return@withLock null
@@ -206,7 +209,12 @@ private class SerialRegionDecoder(private val context: Context) {
 
     suspend fun closeDecoder() {
         mutex.withLock {
-            decoder?.let { runCatching { it.recycle() } }
+            decoder?.let {
+                try {
+                    it.recycle()
+                } catch (_: Throwable) {
+                }
+            }
             decoder = null
         }
     }
@@ -215,7 +223,12 @@ private class SerialRegionDecoder(private val context: Context) {
         released = true
         scope.launch {
             mutex.withLock {
-                decoder?.let { runCatching { it.recycle() } }
+                decoder?.let {
+                    try {
+                        it.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
                 decoder = null
             }
         }

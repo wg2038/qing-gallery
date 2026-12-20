@@ -326,7 +326,10 @@ internal object C2paVerifier {
         val digest = try {
             MessageDigest.getInstance(spec.digestName)
         } catch (_: Exception) {
-            runCatching { input.close() }
+            try {
+                input.close()
+            } catch (_: Throwable) {
+            }
             return null
         }
         val exclusions = mergeExclusions(spec.exclusions)

@@ -366,7 +366,10 @@ internal fun writeTextAtomically(file: File, text: String) {
         FileOutputStream(tempFile).use { out ->
             out.write(text.toByteArray(Charsets.UTF_8))
             out.flush()
-            runCatching { out.fd.sync() }
+            try {
+                out.fd.sync()
+            } catch (_: Throwable) {
+            }
         }
         try {
             Files.move(
@@ -383,7 +386,10 @@ internal fun writeTextAtomically(file: File, text: String) {
             )
         }
     } catch (t: Throwable) {
-        runCatching { tempFile.delete() }
+        try {
+            tempFile.delete()
+        } catch (_: Throwable) {
+        }
         throw t
     }
 }

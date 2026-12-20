@@ -161,8 +161,14 @@ abstract class QingDatabase : RoomDatabase() {
                     true
                 } catch (_: Throwable) {
                     if (savepointCreated) {
-                        runCatching { db.execSQL("ROLLBACK TO SAVEPOINT $savepoint") }
-                        runCatching { db.execSQL("RELEASE SAVEPOINT $savepoint") }
+                        try {
+                            db.execSQL("ROLLBACK TO SAVEPOINT $savepoint")
+                        } catch (_: Throwable) {
+                        }
+                        try {
+                            db.execSQL("RELEASE SAVEPOINT $savepoint")
+                        } catch (_: Throwable) {
+                        }
                     }
                     false
                 }
@@ -283,12 +289,19 @@ abstract class QingDatabase : RoomDatabase() {
             }
 
             internal fun dropFtsObjects(db: SupportSQLiteDatabase) {
-                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ai") }
-                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_ad") }
-                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_bd") }
-                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_bu") }
-                runCatching { db.execSQL("DROP TRIGGER IF EXISTS media_items_fts_au") }
-                runCatching { db.execSQL("DROP TABLE IF EXISTS media_fts") }
+                listOf(
+                    "DROP TRIGGER IF EXISTS media_items_fts_ai",
+                    "DROP TRIGGER IF EXISTS media_items_fts_ad",
+                    "DROP TRIGGER IF EXISTS media_items_fts_bd",
+                    "DROP TRIGGER IF EXISTS media_items_fts_bu",
+                    "DROP TRIGGER IF EXISTS media_items_fts_au",
+                    "DROP TABLE IF EXISTS media_fts",
+                ).forEach { sql ->
+                    try {
+                        db.execSQL(sql)
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         }
     }

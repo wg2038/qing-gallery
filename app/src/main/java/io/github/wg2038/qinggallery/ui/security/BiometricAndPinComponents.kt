@@ -146,7 +146,10 @@ internal fun rememberPinVerificationController(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { activeBiometricPrompt?.cancelAuthentication() }
+            try {
+                activeBiometricPrompt?.cancelAuthentication()
+            } catch (_: Throwable) {
+            }
             activeBiometricPrompt = null
         }
     }
@@ -221,7 +224,10 @@ internal fun rememberPinVerificationController(
 
     val launchBiometric: () -> Unit = {
         if (biometricAllowed && activity != null) {
-            runCatching { activeBiometricPrompt?.cancelAuthentication() }
+            try {
+                activeBiometricPrompt?.cancelAuthentication()
+            } catch (_: Throwable) {
+            }
             activeBiometricPrompt = BiometricAuthHelper.authenticate(
                 activity = activity,
                 title = resources.getString(biometricTitleRes),
@@ -261,7 +267,10 @@ internal fun rememberPinVerificationController(
     DisposableEffect(lifecycleOwner, pinAttemptState) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                runCatching { activeBiometricPrompt?.cancelAuthentication() }
+                try {
+                    activeBiometricPrompt?.cancelAuthentication()
+                } catch (_: Throwable) {
+                }
                 activeBiometricPrompt = null
                 // Allow biometric prompt again after genuinely leaving the app (e.g. Back/Home).
                 hasAutoPromptedBiometric = false
@@ -399,7 +408,10 @@ object BiometricAuthHelper {
         } catch (_: KeyPermanentlyInvalidatedException) {
             if (!recreateOnInvalidation) return null
             Log.w(TAG, "Biometric key invalidated; recreating once")
-            runCatching { keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS) }
+            try {
+                keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS)
+            } catch (_: Throwable) {
+            }
             initEncryptCipher(recreateOnInvalidation = false)
         }
     }

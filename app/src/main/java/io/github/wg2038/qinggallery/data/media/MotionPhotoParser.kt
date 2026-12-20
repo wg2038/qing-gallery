@@ -633,7 +633,10 @@ class MotionPhotoExtractor(
                 withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
                 throw ce
             } catch (_: Exception) {
-                runCatching { resolver.delete(insertedUri, null, null) }
+                try {
+                    resolver.delete(insertedUri, null, null)
+                } catch (_: Throwable) {
+                }
                 false
             }
             if (ok) insertedUri else null
@@ -740,7 +743,10 @@ class MotionPhotoExtractor(
         } catch (_: OutOfMemoryError) {
             null
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
             bitmap?.let { if (!it.isRecycled) it.recycle() }
             val pendingUri = uri
             if (!published && pendingUri != null) {

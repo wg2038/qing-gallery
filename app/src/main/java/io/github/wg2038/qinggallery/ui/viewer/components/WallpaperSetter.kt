@@ -139,7 +139,7 @@ object WallpaperSetter {
         reqWidth: Int,
         reqHeight: Int,
     ): Bitmap? {
-        runCatching {
+        try {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -153,6 +153,7 @@ object WallpaperSetter {
                     decoder.setTargetSampleSize(sample)
                 }
             }
+        } catch (_: Throwable) {
         }
 
         // Fallback for formats not supported directly by ImageDecoder (e.g. proprietary camera RAW)

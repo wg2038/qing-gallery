@@ -494,7 +494,7 @@ fun MediaViewerScreen(
             resolvedTargetTy = target.translationY
             resolvedTargetScale = target.scale
             resolvedTargetClip = targetLocalRect
-            resolvedTargetCornerRadii = boundsRegistry?.cornerRadiiFor(currentId) ?: ViewerCornerRadii.Zero
+            resolvedTargetCornerRadii = boundsRegistry.cornerRadiiFor(currentId)
         } else {
             val driftX = (velX * 0.08f).coerceIn(-vw * 0.18f, vw * 0.18f)
             val extraDown = if (startTy > 10f) 72f else 36f

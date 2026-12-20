@@ -381,7 +381,9 @@ class VideoFavoritePlaybackTest {
             }.parent!!
             val preparesBefore = recordingPlayer.prepareCount
             val playsBefore = recordingPlayer.playCount
-            retryNode.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
+            retryNode.config.getOrNull(SemanticsActions.OnClick)!!.action!!.let { action ->
+                if (action()) return@let
+            }
             shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(100))
 
             assertTrue(recordingPlayer.prepareCount > preparesBefore)

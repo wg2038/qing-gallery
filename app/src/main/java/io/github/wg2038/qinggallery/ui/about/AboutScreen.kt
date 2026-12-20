@@ -97,7 +97,10 @@ fun AboutScreen(
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is AboutEffect.LaunchIntent -> runCatching { context.startActivity(effect.intent) }
+                is AboutEffect.LaunchIntent -> try {
+                    context.startActivity(effect.intent)
+                } catch (_: Throwable) {
+                }
                 is AboutEffect.OpenUrl -> openUrlExternal(context, effect.url)
             }
         }
@@ -343,11 +346,12 @@ internal fun openUrlExternal(
 ) {
     val trimmed = url.trim()
     if (!isAllowedExternalUrl(trimmed, allowedHosts, allowedHostSuffixes)) return
-    runCatching {
+    try {
         val intent = Intent(Intent.ACTION_VIEW, trimmed.toUri()).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    } catch (_: Throwable) {
     }
 }

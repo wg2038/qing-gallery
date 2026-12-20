@@ -27,7 +27,7 @@ class MediaContentObserver(
             }
         }
 
-        runCatching {
+        try {
             contentResolver.registerContentObserver(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 true,
@@ -38,11 +38,13 @@ class MediaContentObserver(
                 true,
                 observer,
             )
+        } catch (_: Throwable) {
         }
 
         awaitClose {
-            runCatching {
+            try {
                 contentResolver.unregisterContentObserver(observer)
+            } catch (_: Throwable) {
             }
         }
     }.debounce(debounceMillis)

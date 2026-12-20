@@ -429,7 +429,7 @@ private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
     var pendingBack by remember { mutableStateOf(false) }
     val requestBack: () -> Unit = {
         if (routeSettled) {
-            latestOnImmediateBack?.invoke()
+            latestOnImmediateBack?.let { callback -> if (callback()) return@let }
         } else if (routeEntering) {
             pendingBack = true
         }
@@ -437,7 +437,7 @@ private fun AnimatedVisibilityScope.QingPredictiveBackRouteContainerInternal(
     LaunchedEffect(pendingBack, routeSettled, routeEntering) {
         if (pendingBack && routeSettled) {
             pendingBack = false
-            latestOnImmediateBack?.invoke()
+            latestOnImmediateBack?.let { callback -> if (callback()) return@let }
         } else if (pendingBack && !routeEntering && !routeSettled) {
             pendingBack = false
         }

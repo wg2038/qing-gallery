@@ -735,7 +735,10 @@ class VideoEditorViewModel(
         } catch (_: Exception) {
             fallbackWidth to fallbackHeight
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 

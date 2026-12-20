@@ -3,7 +3,7 @@ package io.github.wg2038.qinggallery.data.mediastore
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Bundle
 import android.provider.MediaStore
 import io.github.wg2038.qinggallery.data.exif.CapturedDateResolver
@@ -172,7 +172,7 @@ class MediaStoreScanner(
             runCatching {
                 CapturedDateResolver.resolve(
                     contentResolver = contentResolver,
-                    contentUri = Uri.parse(contentUri),
+                    contentUri = contentUri.toUri(),
                     mediaType = mediaType,
                 )
             }.getOrNull()

@@ -98,7 +98,10 @@ internal object CapturedDateResolver {
         } catch (_: Exception) {
             null
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+            }
         }
     }
 }

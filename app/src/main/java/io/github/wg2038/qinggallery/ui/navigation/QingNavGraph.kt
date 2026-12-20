@@ -709,8 +709,8 @@ private fun ViewerSessionHost(
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
     memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
-    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
     modifier: Modifier = Modifier,
+    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
 ) {
     val session = sessionState.value ?: return
     var isClosing by remember(session.sessionId) { mutableStateOf(false) }
@@ -821,10 +821,10 @@ private fun ViewerSessionOverlay(
     boundsRegistry: ViewerSharedBoundsRegistry,
     revealState: OverlayRevealState,
     memoryScopeRegistry: io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry,
-    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
-    modifier: Modifier = Modifier,
-    onClosingChanged: (Boolean) -> Unit = {},
     onClose: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
+    onClosingChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val editorRoute = editorNavController.currentBackStackEntryAsState().value?.destination?.route
