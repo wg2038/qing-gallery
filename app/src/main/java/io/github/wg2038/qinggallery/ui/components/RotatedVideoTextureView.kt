@@ -59,6 +59,11 @@ internal class RotatedVideoTextureView(
         boundPlayer = null
     }
 
+    fun requestFrameRedraw() {
+        invalidate()
+        postInvalidateOnAnimation()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         applyRotationTransform()

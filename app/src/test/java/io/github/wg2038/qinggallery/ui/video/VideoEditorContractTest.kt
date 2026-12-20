@@ -469,4 +469,17 @@ class VideoEditorContractTest {
         assertEquals(0.9f, flipped.cropRect.right, 0.001f)
         assertEquals(0.6f, flipped.cropRect.bottom, 0.001f)
     }
+
+    @Test
+    fun `resolveExportFinallyState keeps exporting flag true while exiting after export`() {
+        val exporting = VideoEditorUiState(isExportingVideo = true, exportProgressPercent = 99)
+
+        val exiting = resolveExportFinallyState(exporting, exitingAfterExport = true)
+        assertTrue(exiting.isExportingVideo)
+        assertEquals(100, exiting.exportProgressPercent)
+
+        val reset = resolveExportFinallyState(exporting, exitingAfterExport = false)
+        assertFalse(reset.isExportingVideo)
+        assertEquals(0, reset.exportProgressPercent)
+    }
 }

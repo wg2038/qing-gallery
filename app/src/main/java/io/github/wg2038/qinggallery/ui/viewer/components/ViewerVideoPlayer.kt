@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -238,6 +239,7 @@ fun ViewerVideoPlayer(
             // TextureView can never bind to the previous item's last frame.
             var isMediaBoundToPlayer by remember(media.id, exoPlayer) { mutableStateOf(false) }
             var hasAppliedInitialAutoPlay by remember(media.id, exoPlayer) { mutableStateOf(false) }
+            var videoSurfaceView by remember(media.id, exoPlayer) { mutableStateOf<RotatedVideoTextureView?>(null) }
 
             // Media preparation must not run inside composition: shared players
             // keep playback state across items, so restage this page's item
@@ -282,6 +284,15 @@ fun ViewerVideoPlayer(
                 }
             }
 
+            LaunchedEffect(hasRenderedFirstFrame, videoSurfaceView) {
+                val surfaceView = videoSurfaceView ?: return@LaunchedEffect
+                if (hasRenderedFirstFrame) {
+                    surfaceView.requestFrameRedraw()
+                    withFrameNanos { }
+                    surfaceView.requestFrameRedraw()
+                }
+            }
+
             // Keep the display awake only while pixels are actually moving.
             val hostView = LocalView.current
             DisposableEffect(isPlaying) {
@@ -321,6 +332,7 @@ fun ViewerVideoPlayer(
                             exoPlayer.currentMediaItem?.mediaId == media.id.toString()
                         ) {
                             hasRenderedFirstFrame = true
+                            videoSurfaceView?.requestFrameRedraw()
                         }
                     }
 
@@ -377,6 +389,12 @@ fun ViewerVideoPlayer(
                     videoHeight = videoHeight,
                     unappliedRotationDegrees = unappliedRotationDegrees,
                     surfaceAlpha = videoSurfaceAlpha,
+                    onViewCreated = { view -> videoSurfaceView = view },
+                    onViewReleased = { view ->
+                        if (videoSurfaceView === view) {
+                            videoSurfaceView = null
+                        }
+                    },
                 )
             }
 
@@ -474,6 +492,8 @@ private fun ViewerVideoSurface(
     videoHeight: Float,
     unappliedRotationDegrees: Int,
     surfaceAlpha: Float,
+    onViewCreated: (RotatedVideoTextureView) -> Unit = {},
+    onViewReleased: (RotatedVideoTextureView) -> Unit = {},
 ) {
     val aspect = (videoWidth / videoHeight.coerceAtLeast(1f)).coerceIn(0.1f, 10f)
     Box(
@@ -494,6 +514,7 @@ private fun ViewerVideoSurface(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
                     bindPlayer(exoPlayer)
+                    onViewCreated(this)
                 }
             },
             update = { view ->
@@ -502,6 +523,7 @@ private fun ViewerVideoSurface(
                 view.bindPlayer(exoPlayer)
             },
             onRelease = { view ->
+                onViewReleased(view)
                 view.unbindPlayer()
             },
             modifier = Modifier

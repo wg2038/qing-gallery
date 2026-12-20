@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.github.wg2038.qinggallery.QingAppContainer
 import io.github.wg2038.qinggallery.R
+import io.github.wg2038.qinggallery.core.designsystem.component.LocalEarlyBackPopSuppressor
 import io.github.wg2038.qinggallery.core.designsystem.component.QingPredictiveBackRouteContainer
 import io.github.wg2038.qinggallery.domain.model.QuickCollectionType
 import io.github.wg2038.qinggallery.ui.editor.ImageEditorScreen
@@ -50,6 +51,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
+        val earlyBackSuppressor = LocalEarlyBackPopSuppressor.current
         QingPredictiveBackRouteContainer(
             onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
         ) {
@@ -62,7 +64,7 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                     null
                 },
                 onNavigateBack = { navController.popOverlaySafely() },
-                onSavedExit = { navController.popOverlaySafely(requireResumed = false) },
+                onSavedExit = { navController.popOverlayWithoutReveal(earlyBackSuppressor, requireResumed = false) },
             )
         }
     }
@@ -81,16 +83,29 @@ fun NavGraphBuilder.addCreationToolboxRoutes(
                 dispatchers = appContainer.dispatchers,
             )
         }
+        val earlyBackSuppressor = LocalEarlyBackPopSuppressor.current
         QingPredictiveBackRouteContainer(
             onImmediateBack = { navController.popOverlayEntrySafely(entry.id) },
         ) {
             VideoEditorScreen(
                 viewModel = vm,
                 onNavigateBack = { navController.popOverlaySafely() },
-                onExportedExit = { navController.popOverlaySafely(requireResumed = false) },
+                onExportedExit = { navController.popOverlayWithoutReveal(earlyBackSuppressor, requireResumed = false) },
             )
         }
     }
+}
+
+internal fun NavHostController.popOverlayWithoutReveal(
+    suppressReveal: ((Boolean) -> Unit)?,
+    requireResumed: Boolean = false,
+): Boolean {
+    suppressReveal?.invoke(true)
+    val popped = popOverlaySafely(requireResumed = requireResumed)
+    if (!popped) {
+        suppressReveal?.invoke(false)
+    }
+    return popped
 }
 
 internal fun quickCollectionTitleRes(type: QuickCollectionType): Int = when (type) {

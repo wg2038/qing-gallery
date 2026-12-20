@@ -209,4 +209,40 @@ class QingViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(videoVm.viewModelScope.isActive)
     }
+
+    @Test
+    fun `popOverlayWithoutReveal suppresses reveal only when pop succeeds`() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        lateinit var navController: NavHostController
+        activity.setContent {
+            navController = rememberNavController()
+            NavHost(
+                navController = navController,
+                startDestination = QingRoute.OVERLAY_EMPTY,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
+                composable(QingRoute.OVERLAY_EMPTY) {}
+                composable(QingToolboxRoute.VIDEO_EDITOR_PATTERN) {}
+            }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val calls = mutableListOf<Boolean>()
+        val suppressor: (Boolean) -> Unit = { calls += it }
+
+        // On OVERLAY_EMPTY, pop fails and suppression is rolled back.
+        assertFalse(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
+        assertEquals(listOf(true, false), calls)
+
+        calls.clear()
+        navController.navigate(QingToolboxRoute.videoEditor(42L))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
+        assertEquals(listOf(true), calls)
+        assertEquals(QingRoute.OVERLAY_EMPTY, navController.currentDestination?.route)
+    }
 }

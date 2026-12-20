@@ -47,6 +47,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -330,5 +331,16 @@ class VideoPagerSwipeTest {
             controller.destroy()
             shadowOf(activity.mainLooper).idle()
         }
+    }
+
+    @Test
+    fun `list shift before ScrollToPage suppresses spurious PageChanged and blocks wrong video prep`() {
+        // Same settledPage index after an item is prepended at 0 (e.g., QUICK_VIDEOS export).
+        assertFalse(shouldDispatchSettledPageChanged(settledPage = 0, lastSettledPage = 0))
+        assertTrue(isSettledPagePendingListShift(settledMediaId = 11L, stateCurrentMediaId = 10L))
+
+        // ScrollToPage advances settledPage from 0 -> 1 onto the original video.
+        assertTrue(shouldDispatchSettledPageChanged(settledPage = 1, lastSettledPage = 0))
+        assertFalse(isSettledPagePendingListShift(settledMediaId = 10L, stateCurrentMediaId = 10L))
     }
 }

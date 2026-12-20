@@ -618,6 +618,7 @@ class VideoEditorViewModel(
 
         exportJob = viewModelScope.launch(dispatchers.main) {
             var tempOut: File? = null
+            var exitingAfterExport = false
             try {
                 val sourceUri = media.contentUri.toUri()
                 val (displayWidth, displayHeight) = withContext(dispatchers.io) {
@@ -674,6 +675,7 @@ class VideoEditorViewModel(
                 if (savedUri != null) {
                     mediaRepository.syncWithMediaStore(forceFullScan = false)
                     if (activeExportToken == token) {
+                        exitingAfterExport = true
                         sendEffect(VideoEditorEffect.VideoExportedExit)
                     }
                 } else if (activeExportToken == token) {
@@ -698,7 +700,7 @@ class VideoEditorViewModel(
                 }
                 if (activeExportToken == token) {
                     activeTransformer = null
-                    setState { copy(isExportingVideo = false, exportProgressPercent = 0) }
+                    setState { resolveExportFinallyState(this, exitingAfterExport) }
                 }
             }
         }
@@ -944,6 +946,16 @@ internal inline fun extractStillFrameWithOomFallback(
     }
     return null
 }
+
+internal fun resolveExportFinallyState(
+    state: VideoEditorUiState,
+    exitingAfterExport: Boolean,
+): VideoEditorUiState =
+    if (exitingAfterExport) {
+        state.copy(exportProgressPercent = 100)
+    } else {
+        state.copy(isExportingVideo = false, exportProgressPercent = 0)
+    }
 
 internal fun applyVideoFlipHorizontal(state: VideoEditorUiState): VideoEditorUiState {
     val adjustedTurns = if ((state.rotationQuarterTurns % 2) != 0) {

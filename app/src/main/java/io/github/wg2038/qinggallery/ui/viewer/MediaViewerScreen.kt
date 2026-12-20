@@ -166,6 +166,17 @@ internal fun shouldHoistTrashUndoSnackbar(
     trashedItemCount: Int,
 ): Boolean = currentItemCount <= trashedItemCount
 
+internal fun shouldDispatchSettledPageChanged(
+    settledPage: Int,
+    lastSettledPage: Int,
+): Boolean = settledPage != lastSettledPage
+
+internal fun isSettledPagePendingListShift(
+    settledMediaId: Long?,
+    stateCurrentMediaId: Long?,
+): Boolean =
+    stateCurrentMediaId != null && settledMediaId != stateCurrentMediaId
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaViewerScreen(
@@ -989,19 +1000,31 @@ fun MediaViewerScreen(
                     }
                 }
                 launch {
+                    var lastSettledPage = pagerState.settledPage
                     snapshotFlow {
                         pagerState.settledPage to latestItems.getOrNull(pagerState.settledPage)?.id
                     }.collect { (settled, _) ->
-                        viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                        if (shouldDispatchSettledPageChanged(settled, lastSettledPage)) {
+                            lastSettledPage = settled
+                            viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                        }
                     }
                 }
                 launch {
                     snapshotFlow {
                         val settled = pagerState.settledPage
+                        val settledMediaId = latestItems.getOrNull(settled)?.id
+                        val pendingListShift = isSettledPagePendingListShift(
+                            settledMediaId = settledMediaId,
+                            stateCurrentMediaId = latestState.currentMedia?.id,
+                        )
                         Triple(
                             settled,
-                            latestItems.getOrNull(settled)?.id,
-                            pagerState.isScrollInProgress || heroState.isClosing || latestIsCoveredByEditor,
+                            settledMediaId,
+                            pagerState.isScrollInProgress ||
+                                heroState.isClosing ||
+                                latestIsCoveredByEditor ||
+                                pendingListShift,
                         )
                     }.collectLatest { (settled, _, blocked) ->
                         if (blocked) return@collectLatest
@@ -1012,6 +1035,10 @@ fun MediaViewerScreen(
                             withFrameNanos {}
                             if (pagerState.settledPage != settled ||
                                 latestItems.getOrNull(settled)?.id != settledItem.id ||
+                                isSettledPagePendingListShift(
+                                    settledMediaId = latestItems.getOrNull(settled)?.id,
+                                    stateCurrentMediaId = latestState.currentMedia?.id,
+                                ) ||
                                 pagerState.isScrollInProgress ||
                                 heroState.isClosing ||
                                 latestIsCoveredByEditor
