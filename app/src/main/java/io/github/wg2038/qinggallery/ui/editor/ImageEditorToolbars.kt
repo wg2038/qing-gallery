@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -229,73 +230,16 @@ private fun CropAndGeometryControls(
             }
         }
 
-        val activePreset = state.transform.cropPreset
-        val displayPresets = listOf(
-            CropAspectPreset.FREE,
-            CropAspectPreset.ORIGINAL,
-            CropAspectPreset.SQUARE_1_1,
-            if (activePreset == CropAspectPreset.RATIO_3_4) CropAspectPreset.RATIO_3_4 else CropAspectPreset.RATIO_4_3,
-            if (activePreset == CropAspectPreset.RATIO_2_3) CropAspectPreset.RATIO_2_3 else CropAspectPreset.RATIO_3_2,
-            if (activePreset == CropAspectPreset.RATIO_9_16) CropAspectPreset.RATIO_9_16 else CropAspectPreset.RATIO_16_9,
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
+        EditorCropPresetRow(
+            activePreset = state.transform.cropPreset,
+            swapVisible = state.canSwapCropAspect,
+            resolvedAspectRatio = state.transform.cropPreset.resolveRatio(
+                imageAspect = state.currentStageAspect,
+                originalSwapped = state.transform.isOriginalAspectSwapped,
+            ) ?: 1f,
+            onSelectPreset = { onIntent(ImageEditorIntent.SelectCropPreset(it)) },
+            onSwapAspect = { onIntent(ImageEditorIntent.SwapCropAspect) },
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                displayPresets.forEach { preset ->
-                    val labelRes = when (preset) {
-                        CropAspectPreset.FREE -> R.string.editor_aspect_free
-                        CropAspectPreset.ORIGINAL -> R.string.editor_aspect_original
-                        CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
-                        CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
-                        CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
-                        CropAspectPreset.RATIO_3_2 -> R.string.editor_aspect_3_2
-                        CropAspectPreset.RATIO_2_3 -> R.string.editor_aspect_2_3
-                        CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
-                        CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
-                    }
-                    val presetRequester = remember(preset) { BringIntoViewRequester() }
-                    val isPresetSelected = activePreset == preset
-                    LaunchedEffect(isPresetSelected) {
-                        if (isPresetSelected) presetRequester.bringIntoView()
-                    }
-                    QingExpressiveToggleChip(
-                        selected = isPresetSelected,
-                        onClick = {
-                            QingEditorHaptics.tick(view)
-                            onIntent(ImageEditorIntent.SelectCropPreset(preset))
-                        },
-                        label = stringResource(labelRes),
-                        modifier = Modifier.bringIntoViewRequester(presetRequester),
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = state.canSwapCropAspect) {
-                val resolvedRatio = activePreset.resolveRatio(
-                    imageAspect = state.currentStageAspect,
-                    originalSwapped = state.transform.isOriginalAspectSwapped,
-                ) ?: 1f
-                FilledTonalIconButton(
-                    onClick = { onIntent(ImageEditorIntent.SwapCropAspect) },
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        imageVector = if (resolvedRatio >= 1f) QingIcons.CropPortrait else QingIcons.CropLandscape,
-                        contentDescription = stringResource(R.string.editor_swap_aspect),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
             // Explicit crop confirmation folded into the aspect row so Crop stays two rows tall.
             val isCropApplied = state.isCropApplied
             val canToggleCrop = isCropApplied || !state.transform.cropRect.isFullFrame
@@ -338,73 +282,186 @@ private fun CropAndGeometryControls(
     }
 }
 
+/**
+ * Shared crop-aspect preset row used by both the image and video editors, including the
+ * orientation swap button and optional trailing action controls.
+ */
+@Composable
+internal fun EditorCropPresetRow(
+    activePreset: CropAspectPreset,
+    swapVisible: Boolean,
+    resolvedAspectRatio: Float,
+    onSelectPreset: (CropAspectPreset) -> Unit,
+    onSwapAspect: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingContent: @Composable RowScope.() -> Unit = {},
+) {
+    val displayPresets = listOf(
+        CropAspectPreset.FREE,
+        CropAspectPreset.ORIGINAL,
+        CropAspectPreset.SQUARE_1_1,
+        if (activePreset == CropAspectPreset.RATIO_3_4) CropAspectPreset.RATIO_3_4 else CropAspectPreset.RATIO_4_3,
+        if (activePreset == CropAspectPreset.RATIO_2_3) CropAspectPreset.RATIO_2_3 else CropAspectPreset.RATIO_3_2,
+        if (activePreset == CropAspectPreset.RATIO_9_16) CropAspectPreset.RATIO_9_16 else CropAspectPreset.RATIO_16_9,
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            displayPresets.forEach { preset ->
+                val labelRes = when (preset) {
+                    CropAspectPreset.FREE -> R.string.editor_aspect_free
+                    CropAspectPreset.ORIGINAL -> R.string.editor_aspect_original
+                    CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
+                    CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
+                    CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
+                    CropAspectPreset.RATIO_3_2 -> R.string.editor_aspect_3_2
+                    CropAspectPreset.RATIO_2_3 -> R.string.editor_aspect_2_3
+                    CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
+                    CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
+                }
+                EditorAutoScrollChip(
+                    chipKey = preset,
+                    selected = activePreset == preset,
+                    label = stringResource(labelRes),
+                    onClick = { onSelectPreset(preset) },
+                )
+            }
+        }
+        AnimatedVisibility(visible = swapVisible) {
+            FilledTonalIconButton(
+                onClick = onSwapAspect,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = if (resolvedAspectRatio >= 1f) QingIcons.CropPortrait else QingIcons.CropLandscape,
+                    contentDescription = stringResource(R.string.editor_swap_aspect),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        trailingContent()
+    }
+}
+
+/**
+ * Shared adjustment percentage readout and stepped slider used by both the image and video editors.
+ */
+@Composable
+internal fun EditorAdjustmentSliderRow(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    defaultValue: Float,
+    isBipolar: Boolean,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sliderStep = if (isBipolar) {
+        ImageEditorMath.bipolarStepForValue(value, range.start, range.endInclusive, defaultValue)
+    } else {
+        ImageEditorMath.unidirectionalStepForValue(value, range.start, range.endInclusive)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier,
+    ) {
+        val pct = (((value - defaultValue) / ((range.endInclusive - range.start) * 0.5f)) * 100f).roundToInt()
+        Text(
+            text = if (pct > 0) "+$pct" else "$pct",
+            style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(44.dp),
+        )
+        QingExpressiveSlider(
+            value = sliderStep.toFloat(),
+            onValueChange = { stepFloat ->
+                val step = stepFloat.roundToInt()
+                val internal = if (isBipolar) {
+                    ImageEditorMath.bipolarValueForStep(step, range.start, range.endInclusive, defaultValue)
+                } else {
+                    ImageEditorMath.unidirectionalValueForStep(step, range.start, range.endInclusive)
+                }
+                onValueChange(internal)
+            },
+            valueRange = if (isBipolar) -5f..5f else 0f..5f,
+            steps = if (isBipolar) 9 else 4,
+            centerValue = if (isBipolar) 0f else null,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Expressive toggle chip that scrolls itself into view when selected and emits the shared
+ * editor selection haptic.
+ */
+@Composable
+internal fun EditorAutoScrollChip(
+    chipKey: Any,
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    showModifiedDot: Boolean = false,
+) {
+    val view = LocalView.current
+    val requester = remember(chipKey) { BringIntoViewRequester() }
+    LaunchedEffect(selected) {
+        if (selected) requester.bringIntoView()
+    }
+    QingExpressiveToggleChip(
+        selected = selected,
+        onClick = {
+            QingEditorHaptics.tick(view)
+            onClick()
+        },
+        label = label,
+        showModifiedDot = showModifiedDot,
+        modifier = Modifier.bringIntoViewRequester(requester),
+    )
+}
+
 @Composable
 private fun AdjustmentsControls(
     state: ImageEditorUiState,
     onIntent: (ImageEditorIntent) -> Unit,
 ) {
-    val view = LocalView.current
     val kind = state.activeAdjustKind
     val (value, range, defaultVal) = adjustSpec(state.adjustments, kind)
     val isBipolar = kind != AdjustSliderKind.SHARPNESS
-    val sliderStep = if (isBipolar) {
-        ImageEditorMath.bipolarStepForValue(value, range.start, range.endInclusive, defaultVal)
-    } else {
-        ImageEditorMath.unidirectionalStepForValue(value, range.start, range.endInclusive)
-    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val pct = (((value - defaultVal) / ((range.endInclusive - range.start) * 0.5f)) * 100f).roundToInt()
-            Text(
-                text = if (pct > 0) "+$pct" else "$pct",
-                style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(44.dp),
-            )
-            QingExpressiveSlider(
-                value = sliderStep.toFloat(),
-                onValueChange = { stepFloat ->
-                    val step = stepFloat.roundToInt()
-                    val internal = if (isBipolar) {
-                        ImageEditorMath.bipolarValueForStep(step, range.start, range.endInclusive, defaultVal)
-                    } else {
-                        ImageEditorMath.unidirectionalValueForStep(step, range.start, range.endInclusive)
-                    }
-                    onIntent(ImageEditorIntent.UpdateAdjustmentValue(kind, internal))
-                },
-                valueRange = if (isBipolar) -5f..5f else 0f..5f,
-                steps = if (isBipolar) 9 else 4,
-                centerValue = if (isBipolar) 0f else null,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        EditorAdjustmentSliderRow(
+            value = value,
+            range = range,
+            defaultValue = defaultVal,
+            isBipolar = isBipolar,
+            onValueChange = { internal ->
+                onIntent(ImageEditorIntent.UpdateAdjustmentValue(kind, internal))
+            },
+        )
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(end = 8.dp),
         ) {
             items(AdjustSliderKind.entries) { itemKind ->
-                val itemRequester = remember(itemKind) { BringIntoViewRequester() }
-                val isItemSelected = itemKind == kind
-                LaunchedEffect(isItemSelected) {
-                    if (isItemSelected) itemRequester.bringIntoView()
-                }
-                QingExpressiveToggleChip(
-                    selected = isItemSelected,
-                    onClick = {
-                        QingEditorHaptics.tick(view)
-                        onIntent(ImageEditorIntent.SelectAdjustKind(itemKind))
-                    },
+                EditorAutoScrollChip(
+                    chipKey = itemKind,
+                    selected = itemKind == kind,
                     label = stringResource(adjustLabelRes(itemKind)),
                     showModifiedDot = isAdjustModified(state.adjustments, itemKind),
-                    modifier = Modifier.bringIntoViewRequester(itemRequester),
+                    onClick = { onIntent(ImageEditorIntent.SelectAdjustKind(itemKind)) },
                 )
             }
         }

@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.data.exif
 
 import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
+import io.github.wg2038.qinggallery.domain.util.indexOfBytes
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
@@ -763,17 +764,6 @@ internal object C2paVerifier {
             searchFrom = match + 1
         }
         return null
-    }
-
-    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, fromIndex: Int): Int {
-        val limit = haystack.size - needle.size
-        outer@ for (i in fromIndex..limit) {
-            for (j in needle.indices) {
-                if (haystack[i + j] != needle[j]) continue@outer
-            }
-            return i
-        }
-        return -1
     }
 
     private data class DerElement(

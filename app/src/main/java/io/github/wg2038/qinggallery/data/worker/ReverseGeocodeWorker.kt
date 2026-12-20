@@ -1,7 +1,6 @@
 package io.github.wg2038.qinggallery.data.worker
 
 import android.content.Context
-import android.location.Address
 import android.location.Geocoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -18,6 +17,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.wg2038.qinggallery.QingGalleryApp
 import io.github.wg2038.qinggallery.core.permission.MediaPermissionChecker
+import io.github.wg2038.qinggallery.data.exif.AsyncReverseGeocoder
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -26,11 +26,8 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
 import java.io.IOException
 import java.util.Locale
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Background worker extracting EXIF / ISO-6709 coordinates and resolving city/country labels
@@ -153,7 +150,13 @@ class ReverseGeocodeWorker(
             val resolvedLabel = if (cachedHit) {
                 geocodeCache[bucketKey]
             } else if (geocoderAvailable) {
-                reverseGeocodeAsync(lat, lon).also { geocodeCache[bucketKey] = it }
+                AsyncReverseGeocoder.reverseGeocode(
+                    context = applicationContext,
+                    latitude = lat,
+                    longitude = lon,
+                    timeoutMillis = 2500L,
+                    normalizeScript = false,
+                ).also { geocodeCache[bucketKey] = it }
             } else {
                 null
             }
@@ -300,57 +303,6 @@ class ReverseGeocodeWorker(
                 retriever.release()
             } catch (_: RuntimeException) {
                 // Retriever already released or in an invalid native state.
-            }
-        }
-    }
-
-    private suspend fun reverseGeocodeAsync(lat: Double, lon: Double): String? {
-        val appLocale = applicationContext.resources.configuration.locales
-            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
-        val label = queryGeocoder(lat, lon, appLocale)
-        // Providers that transliterate Chinese places ("Dong Guan Shi") still answer in Chinese
-        // when asked, so retry before persisting a romanized label nobody wants to read.
-        if (label != null &&
-            LocationLabelScript.isChinese(appLocale) &&
-            !LocationNormalizer.hasHanCharacters(label)
-        ) {
-            val chineseLocale = LocationLabelScript.chineseGeocoderLocale(appLocale)
-            return queryGeocoder(lat, lon, chineseLocale) ?: label
-        }
-        return label
-    }
-
-    private suspend fun queryGeocoder(lat: Double, lon: Double, locale: Locale): String? {
-        return withTimeoutOrNull(2500L) {
-            suspendCancellableCoroutine { cont ->
-                try {
-                    val geocoder = Geocoder(applicationContext, locale)
-                    geocoder.getFromLocation(
-                        lat,
-                        lon,
-                        1,
-                        object : Geocoder.GeocodeListener {
-                            override fun onGeocode(addresses: MutableList<Address>) {
-                                val first = addresses.firstOrNull()
-                                val label = first?.let {
-                                    LocationNormalizer.formatComponents(
-                                        locality = it.locality,
-                                        subLocality = it.subLocality,
-                                        adminArea = it.adminArea,
-                                        countryName = it.countryName,
-                                    )
-                                }
-                                if (cont.isActive) cont.resume(label)
-                            }
-
-                            override fun onError(errorMessage: String?) {
-                                if (cont.isActive) cont.resume(null)
-                            }
-                        },
-                    )
-                } catch (_: RuntimeException) {
-                    if (cont.isActive) cont.resume(null)
-                }
             }
         }
     }

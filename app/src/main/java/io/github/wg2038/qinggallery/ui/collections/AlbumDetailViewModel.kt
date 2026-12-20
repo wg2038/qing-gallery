@@ -1,17 +1,12 @@
 package io.github.wg2038.qinggallery.ui.collections
 
 import android.content.Context
-import android.net.Uri
-import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
-import io.github.wg2038.qinggallery.data.exif.ExifStripper
 import io.github.wg2038.qinggallery.data.mediastore.DefaultSystemMediaWriteGateway
-import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaWriteGateway
-import io.github.wg2038.qinggallery.data.mediastore.resolveConfirmedWriteItems
 import io.github.wg2038.qinggallery.domain.model.GridDensityMode
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -22,22 +17,21 @@ import io.github.wg2038.qinggallery.domain.usecase.LocationClusterUseCase
 import io.github.wg2038.qinggallery.domain.usecase.SearchMediaMatcher
 import io.github.wg2038.qinggallery.domain.usecase.SearchQueryParser
 import io.github.wg2038.qinggallery.domain.usecase.TimelineGroupingUseCase
+import io.github.wg2038.qinggallery.ui.components.BulkMediaWriteCoordinator
+import io.github.wg2038.qinggallery.ui.components.BulkMediaWriteKind
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /**
  * ViewModel backing [AlbumDetailScreen] for device folders, smart collections,
@@ -97,22 +91,56 @@ class AlbumDetailViewModel internal constructor(
     )
 
     private val localeFormatterSpec = MutableStateFlow(readLocaleFormatterSpec())
-    private var shareJob: Job? = null
-    private var isSystemWriteActive: Boolean = false
-    private var activeSystemWriteJob: Job? = null
-    private var activeSystemWriteBatch: PendingSystemWriteBatch? = null
-    private val pendingSystemWriteQueue = ArrayDeque<PendingSystemWriteBatch>()
-    private val confirmedTrashedItems = mutableListOf<MediaItem>()
     private val densityWriteMutex = Mutex()
     private var lastPersistedDensity: GridDensityMode? = null
     private var pendingDensityTarget: GridDensityMode? = null
     private var latestDensityRequestId: Long = 0L
 
-    private data class PendingSystemWriteBatch(
-        val action: DetailWriteAction,
-        val uris: List<Uri>,
-        val targetIds: List<Long>,
-        val items: List<MediaItem> = emptyList(),
+    private val writeCoordinator = BulkMediaWriteCoordinator<DetailWriteAction>(
+        appContext = appContext,
+        scope = viewModelScope,
+        mediaRepository = mediaRepository,
+        preferencesRepository = preferencesRepository,
+        dispatchers = dispatchers,
+        writeGateway = writeGateway,
+        kindOf = { action ->
+            when (action) {
+                DetailWriteAction.FAVORITE -> BulkMediaWriteKind.FAVORITE
+                DetailWriteAction.UNFAVORITE -> BulkMediaWriteKind.UNFAVORITE
+                DetailWriteAction.TRASH -> BulkMediaWriteKind.TRASH
+                DetailWriteAction.RESTORE -> BulkMediaWriteKind.RESTORE
+                DetailWriteAction.DELETE_FOREVER -> BulkMediaWriteKind.DELETE_FOREVER
+            }
+        },
+        fallbackPoolProvider = { currentState.items },
+        onLaunchSystemIntentSender = { sender, action, targetIds ->
+            sendEffect(
+                AlbumDetailEffect.LaunchSystemIntentSender(
+                    intentSender = sender,
+                    action = action,
+                    targetIds = targetIds,
+                ),
+            )
+        },
+        onShowMessage = { messageRes -> sendEffect(AlbumDetailEffect.ShowMessage(messageRes)) },
+        onShowTrashUndoSnackbar = { items -> sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(items)) },
+        onLaunchShareChooser = { items, uris ->
+            sendEffect(AlbumDetailEffect.LaunchShareChooser(items = items, uris = uris))
+        },
+        onBatchCommitted = { action, targetIds, hasNextBatch ->
+            if (action == DetailWriteAction.TRASH ||
+                action == DetailWriteAction.RESTORE ||
+                action == DetailWriteAction.DELETE_FOREVER
+            ) {
+                setState {
+                    if (hasNextBatch) {
+                        copy(selectedIds = selectedIds - targetIds.toSet())
+                    } else {
+                        copy(isSelectionActive = false, selectedIds = emptySet())
+                    }
+                }
+            }
+        },
     )
 
     init {
@@ -351,89 +379,46 @@ class AlbumDetailViewModel internal constructor(
             }
 
             AlbumDetailIntent.ShareSelectedClicked -> {
-                if (shareJob?.isActive == true) return
-                val selected = selectedItems()
-                if (selected.isNotEmpty()) {
-                    if (selected.size > SystemMediaRequests.MAX_SHARE_BATCH_SIZE) {
-                        sendEffect(AlbumDetailEffect.ShowMessage(R.string.share_prepare_failed))
-                        return
-                    }
-                    shareJob = viewModelScope.launch {
-                        val stripExif = preferencesRepository.stripExifOnShare.first()
-                        val prepared = ExifStripper.prepareShareSelection(
-                            context = appContext,
-                            items = selected,
-                            stripExifOnShare = stripExif,
-                            dispatchers = dispatchers,
-                        )
-                        if (prepared.items.isNotEmpty()) {
-                            sendEffect(
-                                AlbumDetailEffect.LaunchShareChooser(
-                                    items = prepared.items,
-                                    uris = prepared.uris,
-                                ),
-                            )
-                        } else {
-                            sendEffect(AlbumDetailEffect.ShowMessage(R.string.share_prepare_failed))
-                        }
-                    }
-                }
+                writeCoordinator.shareSelection(selectedItems())
             }
 
             AlbumDetailIntent.FavoriteSelectedClicked -> {
-                if (isBulkWriteInFlight()) return
                 val selected = selectedItems()
                 if (selected.isEmpty()) return
                 val targetFav = !selected.all { it.isFavorite }
-                launchBulkWrite(
+                writeCoordinator.launch(
                     items = selected,
                     action = if (targetFav) DetailWriteAction.FAVORITE else DetailWriteAction.UNFAVORITE,
-                    runDirectFailedUris = { uris ->
-                        writeGateway.tryDirectFavoriteFailedUris(appContext, uris, isFavorite = targetFav)
-                    },
-                    applyDirectSuccess = { ids ->
-                        mediaRepository.applyFavoriteState(ids, isFavorite = targetFav)
-                    },
                 )
             }
 
             AlbumDetailIntent.TrashSelectedClicked -> {
-                if (isBulkWriteInFlight()) return
                 val selected = selectedItems()
                 if (selected.isNotEmpty()) {
-                    executeTrash(selected)
+                    writeCoordinator.launch(
+                        items = selected,
+                        action = DetailWriteAction.TRASH,
+                        onAllDirectSucceeded = {
+                            setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
+                            sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(selected))
+                        },
+                    )
                 }
             }
 
             is AlbumDetailIntent.UndoTrash -> {
-                if (isBulkWriteInFlight()) return
-                val items = intent.items
-                if (items.isEmpty()) return
-                launchBulkWrite(
-                    items = items,
+                writeCoordinator.launch(
+                    items = intent.items,
                     action = DetailWriteAction.RESTORE,
-                    runDirectFailedUris = { uris ->
-                        writeGateway.tryDirectTrashFailedUris(appContext, uris, isTrashed = false)
-                    },
-                    applyDirectSuccess = { ids ->
-                        mediaRepository.applyTrashedState(ids, isTrashed = false)
-                    },
                 )
             }
 
             AlbumDetailIntent.RestoreSelectedClicked -> {
-                if (isBulkWriteInFlight()) return
                 val selected = selectedItems()
                 if (selected.isEmpty()) return
-                launchBulkWrite(
+                writeCoordinator.launch(
                     items = selected,
                     action = DetailWriteAction.RESTORE,
-                    runDirectFailedUris = { uris ->
-                        writeGateway.tryDirectTrashFailedUris(appContext, uris, isTrashed = false)
-                    },
-                    applyDirectSuccess = { ids ->
-                        mediaRepository.applyTrashedState(ids, isTrashed = false)
-                    },
                     onAllDirectSucceeded = {
                         setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
                     },
@@ -458,96 +443,21 @@ class AlbumDetailViewModel internal constructor(
                 setState { copy(pendingPermanentDeleteItems = emptyList()) }
             }
 
-            is AlbumDetailIntent.SystemWriteCompleted -> handleWriteCompleted(intent)
-        }
-    }
-
-    private fun isBulkWriteInFlight(): Boolean =
-        isSystemWriteActive ||
-            activeSystemWriteJob?.isActive == true ||
-            pendingSystemWriteQueue.isNotEmpty()
-
-    private fun finishSystemWrite() {
-        isSystemWriteActive = false
-        activeSystemWriteBatch = null
-        pendingSystemWriteQueue.clear()
-        confirmedTrashedItems.clear()
-    }
-
-    private fun executeTrash(items: List<MediaItem>) {
-        launchBulkWrite(
-            items = items,
-            action = DetailWriteAction.TRASH,
-            runDirectFailedUris = { uris ->
-                writeGateway.tryDirectTrashFailedUris(appContext, uris, isTrashed = true)
-            },
-            applyDirectSuccess = { ids ->
-                mediaRepository.applyTrashedState(ids, isTrashed = true)
-            },
-            onAllDirectSucceeded = {
-                setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
-                sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(items))
-            },
-        )
-    }
-
-    private fun launchBulkWrite(
-        items: List<MediaItem>,
-        action: DetailWriteAction,
-        runDirectFailedUris: (List<Uri>) -> List<Uri>,
-        applyDirectSuccess: suspend (List<Long>) -> Unit,
-        onAllDirectSucceeded: () -> Unit = {},
-    ) {
-        if (items.isEmpty() || isBulkWriteInFlight()) return
-        isSystemWriteActive = true
-        val uris = items.map { it.contentUri.toUri() }
-        val ids = items.map { it.id }
-        activeSystemWriteJob = viewModelScope.launch {
-            var handedOffToSystemQueue = false
-            try {
-                val failedUris = if (writeGateway.canManageMedia(appContext)) {
-                    withContext(dispatchers.io) { runDirectFailedUris(uris) }
-                } else {
-                    uris
-                }
-                if (failedUris.isEmpty()) {
-                    applyDirectSuccess(ids)
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    onAllDirectSucceeded()
-                    return@launch
-                }
-                val failedUriSet = failedUris.toHashSet()
-                val succeededItems = items.filterIndexed { index, _ -> uris[index] !in failedUriSet }
-                val failedItems = items.filterIndexed { index, _ -> uris[index] in failedUriSet }
-                if (succeededItems.isNotEmpty()) {
-                    applyDirectSuccess(succeededItems.map { it.id })
-                    if (action == DetailWriteAction.TRASH) {
-                        confirmedTrashedItems += succeededItems
-                    }
-                }
-                handedOffToSystemQueue = enqueueAndLaunchSystemWrite(
-                    action = action,
-                    uris = failedItems.map { it.contentUri.toUri() },
-                    ids = failedItems.map { it.id },
-                    items = failedItems,
+            is AlbumDetailIntent.SystemWriteCompleted -> {
+                writeCoordinator.handleSystemWriteResult(
+                    action = intent.action,
+                    targetIds = intent.targetIds,
+                    approved = intent.approved,
                 )
-                if (!handedOffToSystemQueue && confirmedTrashedItems.isNotEmpty()) {
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(confirmedTrashedItems.toList()))
-                }
-            } finally {
-                if (!handedOffToSystemQueue) {
-                    finishSystemWrite()
-                }
             }
         }
     }
 
     private fun launchPermanentDelete(items: List<MediaItem>) {
-        if (items.isEmpty() || isBulkWriteInFlight()) return
+        if (items.isEmpty() || writeCoordinator.isBulkWriteInFlight()) return
         // Only show the in-app confirmation when MANAGE_MEDIA allows silent deletion;
         // otherwise MediaStore.createDeleteRequest already presents the OS prompt.
-        if (writeGateway.canManageMedia(appContext)) {
+        if (writeCoordinator.canManageMedia()) {
             setState { copy(pendingPermanentDeleteItems = items) }
         } else {
             executePermanentDelete(items)
@@ -555,184 +465,13 @@ class AlbumDetailViewModel internal constructor(
     }
 
     private fun executePermanentDelete(items: List<MediaItem>) {
-        if (items.isEmpty() || isBulkWriteInFlight()) return
-        launchBulkWrite(
+        writeCoordinator.launch(
             items = items,
             action = DetailWriteAction.DELETE_FOREVER,
-            runDirectFailedUris = { uris ->
-                writeGateway.tryDirectDeleteFailedUris(appContext, uris)
-            },
-            applyDirectSuccess = { ids ->
-                mediaRepository.removeDeletedIds(ids)
-            },
             onAllDirectSucceeded = {
                 setState { copy(isSelectionActive = false, selectedIds = emptySet()) }
             },
         )
-    }
-
-    private fun enqueueAndLaunchSystemWrite(
-        action: DetailWriteAction,
-        uris: List<Uri>,
-        ids: List<Long>,
-        items: List<MediaItem> = emptyList(),
-    ): Boolean {
-        pendingSystemWriteQueue.clear()
-        activeSystemWriteBatch = null
-        val pairCount = minOf(uris.size, ids.size)
-        if (pairCount == 0) return false
-        val batchSize = SystemMediaRequests.MAX_SYSTEM_WRITE_BATCH_SIZE
-        var offset = 0
-        while (offset < pairCount) {
-            val end = minOf(offset + batchSize, pairCount)
-            pendingSystemWriteQueue.addLast(
-                PendingSystemWriteBatch(
-                    action = action,
-                    uris = uris.subList(offset, end).toList(),
-                    targetIds = ids.subList(offset, end).toList(),
-                    items = if (items.size >= end) items.subList(offset, end).toList() else emptyList(),
-                ),
-            )
-            offset = end
-        }
-        return launchNextQueuedSystemWrite()
-    }
-
-    private fun launchNextQueuedSystemWrite(): Boolean {
-        val next = pendingSystemWriteQueue.removeFirstOrNull() ?: return false
-        val sender = when (next.action) {
-            DetailWriteAction.FAVORITE -> writeGateway.createFavoriteIntentSender(
-                context = appContext,
-                uris = next.uris,
-                isFavorite = true,
-            )
-
-            DetailWriteAction.UNFAVORITE -> writeGateway.createFavoriteIntentSender(
-                context = appContext,
-                uris = next.uris,
-                isFavorite = false,
-            )
-
-            DetailWriteAction.TRASH -> writeGateway.createTrashIntentSender(
-                context = appContext,
-                uris = next.uris,
-                isTrashed = true,
-            )
-
-            DetailWriteAction.RESTORE -> writeGateway.createTrashIntentSender(
-                context = appContext,
-                uris = next.uris,
-                isTrashed = false,
-            )
-
-            DetailWriteAction.DELETE_FOREVER -> writeGateway.createDeleteIntentSender(
-                context = appContext,
-                uris = next.uris,
-            )
-        }
-        if (sender == null) {
-            pendingSystemWriteQueue.clear()
-            activeSystemWriteBatch = null
-            sendEffect(AlbumDetailEffect.ShowMessage(R.string.viewer_action_failed))
-            return false
-        }
-        activeSystemWriteBatch = next
-        sendEffect(
-            AlbumDetailEffect.LaunchSystemIntentSender(
-                intentSender = sender,
-                action = next.action,
-                targetIds = next.targetIds,
-            ),
-        )
-        return true
-    }
-
-    private fun handleWriteCompleted(intent: AlbumDetailIntent.SystemWriteCompleted) {
-        if (!intent.approved) {
-            val trashedSoFar = if (intent.action == DetailWriteAction.TRASH) {
-                confirmedTrashedItems.toList()
-            } else {
-                emptyList()
-            }
-            finishSystemWrite()
-            if (trashedSoFar.isNotEmpty()) {
-                viewModelScope.launch {
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(trashedSoFar))
-                }
-            }
-            return
-        }
-        val completedBatch = activeSystemWriteBatch
-        activeSystemWriteBatch = null
-        isSystemWriteActive = true
-        activeSystemWriteJob = viewModelScope.launch {
-            var handedOffToNextBatch = false
-            try {
-                val hasNextBatch = pendingSystemWriteQueue.firstOrNull()?.action == intent.action
-                when (intent.action) {
-                    DetailWriteAction.FAVORITE -> {
-                        mediaRepository.applyFavoriteState(intent.targetIds, isFavorite = true)
-                    }
-
-                    DetailWriteAction.UNFAVORITE -> {
-                        mediaRepository.applyFavoriteState(intent.targetIds, isFavorite = false)
-                    }
-
-                    DetailWriteAction.TRASH -> {
-                        mediaRepository.applyTrashedState(intent.targetIds, isTrashed = true)
-                        confirmedTrashedItems += resolveConfirmedWriteItems(
-                            batchItems = completedBatch?.items.orEmpty(),
-                            targetIds = intent.targetIds,
-                            fallbackPool = currentState.items,
-                            fetchByIds = mediaRepository::getMediaByIds,
-                        )
-                        setState {
-                            if (hasNextBatch) {
-                                copy(selectedIds = selectedIds - intent.targetIds.toSet())
-                            } else {
-                                copy(isSelectionActive = false, selectedIds = emptySet())
-                            }
-                        }
-                    }
-
-                    DetailWriteAction.RESTORE -> {
-                        mediaRepository.applyTrashedState(intent.targetIds, isTrashed = false)
-                        setState {
-                            if (hasNextBatch) {
-                                copy(selectedIds = selectedIds - intent.targetIds.toSet())
-                            } else {
-                                copy(isSelectionActive = false, selectedIds = emptySet())
-                            }
-                        }
-                    }
-
-                    DetailWriteAction.DELETE_FOREVER -> {
-                        mediaRepository.removeDeletedIds(intent.targetIds)
-                        setState {
-                            if (hasNextBatch) {
-                                copy(selectedIds = selectedIds - intent.targetIds.toSet())
-                            } else {
-                                copy(isSelectionActive = false, selectedIds = emptySet())
-                            }
-                        }
-                    }
-                }
-                if (hasNextBatch) {
-                    handedOffToNextBatch = launchNextQueuedSystemWrite()
-                }
-                if (!handedOffToNextBatch) {
-                    mediaRepository.syncWithMediaStore(forceFullScan = false)
-                    if (intent.action == DetailWriteAction.TRASH && confirmedTrashedItems.isNotEmpty()) {
-                        sendEffect(AlbumDetailEffect.ShowTrashUndoSnackbar(confirmedTrashedItems.toList()))
-                    }
-                }
-            } finally {
-                if (!handedOffToNextBatch) {
-                    finishSystemWrite()
-                }
-            }
-        }
     }
 
     private fun toggleId(mediaId: Long) = setState {

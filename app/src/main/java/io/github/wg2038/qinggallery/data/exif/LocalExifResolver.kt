@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
-import android.location.Address
-import android.location.Geocoder
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -21,13 +19,8 @@ import io.github.wg2038.qinggallery.domain.model.ImageHistogram
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.model.MediaType
-import io.github.wg2038.qinggallery.domain.usecase.LocationLabelScript
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
-import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
@@ -373,7 +366,13 @@ class LocalExifResolver(
         val safeLon = lon
         val resolvedLocation = when {
             !item.locationLabel.isNullOrBlank() -> item.locationLabel
-            safeLat != null && safeLon != null -> reverseGeocode(safeLat, safeLon)
+            safeLat != null && safeLon != null -> AsyncReverseGeocoder.reverseGeocode(
+                context = context,
+                latitude = safeLat,
+                longitude = safeLon,
+                timeoutMillis = 2200L,
+                normalizeScript = true,
+            )
             else -> null
         }
 
@@ -553,63 +552,5 @@ class LocalExifResolver(
             green = normalized(smoothedGreen, rgbPeak),
             blue = normalized(smoothedBlue, rgbPeak),
         )
-    }
-
-    private suspend fun reverseGeocode(lat: Double, lon: Double): String? {
-        if (!Geocoder.isPresent()) return null
-        val appLocale = context.resources.configuration.locales
-            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
-        val label = queryGeocoder(lat, lon, appLocale)
-        // Some providers transliterate Chinese places ("Dong Guan Shi") even for a zh device.
-        // Ask once more in Chinese and keep the native name when the provider has one.
-        if (label != null &&
-            LocationLabelScript.isChinese(appLocale) &&
-            !LocationNormalizer.hasHanCharacters(label)
-        ) {
-            val chineseLocale = LocationLabelScript.chineseGeocoderLocale(appLocale)
-            return queryGeocoder(lat, lon, chineseLocale) ?: label
-        }
-        return label
-    }
-
-    private suspend fun queryGeocoder(lat: Double, lon: Double, locale: Locale): String? {
-        return withTimeoutOrNull(2200L) {
-            suspendCancellableCoroutine { cont ->
-                runCatching {
-                    val geocoder = Geocoder(context, locale)
-                    geocoder.getFromLocation(
-                        lat,
-                        lon,
-                        1,
-                        object : Geocoder.GeocodeListener {
-                            override fun onGeocode(addresses: MutableList<Address>) {
-                                val first = addresses.firstOrNull()
-                                val label = formatAddress(first)
-                                if (cont.isActive) cont.resume(label)
-                            }
-
-                            override fun onError(errorMessage: String?) {
-                                if (cont.isActive) cont.resume(null)
-                            }
-                        },
-                    )
-                }.onFailure {
-                    if (cont.isActive) cont.resume(null)
-                }
-            }
-        }
-    }
-
-    private fun formatAddress(address: Address?): String? {
-        if (address == null) return null
-        val label = LocationNormalizer.formatComponents(
-            locality = address.locality,
-            subLocality = address.subLocality,
-            adminArea = address.adminArea,
-            countryName = address.countryName,
-        ) ?: return null
-        val appLocale = context.resources.configuration.locales
-            .let { if (it.isEmpty) Locale.getDefault() else it[0] }
-        return LocationLabelScript.normalize(label, appLocale)
     }
 }

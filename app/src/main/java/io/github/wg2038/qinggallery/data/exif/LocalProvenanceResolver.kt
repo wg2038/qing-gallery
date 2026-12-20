@@ -9,6 +9,8 @@ import io.github.wg2038.qinggallery.domain.model.AiMediaKind
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.model.ProvenanceSignal
 import io.github.wg2038.qinggallery.domain.model.ProvenanceTrust
+import io.github.wg2038.qinggallery.domain.util.indexOfBytes
+import io.github.wg2038.qinggallery.domain.util.skipExactly
 import kotlinx.coroutines.CancellationException
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -1131,20 +1133,6 @@ object LocalProvenanceResolver {
         return true
     }
 
-    private fun skipExactly(input: InputStream, count: Long): Boolean {
-        var remaining = count
-        while (remaining > 0L) {
-            val skipped = input.skip(remaining)
-            if (skipped > 0L) {
-                remaining -= skipped
-            } else {
-                if (input.read() < 0) return false
-                remaining--
-            }
-        }
-        return true
-    }
-
     private fun matchesPrefix(data: ByteArray, prefix: ByteArray): Boolean {
         if (data.size < prefix.size) return false
         for (i in prefix.indices) {
@@ -1186,16 +1174,6 @@ object LocalProvenanceResolver {
     private fun indexOfByte(data: ByteArray, target: Byte, startIndex: Int): Int {
         for (i in startIndex until data.size) {
             if (data[i] == target) return i
-        }
-        return -1
-    }
-
-    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, startIndex: Int): Int {
-        outer@ for (i in startIndex..(haystack.size - needle.size)) {
-            for (j in needle.indices) {
-                if (haystack[i + j] != needle[j]) continue@outer
-            }
-            return i
         }
         return -1
     }

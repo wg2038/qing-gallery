@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import io.github.wg2038.qinggallery.domain.util.skipExactly
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -1352,20 +1353,6 @@ object ExifStripper {
             }
             output.write(buffer, 0, read)
             remaining -= read
-        }
-        return true
-    }
-
-    private fun skipExactly(input: InputStream, count: Long): Boolean {
-        var remaining = count
-        while (remaining > 0L) {
-            val skipped = input.skip(remaining)
-            if (skipped > 0L) {
-                remaining -= skipped
-            } else {
-                if (input.read() < 0) return false
-                remaining--
-            }
         }
         return true
     }

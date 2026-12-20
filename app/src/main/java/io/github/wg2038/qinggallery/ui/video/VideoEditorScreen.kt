@@ -3,12 +3,9 @@
 package io.github.wg2038.qinggallery.ui.video
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.graphics.RectF
 import android.graphics.ColorMatrix as AndroidColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
-import android.view.TextureView
 import androidx.annotation.OptIn as AndroidxOptIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -19,7 +16,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,7 +25,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,8 +62,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -126,7 +121,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingMotionTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
 import io.github.wg2038.qinggallery.core.designsystem.theme.emphasized
 import io.github.wg2038.qinggallery.core.designsystem.theme.tabularNumbers
-import io.github.wg2038.qinggallery.domain.usecase.CropAspectPreset
 import io.github.wg2038.qinggallery.domain.usecase.CropHandle
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterPreset
 import io.github.wg2038.qinggallery.domain.usecase.EditorFilterSpec
@@ -134,8 +128,12 @@ import io.github.wg2038.qinggallery.domain.usecase.EditorAdjustments
 import io.github.wg2038.qinggallery.domain.usecase.ImageEditorMath
 import io.github.wg2038.qinggallery.domain.usecase.NormalizedCropRect
 import io.github.wg2038.qinggallery.domain.usecase.OpticalShader
+import io.github.wg2038.qinggallery.ui.components.RotatedVideoTextureView
 import io.github.wg2038.qinggallery.ui.components.SingleMediaPickerSheet
+import io.github.wg2038.qinggallery.ui.editor.EditorAdjustmentSliderRow
+import io.github.wg2038.qinggallery.ui.editor.EditorAutoScrollChip
 import io.github.wg2038.qinggallery.ui.editor.EditorCompareButton
+import io.github.wg2038.qinggallery.ui.editor.EditorCropPresetRow
 import io.github.wg2038.qinggallery.ui.editor.detectNearestCropHandle
 import io.github.wg2038.qinggallery.ui.editor.drawCropOverlay
 import io.github.wg2038.qinggallery.ui.editor.EditorFilterControls
@@ -698,7 +696,7 @@ private fun RotatedVideoStagePreview(
     val density = LocalDensity.current
     // Track the live TextureView created by AndroidView(factory = ...) and clear
     // it in onRelease so a released view is never reused across recompositions.
-    var textureView by remember { mutableStateOf<EditorRotatedTextureView?>(null) }
+    var textureView by remember { mutableStateOf<RotatedVideoTextureView?>(null) }
     // The state derives a fresh FloatArray per read; key on its content so a
     // playback-position recomposition does not re-apply the same effect.
     val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
@@ -836,9 +834,9 @@ private fun RotatedVideoStagePreview(
                 ) {
                     AndroidView(
                         factory = { viewContext ->
-                            EditorRotatedTextureView(viewContext).also { tv ->
+                            RotatedVideoTextureView(viewContext).also { tv ->
                                 tv.unappliedRotation = unappliedRotationDegrees
-                                exoPlayer.setVideoTextureView(tv)
+                                tv.bindPlayer(exoPlayer)
                                 textureView = tv
                             }
                         },
@@ -847,7 +845,7 @@ private fun RotatedVideoStagePreview(
                         },
                         onRelease = { tv ->
                             tv.setRenderEffect(null)
-                            exoPlayer.clearVideoTextureView(tv)
+                            tv.unbindPlayer()
                             if (textureView === tv) {
                                 textureView = null
                             }
@@ -939,49 +937,6 @@ private fun VideoCropOverlayCanvas(
             },
     ) {
         drawCropOverlay(cropRect, primaryColor)
-    }
-}
-
-/**
- * [TextureView] that applies the stream's unapplied rotation itself (mirrors
- * TouchPassthroughTextureView in ViewerVideoPlayer), so portrait phone clips
- * are not shown sideways in the editor.
- */
-private class EditorRotatedTextureView(context: android.content.Context) : TextureView(context) {
-    var unappliedRotation: Int = 0
-        set(value) {
-            if (field != value) {
-                field = value
-                applyRotationTransform()
-            }
-        }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        applyRotationTransform()
-    }
-
-    private fun applyRotationTransform() {
-        val viewWidth = width.toFloat()
-        val viewHeight = height.toFloat()
-        val matrix = Matrix()
-        if (viewWidth > 0f && viewHeight > 0f && unappliedRotation != 0) {
-            val pivotX = viewWidth / 2f
-            val pivotY = viewHeight / 2f
-            matrix.postRotate(unappliedRotation.toFloat(), pivotX, pivotY)
-            val originalRect = RectF(0f, 0f, viewWidth, viewHeight)
-            val rotatedRect = RectF()
-            matrix.mapRect(rotatedRect, originalRect)
-            if (rotatedRect.width() > 0f && rotatedRect.height() > 0f) {
-                matrix.postScale(
-                    viewWidth / rotatedRect.width(),
-                    viewHeight / rotatedRect.height(),
-                    pivotX,
-                    pivotY,
-                )
-            }
-        }
-        setTransform(matrix)
     }
 }
 
@@ -1134,67 +1089,13 @@ private fun VideoCropTabContent(
         }
 
         val activePreset = state.cropAspect
-        val displayPresets = listOf(
-            CropAspectPreset.FREE,
-            CropAspectPreset.ORIGINAL,
-            CropAspectPreset.SQUARE_1_1,
-            if (activePreset == CropAspectPreset.RATIO_3_4) CropAspectPreset.RATIO_3_4 else CropAspectPreset.RATIO_4_3,
-            if (activePreset == CropAspectPreset.RATIO_2_3) CropAspectPreset.RATIO_2_3 else CropAspectPreset.RATIO_3_2,
-            if (activePreset == CropAspectPreset.RATIO_9_16) CropAspectPreset.RATIO_9_16 else CropAspectPreset.RATIO_16_9,
+        EditorCropPresetRow(
+            activePreset = activePreset,
+            swapVisible = activePreset.ratio != null,
+            resolvedAspectRatio = activePreset.resolveRatio(state.displayAspect) ?: 1f,
+            onSelectPreset = { onIntent(VideoEditorIntent.SelectCropPreset(it)) },
+            onSwapAspect = { onIntent(VideoEditorIntent.SwapCropAspect) },
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                displayPresets.forEach { preset ->
-                    val labelRes = when (preset) {
-                        CropAspectPreset.FREE -> R.string.editor_aspect_free
-                        CropAspectPreset.ORIGINAL -> R.string.editor_aspect_original
-                        CropAspectPreset.SQUARE_1_1 -> R.string.editor_aspect_1_1
-                        CropAspectPreset.RATIO_4_3 -> R.string.editor_aspect_4_3
-                        CropAspectPreset.RATIO_3_4 -> R.string.editor_aspect_3_4
-                        CropAspectPreset.RATIO_3_2 -> R.string.editor_aspect_3_2
-                        CropAspectPreset.RATIO_2_3 -> R.string.editor_aspect_2_3
-                        CropAspectPreset.RATIO_16_9 -> R.string.editor_aspect_16_9
-                        CropAspectPreset.RATIO_9_16 -> R.string.editor_aspect_9_16
-                    }
-                    val presetRequester = remember(preset) { BringIntoViewRequester() }
-                    val isPresetSelected = activePreset == preset
-                    LaunchedEffect(isPresetSelected) {
-                        if (isPresetSelected) presetRequester.bringIntoView()
-                    }
-                    QingExpressiveToggleChip(
-                        selected = isPresetSelected,
-                        onClick = {
-                            QingEditorHaptics.tick(view)
-                            onIntent(VideoEditorIntent.SelectCropPreset(preset))
-                        },
-                        label = stringResource(labelRes),
-                        modifier = Modifier.bringIntoViewRequester(presetRequester),
-                    )
-                }
-            }
-            AnimatedVisibility(visible = activePreset.ratio != null) {
-                val resolvedRatio = activePreset.resolveRatio(state.displayAspect) ?: 1f
-                FilledTonalIconButton(
-                    onClick = { onIntent(VideoEditorIntent.SwapCropAspect) },
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        imageVector = if (resolvedRatio >= 1f) QingIcons.CropPortrait else QingIcons.CropLandscape,
-                        contentDescription = stringResource(R.string.editor_swap_aspect),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1430,7 +1331,6 @@ private fun VideoAdjustTabContent(
     state: VideoEditorUiState,
     onIntent: (VideoEditorIntent) -> Unit,
 ) {
-    val view = LocalView.current
     val kind = state.activeAdjustKind
     val value = videoAdjustmentValue(state.adjustments, kind)
     val range = videoAdjustmentRange(kind)
@@ -1438,12 +1338,6 @@ private fun VideoAdjustTabContent(
         VideoAdjustKind.BRIGHTNESS, VideoAdjustKind.WARMTH -> 0f
         VideoAdjustKind.CONTRAST, VideoAdjustKind.SATURATION -> 1f
     }
-    val sliderStep = ImageEditorMath.bipolarStepForValue(
-        value,
-        range.start,
-        range.endInclusive,
-        defaultValue,
-    )
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1452,36 +1346,15 @@ private fun VideoAdjustTabContent(
             .padding(horizontal = 16.dp),
     ) {
         VideoPlaybackScrubRow(state = state, onIntent = onIntent)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val pct = (((value - defaultValue) / ((range.endInclusive - range.start) * 0.5f)) * 100f)
-                .roundToLong()
-                .toInt()
-            Text(
-                text = if (pct > 0) "+$pct" else "$pct",
-                style = MaterialTheme.typography.labelLarge.emphasized().tabularNumbers(),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(44.dp),
-            )
-            QingExpressiveSlider(
-                value = sliderStep.toFloat(),
-                onValueChange = { stepFloat ->
-                    val internal = ImageEditorMath.bipolarValueForStep(
-                        stepFloat.roundToInt(),
-                        range.start,
-                        range.endInclusive,
-                        defaultValue,
-                    )
-                    onIntent(VideoEditorIntent.UpdateAdjustmentValue(kind, internal))
-                },
-                valueRange = -5f..5f,
-                steps = 9,
-                centerValue = 0f,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        EditorAdjustmentSliderRow(
+            value = value,
+            range = range,
+            defaultValue = defaultValue,
+            isBipolar = true,
+            onValueChange = { internal ->
+                onIntent(VideoEditorIntent.UpdateAdjustmentValue(kind, internal))
+            },
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1490,23 +1363,15 @@ private fun VideoAdjustTabContent(
                 .horizontalScroll(rememberScrollState()),
         ) {
             VideoAdjustKind.entries.forEach { itemKind ->
-                val itemRequester = remember(itemKind) { BringIntoViewRequester() }
-                val isItemSelected = itemKind == kind
-                LaunchedEffect(isItemSelected) {
-                    if (isItemSelected) itemRequester.bringIntoView()
-                }
-                QingExpressiveToggleChip(
-                    selected = isItemSelected,
-                    onClick = {
-                        QingEditorHaptics.tick(view)
-                        onIntent(VideoEditorIntent.SelectAdjustKind(itemKind))
-                    },
+                EditorAutoScrollChip(
+                    chipKey = itemKind,
+                    selected = itemKind == kind,
                     label = stringResource(videoAdjustLabelRes(itemKind)),
                     showModifiedDot = abs(
                         videoAdjustmentValue(state.adjustments, itemKind) -
                             videoAdjustmentValue(EditorAdjustments(), itemKind),
                     ) > 0.001f,
-                    modifier = Modifier.bringIntoViewRequester(itemRequester),
+                    onClick = { onIntent(VideoEditorIntent.SelectAdjustKind(itemKind)) },
                 )
             }
         }

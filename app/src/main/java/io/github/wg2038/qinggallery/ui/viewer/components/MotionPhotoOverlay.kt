@@ -1,9 +1,5 @@
 package io.github.wg2038.qinggallery.ui.viewer.components
 
-import android.content.Context
-import android.graphics.Matrix
-import android.graphics.RectF
-import android.view.TextureView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
@@ -19,9 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -32,9 +26,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
+import io.github.wg2038.qinggallery.ui.components.RotatedVideoTextureView
+import io.github.wg2038.qinggallery.ui.components.fitVideoAspect
 import java.io.File
-import kotlin.math.roundToInt
 
 /**
  * Lightweight ExoPlayer overlay for playing Motion Photo embedded MP4 clips inline.
@@ -56,7 +50,7 @@ fun MotionPhotoVideoOverlay(
     val exoPlayer = remember(videoFile.absolutePath) {
         newGalleryExoPlayer(context, handleAudioFocus = shouldHandleGalleryAudioFocus(isMuted))
     }
-    val attachedTextureView = remember { arrayOfNulls<MotionTextureView>(1) }
+    val attachedTextureView = remember { arrayOfNulls<RotatedVideoTextureView>(1) }
 
     LaunchedEffect(exoPlayer, videoFile.absolutePath) {
         exoPlayer.setMediaItem(Media3Item.fromUri(videoFile.toUri()))
@@ -112,12 +106,7 @@ fun MotionPhotoVideoOverlay(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
-            attachedTextureView[0]?.let { view ->
-                exoPlayer.clearVideoTextureView(view)
-                if (view.tag === exoPlayer) {
-                    view.tag = null
-                }
-            }
+            attachedTextureView[0]?.unbindPlayer()
             exoPlayer.release()
         }
     }
@@ -141,99 +130,34 @@ fun MotionPhotoVideoOverlay(
     ) {
         AndroidView(
             factory = { ctx ->
-                MotionTextureView(ctx).apply {
+                RotatedVideoTextureView(
+                    ctx,
+                    passThroughTouch = false,
+                    transparentBackground = true,
+                ).apply {
                     unappliedRotation = unappliedRotationDegrees
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    exoPlayer.setVideoTextureView(this)
-                    tag = exoPlayer
+                    bindPlayer(exoPlayer)
                     attachedTextureView[0] = this
                 }
             },
             update = { view ->
                 view.unappliedRotation = unappliedRotationDegrees
                 attachedTextureView[0] = view
-                if (view.tag !== exoPlayer) {
-                    (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
-                    exoPlayer.setVideoTextureView(view)
-                    view.tag = exoPlayer
-                }
+                view.bindPlayer(exoPlayer)
             },
             onRelease = { view ->
-                (view.tag as? ExoPlayer)?.clearVideoTextureView(view)
-                view.tag = null
+                view.unbindPlayer()
                 if (attachedTextureView[0] === view) {
                     attachedTextureView[0] = null
                 }
             },
             modifier = Modifier
                 .fillMaxSize()
-                .layout { measurable, constraints ->
-                    val maxW = constraints.maxWidth.coerceAtLeast(1).toFloat()
-                    val maxH = constraints.maxHeight.coerceAtLeast(1).toFloat()
-                    val boxAspect = maxW / maxH
-                    val (fitW, fitH) = if (aspect > boxAspect) {
-                        maxW.roundToInt() to (maxW / aspect).roundToInt().coerceAtLeast(1)
-                    } else {
-                        (maxH * aspect).roundToInt().coerceAtLeast(1) to maxH.roundToInt()
-                    }
-                    val placeable = measurable.measure(Constraints.fixed(fitW, fitH))
-                    layout(fitW, fitH) {
-                        placeable.place(0, 0)
-                    }
-                },
+                .fitVideoAspect(aspect),
         )
-    }
-}
-
-/**
- * Plain [TextureView] that applies the stream's unapplied rotation itself
- * (mirrors TouchPassthroughTextureView in ViewerVideoPlayer).
- */
-private class MotionTextureView(context: Context) : TextureView(context) {
-
-    var unappliedRotation: Int = 0
-        set(value) {
-            if (field != value) {
-                field = value
-                applyRotationTransform()
-            }
-        }
-
-    init {
-        isOpaque = false
-        isClickable = false
-        isFocusable = false
-        isFocusableInTouchMode = false
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        applyRotationTransform()
-    }
-
-    private fun applyRotationTransform() {
-        val viewWidth = width.toFloat()
-        val viewHeight = height.toFloat()
-        val matrix = Matrix()
-        if (viewWidth > 0f && viewHeight > 0f && unappliedRotation != 0) {
-            val pivotX = viewWidth / 2f
-            val pivotY = viewHeight / 2f
-            matrix.postRotate(unappliedRotation.toFloat(), pivotX, pivotY)
-            val originalRect = RectF(0f, 0f, viewWidth, viewHeight)
-            val rotatedRect = RectF()
-            matrix.mapRect(rotatedRect, originalRect)
-            if (rotatedRect.width() > 0f && rotatedRect.height() > 0f) {
-                matrix.postScale(
-                    viewWidth / rotatedRect.width(),
-                    viewHeight / rotatedRect.height(),
-                    pivotX,
-                    pivotY,
-                )
-            }
-        }
-        setTransform(matrix)
     }
 }

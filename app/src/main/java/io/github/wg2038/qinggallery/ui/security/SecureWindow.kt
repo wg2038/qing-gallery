@@ -5,9 +5,59 @@ import android.view.WindowManager
 import java.util.WeakHashMap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.core.findHostActivity
+
+/**
+ * Full-screen edge-to-edge [Dialog] hardened with `FLAG_SECURE` and matching system-bar icon
+ * polarity so sensitive prompts never leak into screenshots or the Recents snapshot.
+ */
+@Composable
+internal fun SecureFullscreenDialog(
+    onDismissRequest: () -> Unit,
+    dismissOnBackPress: Boolean = true,
+    dismissOnClickOutside: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val isDarkTheme = LocalQingIsDarkTheme.current
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            dismissOnBackPress = dismissOnBackPress,
+            dismissOnClickOutside = dismissOnClickOutside,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        if (!dialogView.isInEditMode) {
+            SideEffect {
+                val window = dialogWindow ?: return@SideEffect
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                val insetsController = WindowCompat.getInsetsController(window, dialogView)
+                insetsController.isAppearanceLightStatusBars = !isDarkTheme
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme
+            }
+            DisposableEffect(dialogWindow) {
+                dialogWindow?.let { window ->
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    configureFullscreenDialogWindow(window)
+                }
+                onDispose {
+                    dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+        }
+        content()
+    }
+}
 
 /**
  * Puts a full-screen Dialog window into true edge-to-edge drawing. Compose only auto-adds

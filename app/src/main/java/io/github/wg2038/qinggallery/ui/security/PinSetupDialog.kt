@@ -2,7 +2,6 @@
 
 package io.github.wg2038.qinggallery.ui.security
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +22,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,18 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.R
 import io.github.wg2038.qinggallery.core.designsystem.component.qingPredictiveBackCard
 import io.github.wg2038.qinggallery.core.designsystem.component.rememberQingPredictiveBackState
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
-import io.github.wg2038.qinggallery.core.designsystem.theme.LocalQingIsDarkTheme
 import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import kotlinx.coroutines.delay
 
@@ -66,7 +57,6 @@ fun PinSetupDialog(
     onPinConfirmed: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isDarkTheme = LocalQingIsDarkTheme.current
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
     var stepConfirm by remember { mutableStateOf(false) }
@@ -104,35 +94,9 @@ fun PinSetupDialog(
         }
     }
 
-    Dialog(
+    SecureFullscreenDialog(
         onDismissRequest = handleBack,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
     ) {
-        val dialogView = LocalView.current
-        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        if (!dialogView.isInEditMode) {
-            SideEffect {
-                val window = dialogWindow ?: return@SideEffect
-                // PIN entry must never reach screenshots or the Recents snapshot.
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                val insetsController = WindowCompat.getInsetsController(window, dialogView)
-                insetsController.isAppearanceLightStatusBars = !isDarkTheme
-                insetsController.isAppearanceLightNavigationBars = !isDarkTheme
-            }
-            DisposableEffect(dialogWindow) {
-                dialogWindow?.let { window ->
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    configureFullscreenDialogWindow(window)
-                }
-                onDispose {
-                    dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-            }
-        }
-
         BackHandler(enabled = stepConfirm, onBack = handleBack)
         val backState = rememberQingPredictiveBackState(
             enabled = !stepConfirm,

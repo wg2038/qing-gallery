@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import io.github.wg2038.qinggallery.domain.util.indexOfBytes
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -469,17 +470,6 @@ object MotionPhotoDetector {
         }
         val brand = String(bytes, offset + 8, 4, Charsets.US_ASCII)
         return brand in KNOWN_FTYP_BRANDS || brand.all { it.code in 0x20..0x7E }
-    }
-
-    private fun indexOfBytes(haystack: ByteArray, needle: ByteArray, start: Int): Int {
-        if (needle.isEmpty() || haystack.size < needle.size) return -1
-        outer@ for (i in start..haystack.size - needle.size) {
-            for (j in needle.indices) {
-                if (haystack[i + j] != needle[j]) continue@outer
-            }
-            return i
-        }
-        return -1
     }
 }
 
