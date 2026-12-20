@@ -1,6 +1,7 @@
 package io.github.wg2038.qinggallery.data.exif
 
 import android.content.ContentResolver
+import android.content.res.AssetFileDescriptor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -91,8 +92,12 @@ internal object CapturedDateResolver {
             val descriptor = runCatching {
                 contentResolver.openAssetFileDescriptor(contentUri, "r")
             }.getOrNull() ?: return null
-            descriptor.use {
-                retriever.setDataSource(it.fileDescriptor)
+            descriptor.use { afd ->
+                if (afd.declaredLength == AssetFileDescriptor.UNKNOWN_LENGTH) {
+                    retriever.setDataSource(afd.fileDescriptor)
+                } else {
+                    retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.declaredLength)
+                }
             }
             resolveFromVideoMetadata(retriever, defaultZone)
         } catch (_: Exception) {
