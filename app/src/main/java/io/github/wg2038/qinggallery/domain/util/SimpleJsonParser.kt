@@ -20,13 +20,20 @@ object SimpleJsonParser {
         parse(rawJson) as? List<Any?> ?: error("JSON root must be an array")
 }
 
+private val JSON_NUMBER_REGEX = Regex("^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$")
+
 private class JsonScanner(
     private val input: String,
     private val maxDepth: Int,
 ) {
     private var pos = 0
 
-    fun parseValue(): Any? = parseValue(depth = 0)
+    fun parseValue(): Any? {
+        val result = parseValue(depth = 0)
+        skipWhitespace()
+        require(pos == input.length) { "Unexpected trailing content at $pos" }
+        return result
+    }
 
     private fun parseValue(depth: Int): Any? {
         skipWhitespace()
@@ -123,8 +130,11 @@ private class JsonScanner(
                         't' -> sb.append('\t')
                         'u' -> {
                             require(pos + 4 <= input.length) { "Invalid unicode escape" }
-                            val code = input.substring(pos, pos + 4).toInt(16)
-                            sb.append(code.toChar())
+                            val hex = input.substring(pos, pos + 4)
+                            require(hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                                "Invalid unicode escape '\\u$hex'"
+                            }
+                            sb.append(hex.toInt(16).toChar())
                             pos += 4
                         }
                         else -> error("Invalid escape '\\$esc'")
@@ -142,7 +152,13 @@ private class JsonScanner(
             pos++
         }
         val token = input.substring(start, pos)
-        return token.toLongOrNull() ?: token.toDouble()
+        require(JSON_NUMBER_REGEX.matches(token)) { "Invalid JSON number '$token'" }
+        if (token.indexOfAny(charArrayOf('.', 'e', 'E')) < 0) {
+            token.toLongOrNull()?.let { return it }
+        }
+        val value = token.toDouble()
+        require(value.isFinite()) { "Non-finite JSON number '$token'" }
+        return value
     }
 
     private fun <T> expectLiteral(lit: String, value: T): T {
