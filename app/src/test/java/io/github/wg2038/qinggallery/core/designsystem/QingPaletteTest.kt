@@ -3,7 +3,9 @@ package io.github.wg2038.qinggallery.core.designsystem
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.materialkolor.PaletteStyle
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingAmoledPalette
+import io.github.wg2038.qinggallery.core.designsystem.theme.QingGraphiteInkPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingSeedPalette
 import io.github.wg2038.qinggallery.core.designsystem.theme.buildColorScheme
 import io.github.wg2038.qinggallery.ui.settings.PaletteSwatchColorCache
@@ -190,5 +192,27 @@ class QingPaletteTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `monochrome ink uses soft graphite palette instead of harsh pure black or white`() {
+        assertTrue(QingSeedPalette.MonochromeInk.paletteStyle != PaletteStyle.Monochrome)
+
+        val light = QingSeedPalette.MonochromeInk.buildColorScheme(isDark = false)
+        assertEquals(QingGraphiteInkPalette.LightPrimary, light.primary)
+        assertEquals(QingGraphiteInkPalette.LightPrimaryContainer, light.primaryContainer)
+        assertTrue("Light primary should stay softer than pure black", light.primary.luminance() > 0.03f)
+        assertTrue(light.primaryContainer.luminance() > light.primary.luminance())
+
+        val dark = QingSeedPalette.MonochromeInk.buildColorScheme(isDark = true, amoledPureBlack = false)
+        assertEquals(QingGraphiteInkPalette.DarkPrimary, dark.primary)
+        assertEquals(QingGraphiteInkPalette.DarkPrimaryContainer, dark.primaryContainer)
+        assertTrue("Dark primary should stay softer than pure white", dark.primary.luminance() < 0.78f)
+        assertTrue(dark.primaryContainer.luminance() > dark.surface.luminance())
+
+        val amoled = QingSeedPalette.MonochromeInk.buildColorScheme(isDark = true, amoledPureBlack = true)
+        assertEquals(QingAmoledPalette.PureBlack, amoled.surface)
+        assertEquals(QingGraphiteInkPalette.DarkPrimary, amoled.primary)
+        assertEquals(QingGraphiteInkPalette.DarkPrimaryContainer, amoled.primaryContainer)
     }
 }

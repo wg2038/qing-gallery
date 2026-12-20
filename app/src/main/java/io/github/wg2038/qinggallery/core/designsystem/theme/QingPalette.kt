@@ -28,8 +28,8 @@ enum class QingSeedPalette(
         labelRes = R.string.palette_warm_sun,
     ),
     MonochromeInk(
-        seedColor = Color(0xFF3A3A3D),
-        paletteStyle = PaletteStyle.Monochrome,
+        seedColor = Color(0xFF4B515A),
+        paletteStyle = PaletteStyle.Neutral,
         labelRes = R.string.palette_monochrome_ink,
     ),
     TealLagoon(
@@ -66,10 +66,99 @@ fun QingSeedPalette.buildColorScheme(
         contrastLevel = 0.0,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
     )
-    return if (effectiveAmoled) {
-        QingAmoledPalette.apply(baseScheme)
+    val resolved = if (this == QingSeedPalette.MonochromeInk) {
+        QingGraphiteInkPalette.apply(baseScheme = baseScheme, isDark = isDark)
+    } else if (effectiveAmoled) {
+        baseScheme
     } else {
         softenSurfaceChroma(baseScheme)
+    }
+    return if (effectiveAmoled) {
+        QingAmoledPalette.apply(resolved)
+    } else {
+        resolved
+    }
+}
+
+/**
+ * Hand-tuned soft graphite / ink-wash scheme for [QingSeedPalette.MonochromeInk], avoiding
+ * MaterialKolor's `PaletteStyle.Monochrome` (which collapses chroma to 0 and produces harsh
+ * pure-black/pure-white accents with flat grays).
+ */
+internal object QingGraphiteInkPalette {
+    val LightPrimary = Color(0xFF343942)
+    val LightPrimaryContainer = Color(0xFFDDE1E7)
+    val DarkPrimary = Color(0xFFCFD5DF)
+    val DarkPrimaryContainer = Color(0xFF39404A)
+
+    fun apply(baseScheme: ColorScheme, isDark: Boolean): ColorScheme = if (isDark) {
+        baseScheme.copy(
+            primary = DarkPrimary,
+            onPrimary = Color(0xFF20242B),
+            primaryContainer = DarkPrimaryContainer,
+            onPrimaryContainer = Color(0xFFE8ECF2),
+            inversePrimary = Color(0xFF3D434E),
+            secondary = Color(0xFFB6BDC8),
+            onSecondary = Color(0xFF232830),
+            secondaryContainer = Color(0xFF333942),
+            onSecondaryContainer = Color(0xFFDCE0E6),
+            tertiary = Color(0xFFAFC0D1),
+            onTertiary = Color(0xFF1B2733),
+            tertiaryContainer = Color(0xFF303E4D),
+            onTertiaryContainer = Color(0xFFD8E3EE),
+            background = Color(0xFF131417),
+            onBackground = Color(0xFFE4E6EB),
+            surface = Color(0xFF131417),
+            onSurface = Color(0xFFE4E6EB),
+            surfaceVariant = Color(0xFF383C43),
+            onSurfaceVariant = Color(0xFFB5BAC3),
+            surfaceTint = DarkPrimary,
+            inverseSurface = Color(0xFFE4E6EB),
+            inverseOnSurface = Color(0xFF26292F),
+            outline = Color(0xFF858B95),
+            outlineVariant = Color(0xFF434750),
+            surfaceDim = Color(0xFF131417),
+            surfaceBright = Color(0xFF383B42),
+            surfaceContainerLowest = Color(0xFF0E0F12),
+            surfaceContainerLow = Color(0xFF1A1C20),
+            surfaceContainer = Color(0xFF202227),
+            surfaceContainerHigh = Color(0xFF292C32),
+            surfaceContainerHighest = Color(0xFF33363D),
+        )
+    } else {
+        baseScheme.copy(
+            primary = LightPrimary,
+            onPrimary = Color(0xFFF5F6F8),
+            primaryContainer = LightPrimaryContainer,
+            onPrimaryContainer = Color(0xFF1C2026),
+            inversePrimary = Color(0xFFC4CAD3),
+            secondary = Color(0xFF535A64),
+            onSecondary = Color(0xFFF6F7F9),
+            secondaryContainer = Color(0xFFE4E7EC),
+            onSecondaryContainer = Color(0xFF22262C),
+            tertiary = Color(0xFF475666),
+            onTertiary = Color(0xFFF4F7FA),
+            tertiaryContainer = Color(0xFFD9E2EC),
+            onTertiaryContainer = Color(0xFF1B2632),
+            background = Color(0xFFF7F8FA),
+            onBackground = Color(0xFF1A1C20),
+            surface = Color(0xFFF7F8FA),
+            onSurface = Color(0xFF1A1C20),
+            surfaceVariant = Color(0xFFE5E7EB),
+            onSurfaceVariant = Color(0xFF4A4F57),
+            surfaceTint = LightPrimary,
+            inverseSurface = Color(0xFF2C2F35),
+            inverseOnSurface = Color(0xFFF1F2F4),
+            outline = Color(0xFF727882),
+            outlineVariant = Color(0xFFC8CCD3),
+            surfaceDim = Color(0xFFDBDDE2),
+            surfaceBright = Color(0xFFFAFBFC),
+            surfaceContainerLowest = Color(0xFFFDFDFE),
+            surfaceContainerLow = Color(0xFFF3F4F6),
+            surfaceContainer = Color(0xFFECEEF1),
+            surfaceContainerHigh = Color(0xFFE5E7EB),
+            surfaceContainerHighest = Color(0xFFDFE1E6),
+        )
     }
 }
 
