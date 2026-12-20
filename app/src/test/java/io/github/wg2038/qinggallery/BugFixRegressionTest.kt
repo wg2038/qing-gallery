@@ -129,5 +129,6 @@ class BugFixRegressionTest {
         relativePath = "DCIM/Camera/",
         isFavorite = isFavorite,
         isTrashed = false,
+        hasCameraExif = true,
     )
 }
