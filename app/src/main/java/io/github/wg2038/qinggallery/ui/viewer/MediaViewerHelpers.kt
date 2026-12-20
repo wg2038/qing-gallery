@@ -29,6 +29,23 @@ internal object MediaViewerHelpers {
         return resolved
     }
 
+    suspend fun resolveLocationAndPersist(
+        exifResolver: LocalExifResolver,
+        mediaRepository: MediaRepository,
+        itemId: Long,
+        latitude: Double,
+        longitude: Double,
+    ): String? {
+        val label = exifResolver.reverseGeocodeLocation(latitude, longitude) ?: return null
+        mediaRepository.updateLocationMetadata(
+            id = itemId,
+            latitude = latitude,
+            longitude = longitude,
+            locationLabel = label,
+        )
+        return label
+    }
+
     suspend fun applySystemWriteResult(
         action: ViewerWriteAction,
         targetId: Long,

@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,6 +133,7 @@ fun ExifInfoBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     prewarm: Boolean = false,
+    showHistogramPlaceholder: Boolean = false,
 ) {
     val visibilityState = remember { MutableTransitionState(false) }
     visibilityState.targetState = visible
@@ -153,6 +155,7 @@ fun ExifInfoBottomSheet(
     var isGestureDismissing by remember { mutableStateOf(false) }
     val predictiveBackProgress = remember { Animatable(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var lastContentHeightPx by remember { mutableIntStateOf(0) }
     val sheetExitHeightPx = if (sheetHeightPx > 0f) sheetHeightPx else fallbackExitHeightPx
 
     // Reset offset cleanly when the sheet becomes visible or finishes exiting.
@@ -460,20 +463,40 @@ fun ExifInfoBottomSheet(
                         BottomSheetDefaults.DragHandle()
                     }
                     if (isLoading || metadata == null) {
+                        val fallbackHeightDp = with(density) { (fallbackExitHeightPx * 0.55f).toDp() }
+                            .coerceIn(220.dp, 420.dp)
+                        val placeholderHeight = if (lastContentHeightPx > 0) {
+                            with(density) { lastContentHeightPx.toDp() }.coerceIn(220.dp, 480.dp)
+                        } else {
+                            fallbackHeightDp
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp)
-                                .navigationBarsPadding(),
+                                .height(placeholderHeight)
+                                .then(
+                                    if (lastContentHeightPx > 0) Modifier else Modifier.navigationBarsPadding(),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             QingMorphingIndicator(modifier = Modifier.size(36.dp))
                         }
                     } else {
-                        ExifInfoSheetContent(
-                            metadata = metadata,
-                            onCopyPath = onCopyPath,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { size ->
+                                    if (size.height > 0) {
+                                        lastContentHeightPx = size.height
+                                    }
+                                },
+                        ) {
+                            ExifInfoSheetContent(
+                                metadata = metadata,
+                                onCopyPath = onCopyPath,
+                                showHistogramPlaceholder = showHistogramPlaceholder,
+                            )
+                        }
                     }
                 }
             }
@@ -509,6 +532,7 @@ internal fun resolveExifGestureExitTargetPx(
 private fun ExifInfoSheetContent(
     metadata: ExifMetadata,
     onCopyPath: (String) -> Unit,
+    showHistogramPlaceholder: Boolean = false,
 ) {
 
             val formatBadge = remember(metadata.mimeType, metadata.displayName) {
@@ -695,6 +719,7 @@ private fun ExifInfoSheetContent(
                             titleTabular = true,
                             singleLineTitle = true,
                             histogram = metadata.histogram,
+                            showHistogramPlaceholder = showHistogramPlaceholder,
                         )
                     }
 
@@ -910,6 +935,7 @@ private fun CompactMetadataRowCard(
     copyContentDescription: String? = null,
     onCopyClick: (() -> Unit)? = null,
     histogram: ImageHistogram? = null,
+    showHistogramPlaceholder: Boolean = false,
 ) {
     SettingsSegmentedCard(shape = shape) {
         Column(
@@ -979,7 +1005,7 @@ private fun CompactMetadataRowCard(
                 }
             }
         }
-        if (histogram != null) {
+        if (histogram != null || showHistogramPlaceholder) {
             HistogramSparkline(
                 histogram = histogram,
                 modifier = Modifier.padding(top = 10.dp),
@@ -1025,7 +1051,7 @@ private fun buildHistogramPath(
 
 @Composable
 private fun HistogramSparkline(
-    histogram: ImageHistogram,
+    histogram: ImageHistogram?,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
@@ -1055,13 +1081,13 @@ private fun HistogramSparkline(
 
                 val topPadding = 6.dp.toPx()
                 val usableHeight = size.height - topPadding
-                val redFill = buildHistogramPath(histogram.red, size.width, size.height, usableHeight, closeToBottom = true)
-                val redStroke = buildHistogramPath(histogram.red, size.width, size.height, usableHeight, closeToBottom = false)
-                val greenFill = buildHistogramPath(histogram.green, size.width, size.height, usableHeight, closeToBottom = true)
-                val greenStroke = buildHistogramPath(histogram.green, size.width, size.height, usableHeight, closeToBottom = false)
-                val blueFill = buildHistogramPath(histogram.blue, size.width, size.height, usableHeight, closeToBottom = true)
-                val blueStroke = buildHistogramPath(histogram.blue, size.width, size.height, usableHeight, closeToBottom = false)
-                val lumaStroke = buildHistogramPath(histogram.luma, size.width, size.height, usableHeight, closeToBottom = false)
+                val redFill = histogram?.let { buildHistogramPath(it.red, size.width, size.height, usableHeight, closeToBottom = true) }
+                val redStroke = histogram?.let { buildHistogramPath(it.red, size.width, size.height, usableHeight, closeToBottom = false) }
+                val greenFill = histogram?.let { buildHistogramPath(it.green, size.width, size.height, usableHeight, closeToBottom = true) }
+                val greenStroke = histogram?.let { buildHistogramPath(it.green, size.width, size.height, usableHeight, closeToBottom = false) }
+                val blueFill = histogram?.let { buildHistogramPath(it.blue, size.width, size.height, usableHeight, closeToBottom = true) }
+                val blueStroke = histogram?.let { buildHistogramPath(it.blue, size.width, size.height, usableHeight, closeToBottom = false) }
+                val lumaStroke = histogram?.let { buildHistogramPath(it.luma, size.width, size.height, usableHeight, closeToBottom = false) }
 
                 val gridStrokeWidth = 0.8.dp.toPx()
                 val channelStroke = Stroke(
@@ -1088,13 +1114,19 @@ private fun HistogramSparkline(
                         drawLine(referenceColor, Offset(gridX1, 0f), Offset(gridX1, size.height), gridStrokeWidth)
                         drawLine(referenceColor, Offset(gridX2, 0f), Offset(gridX2, size.height), gridStrokeWidth)
                         drawLine(referenceColor, Offset(gridX3, 0f), Offset(gridX3, size.height), gridStrokeWidth)
-                        drawPath(redFill, redFillColor)
-                        drawPath(redStroke, redStrokeColor, style = channelStroke)
-                        drawPath(greenFill, greenFillColor)
-                        drawPath(greenStroke, greenStrokeColor, style = channelStroke)
-                        drawPath(blueFill, blueFillColor)
-                        drawPath(blueStroke, blueStrokeColor, style = channelStroke)
-                        drawPath(lumaStroke, lumaStrokeColor, style = channelStroke)
+                        if (redFill != null && redStroke != null &&
+                            greenFill != null && greenStroke != null &&
+                            blueFill != null && blueStroke != null &&
+                            lumaStroke != null
+                        ) {
+                            drawPath(redFill, redFillColor)
+                            drawPath(redStroke, redStrokeColor, style = channelStroke)
+                            drawPath(greenFill, greenFillColor)
+                            drawPath(greenStroke, greenStrokeColor, style = channelStroke)
+                            drawPath(blueFill, blueFillColor)
+                            drawPath(blueStroke, blueStrokeColor, style = channelStroke)
+                            drawPath(lumaStroke, lumaStrokeColor, style = channelStroke)
+                        }
                     }
                     drawRoundRect(
                         color = borderColor,

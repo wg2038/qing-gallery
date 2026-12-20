@@ -1337,6 +1337,7 @@ fun MediaViewerScreen(
             metadata = state.currentExif,
             isLoading = state.isLoadingExif,
             prewarm = exifPrewarmReady && !heroState.isClosing && !isCoveredByEditor,
+            showHistogramPlaceholder = state.showExifHistogramPlaceholder,
             onCopyPath = { text ->
                 viewModel.onIntent(MediaViewerIntent.CopyTextClicked(text))
             },

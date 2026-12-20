@@ -20,6 +20,8 @@ import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaProvenance
 import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.usecase.LocationNormalizer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -27,11 +29,43 @@ import kotlin.math.roundToInt
  * Extracts local EXIF parameters using `androidx.exifinterface` and resolves local
  * geographic place names via Android 13+ async [Geocoder].
  */
-class LocalExifResolver(
+open class LocalExifResolver(
     private val context: Context,
     private val dispatchers: DispatcherProvider,
 ) {
-    suspend fun resolve(item: MediaItem): ExifMetadata = withContext(dispatchers.io) {
+    data class ExifBasicResolution(
+        val metadata: ExifMetadata,
+        val sourceXmp: String?,
+        val isRaw: Boolean,
+        val isAnimatedOrGif: Boolean,
+    )
+
+    open suspend fun resolve(
+        item: MediaItem,
+        includeReverseGeocode: Boolean = true,
+    ): ExifMetadata = withContext(dispatchers.io) {
+        val basic = resolveBasic(item)
+        val enriched = enrichMetadata(item, basic)
+        val safeLat = enriched.latitude
+        val safeLon = enriched.longitude
+        if (includeReverseGeocode &&
+            enriched.resolvedLocation.isNullOrBlank() &&
+            safeLat != null &&
+            safeLon != null
+        ) {
+            val location = reverseGeocodeLocation(safeLat, safeLon)
+            if (location != null) enriched.copy(resolvedLocation = location) else enriched
+        } else {
+            enriched
+        }
+    }
+
+    /**
+     * Reads fast container/EXIF headers without full pixel decode, container provenance scanning,
+     * or reverse geocoding so the details sheet can populate immediately even while Coil decodes
+     * the viewer image.
+     */
+    open suspend fun resolveBasic(item: MediaItem): ExifBasicResolution = withContext(dispatchers.io) {
         var make: String? = null
         var model: String? = null
         var lensName: String? = null
@@ -165,44 +199,8 @@ class LocalExifResolver(
             } catch (_: Throwable) {
             }
 
-            provenance = LocalProvenanceResolver.resolve(
-                context = context,
-                contentUri = sourceUri,
-                externalXmp = xmpData,
-            )
             software = formatSoftwareForDisplay(sanitizeSoftwareForProvenance(software), make, model)
-
-            if (!item.isAnimatedOrGif && !isRaw) {
-                var probeBitmap: Bitmap? = null
-                var decodedSuccessfully = false
-                try {
-                    val source = ImageDecoder.createSource(context.contentResolver, item.contentUri.toUri())
-                    probeBitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        colorSpaceLabel = ExifFormatter.formatColorSpaceLabel(info.colorSpace?.name)
-                        decoder.setTargetSize(64, 64)
-                    }
-                    decodedSuccessfully = true
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        isUltraHdr = probeBitmap.hasGainmap()
-                        if (isUltraHdr) {
-                            val ratioMax = probeBitmap.gainmap?.ratioMax?.maxOrNull()
-                            ultraHdrGainFormatted = ExifFormatter.formatUltraHdrGainStops(ratioMax)
-                        }
-                    }
-                    histogram = computeHistogram(probeBitmap, bins = 64)
-                } catch (_: Throwable) {
-                    decodedSuccessfully = false
-                } finally {
-                    probeBitmap?.recycle()
-                }
-
-                if (!isUltraHdr &&
-                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !decodedSuccessfully)
-                ) {
-                    isUltraHdr = ExifFormatter.hasUltraHdrXmp(xmpData)
-                }
-            }
+            isUltraHdr = ExifFormatter.hasUltraHdrXmp(xmpData)
         } else if (item.mediaType == MediaType.VIDEO) {
             val sourceUri = item.contentUri.toUri()
             val targetUri = if (MediaPermissionChecker.hasMediaLocationPermission(context)) {
@@ -362,26 +360,12 @@ class LocalExifResolver(
                 }
             }
 
-            // Videos carry C2PA / XMP inside ISOBMFF boxes too (Sora, Veo, Kling, phones).
-            provenance = LocalProvenanceResolver.resolve(
-                context = context,
-                contentUri = sourceUri,
-            )
+            // Video provenance scanning is deferred to enrichMetadata() so header specs appear first.
         }
 
         val safeLat = lat
         val safeLon = lon
-        val resolvedLocation = when {
-            !item.locationLabel.isNullOrBlank() -> item.locationLabel
-            safeLat != null && safeLon != null -> AsyncReverseGeocoder.reverseGeocode(
-                context = context,
-                latitude = safeLat,
-                longitude = safeLon,
-                timeoutMillis = 2200L,
-                normalizeScript = true,
-            )
-            else -> null
-        }
+        val resolvedLocation = item.locationLabel?.takeIf { it.isNotBlank() }
 
         val resolutionText = if (exifWidth > 0 && exifHeight > 0) {
             "$exifWidth × $exifHeight"
@@ -397,56 +381,122 @@ class LocalExifResolver(
             append(item.displayName)
         }
 
-        ExifMetadata(
-            mediaId = item.id,
-            displayName = item.displayName,
-            mimeType = item.mimeType,
-            dateTimeFormatted = ExifFormatter.formatDateTime(
-                capturedDateMillis ?: item.effectiveDateMillis,
+        ExifBasicResolution(
+            metadata = ExifMetadata(
+                mediaId = item.id,
+                displayName = item.displayName,
+                mimeType = item.mimeType,
+                dateTimeFormatted = ExifFormatter.formatDateTime(
+                    capturedDateMillis ?: item.effectiveDateMillis,
+                ),
+                resolutionText = resolutionText,
+                aspectRatioText = ExifFormatter.formatAspectRatio(exifWidth, exifHeight),
+                megapixelsText = ExifFormatter.formatMegapixels(exifWidth, exifHeight),
+                fileSizeFormatted = ExifFormatter.formatFileSize(item.sizeBytes),
+                cameraName = ExifFormatter.formatCameraName(make, model),
+                apertureFormatted = ExifFormatter.formatAperture(aperture),
+                shutterSpeedFormatted = ExifFormatter.formatExposureTime(exposure),
+                isoFormatted = ExifFormatter.formatIso(iso),
+                focalLengthFormatted = ExifFormatter.formatFocalLength(focalMm),
+                latitude = safeLat,
+                longitude = safeLon,
+                coordinatesFormatted = if (safeLat != null && safeLon != null) {
+                    ExifFormatter.formatCoordinates(safeLat, safeLon)
+                } else {
+                    null
+                },
+                resolvedLocation = resolvedLocation,
+                storagePathText = storagePath,
+                isUltraHdr = isUltraHdr,
+                isRaw = isRaw,
+                colorSpaceLabel = colorSpaceLabel,
+                isVideo = item.mediaType == MediaType.VIDEO,
+                software = software,
+                exposureBiasFormatted = ExifFormatter.formatExposureBias(exposureBias),
+                flashFired = flashFired,
+                whiteBalanceManual = whiteBalanceManual,
+                altitudeFormatted = ExifFormatter.formatAltitude(altitudeMeters),
+                ultraHdrGainFormatted = ultraHdrGainFormatted,
+                histogram = histogram,
+                durationFormatted = if (item.mediaType == MediaType.VIDEO) {
+                    ExifFormatter.formatDuration(videoDurationMs)
+                } else {
+                    null
+                },
+                videoCodecLabel = videoCodecLabel,
+                videoFrameRateFormatted = ExifFormatter.formatFrameRate(videoFrameRateValue),
+                videoBitrateFormatted = ExifFormatter.formatBitrate(videoBitrateValue),
+                videoHdrLabel = videoHdrLabel,
+                audioSpecFormatted = audioSpecFormatted,
+                provenance = provenance,
+                lensName = lensName,
             ),
-            resolutionText = resolutionText,
-            aspectRatioText = ExifFormatter.formatAspectRatio(exifWidth, exifHeight),
-            megapixelsText = ExifFormatter.formatMegapixels(exifWidth, exifHeight),
-            fileSizeFormatted = ExifFormatter.formatFileSize(item.sizeBytes),
-            cameraName = ExifFormatter.formatCameraName(make, model),
-            apertureFormatted = ExifFormatter.formatAperture(aperture),
-            shutterSpeedFormatted = ExifFormatter.formatExposureTime(exposure),
-            isoFormatted = ExifFormatter.formatIso(iso),
-            focalLengthFormatted = ExifFormatter.formatFocalLength(focalMm),
-            latitude = safeLat,
-            longitude = safeLon,
-            coordinatesFormatted = if (safeLat != null && safeLon != null) {
-                ExifFormatter.formatCoordinates(safeLat, safeLon)
-            } else {
-                null
-            },
-            resolvedLocation = resolvedLocation,
-            storagePathText = storagePath,
-            isUltraHdr = isUltraHdr,
+            sourceXmp = xmpData,
             isRaw = isRaw,
-            colorSpaceLabel = colorSpaceLabel,
-            isVideo = item.mediaType == MediaType.VIDEO,
-            software = software,
-            exposureBiasFormatted = ExifFormatter.formatExposureBias(exposureBias),
-            flashFired = flashFired,
-            whiteBalanceManual = whiteBalanceManual,
-            altitudeFormatted = ExifFormatter.formatAltitude(altitudeMeters),
-            ultraHdrGainFormatted = ultraHdrGainFormatted,
-            histogram = histogram,
-            durationFormatted = if (item.mediaType == MediaType.VIDEO) {
-                ExifFormatter.formatDuration(videoDurationMs)
-            } else {
-                null
-            },
-            videoCodecLabel = videoCodecLabel,
-            videoFrameRateFormatted = ExifFormatter.formatFrameRate(videoFrameRateValue),
-            videoBitrateFormatted = ExifFormatter.formatBitrate(videoBitrateValue),
-            videoHdrLabel = videoHdrLabel,
-            audioSpecFormatted = audioSpecFormatted,
-            provenance = provenance,
-            lensName = lensName,
+            isAnimatedOrGif = item.isAnimatedOrGif,
         )
     }
+
+    /**
+     * Completes slower metadata probes (container provenance scan plus 64x64 software decode for
+     * color space, Ultra HDR gainmap, and histogram) concurrently off the initial sheet frame.
+     */
+    open suspend fun enrichMetadata(
+        item: MediaItem,
+        basic: ExifBasicResolution,
+    ): ExifMetadata = withContext(dispatchers.io) {
+        val sourceUri = item.contentUri.toUri()
+        if (item.mediaType == MediaType.IMAGE) {
+            val (resolvedProvenance, imageProbe) = coroutineScope {
+                val provenanceDeferred = async(dispatchers.io) {
+                    LocalProvenanceResolver.resolve(
+                        context = context,
+                        contentUri = sourceUri,
+                        externalXmp = basic.sourceXmp,
+                    )
+                }
+                val probeDeferred = if (!basic.isAnimatedOrGif && !basic.isRaw) {
+                    async(dispatchers.io) {
+                        probeImageVisualMetadata(sourceUri, basic.sourceXmp)
+                    }
+                } else {
+                    null
+                }
+                provenanceDeferred.await() to probeDeferred?.await()
+            }
+            if (imageProbe != null) {
+                basic.metadata.copy(
+                    provenance = resolvedProvenance,
+                    colorSpaceLabel = imageProbe.colorSpaceLabel ?: basic.metadata.colorSpaceLabel,
+                    isUltraHdr = imageProbe.isUltraHdr,
+                    ultraHdrGainFormatted = imageProbe.ultraHdrGainFormatted,
+                    histogram = imageProbe.histogram,
+                )
+            } else {
+                basic.metadata.copy(provenance = resolvedProvenance)
+            }
+        } else if (item.mediaType == MediaType.VIDEO) {
+            // Videos carry C2PA / XMP inside ISOBMFF boxes too (Sora, Veo, Kling, phones).
+            val resolvedProvenance = LocalProvenanceResolver.resolve(
+                context = context,
+                contentUri = sourceUri,
+            )
+            basic.metadata.copy(provenance = resolvedProvenance)
+        } else {
+            basic.metadata
+        }
+    }
+
+    open suspend fun reverseGeocodeLocation(latitude: Double, longitude: Double): String? =
+        withContext(dispatchers.io) {
+            AsyncReverseGeocoder.reverseGeocode(
+                context = context,
+                latitude = latitude,
+                longitude = longitude,
+                timeoutMillis = 2200L,
+                normalizeScript = true,
+            )
+        }
 
     internal companion object {
         internal fun sanitizeSoftwareForProvenance(software: String?): String? {
@@ -489,6 +539,58 @@ class LocalExifResolver(
             val prefix = if (isIPad) "iPadOS" else "iOS"
             return if (isBareVersion || isAppleVersion) "$prefix $clean" else clean
         }
+    }
+
+    private data class ImageProbeResult(
+        val colorSpaceLabel: String? = null,
+        val isUltraHdr: Boolean = false,
+        val ultraHdrGainFormatted: String? = null,
+        val histogram: ImageHistogram? = null,
+    )
+
+    private fun probeImageVisualMetadata(
+        uri: android.net.Uri,
+        xmpData: String?,
+    ): ImageProbeResult {
+        var colorSpaceLabel: String? = null
+        var isUltraHdr = false
+        var ultraHdrGainFormatted: String? = null
+        var histogram: ImageHistogram? = null
+        var probeBitmap: Bitmap? = null
+        var decodedSuccessfully = false
+        try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            probeBitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                colorSpaceLabel = ExifFormatter.formatColorSpaceLabel(info.colorSpace?.name)
+                decoder.setTargetSize(64, 64)
+            }
+            decodedSuccessfully = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                isUltraHdr = probeBitmap.hasGainmap()
+                if (isUltraHdr) {
+                    val ratioMax = probeBitmap.gainmap?.ratioMax?.maxOrNull()
+                    ultraHdrGainFormatted = ExifFormatter.formatUltraHdrGainStops(ratioMax)
+                }
+            }
+            histogram = computeHistogram(probeBitmap, bins = 64)
+        } catch (_: Throwable) {
+            decodedSuccessfully = false
+        } finally {
+            probeBitmap?.recycle()
+        }
+
+        if (!isUltraHdr &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !decodedSuccessfully)
+        ) {
+            isUltraHdr = ExifFormatter.hasUltraHdrXmp(xmpData)
+        }
+        return ImageProbeResult(
+            colorSpaceLabel = colorSpaceLabel,
+            isUltraHdr = isUltraHdr,
+            ultraHdrGainFormatted = ultraHdrGainFormatted,
+            histogram = histogram,
+        )
     }
 
     private fun computeHistogram(bitmap: Bitmap, bins: Int = 64): ImageHistogram {

@@ -128,6 +128,13 @@ class MediaViewerViewModel(
     private var exifJob: Job? = null
     private var exifPreloadJob: Job? = null
     private var exifPreloadMediaId: Long? = null
+    private var exifPreloadStarted: Boolean = false
+    private var exifEnrichJob: Job? = null
+    private var exifEnrichMediaId: Long? = null
+    private var exifEnrichCompletedMediaId: Long? = null
+    private var exifLocationJob: Job? = null
+    private var exifLocationMediaId: Long? = null
+    private var exifLocationAttemptedMediaId: Long? = null
     private var motionProbeJob: Job? = null
     private var motionPlaybackJob: Job? = null
     private var lastAnchorId: Long = initialMediaId
@@ -172,8 +179,7 @@ class MediaViewerViewModel(
                     pendingRestoreTargetId = null
                     motionPlaybackJob?.cancel()
                     motionProbeJob?.cancel()
-                    exifPreloadJob?.cancel()
-                    exifJob?.cancel()
+                    clearExifJobs()
                     if (currentState.hasLoadedLibrary) sendEffect(MediaViewerEffect.CloseViewer)
                     setState {
                         copy(
@@ -181,6 +187,7 @@ class MediaViewerViewModel(
                             hasLoadedLibrary = true,
                             currentExif = null,
                             isLoadingExif = false,
+                            isEnrichingExif = false,
                             isMotionPlaying = false,
                             isMotionLoop = false,
                             motionPreviewFile = null,
@@ -210,8 +217,7 @@ class MediaViewerViewModel(
                 if (mediaChanged) {
                     motionPlaybackJob?.cancel()
                     motionProbeJob?.cancel()
-                    exifPreloadJob?.cancel()
-                    exifJob?.cancel()
+                    clearExifJobs()
                 }
                 lastAnchorId = resolvedMedia.id
                 setState {
@@ -222,6 +228,7 @@ class MediaViewerViewModel(
                             hasLoadedLibrary = true,
                             currentExif = if (currentExif?.mediaId == resolvedMedia.id) currentExif else null,
                             isLoadingExif = false,
+                            isEnrichingExif = false,
                             isMotionPlaying = false,
                             isMotionLoop = false,
                             motionPreviewFile = null,
@@ -229,12 +236,29 @@ class MediaViewerViewModel(
                             currentMotionMediaId = null,
                         )
                     } else {
+                        val updatedExif = if (
+                            currentExif?.mediaId == resolvedMedia.id &&
+                            currentExif.resolvedLocation.isNullOrBlank() &&
+                            !resolvedMedia.locationLabel.isNullOrBlank()
+                        ) {
+                            currentExif.copy(resolvedLocation = resolvedMedia.locationLabel)
+                        } else {
+                            currentExif
+                        }
                         copy(
                             items = items,
                             currentIndex = resolvedIdx,
                             hasLoadedLibrary = true,
+                            currentExif = updatedExif,
                         )
                     }
+                }
+                if (!mediaChanged && !resolvedMedia.locationLabel.isNullOrBlank() &&
+                    exifLocationMediaId == resolvedMedia.id
+                ) {
+                    exifLocationJob?.cancel()
+                    exifLocationJob = null
+                    exifLocationMediaId = null
                 }
                 val shouldScrollPager = (restoreTargetId != null && hitIndex >= 0) ||
                     (wasLoaded && resolvedIdx != previousIndex)
@@ -257,8 +281,12 @@ class MediaViewerViewModel(
                 // Manual paging supersedes any pending jump-back or neighbor anchor target.
                 pendingRestoreTargetId = null
                 pendingAnchorId = null
+                val previousItemId = currentState.currentMedia?.id
                 val safeIdx = intent.pageIndex.coerceIn(0, (currentState.items.size - 1).coerceAtLeast(0))
                 val item = currentState.items.getOrNull(safeIdx)
+                if (item?.id != previousItemId) {
+                    clearExifJobs()
+                }
                 if (item != null) {
                     lastAnchorId = item.id
                 }
@@ -266,6 +294,8 @@ class MediaViewerViewModel(
                     copy(
                         currentIndex = safeIdx,
                         currentExif = if (currentExif?.mediaId == item?.id) currentExif else null,
+                        isLoadingExif = if (item?.id != previousItemId) false else isLoadingExif,
+                        isEnrichingExif = if (item?.id != previousItemId) false else isEnrichingExif,
                         isMotionPlaying = false,
                         isMotionLoop = false,
                         currentMotionInfo = if (currentMotionMediaId == item?.id) currentMotionInfo else null,
@@ -635,55 +665,173 @@ class MediaViewerViewModel(
         }
     }
 
+    private fun clearExifJobs() {
+        exifPreloadJob?.cancel()
+        exifPreloadJob = null
+        exifPreloadMediaId = null
+        exifPreloadStarted = false
+        exifJob?.cancel()
+        exifJob = null
+        exifEnrichJob?.cancel()
+        exifEnrichJob = null
+        exifEnrichMediaId = null
+        exifEnrichCompletedMediaId = null
+        exifLocationJob?.cancel()
+        exifLocationJob = null
+        exifLocationMediaId = null
+        exifLocationAttemptedMediaId = null
+    }
+
     /**
      * Warms the current page's metadata after a short settle delay, so opening the EXIF sheet finds
      * a ready value and expands once at its final height instead of growing from the placeholder.
+     * Heavy probes (provenance + 64x64 decode) and reverse geocoding run separately afterward so
+     * fast swipe-ups never wait behind Coil image decoding or slow/offline geocoders.
      */
     private fun scheduleExifPreload() {
         val item = currentState.currentMedia ?: return
-        if (currentState.currentExif?.mediaId == item.id) return
+        val existingExif = currentState.currentExif
+        if (existingExif?.mediaId == item.id) {
+            maybeLaunchExifLocationLookup(item, existingExif.latitude, existingExif.longitude, existingExif.resolvedLocation)
+            return
+        }
         // Library re-emissions (favorites, location sync, ...) must not restart a warm-up that is
         // already running for this page.
         if (exifPreloadJob?.isActive == true && exifPreloadMediaId == item.id) return
 
         exifPreloadJob?.cancel()
         exifPreloadMediaId = item.id
+        exifPreloadStarted = false
         exifPreloadJob = viewModelScope.launch {
             delay(EXIF_PRELOAD_DEBOUNCE_MS)
             if (currentState.currentMedia?.id != item.id) return@launch
             if (currentState.currentExif?.mediaId == item.id) return@launch
-            val resolved = MediaViewerHelpers.resolveExifAndSyncLocation(
-                exifResolver = exifResolver,
-                mediaRepository = mediaRepository,
-                item = item,
-            )
-            if (currentState.currentMedia?.id == item.id &&
-                currentState.currentExif?.mediaId != item.id
-            ) {
-                setState { copy(isLoadingExif = false, currentExif = resolved) }
+            exifPreloadStarted = true
+            try {
+                val basic = exifResolver.resolveBasic(item)
+                publishBasicExifAndFollowUp(item.id, basic, preserveExisting = true)
+            } finally {
+                if (exifPreloadMediaId == item.id) {
+                    exifPreloadStarted = false
+                }
             }
         }
     }
 
     private fun loadExifForCurrent() {
         val item = currentState.currentMedia ?: return
-        if (currentState.currentExif?.mediaId == item.id) {
+        val existingExif = currentState.currentExif
+        if (existingExif?.mediaId == item.id) {
             if (currentState.isLoadingExif) setState { copy(isLoadingExif = false) }
+            maybeLaunchExifLocationLookup(item, existingExif.latitude, existingExif.longitude, existingExif.resolvedLocation)
             return
         }
 
-        // The user asked for the sheet now: drop the pending preload instead of racing it.
+        // If preload is already executing header resolution for this photo, let it finish instead
+        // of cancelling and reopening the same file stream.
+        if (exifPreloadJob?.isActive == true && exifPreloadMediaId == item.id && exifPreloadStarted) {
+            if (!currentState.isLoadingExif) setState { copy(isLoadingExif = true) }
+            return
+        }
+
+        // Drop a sleeping debounce preload or stale job and resolve headers right away.
         exifPreloadJob?.cancel()
+        exifPreloadJob = null
+        exifPreloadMediaId = null
+        exifPreloadStarted = false
         exifJob?.cancel()
         exifJob = viewModelScope.launch {
             setState { copy(isLoadingExif = true) }
-            val resolved = MediaViewerHelpers.resolveExifAndSyncLocation(
+            val basic = exifResolver.resolveBasic(item)
+            publishBasicExifAndFollowUp(item.id, basic, preserveExisting = false)
+        }
+    }
+
+    private fun publishBasicExifAndFollowUp(
+        itemId: Long,
+        basic: LocalExifResolver.ExifBasicResolution,
+        preserveExisting: Boolean,
+    ) {
+        val latestItem = currentState.currentMedia ?: return
+        if (latestItem.id != itemId) return
+        val resolved = basic.metadata
+        val patched = if (resolved.resolvedLocation.isNullOrBlank() &&
+            !latestItem.locationLabel.isNullOrBlank()
+        ) {
+            resolved.copy(resolvedLocation = latestItem.locationLabel)
+        } else {
+            resolved
+        }
+        val shouldPublish = !preserveExisting || currentState.currentExif?.mediaId != itemId
+        if (shouldPublish) {
+            setState {
+                copy(
+                    isLoadingExif = false,
+                    isEnrichingExif = exifEnrichCompletedMediaId != itemId,
+                    currentExif = patched,
+                )
+            }
+        } else if (currentState.isLoadingExif) {
+            setState { copy(isLoadingExif = false) }
+        }
+        maybeLaunchExifEnrichment(latestItem, basic)
+        maybeLaunchExifLocationLookup(latestItem, patched.latitude, patched.longitude, patched.resolvedLocation)
+    }
+
+    private fun maybeLaunchExifEnrichment(
+        item: MediaItem,
+        basic: LocalExifResolver.ExifBasicResolution,
+    ) {
+        if (exifEnrichCompletedMediaId == item.id) return
+        if (exifEnrichMediaId == item.id && exifEnrichJob?.isActive == true) return
+
+        exifEnrichJob?.cancel()
+        exifEnrichMediaId = item.id
+        exifEnrichJob = viewModelScope.launch {
+            val enriched = exifResolver.enrichMetadata(item, basic)
+            exifEnrichCompletedMediaId = item.id
+            val latestItem = currentState.currentMedia
+            if (latestItem?.id == item.id && currentState.currentExif?.mediaId == item.id) {
+                val mergedLocation = currentState.currentExif?.resolvedLocation?.takeIf { it.isNotBlank() }
+                    ?: latestItem.locationLabel?.takeIf { it.isNotBlank() }
+                    ?: enriched.resolvedLocation
+                setState {
+                    copy(
+                        isEnrichingExif = false,
+                        currentExif = enriched.copy(resolvedLocation = mergedLocation),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun maybeLaunchExifLocationLookup(
+        item: MediaItem,
+        latitude: Double?,
+        longitude: Double?,
+        resolvedLocation: String?,
+    ) {
+        if (latitude == null || longitude == null) return
+        if (!resolvedLocation.isNullOrBlank() || !item.locationLabel.isNullOrBlank()) return
+        if (exifLocationMediaId == item.id && exifLocationJob?.isActive == true) return
+        if (exifLocationAttemptedMediaId == item.id) return
+
+        exifLocationJob?.cancel()
+        exifLocationMediaId = item.id
+        exifLocationAttemptedMediaId = item.id
+        exifLocationJob = viewModelScope.launch {
+            val label = MediaViewerHelpers.resolveLocationAndPersist(
                 exifResolver = exifResolver,
                 mediaRepository = mediaRepository,
-                item = item,
-            )
-            if (currentState.currentMedia?.id == item.id) {
-                setState { copy(isLoadingExif = false, currentExif = resolved) }
+                itemId = item.id,
+                latitude = latitude,
+                longitude = longitude,
+            ) ?: return@launch
+            if (currentState.currentMedia?.id == item.id &&
+                currentState.currentExif?.mediaId == item.id &&
+                currentState.currentExif?.resolvedLocation.isNullOrBlank()
+            ) {
+                setState { copy(currentExif = currentExif?.copy(resolvedLocation = label)) }
             }
         }
     }

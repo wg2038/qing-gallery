@@ -7,8 +7,10 @@ import io.github.wg2038.qinggallery.core.mvi.UiEffect
 import io.github.wg2038.qinggallery.core.mvi.UiIntent
 import io.github.wg2038.qinggallery.core.mvi.UiState
 import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
+import io.github.wg2038.qinggallery.domain.model.ExifFormatter
 import io.github.wg2038.qinggallery.domain.model.ExifMetadata
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import java.io.File
 
 enum class ViewerWriteAction {
@@ -33,6 +35,7 @@ data class MediaViewerUiState(
     val hasLoadedVideoPreferences: Boolean = false,
     val showExifSheet: Boolean = false,
     val isLoadingExif: Boolean = false,
+    val isEnrichingExif: Boolean = false,
     val currentExif: ExifMetadata? = null,
     val hasLoadedLibrary: Boolean = false,
     val currentMotionMediaId: Long? = null,
@@ -51,6 +54,18 @@ data class MediaViewerUiState(
 
     val isTrashViewer: Boolean
         get() = isTrashScope || currentMedia?.isTrashed == true
+
+    val showExifHistogramPlaceholder: Boolean
+        get() {
+            val item = currentMedia ?: return false
+            val isRaw = item.isRaw || ExifFormatter.isRawFormat(item.mimeType, item.displayName)
+            return isEnrichingExif &&
+                item.mediaType == MediaType.IMAGE &&
+                !item.isAnimatedOrGif &&
+                !isRaw &&
+                currentExif?.mediaId == item.id &&
+                currentExif.histogram == null
+        }
 }
 
 /**
