@@ -245,4 +245,62 @@ class UpdateCheckerTest {
             lastAutoCheck.delete()
         }
     }
+
+    @Test
+    fun `malformed releases array payload preserves valid cache and never reports NO_RELEASES`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val metaDir = File(context.cacheDir, "github_meta").apply { mkdirs() }
+        val latestCache = File(metaDir, "latest_release.json")
+        val releasesCache = File(metaDir, "releases.json")
+        val cachedLatest = releaseJson("v1.5.0")
+        val cachedList = "[" + releaseJson("v1.5.0") + "]"
+        try {
+            latestCache.writeText(cachedLatest, Charsets.UTF_8)
+            releasesCache.writeText(cachedList, Charsets.UTF_8)
+
+            val malformedChecker = object : UpdateChecker(context, testDispatchers()) {
+                override fun canReachNetwork(): Boolean = true
+                override fun fetchUrlText(urlString: String): String =
+                    if (urlString == io.github.wg2038.qinggallery.domain.update.QingRepoConfig.RELEASES_API_URL) {
+                        "[broken json]"
+                    } else {
+                        throw IllegalStateException("404")
+                    }
+            }
+
+            val withCache = malformedChecker.checkLatestRelease(currentVersion = "1.0.0")
+            assertTrue(withCache.fromCache)
+            assertEquals(UpdateCheckOutcome.UPDATE_AVAILABLE, withCache.outcome)
+            assertEquals("v1.5.0", withCache.release?.tagName)
+            assertEquals(cachedLatest, latestCache.readText(Charsets.UTF_8))
+            assertEquals(cachedList, releasesCache.readText(Charsets.UTF_8))
+
+            // Without cache, malformed array must return CHECK_FAILED, never NO_RELEASES.
+            latestCache.delete()
+            releasesCache.delete()
+            val withoutCache = malformedChecker.checkLatestRelease(currentVersion = "1.0.0")
+            assertEquals(UpdateCheckOutcome.CHECK_FAILED, withoutCache.outcome)
+            assertFalse(releasesCache.exists())
+
+            // Valid empty array "[]" must still classify as NO_RELEASES and clear stale latest cache.
+            latestCache.writeText(cachedLatest, Charsets.UTF_8)
+            val emptyArrayChecker = object : UpdateChecker(context, testDispatchers()) {
+                override fun canReachNetwork(): Boolean = true
+                override fun fetchUrlText(urlString: String): String =
+                    if (urlString == io.github.wg2038.qinggallery.domain.update.QingRepoConfig.RELEASES_API_URL) {
+                        "[]"
+                    } else {
+                        throw IllegalStateException("404")
+                    }
+            }
+            val emptyResult = emptyArrayChecker.checkLatestRelease(currentVersion = "1.0.0")
+            assertEquals(UpdateCheckOutcome.NO_RELEASES, emptyResult.outcome)
+            assertFalse(emptyResult.fromCache)
+            assertFalse(latestCache.exists())
+            assertEquals("[]", releasesCache.readText(Charsets.UTF_8))
+        } finally {
+            latestCache.delete()
+            releasesCache.delete()
+        }
+    }
 }

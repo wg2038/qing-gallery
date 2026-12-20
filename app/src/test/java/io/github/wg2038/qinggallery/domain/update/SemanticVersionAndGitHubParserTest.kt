@@ -211,4 +211,14 @@ class SemanticVersionAndGitHubParserTest {
         assertEquals("wg2038", c.authorLogin)
         assertEquals("2026-12-05T10:15:00Z", c.dateIso)
     }
+
+    @Test
+    fun `parseReleasesListOrNull distinguishes valid empty array from malformed JSON`() {
+        assertEquals(emptyList<GitHubReleaseInfo>(), GitHubJsonParser.parseReleasesListOrNull("[]"))
+        assertEquals(emptyList<GitHubReleaseInfo>(), GitHubJsonParser.parseReleasesListOrNull("  [ ]  "))
+        assertNull(GitHubJsonParser.parseReleasesListOrNull("[broken json]"))
+        assertNull(GitHubJsonParser.parseReleasesListOrNull("{}"))
+        assertNull(GitHubJsonParser.parseReleasesListOrNull("[]trailing"))
+        assertEquals(emptyList<GitHubReleaseInfo>(), GitHubJsonParser.parseReleasesList("[broken json]"))
+    }
 }

@@ -46,11 +46,14 @@ object GitHubJsonParser {
         mapReleaseObject(obj)
     }.getOrNull()
 
-    fun parseReleasesList(rawJson: String): List<GitHubReleaseInfo> = runCatching {
+    fun parseReleasesListOrNull(rawJson: String): List<GitHubReleaseInfo>? = runCatching {
         SimpleJsonParser.parseArray(rawJson)
             .mapNotNull { it as? Map<*, *> }
             .mapNotNull { mapReleaseObject(it) }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
+
+    fun parseReleasesList(rawJson: String): List<GitHubReleaseInfo> =
+        parseReleasesListOrNull(rawJson).orEmpty()
 
     fun parseCommitsList(rawJson: String): List<GitHubCommitEntry> = runCatching {
         SimpleJsonParser.parseArray(rawJson)

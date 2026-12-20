@@ -140,12 +140,12 @@ open class UpdateChecker(
 
             // Fallback to the releases list endpoint while `/releases/latest` is not published yet.
             // Only a successfully fetched, well-formed JSON array may classify the result as
-            // NO_RELEASES; a failed list request must stay CHECK_FAILED (or serve cached data).
+            // NO_RELEASES; a failed or malformed list response must preserve valid cache and
+            // fall back to readBestCachedRelease() / checkFailedResult().
             val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
             if (listRaw != null) {
-                val trimmedList = listRaw.trim()
-                if (trimmedList.startsWith("[") && trimmedList.endsWith("]")) {
-                    val releases = GitHubJsonParser.parseReleasesList(listRaw)
+                val releases = GitHubJsonParser.parseReleasesListOrNull(listRaw)
+                if (releases != null) {
                     writeCachedText(releasesCache, listRaw)
                     // Clear stale latest_release.json so subsequent cached checks do not
                     // regress to an older version cached before this fallback succeeded.
@@ -252,7 +252,7 @@ open class UpdateChecker(
      * Skips the request entirely when the platform reports no internet-capable network, so an
      * offline device never waits on socket timeouts for data it cannot have.
      */
-    private fun canReachNetwork(): Boolean = try {
+    internal open fun canReachNetwork(): Boolean = try {
         val manager = appContext.getSystemService(ConnectivityManager::class.java)
         val activeNetwork = manager?.activeNetwork
         val capabilities = activeNetwork?.let { manager.getNetworkCapabilities(it) }
@@ -300,7 +300,7 @@ open class UpdateChecker(
         )
     }
 
-    private fun fetchUrlText(urlString: String): String {
+    internal open fun fetchUrlText(urlString: String): String {
         var currentUrl = urlString
         repeat(4) {
             val parsedUrl = URL(currentUrl)
