@@ -699,7 +699,7 @@ private fun RotatedVideoStagePreview(
     var textureView by remember { mutableStateOf<RotatedVideoTextureView?>(null) }
     // The state derives a fresh FloatArray per read; key on its content so a
     // playback-position recomposition does not re-apply the same effect.
-    val stableMatrix = remember(previewColorMatrix4x5?.contentHashCode()) {
+    val stableMatrix = remember(previewColorMatrix4x5?.toList()) {
         previewColorMatrix4x5
     }
     // Holding compare must show the untouched original: not just the cleared colour matrix, but

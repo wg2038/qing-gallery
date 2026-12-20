@@ -789,6 +789,7 @@ class MediaViewerViewModel(
         exifEnrichMediaId = item.id
         exifEnrichJob = viewModelScope.launch {
             val enriched = exifResolver.enrichMetadata(item, basic)
+            if (!isActive || exifEnrichMediaId != item.id) return@launch
             exifEnrichCompletedMediaId = item.id
             val latestItem = currentState.currentMedia
             if (latestItem?.id == item.id && currentState.currentExif?.mediaId == item.id) {

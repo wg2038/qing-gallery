@@ -399,6 +399,7 @@ class ImageEditorViewModel(
                     true,
                 )
             }
+            if (!isActive) return@launch
             setState {
                 copy(
                     isLoading = false,

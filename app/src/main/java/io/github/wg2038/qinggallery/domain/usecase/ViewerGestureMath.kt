@@ -349,10 +349,14 @@ object WallpaperCropMath {
         frameWidth: Float,
         frameHeight: Float,
     ): Float {
-        if (imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f) {
+        if (!imageWidth.isFinite() || !imageHeight.isFinite() ||
+            !frameWidth.isFinite() || !frameHeight.isFinite() ||
+            imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f
+        ) {
             return 1f
         }
-        return maxOf(frameWidth / imageWidth, frameHeight / imageHeight)
+        val scale = maxOf(frameWidth / imageWidth, frameHeight / imageHeight)
+        return if (scale.isFinite() && scale > 0f) scale else 1f
     }
 
     fun maxOffsets(
@@ -362,13 +366,22 @@ object WallpaperCropMath {
         frameHeight: Float,
         userScale: Float,
     ): Pair<Float, Float> {
-        val safeScale = userScale.coerceIn(MIN_SCALE, MAX_SCALE)
+        if (!imageWidth.isFinite() || !imageHeight.isFinite() ||
+            !frameWidth.isFinite() || !frameHeight.isFinite() ||
+            imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f
+        ) {
+            return 0f to 0f
+        }
+        val safeScale = if (userScale.isFinite()) userScale.coerceIn(MIN_SCALE, MAX_SCALE) else 1f
         val totalScale = baseCoverScale(imageWidth, imageHeight, frameWidth, frameHeight) * safeScale
         val displayedW = imageWidth * totalScale
         val displayedH = imageHeight * totalScale
+        if (!displayedW.isFinite() || !displayedH.isFinite()) {
+            return 0f to 0f
+        }
         val maxX = ((displayedW - frameWidth) / 2f).coerceAtLeast(0f)
         val maxY = ((displayedH - frameHeight) / 2f).coerceAtLeast(0f)
-        return maxX to maxY
+        return (if (maxX.isFinite()) maxX else 0f) to (if (maxY.isFinite()) maxY else 0f)
     }
 
     fun applyGesture(
@@ -408,22 +421,37 @@ object WallpaperCropMath {
         frameHeight: Float,
         transform: WallpaperTransformState,
     ): NormalizedCropRect {
-        if (imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f) {
+        if (!imageWidth.isFinite() || !imageHeight.isFinite() ||
+            !frameWidth.isFinite() || !frameHeight.isFinite() ||
+            imageWidth <= 0f || imageHeight <= 0f || frameWidth <= 0f || frameHeight <= 0f
+        ) {
             return NormalizedCropRect(0f, 0f, 1f, 1f)
         }
-        val safeScale = transform.scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val safeScale = if (transform.scale.isFinite()) {
+            transform.scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        } else {
+            1f
+        }
         val totalScale = baseCoverScale(imageWidth, imageHeight, frameWidth, frameHeight) * safeScale
         val displayedW = imageWidth * totalScale
         val displayedH = imageHeight * totalScale
+        if (!displayedW.isFinite() || !displayedH.isFinite() || displayedW <= 0f || displayedH <= 0f) {
+            return NormalizedCropRect(0f, 0f, 1f, 1f)
+        }
         val (maxX, maxY) = maxOffsets(imageWidth, imageHeight, frameWidth, frameHeight, safeScale)
-        val offsetX = transform.offsetX.coerceIn(-maxX, maxX)
-        val offsetY = transform.offsetY.coerceIn(-maxY, maxY)
+        val rawOffsetX = if (transform.offsetX.isFinite()) transform.offsetX else 0f
+        val rawOffsetY = if (transform.offsetY.isFinite()) transform.offsetY else 0f
+        val offsetX = rawOffsetX.coerceIn(-maxX, maxX)
+        val offsetY = rawOffsetY.coerceIn(-maxY, maxY)
         val imgLeftInFrame = frameWidth / 2f + offsetX - displayedW / 2f
         val imgTopInFrame = frameHeight / 2f + offsetY - displayedH / 2f
         val left = ((0f - imgLeftInFrame) / displayedW).coerceIn(0f, 1f)
         val top = ((0f - imgTopInFrame) / displayedH).coerceIn(0f, 1f)
         val right = ((frameWidth - imgLeftInFrame) / displayedW).coerceIn(left, 1f)
         val bottom = ((frameHeight - imgTopInFrame) / displayedH).coerceIn(top, 1f)
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) {
+            return NormalizedCropRect(0f, 0f, 1f, 1f)
+        }
         return NormalizedCropRect(left = left, top = top, right = right, bottom = bottom)
     }
 

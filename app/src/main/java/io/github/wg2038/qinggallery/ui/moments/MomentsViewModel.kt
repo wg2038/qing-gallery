@@ -400,8 +400,11 @@ class MomentsViewModel(
 
     private val todayFlow = MutableStateFlow(currentLocalDate())
     private var activated = false
+    @Volatile
     private var currentBatchIds: List<Long>? = null
+    @Volatile
     private var lastCurationFingerprint: Long? = null
+    @Volatile
     private var lastCurationToday: LocalDate? = null
 
     init {

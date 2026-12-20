@@ -124,7 +124,7 @@ fun ImageEditorCanvas(
         // rolloff and grain) when a master-optic spec is active; legacy
         // presets and adjustments keep the plain ColorMatrix path below.
         val opticalEffect = remember(
-            colorMatrix4x5.contentHashCode(),
+            colorMatrix4x5.toList(),
             opticalSpec,
             fitW,
             fitH,

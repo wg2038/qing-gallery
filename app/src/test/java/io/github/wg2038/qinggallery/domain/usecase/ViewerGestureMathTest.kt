@@ -507,4 +507,57 @@ class ViewerGestureMathTest {
         assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(Float.NaN, 100f, minSpan), 0.0001f)
         assertEquals(1f, ViewerGestureMath.computeSafePinchZoom(100f, Float.POSITIVE_INFINITY, minSpan), 0.0001f)
     }
+
+    @Test
+    fun `wallpaper crop math guards NaN and Infinity in dimensions, scale, and offsets`() {
+        assertEquals(1f, WallpaperCropMath.baseCoverScale(Float.NaN, 1000f, 300f, 600f), 0.0001f)
+        assertEquals(1f, WallpaperCropMath.baseCoverScale(1000f, Float.POSITIVE_INFINITY, 300f, 600f), 0.0001f)
+        assertEquals(1f, WallpaperCropMath.baseCoverScale(1000f, 1000f, Float.NaN, 600f), 0.0001f)
+
+        val badOffsets = WallpaperCropMath.maxOffsets(
+            imageWidth = 1000f,
+            imageHeight = Float.NaN,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            userScale = Float.POSITIVE_INFINITY,
+        )
+        assertEquals(0f to 0f, badOffsets)
+
+        val nanScaleOffsets = WallpaperCropMath.maxOffsets(
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            userScale = Float.NaN,
+        )
+        assertEquals(150f, nanScaleOffsets.first, 0.001f)
+        assertEquals(0f, nanScaleOffsets.second, 0.001f)
+
+        val fullCrop = NormalizedCropRect(0f, 0f, 1f, 1f)
+        assertEquals(
+            fullCrop,
+            WallpaperCropMath.computeNormalizedCrop(
+                imageWidth = Float.NaN,
+                imageHeight = 1000f,
+                frameWidth = 300f,
+                frameHeight = 600f,
+                transform = WallpaperTransformState(),
+            ),
+        )
+        val fromBadTransform = WallpaperCropMath.computeNormalizedCrop(
+            imageWidth = 1000f,
+            imageHeight = 1000f,
+            frameWidth = 300f,
+            frameHeight = 600f,
+            transform = WallpaperTransformState(
+                scale = Float.NaN,
+                offsetX = Float.POSITIVE_INFINITY,
+                offsetY = Float.NEGATIVE_INFINITY,
+            ),
+        )
+        assertEquals(0.25f, fromBadTransform.left, 0.001f)
+        assertEquals(0.75f, fromBadTransform.right, 0.001f)
+        assertEquals(0.0f, fromBadTransform.top, 0.001f)
+        assertEquals(1.0f, fromBadTransform.bottom, 0.001f)
+    }
 }
