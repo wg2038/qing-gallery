@@ -177,6 +177,10 @@ open class LocalExifResolver(
                     if (lensName == null) {
                         lensName = ExifFormatter.extractLensFromXmp(xmpData)
                     }
+                    val cameraName = ExifFormatter.formatCameraName(make, model)
+                    if (ExifFormatter.isRedundantLensName(lensName, cameraName, make)) {
+                        lensName = null
+                    }
 
                     if (exifWidth <= 0 || exifHeight <= 0) {
                         val w = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)

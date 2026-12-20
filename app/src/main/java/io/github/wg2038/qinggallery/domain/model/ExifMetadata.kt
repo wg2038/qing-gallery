@@ -311,6 +311,30 @@ object ExifFormatter {
             ?: formatLensSpecification(lensSpecification)
     }
 
+    /**
+     * Detects lens tags that merely repeat the camera name (common in modified GCam ports
+     * and cameras without a recognizable lens) after stripping vendor name, case, and
+     * punctuation differences.
+     */
+    fun isRedundantLensName(
+        lensName: String?,
+        cameraName: String?,
+        make: String? = null,
+    ): Boolean {
+        if (lensName.isNullOrBlank() || cameraName.isNullOrBlank()) return false
+        val cleanMake = make?.trim().orEmpty()
+        fun normalize(value: String): String {
+            val withoutMake = if (cleanMake.isNotEmpty()) {
+                value.replace(Regex(Regex.escape(cleanMake), RegexOption.IGNORE_CASE), "")
+            } else {
+                value
+            }
+            return withoutMake.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+        }
+        val normalizedLens = normalize(lensName)
+        return normalizedLens.isNotEmpty() && normalizedLens == normalize(cameraName)
+    }
+
     fun formatLensSpecification(raw: String?): String? {
         val tokens = raw
             ?.trim()

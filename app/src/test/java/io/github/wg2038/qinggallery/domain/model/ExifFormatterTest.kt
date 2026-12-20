@@ -90,6 +90,45 @@ class ExifFormatterTest {
     }
 
     @Test
+    fun `detects lens names that merely repeat the camera name`() {
+        assertTrue(
+            ExifFormatter.isRedundantLensName(
+                "MT2110 (OP5155L1) OnePlus",
+                "MT2110 (OP5155L1) OnePlus",
+                "OnePlus",
+            ),
+        )
+        assertTrue(
+            ExifFormatter.isRedundantLensName(
+                "OnePlus MT2110 (OP5155L1)",
+                "OnePlus MT2110 (OP5155L1) OnePlus",
+                "OnePlus",
+            ),
+        )
+        assertFalse(
+            ExifFormatter.isRedundantLensName(
+                "Apple iPhone 15 Pro back triple camera 6.765mm f/1.78",
+                "Apple iPhone 15 Pro",
+                "Apple",
+            ),
+        )
+        assertFalse(
+            ExifFormatter.isRedundantLensName(
+                "Google Pixel 8 Pro back camera 6.9mm f/1.68",
+                "Google Pixel 8 Pro",
+                "Google",
+            ),
+        )
+        assertFalse(
+            ExifFormatter.isRedundantLensName(
+                "Canon RF24-70mm F2.8 L IS USM",
+                "Canon EOS R5",
+                "Canon",
+            ),
+        )
+    }
+
+    @Test
     fun `maps mime types and extensions to compact uppercase format badges`() {
         assertEquals("HEIC", ExifFormatter.formatMediaBadge("image/heic"))
         assertEquals("HEIC", ExifFormatter.formatMediaBadge("image/heif", "IMG_001.HEIC"))
