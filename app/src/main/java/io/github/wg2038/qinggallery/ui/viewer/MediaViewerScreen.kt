@@ -772,11 +772,13 @@ fun MediaViewerScreen(
         LaunchedEffect(
             controller,
             state.showChrome,
+            state.showExifSheet,
             isCoveredByEditor,
             state.wallpaperPreviewItem,
         ) {
             snapshotFlow {
                 !state.showChrome &&
+                    !state.showExifSheet &&
                     !isCoveredByEditor &&
                     state.wallpaperPreviewItem == null &&
                     dragDismissProgress <= 0.05f &&
