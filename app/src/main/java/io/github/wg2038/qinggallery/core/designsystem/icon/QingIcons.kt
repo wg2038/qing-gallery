@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Camera
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -127,6 +128,8 @@ object QingIcons {
     val Wallpaper: ImageVector get() = Icons.Rounded.Wallpaper
     val Location: ImageVector get() = Icons.Rounded.LocationOn
     val Camera: ImageVector get() = Icons.Rounded.CameraAlt
+    // Material's Camera icon draws a six-blade aperture, contrasting with CameraAlt's body glyph.
+    val Lens: ImageVector get() = Icons.Rounded.Camera
     val Folder: ImageVector get() = Icons.Rounded.FolderOpen
     val VideoCam: ImageVector get() = Icons.Rounded.Videocam
     val AspectRatio: ImageVector get() = Icons.Rounded.AspectRatio

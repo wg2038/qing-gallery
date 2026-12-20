@@ -678,7 +678,7 @@ private fun ExifInfoSheetContent(
                         item { shape ->
                             CompactMetadataRowCard(
                                 shape = shape,
-                                icon = QingIcons.CaptureFrame,
+                                icon = QingIcons.Lens,
                                 title = stringResource(R.string.exif_lens_section),
                                 subtitle = lensName,
                                 subtitleMaxLines = 2,
