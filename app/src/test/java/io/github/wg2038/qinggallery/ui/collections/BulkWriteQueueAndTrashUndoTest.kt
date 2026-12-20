@@ -20,17 +20,25 @@ import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import io.github.wg2038.qinggallery.ui.components.BulkMediaWriteCoordinator
+import io.github.wg2038.qinggallery.ui.components.BulkMediaWriteKind
 import io.github.wg2038.qinggallery.ui.photos.MediaActionType
 import io.github.wg2038.qinggallery.ui.photos.PhotosEffect
 import io.github.wg2038.qinggallery.ui.photos.PhotosIntent
 import io.github.wg2038.qinggallery.ui.photos.PhotosViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -41,12 +49,15 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -94,7 +105,9 @@ class BulkWriteQueueAndTrashUndoTest {
         override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = itemsFlow.value.filter { it.id in ids }
     }
 
-    private class FakePrefsRepo : PreferencesRepository {
+    private class FakePrefsRepo(
+        override val stripExifOnShare: Flow<Boolean> = flowOf(false),
+    ) : PreferencesRepository {
         override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
         override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
         override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
@@ -104,7 +117,6 @@ class BulkWriteQueueAndTrashUndoTest {
         override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
         override val videoAutoPlay: Flow<Boolean> = flowOf(true)
         override val trashRetentionDays: Flow<Int> = flowOf(30)
-        override val stripExifOnShare: Flow<Boolean> = flowOf(false)
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
         override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
@@ -388,5 +400,61 @@ class BulkWriteQueueAndTrashUndoTest {
         runCurrent()
         assertEquals(1, mediaRepo.deleteCalls)
         collectJob.cancel()
+    }
+
+    @Test
+    fun `shareSelection catches IO and Security exceptions and rethrows CancellationException`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val mediaItem = item(1L)
+
+        suspend fun runCase(thrown: Throwable): Pair<Throwable?, Pair<List<Int>, Boolean>> {
+            var uncaught: Throwable? = null
+            var launched = false
+            val messages = mutableListOf<Int>()
+            val job = SupervisorJob()
+            val handler = CoroutineExceptionHandler { _, error -> uncaught = error }
+            val scope = CoroutineScope(job + testDispatcher + handler)
+            try {
+                val coordinator = BulkMediaWriteCoordinator<BulkMediaWriteKind>(
+                    appContext = context,
+                    scope = scope,
+                    mediaRepository = FakeMediaRepo(listOf(mediaItem)),
+                    preferencesRepository = FakePrefsRepo(
+                        stripExifOnShare = flow { throw thrown },
+                    ),
+                    dispatchers = testDispatchers(),
+                    writeGateway = FakeWriteGateway(context),
+                    kindOf = { it },
+                    fallbackPoolProvider = { emptyList() },
+                    onLaunchSystemIntentSender = { _, _, _ -> },
+                    onShowMessage = { messages += it },
+                    onShowTrashUndoSnackbar = {},
+                    onLaunchShareChooser = { _, _ -> launched = true },
+                    onBatchCommitted = { _, _, _ -> },
+                )
+                coordinator.shareSelection(listOf(mediaItem))
+                val childJob = job.children.single()
+                runCurrent()
+                assertFalse(launched)
+                return uncaught to (messages to childJob.isCancelled)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        val (ioUncaught, ioResult) = runCase(IOException("disk read failed"))
+        assertNull(ioUncaught)
+        assertEquals(listOf(R.string.share_prepare_failed), ioResult.first)
+        assertFalse(ioResult.second)
+
+        val (secUncaught, secResult) = runCase(SecurityException("permission denied"))
+        assertNull(secUncaught)
+        assertEquals(listOf(R.string.share_prepare_failed), secResult.first)
+        assertFalse(secResult.second)
+
+        val (cancelUncaught, cancelResult) = runCase(CancellationException("cancelled"))
+        assertNull(cancelUncaught)
+        assertTrue(cancelResult.first.isEmpty())
+        assertTrue(cancelResult.second)
     }
 }

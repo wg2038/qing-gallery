@@ -13,6 +13,7 @@ import io.github.wg2038.qinggallery.data.mediastore.resolveConfirmedWriteItems
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -76,16 +77,22 @@ internal class BulkMediaWriteCoordinator<A>(
             return
         }
         shareJob = scope.launch {
-            val stripExif = preferencesRepository.stripExifOnShare.first()
-            val prepared = ExifStripper.prepareShareSelection(
-                context = appContext,
-                items = items,
-                stripExifOnShare = stripExif,
-                dispatchers = dispatchers,
-            )
-            if (prepared.items.isNotEmpty()) {
-                onLaunchShareChooser(prepared.items, prepared.uris)
-            } else {
+            try {
+                val stripExif = preferencesRepository.stripExifOnShare.first()
+                val prepared = ExifStripper.prepareShareSelection(
+                    context = appContext,
+                    items = items,
+                    stripExifOnShare = stripExif,
+                    dispatchers = dispatchers,
+                )
+                if (prepared.items.isNotEmpty()) {
+                    onLaunchShareChooser(prepared.items, prepared.uris)
+                } else {
+                    onShowMessage(R.string.share_prepare_failed)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
                 onShowMessage(R.string.share_prepare_failed)
             }
         }
