@@ -43,6 +43,7 @@ object ExifStripper {
     private const val REENCODE_MAX_EDGE_PX = 4096
     private const val DEFAULT_VIDEO_BUFFER_SIZE = 1024 * 1024
     private const val MAX_VIDEO_SAMPLE_BUFFER_BYTES = 32 * 1024 * 1024
+    internal const val MAX_ICC_PROFILE_BYTES = 1024 * 1024
 
     private val REENCODE_MIME_TYPES = setOf(
         "image/heic",
@@ -360,7 +361,7 @@ object ExifStripper {
                 createdMuxer.start()
                 muxerStarted = true
                 val bufferSize = maxInputSize.coerceIn(DEFAULT_VIDEO_BUFFER_SIZE, MAX_VIDEO_SAMPLE_BUFFER_BYTES)
-                var buffer = ByteBuffer.allocate(bufferSize)
+                var buffer = ByteBuffer.allocateDirect(bufferSize)
                 val bufferInfo = MediaCodec.BufferInfo()
                 var sampleCount = 0
                 var aborted = false
@@ -375,7 +376,7 @@ object ExifStripper {
                         break
                     }
                     if (expectedSampleSize > buffer.capacity()) {
-                        buffer = ByteBuffer.allocate(expectedSampleSize.toInt())
+                        buffer = ByteBuffer.allocateDirect(expectedSampleSize.toInt())
                     }
                     buffer.clear()
                     val sampleSize = extractor.readSampleData(buffer, 0)
@@ -411,6 +412,8 @@ object ExifStripper {
             }
         } catch (ce: CancellationException) {
             throw ce
+        } catch (_: OutOfMemoryError) {
+            remuxed = false
         } catch (_: IOException) {
             remuxed = false
         } catch (_: RuntimeException) {
@@ -692,7 +695,10 @@ object ExifStripper {
      * picture still displays correctly. Returns false on any parse failure
      * so the caller can fall back to a clean re-encode.
      */
-    internal fun stripJpegNonImageSegments(file: File): Boolean {
+    internal fun stripJpegNonImageSegments(
+        file: File,
+        stripColorProfile: Boolean = false,
+    ): Boolean {
         if (!file.isFile) return false
         val orientation = try {
             ExifInterface(file.absolutePath).getAttributeInt(
@@ -714,6 +720,10 @@ object ExifStripper {
         val jfifPrefix = "JFIF\u0000".toByteArray(Charsets.US_ASCII)
         val iccPrefix = "ICC_PROFILE\u0000".toByteArray(Charsets.US_ASCII)
         val adobePrefix = "Adobe".toByteArray(Charsets.US_ASCII)
+        fun isIccApp2(marker: Int, payload: ByteArray): Boolean =
+            marker == 0xE2 &&
+                payload.size >= iccPrefix.size &&
+                iccPrefix.indices.all { index -> payload[index] == iccPrefix[index] }
         fun shouldKeepSegment(marker: Int, payload: ByteArray): Boolean {
             if (marker in sofMarkers) return true
             return when (marker) {
@@ -722,8 +732,6 @@ object ExifStripper {
                     jfifPrefix.indices.all { index -> payload[index] == jfifPrefix[index] } &&
                     payload[12] == 0.toByte() &&
                     payload[13] == 0.toByte()
-                0xE2 -> payload.size >= iccPrefix.size &&
-                    iccPrefix.indices.all { index -> payload[index] == iccPrefix[index] }
                 0xEE -> payload.size == 12 &&
                     adobePrefix.indices.all { index -> payload[index] == adobePrefix[index] }
                 else -> false
@@ -785,6 +793,9 @@ object ExifStripper {
                     var sawSos = false
                     var failed = false
                     var done = false
+                    var dropIccProfile = stripColorProfile
+                    var totalIccBytes = 0
+                    val bufferedIccSegments = mutableListOf<Triple<Int, Int, ByteArray>>()
                     while (!done && !failed) {
                         val marker = if (pendingMarker >= 0) {
                             val next = pendingMarker
@@ -821,6 +832,16 @@ object ExifStripper {
                             break
                         }
                         if (marker == 0xDA) {
+                            if (!sawSos && !dropIccProfile && bufferedIccSegments.isNotEmpty()) {
+                                for ((iccHigh, iccLow, iccPayload) in bufferedIccSegments) {
+                                    output.write(0xFF)
+                                    output.write(0xE2)
+                                    output.write(iccHigh)
+                                    output.write(iccLow)
+                                    output.write(iccPayload)
+                                }
+                                bufferedIccSegments.clear()
+                            }
                             sawSos = true
                             output.write(0xFF)
                             output.write(marker)
@@ -846,7 +867,18 @@ object ExifStripper {
                             failed = true
                             break
                         }
-                        if (shouldKeepSegment(marker, payload)) {
+                        if (isIccApp2(marker, payload)) {
+                            if (!sawSos && !dropIccProfile) {
+                                val iccDataLen = payload.size - iccPrefix.size
+                                if (iccDataLen > MAX_ICC_PROFILE_BYTES - totalIccBytes) {
+                                    dropIccProfile = true
+                                    bufferedIccSegments.clear()
+                                } else {
+                                    totalIccBytes += iccDataLen
+                                    bufferedIccSegments += Triple(lengthHigh, lengthLow, payload)
+                                }
+                            }
+                        } else if (shouldKeepSegment(marker, payload)) {
                             output.write(0xFF)
                             output.write(marker)
                             output.write(lengthHigh)
@@ -879,7 +911,10 @@ object ExifStripper {
      * dropped, as is every byte after IEND. Returns false on any parse failure
      * so the caller can fall back to a clean re-encode.
      */
-    internal fun stripPngMetadataChunks(file: File): Boolean {
+    internal fun stripPngMetadataChunks(
+        file: File,
+        stripColorProfile: Boolean = false,
+    ): Boolean {
         if (!file.isFile) return false
         val orientation = try {
             ExifInterface(file.absolutePath).getAttributeInt(
@@ -902,11 +937,19 @@ object ExifStripper {
         val pngSignature = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
         )
-        val keepTypes = setOf(
-            "IHDR", "PLTE", "IDAT", "IEND",
-            "iCCP", "sRGB", "gAMA", "cHRM", "pHYs", "tRNS",
-            "cICP", "mDCV", "cLLI",
-        )
+        val keepTypes = if (stripColorProfile) {
+            setOf(
+                "IHDR", "PLTE", "IDAT", "IEND",
+                "sRGB", "gAMA", "cHRM", "pHYs", "tRNS",
+                "cICP", "mDCV", "cLLI",
+            )
+        } else {
+            setOf(
+                "IHDR", "PLTE", "IDAT", "IEND",
+                "iCCP", "sRGB", "gAMA", "cHRM", "pHYs", "tRNS",
+                "cICP", "mDCV", "cLLI",
+            )
+        }
         val apngTypes = setOf("acTL", "fcTL", "fdAT")
         var succeeded = false
         try {
@@ -921,6 +964,7 @@ object ExifStripper {
                     var sawIdat = false
                     var sawIend = false
                     var failed = false
+                    var totalIccpBytes = 0L
                     while (!sawIend && !failed) {
                         val lengthBytes = ByteArray(4)
                         if (!readFully(input, lengthBytes)) {
@@ -948,8 +992,20 @@ object ExifStripper {
                         }
                         if (type == "IHDR") sawIhdr = true
                         if (type == "IDAT") sawIdat = true
+                        val keepChunk = if (type == "iCCP") {
+                            if (stripColorProfile ||
+                                dataLength > MAX_ICC_PROFILE_BYTES.toLong() - totalIccpBytes
+                            ) {
+                                false
+                            } else {
+                                totalIccpBytes += dataLength
+                                true
+                            }
+                        } else {
+                            type in keepTypes
+                        }
                         val crcBytes = ByteArray(4)
-                        if (type in keepTypes) {
+                        if (keepChunk) {
                             output.write(lengthBytes)
                             output.write(typeBytes)
                             if (!copyExactly(input, output, dataLength) ||
@@ -992,7 +1048,10 @@ object ExifStripper {
      * since frame-level metadata inside ANMF chunks cannot be proven clean
      * by top-level filtering alone.
      */
-    internal fun stripWebpMetadataChunks(file: File): Boolean {
+    internal fun stripWebpMetadataChunks(
+        file: File,
+        stripColorProfile: Boolean = false,
+    ): Boolean {
         if (!file.isFile) return false
         val orientation = try {
             ExifInterface(file.absolutePath).getAttributeInt(
@@ -1012,8 +1071,15 @@ object ExifStripper {
         } catch (_: Exception) {
             return false
         }
-        val keepTypes = setOf("VP8 ", "VP8L", "VP8X", "ALPH", "ICCP")
+        val keepTypes = if (stripColorProfile) {
+            setOf("VP8 ", "VP8L", "VP8X", "ALPH")
+        } else {
+            setOf("VP8 ", "VP8L", "VP8X", "ALPH", "ICCP")
+        }
         var succeeded = false
+        var vp8xFlagsOffset = -1L
+        var droppedIccp = false
+        var keptIccp = false
         try {
             file.inputStream().buffered().use { input ->
                 FileOutputStream(tempFile).use { output ->
@@ -1034,6 +1100,7 @@ object ExifStripper {
                     }
                     val riffEndOffset = minOf(8L + declaredRiffSize, file.length())
                     var bytesRead = 12L
+                    var totalIccpBytes = 0L
                     // RIFF size is patched to the rewritten length after the copy.
                     output.write(header)
                     var sawImageChunk = false
@@ -1073,15 +1140,31 @@ object ExifStripper {
                                     failed = true
                                     break
                                 }
-                                // Refuse animated files; clear EXIF/XMP flags.
+                                // Refuse animated files; clear EXIF/XMP flags (and ICCP if requested).
                                 if ((payload[0].toInt() and 0x02) != 0) {
                                     failed = true
                                     break
                                 }
-                                payload[0] = (payload[0].toInt() and 0xF3).toByte()
+                                val clearMask = if (stripColorProfile) 0xD3 else 0xF3
+                                payload[0] = (payload[0].toInt() and clearMask).toByte()
+                                vp8xFlagsOffset = output.channel.position() + 8L
                                 output.write(typeBytes)
                                 output.write(sizeBytes)
                                 output.write(payload)
+                            }
+                            "ICCP" -> {
+                                if (stripColorProfile ||
+                                    chunkSize > MAX_ICC_PROFILE_BYTES.toLong() - totalIccpBytes
+                                ) {
+                                    droppedIccp = true
+                                    if (!skipExactly(input, paddedSize)) failed = true
+                                } else {
+                                    totalIccpBytes += chunkSize
+                                    keptIccp = true
+                                    output.write(typeBytes)
+                                    output.write(sizeBytes)
+                                    if (!copyExactly(input, output, paddedSize)) failed = true
+                                }
                             }
                             in keepTypes -> {
                                 if (type == "VP8 " || type == "VP8L") sawImageChunk = true
@@ -1106,6 +1189,14 @@ object ExifStripper {
                     randomAccess.write(riffSize ushr 8)
                     randomAccess.write(riffSize ushr 16)
                     randomAccess.write(riffSize ushr 24)
+                    if (vp8xFlagsOffset >= 0L && (stripColorProfile || droppedIccp || !keptIccp)) {
+                        randomAccess.seek(vp8xFlagsOffset)
+                        val flags = randomAccess.read()
+                        if (flags >= 0) {
+                            randomAccess.seek(vp8xFlagsOffset)
+                            randomAccess.write(flags and 0xDF)
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {

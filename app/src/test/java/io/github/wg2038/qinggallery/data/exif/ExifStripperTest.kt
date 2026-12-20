@@ -1134,4 +1134,118 @@ class ExifStripperTest {
             file.delete()
         }
     }
+
+    @Test
+    fun `stripJpegNonImageSegments drops oversized multi-chunk ICC and honors stripColorProfile`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val iccPrefix = ascii("ICC_PROFILE\u0000")
+        val chunkBody = ByteArray(64_000) { 0x41 }
+        val oversizedIccSegments = (1..17).fold(ByteArray(0)) { acc, seq ->
+            acc + jpegSegment(0xE2, iccPrefix + byteArrayOf(seq.toByte(), 17) + chunkBody)
+        }
+        val entropy = ints(0x11, 0x22, 0x33)
+        val bodyBase = ints(0xFF, 0xD8) +
+            jpegSegment(0xDB, ints(0, 1, 2, 3)) +
+            jpegSegment(0xC0, ints(8, 0, 16, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1)) +
+            jpegSegment(0xC4, ints(0, 1, 0))
+        val bodyTail = jpegSegment(0xDA, ints(3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0)) +
+            entropy +
+            ints(0xFF, 0xD9)
+
+        val oversizedFile = File.createTempFile("strip_jpeg_big_icc_", ".jpg", context.cacheDir)
+        val smallIccFile = File.createTempFile("strip_jpeg_small_icc_", ".jpg", context.cacheDir)
+        try {
+            oversizedFile.writeBytes(bodyBase + oversizedIccSegments + bodyTail)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(oversizedFile))
+            val cleanedOversized = oversizedFile.readBytes()
+            assertFalse(containsBytes(cleanedOversized, iccPrefix))
+            assertFalse(containsBytes(cleanedOversized, ints(0xFF, 0xE2)))
+            assertTrue(containsBytes(cleanedOversized, entropy))
+
+            val smallIcc = jpegSegment(0xE2, iccPrefix + byteArrayOf(1, 1) + ascii("SMALL_ICC_DATA"))
+            smallIccFile.writeBytes(bodyBase + smallIcc + bodyTail)
+            assertTrue(ExifStripper.stripJpegNonImageSegments(smallIccFile, stripColorProfile = true))
+            val cleanedStrict = smallIccFile.readBytes()
+            assertFalse(containsBytes(cleanedStrict, ascii("SMALL_ICC_DATA")))
+            assertFalse(containsBytes(cleanedStrict, ints(0xFF, 0xE2)))
+            assertTrue(containsBytes(cleanedStrict, entropy))
+        } finally {
+            oversizedFile.delete()
+            smallIccFile.delete()
+        }
+    }
+
+    @Test
+    fun `stripPngMetadataChunks drops oversized iCCP and honors stripColorProfile`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val signature = ints(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val ihdr = pngChunk("IHDR", ints(0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0))
+        val idat = pngChunk("IDAT", ints(0x78, 0x9C, 1, 2, 3))
+        val iend = pngChunk("IEND", ByteArray(0))
+        val oversizedIccp = pngChunk("iCCP", ByteArray(ExifStripper.MAX_ICC_PROFILE_BYTES + 1) { 0x42 })
+        val smallIccp = pngChunk("iCCP", ascii("sRGB\u0000\u0000SMALL_ICCP"))
+
+        val oversizedFile = File.createTempFile("strip_png_big_icc_", ".png", context.cacheDir)
+        val smallFile = File.createTempFile("strip_png_small_icc_", ".png", context.cacheDir)
+        try {
+            oversizedFile.writeBytes(signature + ihdr + oversizedIccp + idat + iend)
+            assertTrue(ExifStripper.stripPngMetadataChunks(oversizedFile))
+            val cleanedOversized = oversizedFile.readBytes()
+            assertFalse(containsBytes(cleanedOversized, ascii("iCCP")))
+            assertEquals(signature.size + ihdr.size + idat.size + iend.size, cleanedOversized.size)
+
+            smallFile.writeBytes(signature + ihdr + smallIccp + idat + iend)
+            assertTrue(ExifStripper.stripPngMetadataChunks(smallFile, stripColorProfile = true))
+            val cleanedStrict = smallFile.readBytes()
+            assertFalse(containsBytes(cleanedStrict, ascii("iCCP")))
+            assertFalse(containsBytes(cleanedStrict, ascii("SMALL_ICCP")))
+            assertEquals(signature.size + ihdr.size + idat.size + iend.size, cleanedStrict.size)
+        } finally {
+            oversizedFile.delete()
+            smallFile.delete()
+        }
+    }
+
+    @Test
+    fun `stripWebpMetadataChunks drops oversized ICCP and clears VP8X flag on strict strip`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        // VP8X flags: ICCP (0x20) + alpha (0x10)
+        val vp8xPayload = byteArrayOf(0x30, 0, 0, 0, 15, 0, 0, 15, 0, 0)
+        val oversizedBody = ascii("WEBP") +
+            webpChunk("VP8X", vp8xPayload) +
+            webpChunk("ICCP", ByteArray(ExifStripper.MAX_ICC_PROFILE_BYTES + 1) { 0x43 }) +
+            webpChunk("VP8 ", ints(1, 2, 3, 4))
+        val smallBody = ascii("WEBP") +
+            webpChunk("VP8X", vp8xPayload) +
+            webpChunk("ICCP", ascii("SMALL_WEBP_ICC")) +
+            webpChunk("VP8 ", ints(1, 2, 3, 4))
+
+        val oversizedFile = File.createTempFile("strip_webp_big_icc_", ".webp", context.cacheDir)
+        val smallFile = File.createTempFile("strip_webp_small_icc_", ".webp", context.cacheDir)
+        try {
+            oversizedFile.writeBytes(ascii("RIFF") + le32(oversizedBody.size) + oversizedBody)
+            assertTrue(ExifStripper.stripWebpMetadataChunks(oversizedFile))
+            val cleanedOversized = oversizedFile.readBytes()
+            assertFalse(containsBytes(cleanedOversized, ascii("ICCP")))
+            assertTrue(containsBytes(cleanedOversized, ascii("VP8 ")))
+            val bigRiffSize = (cleanedOversized[4].toInt() and 0xFF) or
+                ((cleanedOversized[5].toInt() and 0xFF) shl 8) or
+                ((cleanedOversized[6].toInt() and 0xFF) shl 16) or
+                ((cleanedOversized[7].toInt() and 0xFF) shl 24)
+            assertEquals(cleanedOversized.size - 8, bigRiffSize)
+            val bigVp8x = indexOfBytes(cleanedOversized, ascii("VP8X"))
+            assertEquals(0x10, cleanedOversized[bigVp8x + 8].toInt() and 0xFF)
+
+            smallFile.writeBytes(ascii("RIFF") + le32(smallBody.size) + smallBody)
+            assertTrue(ExifStripper.stripWebpMetadataChunks(smallFile, stripColorProfile = true))
+            val cleanedStrict = smallFile.readBytes()
+            assertFalse(containsBytes(cleanedStrict, ascii("ICCP")))
+            assertFalse(containsBytes(cleanedStrict, ascii("SMALL_WEBP_ICC")))
+            val strictVp8x = indexOfBytes(cleanedStrict, ascii("VP8X"))
+            assertEquals(0x10, cleanedStrict[strictVp8x + 8].toInt() and 0xFF)
+        } finally {
+            oversizedFile.delete()
+            smallFile.delete()
+        }
+    }
 }
