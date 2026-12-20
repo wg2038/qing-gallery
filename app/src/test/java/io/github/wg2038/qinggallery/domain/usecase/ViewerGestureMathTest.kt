@@ -38,14 +38,14 @@ class ViewerGestureMathTest {
     }
 
     @Test
-    fun `zoomed pan consumes inside bounds and hands off to pager at left or right edge`() {
+    fun `zoomed pan consumes inside bounds and keeps ownership at left or right edge`() {
         val zoomedAtLeftEdge = ViewerTransform(
             scale = 2f,
             offsetX = 500f, // maxX for width=1000, scale=2 is 500
             offsetY = 0f,
         )
 
-        // Dragging right (dx > 0) while already at left edge must yield to HorizontalPager
+        // Dragging right (dx > 0) while already at left edge stays consumed and clamped
         val edgeRight = ViewerGestureMath.onZoomedPan(
             current = zoomedAtLeftEdge,
             panDx = 30f,
@@ -53,7 +53,8 @@ class ViewerGestureMathTest {
             viewportWidth = 1000f,
             viewportHeight = 2000f,
         )
-        assertFalse(edgeRight.consumedHorizontal)
+        assertTrue(edgeRight.consumedHorizontal)
+        assertEquals(500f, edgeRight.transform.offsetX, 0.001f)
 
         // Dragging left (dx < 0) moves inward and is consumed by pan
         val inwardLeft = ViewerGestureMath.onZoomedPan(
@@ -104,7 +105,7 @@ class ViewerGestureMathTest {
     }
 
     @Test
-    fun `zoomed pan edge handoff never swallows horizontal pager swipe when vertical delta is zero`() {
+    fun `zoomed pan at edge still consumes horizontal drag so pager never peeks`() {
         // Portrait image 1000x2000 in 1080x2400 -> fitted 1080x2160.
         // At 2x scale: maxX = 540, maxY = (4320 - 2400)/2 = 960 (> 0!).
         val atRightEdge = ViewerTransform(scale = 2f, offsetX = -540f, offsetY = 0f)
@@ -117,8 +118,8 @@ class ViewerGestureMathTest {
             mediaWidth = 1000f,
             mediaHeight = 2000f,
         )
-        assertFalse(swipeNext.consumedHorizontal)
-        assertFalse(swipeNext.consumedVertical)
+        assertTrue(swipeNext.consumedHorizontal)
+        assertEquals(-540f, swipeNext.transform.offsetX, 0.001f)
 
         // At top-right corner with diagonal drag that cannot move either X or Y further
         val atTopRightCorner = ViewerTransform(scale = 2f, offsetX = -540f, offsetY = 960f)
@@ -131,8 +132,25 @@ class ViewerGestureMathTest {
             mediaWidth = 1000f,
             mediaHeight = 2000f,
         )
-        assertFalse(stuckDiagonal.consumedHorizontal)
-        assertFalse(stuckDiagonal.consumedVertical)
+        assertTrue(stuckDiagonal.consumedHorizontal)
+        assertTrue(stuckDiagonal.consumedVertical)
+        assertEquals(-540f, stuckDiagonal.transform.offsetX, 0.001f)
+        assertEquals(960f, stuckDiagonal.transform.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `zoomed pan leaves zero-delta tap unconsumed so double tap reset still works`() {
+        val zoomed = ViewerTransform(scale = 2f, offsetX = 120f, offsetY = 30f)
+        val tap = ViewerGestureMath.onZoomedPan(
+            current = zoomed,
+            panDx = 0f,
+            panDy = 0f,
+            viewportWidth = 1000f,
+            viewportHeight = 2000f,
+        )
+        assertFalse(tap.consumedHorizontal)
+        assertFalse(tap.consumedVertical)
+        assertEquals(zoomed, tap.transform)
     }
 
     @Test

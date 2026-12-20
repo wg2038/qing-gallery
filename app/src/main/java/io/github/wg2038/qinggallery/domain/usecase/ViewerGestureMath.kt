@@ -211,9 +211,9 @@ object ViewerGestureMath {
     }
 
     /**
-     * Applies a single-finger drag delta when zoomed in.
-     * When horizontal pan reaches the zoomed image's left or right edge and the user drags outward,
-     * [PanResult.consumedHorizontal] returns `false` so `HorizontalPager` seamlessly pages.
+     * Applies a single-finger drag delta when zoomed in. While zoomed, horizontal drags are always
+     * consumed (clamped at the image bounds) so reaching an edge never hands the gesture off and
+     * accidentally peeks the neighbouring pager page. Paging is only available at 1x.
      */
     fun onZoomedPan(
         current: ViewerTransform,
@@ -231,25 +231,6 @@ object ViewerGestureMath {
                 consumedVertical = false,
             )
         }
-        val (maxX, _) = maxOffsets(
-            scale = current.scale,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-            mediaWidth = mediaWidth,
-            mediaHeight = mediaHeight,
-        )
-        val atLeftEdge = current.offsetX >= maxX - 0.5f && panDx > 0f
-        val atRightEdge = current.offsetX <= -maxX + 0.5f && panDx < 0f
-        val isMostlyHorizontal = abs(panDx) >= abs(panDy) * 0.85f
-
-        if ((atLeftEdge || atRightEdge) && isMostlyHorizontal) {
-            return PanResult(
-                transform = current,
-                consumedHorizontal = false,
-                consumedVertical = false,
-            )
-        }
-
         val next = clamp(
             scale = current.scale,
             offsetX = current.offsetX + panDx,
@@ -262,10 +243,14 @@ object ViewerGestureMath {
 
         val movedX = abs(next.offsetX - current.offsetX) > 0.01f
         val movedY = abs(next.offsetY - current.offsetY) > 0.01f
+        val draggedX = abs(panDx) > 0.01f
+        val draggedY = abs(panDy) > 0.01f
         return PanResult(
             transform = next,
-            consumedHorizontal = movedX || (!atLeftEdge && !atRightEdge && maxX > 0f && abs(panDx) > 0.01f),
-            consumedVertical = movedY,
+            // Consume any real horizontal drag (even clamped at an edge) so the pager never
+            // peeks the neighbour, but leave a stationary tap untouched for double-tap reset.
+            consumedHorizontal = draggedX || movedX,
+            consumedVertical = draggedY || movedY,
         )
     }
 }
