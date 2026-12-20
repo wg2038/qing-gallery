@@ -106,143 +106,161 @@ class QingViewModelTest {
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
         }
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
         var currentParam by mutableIntStateOf(1)
         val createdFirst = mutableListOf<TrackingViewModel>()
         val createdSecond = mutableListOf<TrackingViewModel>()
 
-        activity.setContent {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                val vm1 = qingViewModel(key = "detail_$currentParam") {
-                    TrackingViewModel("param_$currentParam")
-                }
-                createdFirst.add(vm1)
+        try {
+            activity.setContent {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    val vm1 = qingViewModel(key = "detail_$currentParam") {
+                        TrackingViewModel("param_$currentParam")
+                    }
+                    createdFirst.add(vm1)
 
-                val vm2 = qingViewModel(key = "detail_99") {
-                    TrackingViewModel("param_99")
+                    val vm2 = qingViewModel(key = "detail_99") {
+                        TrackingViewModel("param_99")
+                    }
+                    createdSecond.add(vm2)
                 }
-                createdSecond.add(vm2)
             }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // Same key across recomposition reuses exact same instance; different key creates a distinct instance
+            assertNotSame(createdFirst.last(), createdSecond.last())
+            val firstInstance = createdFirst.last()
+            val secondInstance = createdSecond.last()
+
+            currentParam = 2
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNotSame(firstInstance, createdFirst.last())
+            assertEquals("param_2", createdFirst.last().tag)
+            assertSame(secondInstance, createdSecond.last())
+
+            store.clear()
+            assertTrue(firstInstance.cleared)
+            assertTrue(secondInstance.cleared)
+            assertFalse(firstInstance.viewModelScope.isActive)
+        } finally {
+            controller.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
-        shadowOf(Looper.getMainLooper()).idle()
-
-        // Same key across recomposition reuses exact same instance; different key creates a distinct instance
-        assertNotSame(createdFirst.last(), createdSecond.last())
-        val firstInstance = createdFirst.last()
-        val secondInstance = createdSecond.last()
-
-        currentParam = 2
-        shadowOf(Looper.getMainLooper()).idle()
-
-        assertNotSame(firstInstance, createdFirst.last())
-        assertEquals("param_2", createdFirst.last().tag)
-        assertSame(secondInstance, createdSecond.last())
-
-        store.clear()
-        assertTrue(firstInstance.cleared)
-        assertTrue(secondInstance.cleared)
-        assertFalse(firstInstance.viewModelScope.isActive)
     }
 
     @Test
     fun `popping NavHost destination cancels viewModelScope and triggers onCleared for editor ViewModels`() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
         val appContext = activity.applicationContext
         val mediaRepo = FakeMediaRepository()
         val dispatchers = testDispatchers()
         val securityStore = SecurityPreferencesStore(appContext)
 
-    lateinit var navController: NavHostController
-    var capturedImageEditorVm: ImageEditorViewModel? = null
-    var capturedVideoEditorVm: VideoEditorViewModel? = null
+        lateinit var navController: NavHostController
+        var capturedImageEditorVm: ImageEditorViewModel? = null
+        var capturedVideoEditorVm: VideoEditorViewModel? = null
 
-        activity.setContent {
-            navController = rememberNavController()
-            NavHost(
-                navController = navController,
-                startDestination = "home",
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
-            ) {
-                composable("home") {}
-                composable("image_editor/7") {
-                    capturedImageEditorVm = qingViewModel(key = "image_editor_7") {
-                        ImageEditorViewModel(
-                            initialMediaId = 7L,
-                            appContext = appContext,
-                            mediaRepository = mediaRepo,
-                            dispatchers = dispatchers,
-                        )
+        try {
+            activity.setContent {
+                navController = rememberNavController()
+                NavHost(
+                    navController = navController,
+                    startDestination = "home",
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) {
+                    composable("home") {}
+                    composable("image_editor/7") {
+                        capturedImageEditorVm = qingViewModel(key = "image_editor_7") {
+                            ImageEditorViewModel(
+                                initialMediaId = 7L,
+                                appContext = appContext,
+                                mediaRepository = mediaRepo,
+                                dispatchers = dispatchers,
+                            )
+                        }
                     }
-                }
-                composable("video_editor/8") {
-                    capturedVideoEditorVm = qingViewModel(key = "video_editor_8") {
-                        VideoEditorViewModel(
-                            initialMediaId = 8L,
-                            appContext = appContext,
-                            mediaRepository = mediaRepo,
-                            dispatchers = dispatchers,
-                        )
+                    composable("video_editor/8") {
+                        capturedVideoEditorVm = qingViewModel(key = "video_editor_8") {
+                            VideoEditorViewModel(
+                                initialMediaId = 8L,
+                                appContext = appContext,
+                                mediaRepository = mediaRepo,
+                                dispatchers = dispatchers,
+                            )
+                        }
                     }
                 }
             }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // Navigate to image editor -> pop back -> verify viewModelScope cancelled
+            navController.navigate("image_editor/7")
+            shadowOf(Looper.getMainLooper()).idle()
+            val imageVm = requireNotNull(capturedImageEditorVm)
+            assertTrue(imageVm.viewModelScope.isActive)
+            navController.popBackStack()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(imageVm.viewModelScope.isActive)
+
+            // Navigate to video editor -> pop back -> verify viewModelScope cancelled
+            navController.navigate("video_editor/8")
+            shadowOf(Looper.getMainLooper()).idle()
+            val videoVm = requireNotNull(capturedVideoEditorVm)
+            assertTrue(videoVm.viewModelScope.isActive)
+            navController.popBackStack()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(videoVm.viewModelScope.isActive)
+        } finally {
+            controller.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
-        shadowOf(Looper.getMainLooper()).idle()
-
-        // Navigate to image editor -> pop back -> verify viewModelScope cancelled
-        navController.navigate("image_editor/7")
-        shadowOf(Looper.getMainLooper()).idle()
-        val imageVm = requireNotNull(capturedImageEditorVm)
-        assertTrue(imageVm.viewModelScope.isActive)
-        navController.popBackStack()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(imageVm.viewModelScope.isActive)
-
-        // Navigate to video editor -> pop back -> verify viewModelScope cancelled
-        navController.navigate("video_editor/8")
-        shadowOf(Looper.getMainLooper()).idle()
-        val videoVm = requireNotNull(capturedVideoEditorVm)
-        assertTrue(videoVm.viewModelScope.isActive)
-        navController.popBackStack()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(videoVm.viewModelScope.isActive)
     }
 
     @Test
     fun `popOverlayWithoutReveal suppresses reveal only when pop succeeds`() {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
         lateinit var navController: NavHostController
-        activity.setContent {
-            navController = rememberNavController()
-            NavHost(
-                navController = navController,
-                startDestination = QingRoute.OVERLAY_EMPTY,
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
-            ) {
-                composable(QingRoute.OVERLAY_EMPTY) {}
-                composable(QingToolboxRoute.VIDEO_EDITOR_PATTERN) {}
+        try {
+            activity.setContent {
+                navController = rememberNavController()
+                NavHost(
+                    navController = navController,
+                    startDestination = QingRoute.OVERLAY_EMPTY,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { ExitTransition.None },
+                ) {
+                    composable(QingRoute.OVERLAY_EMPTY) {}
+                    composable(QingToolboxRoute.VIDEO_EDITOR_PATTERN) {}
+                }
             }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val calls = mutableListOf<Boolean>()
+            val suppressor: (Boolean) -> Unit = { calls += it }
+
+            // On OVERLAY_EMPTY, pop fails and suppression is rolled back.
+            assertFalse(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
+            assertEquals(listOf(true, false), calls)
+
+            calls.clear()
+            navController.navigate(QingToolboxRoute.videoEditor(42L))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
+            assertEquals(listOf(true), calls)
+            assertEquals(QingRoute.OVERLAY_EMPTY, navController.currentDestination?.route)
+        } finally {
+            controller.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
-        shadowOf(Looper.getMainLooper()).idle()
-
-        val calls = mutableListOf<Boolean>()
-        val suppressor: (Boolean) -> Unit = { calls += it }
-
-        // On OVERLAY_EMPTY, pop fails and suppression is rolled back.
-        assertFalse(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
-        assertEquals(listOf(true, false), calls)
-
-        calls.clear()
-        navController.navigate(QingToolboxRoute.videoEditor(42L))
-        shadowOf(Looper.getMainLooper()).idle()
-
-        assertTrue(navController.popOverlayWithoutReveal(suppressor, requireResumed = false))
-        assertEquals(listOf(true), calls)
-        assertEquals(QingRoute.OVERLAY_EMPTY, navController.currentDestination?.route)
     }
 }
