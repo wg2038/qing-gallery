@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -46,7 +47,10 @@ class MomentsViewModelRediscoverTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    private class FakeMediaRepo(initial: List<MediaItem>) : MediaRepository {
+    private class FakeMediaRepo(
+        initial: List<MediaItem>,
+        private val onMediaVisibilityChanged: () -> Unit = {},
+    ) : MediaRepository {
         val itemsFlow = MutableStateFlow(initial)
         override val scanState: StateFlow<MediaScanState> = MutableStateFlow(MediaScanState())
         override fun observeTimelineMedia(): Flow<List<MediaItem>> = itemsFlow
@@ -55,8 +59,18 @@ class MomentsViewModelRediscoverTest {
         override fun searchFtsText(rawQuery: String): Flow<List<MediaItem>> = flowOf(emptyList())
         override suspend fun syncWithMediaStore(forceFullScan: Boolean) {}
         override suspend fun applyFavoriteState(ids: List<Long>, isFavorite: Boolean) {}
-        override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {}
-        override suspend fun removeDeletedIds(ids: List<Long>) {}
+        override suspend fun applyTrashedState(ids: List<Long>, isTrashed: Boolean) {
+            val idSet = ids.toSet()
+            itemsFlow.value = itemsFlow.value.map { item ->
+                if (item.id in idSet) item.copy(isTrashed = isTrashed) else item
+            }
+            onMediaVisibilityChanged()
+        }
+        override suspend fun removeDeletedIds(ids: List<Long>) {
+            val idSet = ids.toSet()
+            itemsFlow.value = itemsFlow.value.filterNot { it.id in idSet }
+            onMediaVisibilityChanged()
+        }
         override suspend fun updateLocationMetadata(
             id: Long,
             latitude: Double?,
@@ -77,13 +91,20 @@ class MomentsViewModelRediscoverTest {
         override suspend fun getMediaByIds(ids: List<Long>): List<MediaItem> = emptyList()
     }
 
-    private class FakePrefsRepo : PreferencesRepository {
+    private class FakePrefsRepo(
+        private val exposeAsColdFlow: Boolean = false,
+        private val onHiddenBucketsChanged: (Set<Long>) -> Unit = {},
+    ) : PreferencesRepository {
         val hiddenFlow = MutableStateFlow<Set<Long>>(emptySet())
         override val settings: Flow<UserGallerySettings> = flowOf(UserGallerySettings())
         override val themeConfig: Flow<QingThemeConfig> = flowOf(QingThemeConfig())
         override val gridDensityMode: Flow<GridDensityMode> = flowOf(GridDensityMode.STANDARD_3)
         override val albumGridColumns: Flow<AlbumGridColumns> = flowOf(AlbumGridColumns.TWO)
-        override val hiddenBucketIds: Flow<Set<Long>> = hiddenFlow
+        override val hiddenBucketIds: Flow<Set<Long>> = if (exposeAsColdFlow) {
+            flow { hiddenFlow.collect { emit(it) } }
+        } else {
+            hiddenFlow
+        }
         override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
         override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
         override val videoAutoPlay: Flow<Boolean> = flowOf(true)
@@ -92,7 +113,11 @@ class MomentsViewModelRediscoverTest {
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
         override suspend fun setAlbumGridColumns(columns: AlbumGridColumns) {}
-        override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {}
+        override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {
+            val updated = if (hidden) hiddenFlow.value + bucketId else hiddenFlow.value - bucketId
+            hiddenFlow.value = updated
+            onHiddenBucketsChanged(updated)
+        }
         override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {}
         override suspend fun setVideoDefaultMuted(muted: Boolean) {}
         override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
@@ -330,6 +355,116 @@ class MomentsViewModelRediscoverTest {
         assertFalse(vm.uiState.value.isLoading)
         assertEquals(5, vm.uiState.value.rediscover.size)
         assertTrue(vm.uiState.value.rediscover.none { it.id == removedId })
+    }
+
+    @Test
+    fun `hiding an album and reopening MomentsViewModel does not expose hidden items in initial state`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..18L).map { id -> media(id).copy(bucketId = id) }
+        val session = MomentsRediscoverSession()
+        val repo = FakeMediaRepo(items)
+        val prefs = FakePrefsRepo(onHiddenBucketsChanged = session::syncHiddenBucketIds)
+
+        val firstVm = viewModel(app, repo, session, prefs)
+        firstVm.activate()
+        runCurrent()
+        val hiddenBucket = firstVm.uiState.value.rediscover.first().bucketId
+
+        // Direct StateFlow change (even before session invalidation) must block stale cache reads.
+        prefs.hiddenFlow.value = setOf(hiddenBucket)
+        val reopenedBeforeSync = viewModel(app, repo, session, prefs)
+        assertTrue(reopenedBeforeSync.uiState.value.isLoading)
+        assertTrue(reopenedBeforeSync.uiState.value.rediscover.isEmpty())
+        assertTrue(reopenedBeforeSync.uiState.value.stories.isEmpty())
+        assertTrue(reopenedBeforeSync.uiState.value.yearCapsules.isEmpty())
+
+        // Production-style setBucketHidden invalidates the session cache synchronously.
+        prefs.hiddenFlow.value = emptySet()
+        prefs.setBucketHidden(hiddenBucket, hidden = true)
+        val reopenedAfterHide = viewModel(app, repo, session, prefs)
+        assertTrue(reopenedAfterHide.uiState.value.isLoading)
+        assertTrue(reopenedAfterHide.uiState.value.rediscover.isEmpty())
+        assertTrue(reopenedAfterHide.uiState.value.stories.isEmpty())
+        assertTrue(reopenedAfterHide.uiState.value.yearCapsules.isEmpty())
+
+        reopenedAfterHide.activate()
+        advanceUntilIdle()
+        val refreshed = reopenedAfterHide.uiState.value
+        assertFalse(refreshed.isLoading)
+        assertTrue(refreshed.rediscover.none { it.bucketId == hiddenBucket })
+        assertTrue(refreshed.stories.all { story ->
+            story.cover.bucketId != hiddenBucket && story.items.none { it.bucketId == hiddenBucket }
+        })
+        assertTrue(refreshed.yearCapsules.all { capsule ->
+            capsule.cover.bucketId != hiddenBucket && capsule.items.none { it.bucketId == hiddenBucket }
+        })
+    }
+
+    @Test
+    fun `deleting or trashing photos and reopening MomentsViewModel does not expose removed items in initial state`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..18L).map(::media)
+        val session = MomentsRediscoverSession()
+        val repo = FakeMediaRepo(items, onMediaVisibilityChanged = session::invalidate)
+        val prefs = FakePrefsRepo(onHiddenBucketsChanged = session::syncHiddenBucketIds)
+
+        val firstVm = viewModel(app, repo, session, prefs)
+        firstVm.activate()
+        runCurrent()
+        val deletedId = firstVm.uiState.value.rediscover.first().id
+
+        repo.removeDeletedIds(listOf(deletedId))
+        val afterDeleteVm = viewModel(app, repo, session, prefs)
+        assertTrue(afterDeleteVm.uiState.value.isLoading)
+        assertTrue(afterDeleteVm.uiState.value.rediscover.isEmpty())
+        assertTrue(afterDeleteVm.uiState.value.stories.isEmpty())
+        assertTrue(afterDeleteVm.uiState.value.yearCapsules.isEmpty())
+
+        afterDeleteVm.activate()
+        advanceUntilIdle()
+        val afterDeleteState = afterDeleteVm.uiState.value
+        assertFalse(afterDeleteState.isLoading)
+        assertTrue(afterDeleteState.rediscover.none { it.id == deletedId })
+        assertTrue(afterDeleteState.stories.all { story ->
+            story.cover.id != deletedId && story.items.none { it.id == deletedId }
+        })
+        assertTrue(afterDeleteState.yearCapsules.all { capsule ->
+            capsule.cover.id != deletedId && capsule.items.none { it.id == deletedId }
+        })
+
+        // Trashing an item must likewise invalidate the cached initial snapshot.
+        val trashedId = afterDeleteState.rediscover.first().id
+        repo.applyTrashedState(listOf(trashedId), isTrashed = true)
+        val afterTrashVm = viewModel(app, repo, session, prefs)
+        assertTrue(afterTrashVm.uiState.value.isLoading)
+        assertTrue(afterTrashVm.uiState.value.rediscover.isEmpty())
+        assertTrue(afterTrashVm.uiState.value.stories.isEmpty())
+        assertTrue(afterTrashVm.uiState.value.yearCapsules.isEmpty())
+    }
+
+    @Test
+    fun `reopening MomentsViewModel with cold hiddenBucketIds flow fails closed until synced`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..12L).map(::media)
+        val session = MomentsRediscoverSession()
+        val repo = FakeMediaRepo(items)
+        val coldPrefs = FakePrefsRepo(exposeAsColdFlow = true)
+
+        val firstVm = viewModel(app, repo, session, coldPrefs)
+        firstVm.activate()
+        runCurrent()
+        assertFalse(firstVm.uiState.value.isLoading)
+
+        // Without knownHiddenBucketIds synced onto the session, initial state must stay loading.
+        val reopenedUnknown = viewModel(app, repo, session, coldPrefs)
+        assertTrue(reopenedUnknown.uiState.value.isLoading)
+        assertTrue(reopenedUnknown.uiState.value.rediscover.isEmpty())
+
+        // Once synced with matching hiddenBucketIds, instant reopen succeeds again.
+        session.syncHiddenBucketIds(emptySet())
+        val reopenedSynced = viewModel(app, repo, session, coldPrefs)
+        assertFalse(reopenedSynced.uiState.value.isLoading)
+        assertEquals(6, reopenedSynced.uiState.value.rediscover.size)
     }
 
 }

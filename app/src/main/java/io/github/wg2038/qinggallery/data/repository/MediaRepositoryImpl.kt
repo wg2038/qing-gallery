@@ -49,6 +49,7 @@ class MediaRepositoryImpl(
     private val mediaStoreGenerationProvider: (() -> Long?)? = null,
     private val appLocaleProvider: () -> java.util.Locale = { java.util.Locale.getDefault() },
     private val isPartialAccessProvider: () -> Boolean = { false },
+    private val onMediaVisibilityChanged: () -> Unit = {},
 ) : MediaRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
@@ -326,6 +327,9 @@ class MediaRepositoryImpl(
                             nowMillis = now,
                             hiddenIds = hiddenIds,
                         )
+                        if (removedIds.isNotEmpty() || hiddenIds.isNotEmpty()) {
+                            onMediaVisibilityChanged()
+                        }
                     }
                     lastSyncedGeneration = currentGeneration
                     val activeCount = mediaDao.countActiveMedia()
@@ -360,8 +364,12 @@ class MediaRepositoryImpl(
         if (ids.isEmpty()) return
         val trashedAt = if (isTrashed) System.currentTimeMillis() else null
         withContext(dispatchers.io) {
-            ids.chunked(400).forEach { chunk ->
-                mediaDao.updateTrashedByIds(chunk, isTrashed, trashedAt)
+            try {
+                ids.chunked(400).forEach { chunk ->
+                    mediaDao.updateTrashedByIds(chunk, isTrashed, trashedAt)
+                }
+            } finally {
+                onMediaVisibilityChanged()
             }
         }
     }
@@ -369,8 +377,12 @@ class MediaRepositoryImpl(
     override suspend fun removeDeletedIds(ids: List<Long>) {
         if (ids.isEmpty()) return
         withContext(dispatchers.io) {
-            ids.chunked(400).forEach { chunk ->
-                mediaDao.deleteByIds(chunk)
+            try {
+                ids.chunked(400).forEach { chunk ->
+                    mediaDao.deleteByIds(chunk)
+                }
+            } finally {
+                onMediaVisibilityChanged()
             }
         }
     }

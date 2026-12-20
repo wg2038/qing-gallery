@@ -38,9 +38,16 @@ private val Context.qingDataStore: DataStore<Preferences> by preferencesDataStor
 
 class PreferencesRepositoryImpl internal constructor(
     private val dataStore: DataStore<Preferences>,
+    private val onHiddenBucketsChanged: (Set<Long>) -> Unit = {},
 ) : PreferencesRepository {
 
-    constructor(context: Context) : this(context.applicationContext.qingDataStore)
+    constructor(
+        context: Context,
+        onHiddenBucketsChanged: (Set<Long>) -> Unit = {},
+    ) : this(
+        dataStore = context.applicationContext.qingDataStore,
+        onHiddenBucketsChanged = onHiddenBucketsChanged,
+    )
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -161,7 +168,11 @@ class PreferencesRepositoryImpl internal constructor(
     }
 
     override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {
-        updateIdSet(KEY_HIDDEN_BUCKETS, bucketId, hidden)
+        val updated = updateIdSet(KEY_HIDDEN_BUCKETS, bucketId, hidden)
+        val hiddenIds = updated[KEY_HIDDEN_BUCKETS]
+            ?.mapNotNullTo(HashSet()) { it.toLongOrNull() }
+            ?: emptySet()
+        onHiddenBucketsChanged(hiddenIds)
     }
 
     override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {
@@ -196,12 +207,10 @@ class PreferencesRepositoryImpl internal constructor(
         key: Preferences.Key<Set<String>>,
         bucketId: Long,
         present: Boolean,
-    ) {
-        dataStore.edit { prefs ->
-            val current = prefs[key].orEmpty().toMutableSet()
-            if (present) current.add(bucketId.toString()) else current.remove(bucketId.toString())
-            prefs[key] = current
-        }
+    ): Preferences = dataStore.edit { prefs ->
+        val current = prefs[key].orEmpty().toMutableSet()
+        if (present) current.add(bucketId.toString()) else current.remove(bucketId.toString())
+        prefs[key] = current
     }
 
     private companion object {

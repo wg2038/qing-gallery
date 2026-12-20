@@ -16,6 +16,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
@@ -31,6 +32,8 @@ internal data class MomentsCachedCuration(
     val yearCapsules: List<YearCapsule>,
     val candidatePool: List<MediaItem>,
     val candidateById: Map<Long, MediaItem>,
+    val hiddenBucketIds: Set<Long> = emptySet(),
+    val version: Long = 0L,
 )
 
 /**
@@ -53,18 +56,101 @@ class MomentsRediscoverSession(
         val deckDay: LocalDate? = null,
     )
 
+    internal data class CachedInitialState(
+        val curation: MomentsCachedCuration,
+        val batchIds: List<Long>,
+    )
+
     private val lock = Any()
     private var state: DeckSnapshot = DeckSnapshot()
     private var cachedCuration: MomentsCachedCuration? = null
+    private var version: Long = 0L
+    private var knownHiddenBucketIds: Set<Long>? = null
 
-    internal fun cachedCurationFor(today: LocalDate): MomentsCachedCuration? = synchronized(lock) {
-        cachedCuration?.takeIf { it.today == today && it.candidatePool.isNotEmpty() }
+    /**
+     * Clears the cached curation snapshot and resets the rediscover deck, bumping the internal
+     * version so any in-flight curation computed before this call cannot repopulate stale items.
+     */
+    fun invalidate() {
+        synchronized(lock) {
+            version += 1L
+            cachedCuration = null
+            state = DeckSnapshot()
+        }
     }
 
-    internal fun cacheCuration(curation: MomentsCachedCuration) {
+    /**
+     * Records the latest known `hiddenBucketIds` snapshot and invalidates the cache whenever the
+     * set changes or disagrees with the cached curation.
+     */
+    fun syncHiddenBucketIds(hiddenBucketIds: Set<Long>) {
+        val snapshot = hiddenBucketIds.toSet()
         synchronized(lock) {
-            cachedCuration = curation
+            val previous = knownHiddenBucketIds
+            knownHiddenBucketIds = snapshot
+            val cached = cachedCuration
+            if ((previous != null && previous != snapshot) ||
+                (cached != null && cached.hiddenBucketIds != snapshot)
+            ) {
+                version += 1L
+                cachedCuration = null
+                state = DeckSnapshot()
+            }
         }
+    }
+
+    /** Clears the known hidden-bucket snapshot so subsequent opens fail closed to loading. */
+    fun clearKnownHiddenBucketIds() {
+        synchronized(lock) {
+            knownHiddenBucketIds = null
+            version += 1L
+            cachedCuration = null
+            state = DeckSnapshot()
+        }
+    }
+
+    internal fun currentVersion(): Long = synchronized(lock) { version }
+
+    internal fun cachedCurationFor(
+        today: LocalDate,
+        currentHiddenBucketIds: Set<Long>? = null,
+    ): MomentsCachedCuration? = synchronized(lock) {
+        cachedCurationMatchingLocked(today, currentHiddenBucketIds)
+    }
+
+    private fun cachedCurationMatchingLocked(
+        today: LocalDate,
+        currentHiddenBucketIds: Set<Long>?,
+    ): MomentsCachedCuration? {
+        val cached = cachedCuration ?: return null
+        if (cached.today != today || cached.candidatePool.isEmpty()) return null
+        val expectedHidden = currentHiddenBucketIds ?: knownHiddenBucketIds ?: return null
+        if (cached.hiddenBucketIds != expectedHidden) return null
+        if (knownHiddenBucketIds != null && cached.hiddenBucketIds != knownHiddenBucketIds) {
+            return null
+        }
+        return cached
+    }
+
+    internal fun cacheCuration(curation: MomentsCachedCuration): Boolean = synchronized(lock) {
+        if (curation.version != version) return false
+        val knownHidden = knownHiddenBucketIds
+        if (knownHidden != null && knownHidden != curation.hiddenBucketIds) return false
+        cachedCuration = curation.copy(hiddenBucketIds = curation.hiddenBucketIds.toSet())
+        true
+    }
+
+    /**
+     * Atomically verifies that the cache is valid for [today] and the known hidden-bucket set,
+     * then advances the persistent deck by one batch without rebuilding the full shuffle.
+     */
+    internal fun takeInitialCachedState(
+        today: LocalDate,
+        currentHiddenBucketIds: Set<Long>? = null,
+    ): CachedInitialState? = synchronized(lock) {
+        val cached = cachedCurationMatchingLocked(today, currentHiddenBucketIds) ?: return null
+        val batchIds = takeCachedBatchLocked(cached, today) ?: return null
+        CachedInitialState(curation = cached, batchIds = batchIds)
     }
 
     /**
@@ -74,6 +160,13 @@ class MomentsRediscoverSession(
      */
     internal fun tryTakeCachedBatch(today: LocalDate): List<Long>? = synchronized(lock) {
         val cached = cachedCuration ?: return null
+        takeCachedBatchLocked(cached, today)
+    }
+
+    private fun takeCachedBatchLocked(
+        cached: MomentsCachedCuration,
+        today: LocalDate,
+    ): List<Long>? {
         val snap = state
         if (cached.today != today || cached.candidatePool.isEmpty() || batchSize <= 0) return null
         if (snap.deckCandidatePool !== cached.candidatePool) return null
@@ -85,7 +178,7 @@ class MomentsRediscoverSession(
             cursor = nextCursor,
             lastShownIds = batch.toSet(),
         )
-        batch
+        return batch
     }
 
     fun nextBatch(
@@ -302,7 +395,7 @@ class MomentsViewModel(
     private val curationUseCase: MomentsCurationUseCase = MomentsCurationUseCase(),
     private val rediscoverSession: MomentsRediscoverSession = MomentsRediscoverSession(),
 ) : MviViewModel<MomentsUiState, MomentsIntent, MomentsEffect>(
-    initialState = initialMomentsUiState(rediscoverSession),
+    initialState = initialMomentsUiState(rediscoverSession, preferencesRepository),
 ) {
 
     private val todayFlow = MutableStateFlow(currentLocalDate())
@@ -315,7 +408,10 @@ class MomentsViewModel(
         val initial = uiState.value
         if (!initial.isLoading) {
             currentBatchIds = initial.rediscover.map { it.id }
-            val cached = rediscoverSession.cachedCurationFor(todayFlow.value)
+            val cached = rediscoverSession.cachedCurationFor(
+                today = todayFlow.value,
+                currentHiddenBucketIds = readCurrentHiddenBucketIds(preferencesRepository),
+            )
             lastCurationFingerprint = cached?.fingerprint
             lastCurationToday = cached?.today
         }
@@ -335,6 +431,7 @@ class MomentsViewModel(
                 val visible = activeItems.filter { !it.isTrashed && it.bucketId !in hiddenBucketIds }
                 LibrarySnapshot(
                     items = visible,
+                    hiddenBucketIds = hiddenBucketIds.toSet(),
                     fingerprint = fingerprint(visible, hiddenBucketIds),
                 )
             }
@@ -356,6 +453,7 @@ class MomentsViewModel(
                 if (lastCurationFingerprint == library.fingerprint && lastCurationToday == today) {
                     return@combine null
                 }
+                val cacheVersion = rediscoverSession.currentVersion()
                 val curation = curationUseCase.curate(
                     visibleItems = library.items,
                     today = today,
@@ -364,7 +462,7 @@ class MomentsViewModel(
                 lastCurationFingerprint = library.fingerprint
                 lastCurationToday = today
                 val candidateById = curation.candidatePool.associateBy { it.id }
-                rediscoverSession.cacheCuration(
+                val cached = rediscoverSession.cacheCuration(
                     MomentsCachedCuration(
                         fingerprint = library.fingerprint,
                         today = today,
@@ -372,8 +470,14 @@ class MomentsViewModel(
                         yearCapsules = curation.yearCapsules,
                         candidatePool = curation.candidatePool,
                         candidateById = candidateById,
+                        hiddenBucketIds = library.hiddenBucketIds,
+                        version = cacheVersion,
                     ),
                 )
+                if (!cached) {
+                    lastCurationFingerprint = null
+                    lastCurationToday = null
+                }
                 val existingBatch = currentBatchIds
                 if (existingBatch == null) {
                     if (curation.candidatePool.isNotEmpty()) {
@@ -456,6 +560,7 @@ class MomentsViewModel(
 
     private data class LibrarySnapshot(
         val items: List<MediaItem>,
+        val hiddenBucketIds: Set<Long>,
         val fingerprint: Long,
     )
 
@@ -469,14 +574,28 @@ class MomentsViewModel(
 
 private fun currentLocalDate(): LocalDate = LocalDate.now(ZoneId.systemDefault())
 
-private fun initialMomentsUiState(session: MomentsRediscoverSession): MomentsUiState {
+private fun readCurrentHiddenBucketIds(preferencesRepository: PreferencesRepository): Set<Long>? {
+    val flow = preferencesRepository.hiddenBucketIds as? StateFlow<*> ?: return null
+    val value = flow.value as? Set<*> ?: return null
+    val result = HashSet<Long>(value.size)
+    for (entry in value) {
+        if (entry !is Long) return null
+        result.add(entry)
+    }
+    return result
+}
+
+private fun initialMomentsUiState(
+    session: MomentsRediscoverSession,
+    preferencesRepository: PreferencesRepository,
+): MomentsUiState {
     val today = currentLocalDate()
-    val cached = session.cachedCurationFor(today) ?: return MomentsUiState()
-    val batchIds = session.tryTakeCachedBatch(today) ?: return MomentsUiState()
+    val currentHidden = readCurrentHiddenBucketIds(preferencesRepository)
+    val initial = session.takeInitialCachedState(today, currentHidden) ?: return MomentsUiState()
     return MomentsUiState(
         isLoading = false,
-        stories = cached.stories,
-        rediscover = batchIds.mapNotNull { cached.candidateById[it] },
-        yearCapsules = cached.yearCapsules,
+        stories = initial.curation.stories,
+        rediscover = initial.batchIds.mapNotNull { initial.curation.candidateById[it] },
+        yearCapsules = initial.curation.yearCapsules,
     )
 }

@@ -122,7 +122,10 @@ class QingAppContainer internal constructor(
         UpdateManager(appContext, dispatchers)
     }
     val preferencesRepository: PreferencesRepository by lazy {
-        preferencesRepositoryFactory?.invoke(appContext) ?: PreferencesRepositoryImpl(appContext)
+        preferencesRepositoryFactory?.invoke(appContext) ?: PreferencesRepositoryImpl(
+            context = appContext,
+            onHiddenBucketsChanged = momentsRediscoverSession::syncHiddenBucketIds,
+        )
     }
     val mediaRepository: MediaRepository by lazy {
         MediaRepositoryImpl(
@@ -149,6 +152,7 @@ class QingAppContainer internal constructor(
             isPartialAccessProvider = {
                 MediaPermissionChecker.readSnapshot(appContext).accessLevel == MediaAccessLevel.PARTIAL
             },
+            onMediaVisibilityChanged = momentsRediscoverSession::invalidate,
         )
     }
     val securityPreferencesStore: SecurityPreferencesStore by lazy {
@@ -191,11 +195,13 @@ class QingAppContainer internal constructor(
                     if (throwable is CancellationException) throw throwable
                     Log.e(TAG, "Failed to load user preferences; falling back to defaults", throwable)
                     _isThemeConfigLoaded.value = true
+                    momentsRediscoverSession.clearKnownHiddenBucketIds()
                 }
                 .collect { settings ->
                     _settingsSnapshot.value = settings
                     _themeConfig.value = settings.themeConfig
                     _isThemeConfigLoaded.value = true
+                    momentsRediscoverSession.syncHiddenBucketIds(settings.hiddenBucketIds)
                 }
         }
         // Start initial AppLock DataStore collection immediately alongside theme config.
