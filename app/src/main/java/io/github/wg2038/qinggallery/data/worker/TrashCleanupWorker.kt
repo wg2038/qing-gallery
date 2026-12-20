@@ -1,6 +1,9 @@
 package io.github.wg2038.qinggallery.data.worker
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -42,11 +45,40 @@ class TrashCleanupWorker(
         }
 
         container.mediaRepository.syncWithMediaStore(forceFullScan = false)
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val clockPrefs = applicationContext.getSharedPreferences(CLOCK_PREFS_NAME, Context.MODE_PRIVATE)
+        val lastTrustedWall = clockPrefs.getLong(KEY_LAST_TRUSTED_WALL_MS, -1L).takeIf { it > 0L }
+        val lastTrustedElapsed = clockPrefs.getLong(KEY_LAST_TRUSTED_ELAPSED_MS, -1L).takeIf { it >= 0L }
+        if (
+            TrashCleanupUseCase.isAbnormalForwardClockJump(
+                nowMillis = nowWall,
+                lastTrustedClockMillis = lastTrustedWall,
+                nowElapsedMillis = nowElapsed,
+                lastTrustedElapsedMillis = lastTrustedElapsed,
+            )
+        ) {
+            Log.w(
+                TAG,
+                "Skipping automatic trash cleanup due to abnormal forward clock jump " +
+                    "(now=$nowWall, lastTrusted=$lastTrustedWall, nowElapsed=$nowElapsed, lastElapsed=$lastTrustedElapsed)",
+            )
+            return@withLock Result.success()
+        }
+        if (nowWall > 0L && (lastTrustedWall == null || nowWall >= lastTrustedWall)) {
+            clockPrefs.edit {
+                putLong(KEY_LAST_TRUSTED_WALL_MS, nowWall)
+                putLong(KEY_LAST_TRUSTED_ELAPSED_MS, nowElapsed)
+            }
+        }
         val trashed = container.mediaRepository.getTrashedMedia()
         val expired = TrashCleanupUseCase.findExpiredTrashedItems(
             items = trashed,
             retentionDays = retentionDays,
-            nowMillis = System.currentTimeMillis(),
+            nowMillis = nowWall,
+            lastTrustedClockMillis = lastTrustedWall,
+            nowElapsedMillis = nowElapsed,
+            lastTrustedElapsedMillis = lastTrustedElapsed,
         )
         if (expired.isEmpty()) {
             return@withLock Result.success()
@@ -84,6 +116,10 @@ class TrashCleanupWorker(
     }
 
     companion object {
+        private const val TAG = "TrashCleanupWorker"
+        private const val CLOCK_PREFS_NAME = "qing_trash_cleanup_clock"
+        private const val KEY_LAST_TRUSTED_WALL_MS = "last_trusted_wall_ms"
+        private const val KEY_LAST_TRUSTED_ELAPSED_MS = "last_trusted_elapsed_ms"
         private const val PERIODIC_WORK_NAME = "qing_trash_retention_cleanup"
         private const val ONE_TIME_WORK_NAME = "qing_trash_retention_check_once"
 

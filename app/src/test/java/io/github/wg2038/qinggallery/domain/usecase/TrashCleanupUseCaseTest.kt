@@ -61,6 +61,56 @@ class TrashCleanupUseCaseTest {
         assertTrue(expired.isEmpty())
     }
 
+    @Test
+    fun `abnormal forward clock jump skips automatic trash cleanup`() {
+        val baseWall = 100L * dayMs
+        val baseElapsed = 10L * dayMs
+        val recentTrashed = sample(id = 1L, trashed = true, trashedAt = baseWall - 2L * dayMs)
+
+        // Same-boot wall clock jumped forward by 40 days while elapsedRealtime only advanced 1 hour.
+        val jumpedSameBoot = TrashCleanupUseCase.findExpiredTrashedItems(
+            items = listOf(recentTrashed),
+            retentionDays = 30,
+            nowMillis = baseWall + 40L * dayMs,
+            lastTrustedClockMillis = baseWall,
+            nowElapsedMillis = baseElapsed + 3_600_000L,
+            lastTrustedElapsedMillis = baseElapsed,
+        )
+        assertTrue(jumpedSameBoot.isEmpty())
+
+        // Cross-boot extreme forward jump (> 180 days) also skips cleanup.
+        val jumpedCrossBoot = TrashCleanupUseCase.findExpiredTrashedItems(
+            items = listOf(recentTrashed),
+            retentionDays = 30,
+            nowMillis = baseWall + 200L * dayMs,
+            lastTrustedClockMillis = baseWall,
+            nowElapsedMillis = 1_000L, // rebooted
+            lastTrustedElapsedMillis = baseElapsed,
+        )
+        assertTrue(jumpedCrossBoot.isEmpty())
+
+        // Legitimate same-boot progression (wall and elapsed both advance 35 days) expires normally.
+        val normalExpired = TrashCleanupUseCase.findExpiredTrashedItems(
+            items = listOf(recentTrashed),
+            retentionDays = 30,
+            nowMillis = baseWall + 35L * dayMs,
+            lastTrustedClockMillis = baseWall,
+            nowElapsedMillis = baseElapsed + 35L * dayMs,
+            lastTrustedElapsedMillis = baseElapsed,
+        )
+        assertEquals(listOf(1L), normalExpired.map { it.id })
+
+        // Future trashedAt timestamp must not expire.
+        val futureItem = sample(id = 2L, trashed = true, trashedAt = baseWall + dayMs)
+        assertTrue(
+            TrashCleanupUseCase.findExpiredTrashedItems(
+                items = listOf(futureItem),
+                retentionDays = 30,
+                nowMillis = baseWall,
+            ).isEmpty(),
+        )
+    }
+
     private fun sample(id: Long, trashed: Boolean, trashedAt: Long?): MediaItem = MediaItem(
         id = id,
         contentUri = "content://media/external/images/media/$id",
