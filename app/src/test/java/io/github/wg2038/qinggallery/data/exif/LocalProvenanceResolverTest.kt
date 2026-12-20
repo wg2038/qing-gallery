@@ -1671,6 +1671,135 @@ class LocalProvenanceResolverTest {
     }
 
     @Test
+    fun `pkix enforces nameConstraints and pathLen and bundled anchors drop redundant intermediates`() {
+        C2paTrustStore.loadFrom(anchorStream())
+        val anchors = C2paTrustStore.anchors()
+        assertEquals(24, anchors.size)
+        val selfSignedCount = anchors.count { it.subjectX500Principal == it.issuerX500Principal }
+        assertEquals(22, selfSignedCount)
+
+        val now = 1_750_000_000_000L
+        val kpg = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }
+        val rootKp = kpg.generateKeyPair()
+        val ncMidKp = kpg.generateKeyPair()
+        val leafKp = kpg.generateKeyPair()
+
+        val rootCert = buildSelfSignedOrIssuedCert(
+            subjectCn = "PKIX Test Root",
+            issuerCn = "PKIX Test Root",
+            publicKey = rootKp.public,
+            signingKey = rootKp.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+            serial = 0x01,
+        )
+        // Intermediate with excludedSubtrees forbidding CN=Excluded Signer.
+        val constrainedMid = buildSelfSignedOrIssuedCert(
+            subjectCn = "PKIX Constrained Mid",
+            issuerCn = "PKIX Test Root",
+            publicKey = ncMidKp.public,
+            signingKey = rootKp.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+            excludedDirNameCn = "Excluded Signer",
+            serial = 0x02,
+        )
+        val allowedLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Allowed Signer",
+            issuerCn = "PKIX Constrained Mid",
+            publicKey = leafKp.public,
+            signingKey = ncMidKp.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.36",
+            serial = 0x03,
+        )
+        val excludedLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Excluded Signer",
+            issuerCn = "PKIX Constrained Mid",
+            publicKey = leafKp.public,
+            signingKey = ncMidKp.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.36",
+            serial = 0x04,
+        )
+        assertTrue(C2paVerifier.verifyCertificateChain(listOf(allowedLeaf, constrainedMid), listOf(rootCert), now))
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(excludedLeaf, constrainedMid), listOf(rootCert), now))
+
+        // Intermediate with pathLen:0 must reject a chain with another intermediate below it.
+        val pathLen0MidKp = kpg.generateKeyPair()
+        val subCaKp = kpg.generateKeyPair()
+        val pathLen0Mid = buildSelfSignedOrIssuedCert(
+            subjectCn = "PathLen0 Mid",
+            issuerCn = "PKIX Test Root",
+            publicKey = pathLen0MidKp.public,
+            signingKey = rootKp.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+            pathLen = 0,
+            serial = 0x05,
+        )
+        val subCa = buildSelfSignedOrIssuedCert(
+            subjectCn = "Nested Sub CA",
+            issuerCn = "PathLen0 Mid",
+            publicKey = subCaKp.public,
+            signingKey = pathLen0MidKp.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+            serial = 0x06,
+        )
+        val nestedLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Nested Leaf",
+            issuerCn = "Nested Sub CA",
+            publicKey = leafKp.public,
+            signingKey = subCaKp.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.36",
+            serial = 0x07,
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(nestedLeaf, subCa, pathLen0Mid), listOf(rootCert), now))
+
+        // NameConstraints attached directly to a trust anchor must also be enforced.
+        val ncRoot = buildSelfSignedOrIssuedCert(
+            subjectCn = "PKIX Constrained Root",
+            issuerCn = "PKIX Constrained Root",
+            publicKey = rootKp.public,
+            signingKey = rootKp.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+            excludedDirNameCn = "Excluded Signer",
+            serial = 0x08,
+        )
+        val excludedFromRoot = buildSelfSignedOrIssuedCert(
+            subjectCn = "Excluded Signer",
+            issuerCn = "PKIX Constrained Root",
+            publicKey = leafKp.public,
+            signingKey = rootKp.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.36",
+            serial = 0x09,
+        )
+        assertFalse(C2paVerifier.verifyCertificateChain(listOf(excludedFromRoot), listOf(ncRoot), now))
+    }
+
+    @Test
     fun `original asset stream provider skips hard binding without media location permission`() {
         val withoutPerm = LocalProvenanceResolver.createOriginalAssetStreamProvider(
             hasMediaLocationPermission = false,
@@ -2063,6 +2192,9 @@ class LocalProvenanceResolverTest {
         includeKeyUsage: Boolean,
         keyUsageBits: Int,
         ekuOid: String?,
+        pathLen: Int? = null,
+        excludedDirNameCn: String? = null,
+        serial: Byte = 0x01,
     ): java.security.cert.X509Certificate {
         fun derLen(len: Int): ByteArray = when {
             len < 0x80 -> byteArrayOf(len.toByte())
@@ -2101,9 +2233,20 @@ class LocalProvenanceResolverTest {
         val sigAlgId = tlv(0x30, oid("1.2.840.10045.4.3.2")) // ecdsa-with-SHA256
         val extensions = mutableListOf<ByteArray>()
         if (isCa) {
-            extensions += ext("2.5.29.19", true, tlv(0x30, tlv(0x01, byteArrayOf(0xFF.toByte()))))
+            val bcContent = if (pathLen != null) {
+                tlv(0x01, byteArrayOf(0xFF.toByte())) + tlv(0x02, byteArrayOf(pathLen.toByte()))
+            } else {
+                tlv(0x01, byteArrayOf(0xFF.toByte()))
+            }
+            extensions += ext("2.5.29.19", true, tlv(0x30, bcContent))
         } else {
             extensions += ext("2.5.29.19", true, tlv(0x30, ByteArray(0)))
+        }
+        if (excludedDirNameCn != null) {
+            val dirName = tlv(0xA4, name(excludedDirNameCn))
+            val generalSubtree = tlv(0x30, dirName)
+            val excludedSubtrees = tlv(0xA1, generalSubtree)
+            extensions += ext("2.5.29.30", true, tlv(0x30, excludedSubtrees))
         }
         if (includeKeyUsage) {
             // BIT STRING: unusedBits=0, single byte of flags
@@ -2119,7 +2262,7 @@ class LocalProvenanceResolverTest {
         )
         val tbsBody = ByteArrayOutputStream().apply {
             write(tlv(0xA0, tlv(0x02, byteArrayOf(0x02)))) // v3
-            write(tlv(0x02, byteArrayOf(0x01))) // serial
+            write(tlv(0x02, byteArrayOf(serial))) // serial
             write(sigAlgId)
             write(name(issuerCn))
             write(validity)

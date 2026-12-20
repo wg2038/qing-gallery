@@ -46,7 +46,9 @@ internal object C2paTrustStore {
         val factory = CertificateFactory.getInstance("X.509")
         val anchors = mutableListOf<X509Certificate>()
         stream.bufferedReader().forEachLine { line ->
-            val encoded = line.substringAfter('\t', line).trim()
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith('#')) return@forEachLine
+            val encoded = trimmed.substringAfter('\t', trimmed).trim()
             if (encoded.isEmpty()) return@forEachLine
             try {
                 val der = Base64.getDecoder().decode(encoded)

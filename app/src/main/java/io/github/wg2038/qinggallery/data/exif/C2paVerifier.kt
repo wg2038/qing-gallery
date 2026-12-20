@@ -6,10 +6,17 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.security.Signature
+import java.security.cert.CertPathBuilder
+import java.security.cert.CertStore
+import java.security.cert.CertificateFactory
+import java.security.cert.CollectionCertStoreParameters
+import java.security.cert.PKIXBuilderParameters
+import java.security.cert.PKIXCertPathBuilderResult
+import java.security.cert.TrustAnchor
+import java.security.cert.X509CertSelector
+import java.security.cert.X509Certificate
 import java.security.spec.MGF1ParameterSpec
 import java.security.spec.PSSParameterSpec
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -567,59 +574,61 @@ internal object C2paVerifier {
         anchors: List<X509Certificate>,
         nowMillis: Long,
     ): Boolean {
-        val current = chain.firstOrNull() ?: return false
-        if (!isValidAt(current, nowMillis)) return false
-        if (current.basicConstraints >= 0) return false
-        if (!allowsKeyUsage(current, KEY_USAGE_DIGITAL_SIGNATURE, requirePresent = true)) return false
-        if (!hasAllowedSigningEku(current)) return false
-        val remaining = chain.drop(1).toMutableList()
-        var intermediatesBelow = 0
-        var depth = 0
+        val leaf = chain.firstOrNull() ?: return false
+        if (!isValidAt(leaf, nowMillis)) return false
+        if (leaf.basicConstraints >= 0) return false
+        if (!allowsKeyUsage(leaf, KEY_USAGE_DIGITAL_SIGNATURE, requirePresent = true)) return false
+        if (!hasAllowedSigningEku(leaf)) return false
+        if (anchors.isEmpty()) return false
 
-        fun verifyFrom(
-            cert: X509Certificate,
-            pool: List<X509Certificate>,
-            below: Int,
-            depthLeft: Int,
-        ): Boolean {
-            if (depthLeft <= 0) return false
-            val issuerName = cert.issuerX500Principal
-            // Check all matching trust anchors first (handles rotated/cross-signed roots sharing a Subject DN).
-            if (anchors.any { anchor ->
-                    anchor.subjectX500Principal == issuerName &&
-                        isValidAt(anchor, nowMillis) &&
-                        isCaCertificate(anchor, below) &&
-                        verifySignedBy(cert, anchor)
-                }
-            ) {
-                return true
-            }
-            // Self-signed root that is itself on the trust list.
-            if (cert.subjectX500Principal == issuerName &&
-                anchors.any { anchor ->
-                    anchor.encoded.contentEquals(cert.encoded) &&
-                        isValidAt(anchor, nowMillis) &&
-                        isCaCertificate(anchor, below)
-                }
-            ) {
-                return true
-            }
-            // Try every matching intermediate candidate sharing the issuer DN.
-            for (i in pool.indices) {
-                val candidate = pool[i]
-                if (candidate.subjectX500Principal != issuerName) continue
-                if (!isValidAt(candidate, nowMillis)) continue
-                if (!isCaCertificate(candidate, below)) continue
-                if (!verifySignedBy(cert, candidate)) continue
-                val nextPool = pool.filterIndexed { idx, _ -> idx != i }
-                if (verifyFrom(candidate, nextPool, below + 1, depthLeft - 1)) {
-                    return true
-                }
-            }
-            return false
+        val trustAnchors = LinkedHashSet<TrustAnchor>()
+        for (anchor in anchors) {
+            if (!isValidAt(anchor, nowMillis)) continue
+            if (!isCaCertificate(anchor, intermediatesBelow = 0)) continue
+            val trustAnchor = buildTrustAnchor(anchor) ?: continue
+            trustAnchors += trustAnchor
         }
+        if (trustAnchors.isEmpty()) return false
 
-        return verifyFrom(current, remaining, intermediatesBelow, MAX_CHAIN_DEPTH)
+        return try {
+            val selector = X509CertSelector().apply {
+                certificate = leaf
+            }
+            val certStore = CertStore.getInstance(
+                "Collection",
+                CollectionCertStoreParameters(chain),
+            )
+            val params = PKIXBuilderParameters(trustAnchors, selector).apply {
+                date = Date(nowMillis)
+                isRevocationEnabled = false
+                maxPathLength = MAX_CHAIN_DEPTH
+                addCertStore(certStore)
+            }
+            val result = CertPathBuilder.getInstance("PKIX").build(params) as? PKIXCertPathBuilderResult
+                ?: return false
+            val anchorCert = result.trustAnchor.trustedCert ?: return false
+            val intermediatesBelowAnchor = result.certPath.certificates
+                .drop(1)
+                .count { cert ->
+                    cert is X509Certificate && !cert.encoded.contentEquals(anchorCert.encoded)
+                }
+            isCaCertificate(anchorCert, intermediatesBelowAnchor)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildTrustAnchor(anchor: X509Certificate): TrustAnchor? = try {
+        val rawExtension = anchor.getExtensionValue(OID_NAME_CONSTRAINTS)
+        val nameConstraints = rawExtension?.let { ext ->
+            val outer = readDerElement(ext, 0) ?: return null
+            if (outer.tag != 0x04) return null
+            ext.copyOfRange(outer.valueStart, outer.nextOffset)
+        }
+        TrustAnchor(anchor, nameConstraints)
+    } catch (_: Exception) {
+        // Never strip malformed NameConstraints by falling back to an unconstrained anchor.
+        null
     }
 
     private fun isValidAt(certificate: X509Certificate, nowMillis: Long): Boolean = try {
@@ -809,13 +818,6 @@ internal object C2paVerifier {
         return baseMillis
     }
 
-    private fun verifySignedBy(certificate: X509Certificate, issuer: X509Certificate): Boolean = try {
-        certificate.verify(issuer.publicKey)
-        true
-    } catch (_: Exception) {
-        false
-    }
-
     /** Legal entity from the signing certificate: organization first, common name second. */
     internal fun certificateDisplayName(certificate: X509Certificate): String? {
         val dn = runCatching {
@@ -886,6 +888,7 @@ internal object C2paVerifier {
     private const val OWN_ASSERTIONS_URL_PREFIX = "self#jumbf=c2pa.assertions/"
     private const val KEY_USAGE_DIGITAL_SIGNATURE = 0
     private const val KEY_USAGE_KEY_CERT_SIGN = 5
+    private const val OID_NAME_CONSTRAINTS = "2.5.29.30"
     private val ALLOWED_SIGNING_EKU_OIDS = setOf(
         "1.3.6.1.5.5.7.3.4", // id-kp-emailProtection
         "1.3.6.1.5.5.7.3.36", // id-kp-documentSigning
