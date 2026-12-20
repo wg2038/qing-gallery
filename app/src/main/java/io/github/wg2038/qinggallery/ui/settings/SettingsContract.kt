@@ -11,12 +11,14 @@ import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 
 /**
- * Sensitive privacy settings changes that must be re-authenticated with the PIN or biometrics
- * before they are applied.
+ * Sensitive privacy settings changes that must be re-authenticated before they are applied.
+ * Re-enabling biometrics always requires PIN verification so the Keystore key can be safely
+ * rebound to the current biometric enrollment set.
  */
 sealed interface SettingsAuthAction {
     data object DisableAppLock : SettingsAuthAction
     data object DisableBiometric : SettingsAuthAction
+    data object EnableBiometric : SettingsAuthAction
     data class ChangeLockTimeout(val timeout: AppLockTimeout) : SettingsAuthAction
 }
 

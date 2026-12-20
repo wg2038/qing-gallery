@@ -175,4 +175,160 @@ class SettingsAuthLockoutTest {
             assertTrue(store.hasStorageReadFailure.value)
             assertEquals(SettingsAuthAction.DisableAppLock, viewModel.uiState.value.pendingAuthAction)
         }
+
+    @Test
+    fun `BiometricChanged true requires PIN verification and ensures biometric key only after AuthVerified`() =
+        runTest(testDispatcher) {
+            val context: Application = ApplicationProvider.getApplicationContext()
+            val storeFile = File(context.cacheDir, "settings_bio_enable_${System.nanoTime()}.preferences_pb")
+            try {
+                val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { storeFile })
+                val store = SecurityPreferencesStore(dataStore, hashDispatcher = testDispatcher)
+                assertTrue(store.saveNewPin("1234"))
+                store.setAppLockEnabled(true)
+                store.setBiometricEnabled(false)
+
+                val nowWall = System.currentTimeMillis()
+                val nowElapsed = SystemClock.elapsedRealtime()
+                repeat(5) {
+                    store.verifyPin(pin = "9999", nowMillis = nowWall, nowElapsedMillis = nowElapsed)
+                }
+
+                var ensureCalls = 0
+                val viewModel = SettingsViewModel(
+                    appContext = context,
+                    mediaRepository = fakeMediaRepository(),
+                    preferencesRepository = fakePrefsRepo(),
+                    securityStore = store,
+                    dispatchers = testDispatchers(),
+                    ensureBiometricKeyAfterPinVerified = {
+                        ensureCalls++
+                    },
+                )
+                advanceUntilIdle()
+
+                viewModel.onIntent(SettingsIntent.BiometricChanged(true))
+                advanceUntilIdle()
+                assertEquals(SettingsAuthAction.EnableBiometric, viewModel.uiState.value.pendingAuthAction)
+                assertFalse(store.privacySettings.first().biometricEnabled)
+                assertEquals(0, ensureCalls)
+
+                // Blocked during active lockout.
+                viewModel.onIntent(SettingsIntent.AuthVerified)
+                advanceUntilIdle()
+                assertEquals(SettingsAuthAction.EnableBiometric, viewModel.uiState.value.pendingAuthAction)
+                assertFalse(store.privacySettings.first().biometricEnabled)
+                assertEquals(0, ensureCalls)
+
+                // Allowed once lockout is cleared.
+                assertTrue(store.saveNewPin("1234"))
+                store.setAppLockEnabled(true)
+                store.setBiometricEnabled(false)
+                advanceUntilIdle()
+
+                viewModel.onIntent(SettingsIntent.AuthVerified)
+                advanceUntilIdle()
+                assertNull(viewModel.uiState.value.pendingAuthAction)
+                assertTrue(store.privacySettings.first { it.biometricEnabled }.biometricEnabled)
+                assertEquals(1, ensureCalls)
+            } finally {
+                storeFile.delete()
+            }
+        }
+
+    @Test
+    fun `verifySensitiveActionPin ensures biometric key only on success for ChangeLockTimeout`() =
+        runTest(testDispatcher) {
+            val context: Application = ApplicationProvider.getApplicationContext()
+            val storeFile = File(context.cacheDir, "settings_timeout_pin_${System.nanoTime()}.preferences_pb")
+            try {
+                val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { storeFile })
+                val store = SecurityPreferencesStore(dataStore, hashDispatcher = testDispatcher)
+                assertTrue(store.saveNewPin("1234"))
+                store.setAppLockEnabled(true)
+                store.setBiometricEnabled(true)
+
+                var ensureCalls = 0
+                val viewModel = SettingsViewModel(
+                    appContext = context,
+                    mediaRepository = fakeMediaRepository(),
+                    preferencesRepository = fakePrefsRepo(),
+                    securityStore = store,
+                    dispatchers = testDispatchers(),
+                    ensureBiometricKeyAfterPinVerified = {
+                        ensureCalls++
+                    },
+                )
+                advanceUntilIdle()
+
+                viewModel.onIntent(
+                    SettingsIntent.AppLockTimeoutSelected(
+                        io.github.wg2038.qinggallery.domain.model.AppLockTimeout.MINUTES_5,
+                    ),
+                )
+                assertTrue(viewModel.uiState.value.pendingAuthAction is SettingsAuthAction.ChangeLockTimeout)
+
+                val wrongResult = viewModel.verifySensitiveActionPin("9999")
+                assertTrue(wrongResult is io.github.wg2038.qinggallery.domain.model.PinVerificationResult.WrongPin)
+                assertEquals(0, ensureCalls)
+
+                val okResult = viewModel.verifySensitiveActionPin("1234")
+                assertTrue(okResult is io.github.wg2038.qinggallery.domain.model.PinVerificationResult.Success)
+                assertEquals(1, ensureCalls)
+
+                // DisableBiometric must not recreate the biometric key.
+                viewModel.onIntent(SettingsIntent.BiometricChanged(false))
+                val disableResult = viewModel.verifySensitiveActionPin("1234")
+                assertTrue(disableResult is io.github.wg2038.qinggallery.domain.model.PinVerificationResult.Success)
+                assertEquals(1, ensureCalls)
+            } finally {
+                storeFile.delete()
+            }
+        }
+
+    @Test
+    fun `SavePin ensures biometric key on initial setup when biometricEnabled is true`() =
+        runTest(testDispatcher) {
+            val context: Application = ApplicationProvider.getApplicationContext()
+            val storeFile = File(context.cacheDir, "settings_save_pin_${System.nanoTime()}.preferences_pb")
+            try {
+                val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { storeFile })
+                val store = SecurityPreferencesStore(dataStore, hashDispatcher = testDispatcher)
+
+                var ensureCalls = 0
+                val viewModel = SettingsViewModel(
+                    appContext = context,
+                    mediaRepository = fakeMediaRepository(),
+                    preferencesRepository = fakePrefsRepo(),
+                    securityStore = store,
+                    dispatchers = testDispatchers(),
+                    ensureBiometricKeyAfterPinVerified = {
+                        ensureCalls++
+                    },
+                )
+                advanceUntilIdle()
+
+                viewModel.onIntent(SettingsIntent.AppLockChanged(true))
+                viewModel.onIntent(SettingsIntent.SavePin("1234"))
+                store.privacySettings.first { it.hasPin && it.appLockEnabled }
+                advanceUntilIdle()
+                assertEquals(1, ensureCalls)
+
+                // Invalid PIN format must not trigger key generation.
+                viewModel.onIntent(SettingsIntent.SavePin("12"))
+                advanceUntilIdle()
+                assertEquals(1, ensureCalls)
+
+                // When biometric is disabled, saving a PIN must not generate a biometric key.
+                store.disableAppLockAndClearPin()
+                store.setBiometricEnabled(false)
+                store.privacySettings.first { !it.hasPin && !it.biometricEnabled }
+                viewModel.onIntent(SettingsIntent.SavePin("5678"))
+                store.privacySettings.first { it.hasPin }
+                advanceUntilIdle()
+                assertEquals(1, ensureCalls)
+            } finally {
+                storeFile.delete()
+            }
+        }
 }

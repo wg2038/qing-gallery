@@ -370,8 +370,10 @@ object BiometricAuthHelper {
 
     private const val TAG = "BiometricAuthHelper"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-    private const val BIOMETRIC_KEY_ALIAS = "qing_gallery_biometric_strong_key"
+    internal const val BIOMETRIC_KEY_ALIAS = "qing_gallery_biometric_strong_key"
     private const val CIPHER_TRANSFORMATION = "AES/GCM/NoPadding"
+
+    private val keyLock = Any()
 
     internal const val ERROR_CRYPTO_UNAVAILABLE = -1001
 
@@ -388,39 +390,10 @@ object BiometricAuthHelper {
         return manager.canAuthenticate(ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
-    private fun createCryptoObject(): BiometricPrompt.CryptoObject? {
-        return try {
-            val cipher = initEncryptCipher(recreateOnInvalidation = true) ?: return null
-            BiometricPrompt.CryptoObject(cipher)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to initialize biometric CryptoObject", t)
-            null
-        }
-    }
+    private fun loadKeyStore(): java.security.KeyStore =
+        java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
-    private fun initEncryptCipher(recreateOnInvalidation: Boolean): javax.crypto.Cipher? {
-        val keyStore = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val key = getOrCreateBiometricKey(keyStore) ?: return null
-        val cipher = javax.crypto.Cipher.getInstance(CIPHER_TRANSFORMATION)
-        return try {
-            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
-            cipher
-        } catch (_: KeyPermanentlyInvalidatedException) {
-            if (!recreateOnInvalidation) return null
-            Log.w(TAG, "Biometric key invalidated; recreating once")
-            try {
-                keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS)
-            } catch (_: Throwable) {
-            }
-            initEncryptCipher(recreateOnInvalidation = false)
-        }
-    }
-
-    private fun getOrCreateBiometricKey(keyStore: java.security.KeyStore): javax.crypto.SecretKey? {
-        val existing = runCatching {
-            keyStore.getKey(BIOMETRIC_KEY_ALIAS, null) as? javax.crypto.SecretKey
-        }.getOrNull()
-        if (existing != null) return existing
+    private fun generateBiometricKey(): javax.crypto.SecretKey {
         val generator = javax.crypto.KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEYSTORE,
@@ -439,6 +412,127 @@ object BiometricAuthHelper {
         return generator.generateKey()
     }
 
+    private fun createCryptoObject(): BiometricPrompt.CryptoObject? {
+        return try {
+            val cipher = synchronized(keyLock) { initEncryptCipher() } ?: return null
+            BiometricPrompt.CryptoObject(cipher)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialize biometric CryptoObject", t)
+            null
+        }
+    }
+
+    /**
+     * Initializes an encryption cipher only for an already-existing biometric Keystore key.
+     * Never creates a new key implicitly: if the key is missing or has been permanently
+     * invalidated by a new biometric enrollment, deletes any invalidated entry and returns null
+     * so callers fall back to application PIN verification.
+     */
+    internal fun initEncryptCipher(
+        keyStore: java.security.KeyStore = loadKeyStore(),
+        cipherInitializer: (javax.crypto.SecretKey) -> javax.crypto.Cipher = { key ->
+            javax.crypto.Cipher.getInstance(CIPHER_TRANSFORMATION).apply {
+                init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            }
+        },
+    ): javax.crypto.Cipher? {
+        val key = getExistingBiometricKey(keyStore) ?: return null
+        return try {
+            cipherInitializer(key)
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            Log.w(
+                TAG,
+                "Biometric key permanently invalidated; deleting entry and requiring PIN verification",
+                e,
+            )
+            try {
+                keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS)
+            } catch (deleteError: Throwable) {
+                Log.w(TAG, "Failed to delete invalidated biometric key entry", deleteError)
+            }
+            null
+        }
+    }
+
+    private fun getExistingBiometricKey(keyStore: java.security.KeyStore): javax.crypto.SecretKey? =
+        runCatching {
+            keyStore.getKey(BIOMETRIC_KEY_ALIAS, null) as? javax.crypto.SecretKey
+        }.getOrNull()
+
+    /**
+     * Explicitly deletes any existing biometric Keystore entry and generates a fresh key bound to
+     * the currently enrolled biometric set. Invoke only from explicitly authorized flows (initial
+     * biometric setup or after verifying the application PIN).
+     */
+    fun recreateBiometricKey(): javax.crypto.SecretKey? = synchronized(keyLock) {
+        recreateBiometricKeyInternal(
+            keyStoreProvider = ::loadKeyStore,
+            keyGenerator = ::generateBiometricKey,
+        )
+    }
+
+    internal fun recreateBiometricKeyInternal(
+        keyStoreProvider: () -> java.security.KeyStore,
+        keyGenerator: () -> javax.crypto.SecretKey,
+    ): javax.crypto.SecretKey? {
+        return try {
+            val keyStore = keyStoreProvider()
+            try {
+                if (keyStore.containsAlias(BIOMETRIC_KEY_ALIAS)) {
+                    keyStore.deleteEntry(BIOMETRIC_KEY_ALIAS)
+                }
+            } catch (deleteError: Throwable) {
+                Log.w(TAG, "Failed to delete existing biometric key entry before recreation", deleteError)
+            }
+            keyGenerator()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to recreate biometric key", t)
+            null
+        }
+    }
+
+    /**
+     * Ensures a valid biometric Keystore key exists after the user has verified the application
+     * PIN (or completed initial PIN setup). Preserves an already-valid key and recreates it only
+     * when missing or permanently invalidated by a biometric enrollment change.
+     */
+    fun ensureBiometricKeyAfterPinVerified(context: Context? = null): Boolean {
+        if (context != null && !canUseBiometric(context)) {
+            return false
+        }
+        return synchronized(keyLock) {
+            ensureBiometricKeyAfterPinVerifiedInternal(
+                keyStoreProvider = ::loadKeyStore,
+                cipherInitializer = { key ->
+                    javax.crypto.Cipher.getInstance(CIPHER_TRANSFORMATION).apply {
+                        init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+                    }
+                },
+                keyGenerator = ::generateBiometricKey,
+            )
+        }
+    }
+
+    internal fun ensureBiometricKeyAfterPinVerifiedInternal(
+        keyStoreProvider: () -> java.security.KeyStore,
+        cipherInitializer: (javax.crypto.SecretKey) -> javax.crypto.Cipher,
+        keyGenerator: () -> javax.crypto.SecretKey,
+    ): Boolean {
+        return try {
+            val keyStore = keyStoreProvider()
+            if (initEncryptCipher(keyStore, cipherInitializer) != null) {
+                return true
+            }
+            recreateBiometricKeyInternal(
+                keyStoreProvider = { keyStore },
+                keyGenerator = keyGenerator,
+            ) != null
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to ensure biometric key after PIN verification", t)
+            false
+        }
+    }
+
     fun authenticate(
         activity: FragmentActivity,
         title: String,
@@ -453,8 +547,8 @@ object BiometricAuthHelper {
             return null
         }
         // Require a Keystore-backed CryptoObject for strong biometric authentication.
-        // If Keystore key creation or cipher initialization fails, fall back gracefully to PIN
-        // rather than downgrading to weak/non-cryptographic biometric auth.
+        // If no valid Keystore key is available or cipher initialization fails, fall back
+        // gracefully to PIN rather than downgrading to weak/non-cryptographic biometric auth.
         val cryptoObject = createCryptoObject()
         if (cryptoObject == null) {
             Log.w(TAG, "Strong biometric unavailable: CryptoObject creation returned null")

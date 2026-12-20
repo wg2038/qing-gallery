@@ -26,9 +26,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingGalleryTheme
+import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.ui.navigation.QingNavGraph
 import io.github.wg2038.qinggallery.ui.security.AppLockOverlay
+import io.github.wg2038.qinggallery.ui.security.BiometricAuthHelper
 import io.github.wg2038.qinggallery.ui.security.SecureWindowFlagController
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 internal fun shouldAllowFirstDraw(
     isThemeLoaded: Boolean,
@@ -256,7 +260,15 @@ class MainActivity : FragmentActivity() {
                                 biometricEnabled = privacySettings.biometricEnabled,
                                 pinAttemptState = appContainer.securityPreferencesStore.pinAttemptState,
                                 onVerifyPin = { pin ->
-                                    appContainer.appLockManager.verifyAndUnlockApp(pin)
+                                    val result = appContainer.appLockManager.verifyAndUnlockApp(pin)
+                                    if (result is PinVerificationResult.Success &&
+                                        appContainer.appLockManager.privacySettings.value.biometricEnabled
+                                    ) {
+                                        withContext(NonCancellable + appContainer.dispatchers.io) {
+                                            BiometricAuthHelper.ensureBiometricKeyAfterPinVerified(applicationContext)
+                                        }
+                                    }
+                                    result
                                 },
                                 onBiometricUnlocked = {
                                     appContainer.appLockManager.unlockAppViaBiometric()

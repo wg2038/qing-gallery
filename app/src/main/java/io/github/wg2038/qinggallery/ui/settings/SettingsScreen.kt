@@ -236,7 +236,9 @@ fun SettingsScreen(
 
     if (state.pendingAuthAction != null) {
         PinVerifyDialog(
-            biometricEnabled = state.privacySettings.biometricEnabled && state.canUseBiometric,
+            biometricEnabled = state.privacySettings.biometricEnabled &&
+                state.canUseBiometric &&
+                state.pendingAuthAction != SettingsAuthAction.EnableBiometric,
             pinAttemptState = viewModel.pinAttemptState,
             onVerifyPin = { pin -> viewModel.verifySensitiveActionPin(pin) },
             onReanchorLockout = { viewModel.reanchorPinLockout() },

@@ -39,6 +39,9 @@ class SettingsViewModel(
     initialSettings: UserGallerySettings = UserGallerySettings(),
     initialPrivacySettings: PrivacySettings = PrivacySettings(),
     initialAppLanguage: QingAppLanguage = QingAppLanguage.fromConfiguration(appContext),
+    private val ensureBiometricKeyAfterPinVerified: () -> Unit = {
+        BiometricAuthHelper.ensureBiometricKeyAfterPinVerified(appContext)
+    },
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(
     initialState = SettingsUiState(
         settings = initialSettings,
@@ -50,8 +53,20 @@ class SettingsViewModel(
     /** Persisted PIN throttle state, shared with [PinVerifyDialog] so lockouts are never reset. */
     val pinAttemptState: Flow<PinAttemptState> = securityStore.pinAttemptState
 
-    suspend fun verifySensitiveActionPin(pin: String): PinVerificationResult =
-        securityStore.verifyPin(pin)
+    suspend fun verifySensitiveActionPin(pin: String): PinVerificationResult {
+        val result = securityStore.verifyPin(pin)
+        if (result is PinVerificationResult.Success) {
+            val action = currentState.pendingAuthAction
+            if (action is SettingsAuthAction.ChangeLockTimeout &&
+                currentState.privacySettings.biometricEnabled
+            ) {
+                withContext(dispatchers.io) {
+                    ensureBiometricKeyAfterPinVerified()
+                }
+            }
+        }
+        return result
+    }
 
     suspend fun reanchorPinLockout(): PinAttemptState =
         securityStore.reanchorLockoutIfFromPreviousBoot()
@@ -226,10 +241,16 @@ class SettingsViewModel(
             }
 
             is SettingsIntent.BiometricChanged -> {
-                if (!intent.enabled && currentState.privacySettings.hasPin) {
-                    setState { copy(pendingAuthAction = SettingsAuthAction.DisableBiometric) }
-                } else {
-                    viewModelScope.launch { securityStore.setBiometricEnabled(intent.enabled) }
+                when {
+                    !intent.enabled && currentState.privacySettings.hasPin -> {
+                        setState { copy(pendingAuthAction = SettingsAuthAction.DisableBiometric) }
+                    }
+                    intent.enabled && currentState.privacySettings.hasPin -> {
+                        setState { copy(pendingAuthAction = SettingsAuthAction.EnableBiometric) }
+                    }
+                    else -> {
+                        viewModelScope.launch { securityStore.setBiometricEnabled(intent.enabled) }
+                    }
                 }
             }
 
@@ -265,10 +286,16 @@ class SettingsViewModel(
 
             is SettingsIntent.SavePin -> {
                 val enableAppLock = currentState.pendingEnableAppLockAfterPin
+                val biometricEnabled = currentState.privacySettings.biometricEnabled
                 setState { copy(showPinSetupDialog = false, pendingEnableAppLockAfterPin = false) }
                 viewModelScope.launch {
                     if (securityStore.saveNewPin(intent.pin)) {
                         if (enableAppLock) securityStore.setAppLockEnabled(true)
+                        if (biometricEnabled) {
+                            withContext(dispatchers.io) {
+                                ensureBiometricKeyAfterPinVerified()
+                            }
+                        }
                     }
                 }
             }
@@ -326,6 +353,13 @@ class SettingsViewModel(
 
             SettingsAuthAction.DisableBiometric -> {
                 securityStore.setBiometricEnabled(false)
+            }
+
+            SettingsAuthAction.EnableBiometric -> {
+                withContext(dispatchers.io) {
+                    ensureBiometricKeyAfterPinVerified()
+                }
+                securityStore.setBiometricEnabled(true)
             }
 
             is SettingsAuthAction.ChangeLockTimeout -> {
