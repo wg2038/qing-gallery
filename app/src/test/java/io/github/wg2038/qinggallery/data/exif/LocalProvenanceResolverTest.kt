@@ -1828,10 +1828,155 @@ class LocalProvenanceResolverTest {
         assertEquals(ProvenanceTrust.SIGNED, bmffResult.trust)
     }
 
+    @Test
+    fun `forged unsigned TSTInfo cannot bypass expired certificate check`() {
+        val validNow = 1_750_000_000_000L // 2025-06-15, inside 2024..2030 validity window
+        val expiredNow = 1_925_000_000_000L // 2031-01-01, past 2030-01-01 expiry
+        val caKeyPair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val leafKeyPair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+
+        val caCert = buildSelfSignedOrIssuedCert(
+            subjectCn = "Test C2PA Root CA",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = caKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = true,
+            includeKeyUsage = true,
+            keyUsageBits = 0x06,
+            ekuOid = null,
+        )
+        val validLeaf = buildSelfSignedOrIssuedCert(
+            subjectCn = "Test C2PA Signer",
+            issuerCn = "Test C2PA Root CA",
+            publicKey = leafKeyPair.public,
+            signingKey = caKeyPair.private,
+            isCa = false,
+            includeKeyUsage = true,
+            keyUsageBits = 0x80,
+            ekuOid = "1.3.6.1.5.5.7.3.4",
+        )
+        val assetBytes = "expired-cert-forged-tst-asset".toByteArray(Charsets.UTF_8)
+        val assetDigest = java.security.MessageDigest.getInstance("SHA-256").digest(assetBytes)
+        val hashDataCbor = cborMap(
+            listOf(
+                cborText("alg") to cborText("sha256"),
+                cborText("hash") to cborBytes(assetDigest),
+                cborText("exclusions") to cborArray(emptyList()),
+            ),
+        )
+
+        var capturedRawSig = ByteArray(0)
+        var capturedUnprotectedHeader: CborValue.MapValue? = null
+        var capturedForgedCmsDer = ByteArray(0)
+        val forgedManifest = buildSignedJumbfStore(
+            assertionBoxes = listOf("c2pa.hash.data" to hashDataCbor),
+            leafCert = validLeaf,
+            leafPrivateKey = leafKeyPair.private,
+            unprotectedHeaderBuilder = { rawSig ->
+                capturedRawSig = rawSig
+                capturedForgedCmsDer = buildForgedUnsignedTstCms(
+                    coseSignature = rawSig,
+                    genTimeUtc = "20250615000000Z",
+                )
+                val headerBytes = cborMap(
+                    listOf(
+                        cborText("sigTst") to cborMap(
+                            listOf(
+                                cborText("tstTokens") to cborArray(
+                                    listOf(
+                                        cborMap(
+                                            listOf(
+                                                cborText("val") to cborBytes(capturedForgedCmsDer),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                capturedUnprotectedHeader = CborDecoder(headerBytes).decode() as CborValue.MapValue
+                headerBytes
+            },
+        )
+
+        // Confirm the forged payload genuinely matches the unverified TSTInfo layout and imprint.
+        assertNotNull(C2paVerifier.parseBoundTstInfoTimeMillis(capturedForgedCmsDer, capturedRawSig))
+        // The verifier must refuse to treat an unsigned sigTst token as a bound timestamp.
+        assertNull(C2paVerifier.extractBoundTimestampMillis(capturedUnprotectedHeader, capturedRawSig))
+
+        // At validNow (cert genuinely unexpired), the signed manifest is TRUSTED.
+        val validResult = C2paVerifier.verify(
+            manifest = forgedManifest,
+            anchors = listOf(caCert),
+            nowMillis = validNow,
+            assetSource = { ByteArrayInputStream(assetBytes) },
+        )
+        assertEquals(ProvenanceTrust.TRUSTED, validResult.trust)
+        assertFalse(validResult.verifiedAtSigningTime)
+
+        // At expiredNow, forged genTime inside the validity window must NOT promote to TRUSTED.
+        val expiredResult = C2paVerifier.verify(
+            manifest = forgedManifest,
+            anchors = listOf(caCert),
+            nowMillis = expiredNow,
+            assetSource = { ByteArrayInputStream(assetBytes) },
+        )
+        assertEquals(ProvenanceTrust.SIGNED, expiredResult.trust)
+        assertFalse(expiredResult.verifiedAtSigningTime)
+
+        // Oversized DER length near Int.MAX_VALUE must fail closed without integer overflow.
+        val overflowCms = byteArrayOf(
+            0x06, 0x0B,
+            0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x09, 0x10, 0x01, 0x04,
+            0xA0.toByte(), 0x84.toByte(), 0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(),
+        )
+        assertNull(C2paVerifier.parseBoundTstInfoTimeMillis(overflowCms, capturedRawSig))
+    }
+
+    private fun buildForgedUnsignedTstCms(
+        coseSignature: ByteArray,
+        genTimeUtc: String,
+    ): ByteArray {
+        fun derLen(len: Int): ByteArray = when {
+            len < 0x80 -> byteArrayOf(len.toByte())
+            len < 0x100 -> byteArrayOf(0x81.toByte(), len.toByte())
+            else -> byteArrayOf(0x82.toByte(), ((len ushr 8) and 0xFF).toByte(), (len and 0xFF).toByte())
+        }
+        fun tlv(tag: Int, content: ByteArray): ByteArray =
+            byteArrayOf(tag.toByte()) + derLen(content.size) + content
+
+        val idCtTstInfoOid = byteArrayOf(
+            0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x09, 0x10, 0x01, 0x04,
+        )
+        val sha256Oid = byteArrayOf(0x60, 0x86.toByte(), 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01)
+        val dummyPolicyOid = byteArrayOf(0x2A, 0x03, 0x04)
+        val sigDigest = java.security.MessageDigest.getInstance("SHA-256").digest(coseSignature)
+        val messageImprint = tlv(
+            0x30,
+            tlv(0x30, tlv(0x06, sha256Oid)) + tlv(0x04, sigDigest),
+        )
+        val tstInfo = tlv(
+            0x30,
+            tlv(0x02, byteArrayOf(0x01)) + // version
+                tlv(0x06, dummyPolicyOid) + // policy
+                messageImprint +
+                tlv(0x02, byteArrayOf(0x01)) + // serialNumber
+                tlv(0x18, genTimeUtc.toByteArray(Charsets.US_ASCII)), // genTime
+        )
+        // Minimal fake EncapsulatedContentInfo without any valid CMS SignedData signature.
+        return tlv(
+            0x30,
+            tlv(0x06, idCtTstInfoOid) +
+                tlv(0xA0, tlv(0x04, tstInfo)),
+        )
+    }
+
     private fun buildSignedJumbfStore(
         assertionBoxes: List<Pair<String, ByteArray>>,
         leafCert: java.security.cert.X509Certificate,
         leafPrivateKey: java.security.PrivateKey,
+        unprotectedHeaderBuilder: (ByteArray) -> ByteArray = { cborMap(emptyList()) },
     ): ByteArray {
         val assertionNodes = assertionBoxes.map { (label, cbor) ->
             val content = buildJumbfDescriptionBox(label) + buildRawBox("cbor", cbor)
@@ -1872,7 +2017,7 @@ class LocalProvenanceResolverTest {
         val coseSign1 = cborArray(
             listOf(
                 cborBytes(protectedHeaders),
-                cborMap(emptyList()),
+                unprotectedHeaderBuilder(rawSig),
                 byteArrayOf(0xF6.toByte()), // null detached payload
                 cborBytes(rawSig),
             ),

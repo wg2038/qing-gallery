@@ -129,13 +129,10 @@ internal object C2paVerifier {
         }
 
         val signerName = certificateDisplayName(leaf)
-        val unprotectedHeader = items[1].untagged() as? CborValue.MapValue
-        val signingTimeMillis = extractBoundTimestampMillis(
-            unprotectedHeader = unprotectedHeader,
-            coseSignature = signature,
-        )
-        val validationTimeMillis = signingTimeMillis ?: nowMillis
-        val chainTrusted = verifyCertificateChain(chain, anchors, validationTimeMillis)
+        // Never allow an unverified RFC 3161 sigTst token to override certificate validity checks.
+        // Until full CMS SignedData signature verification and TSA trust-chain validation are
+        // implemented, certificate chain validity is always evaluated against nowMillis.
+        val chainTrusted = verifyCertificateChain(chain, anchors, nowMillis)
         val trust = when {
             hardBinding == HardBinding.VERIFIED &&
                 assertionEval.check == AssertionHashCheck.VERIFIED &&
@@ -146,7 +143,7 @@ internal object C2paVerifier {
             signerName = signerName,
             signerBrandName = signerName?.let { AiGeneratorCatalog.findSigner(it)?.displayName },
             trust = trust,
-            verifiedAtSigningTime = signingTimeMillis != null && chainTrusted,
+            verifiedAtSigningTime = false,
         )
     }
 
@@ -662,29 +659,24 @@ internal object C2paVerifier {
     }
 
     /**
-     * Extracts a bound RFC 3161 signing timestamp (`sigTst`) from the COSE unprotected header.
+     * Fails closed until full RFC 3161 CMS `SignedData` signature verification, TSA certificate
+     * chain validation (against trusted TSA roots with `id-kp-timeStamping` EKU), and
+     * `TSTInfo.messageImprint` binding are implemented.
      *
-     * Verifies that the embedded `TSTInfo` `messageImprint` matches the cryptographic digest of
-     * [coseSignature] before accepting its `genTime` as the certificate validation timestamp.
-     * Returns `null` when no valid, signature-bound timestamp token is present so verification
-     * falls back to the caller-supplied `nowMillis`.
+     * Never returns an unverified `genTime`, ensuring forged `sigTst` tokens cannot relax
+     * certificate expiration checks.
      */
     internal fun extractBoundTimestampMillis(
         unprotectedHeader: CborValue.MapValue?,
         coseSignature: ByteArray,
-    ): Long? {
-        if (unprotectedHeader == null || coseSignature.isEmpty()) return null
-        val sigTst = (unprotectedHeader.value("sigTst") as? CborValue.MapValue) ?: return null
-        val tstTokens = (sigTst.value("tstTokens") as? CborValue.ArrayValue) ?: return null
-        for (tokenItem in tstTokens.items) {
-            val tokenMap = tokenItem as? CborValue.MapValue ?: continue
-            val derToken = tokenMap.value("val")?.asBytes() ?: continue
-            val parsedTime = parseBoundTstInfoTimeMillis(derToken, coseSignature)
-            if (parsedTime != null) return parsedTime
-        }
-        return null
-    }
+    ): Long? = null
 
+    /**
+     * Parses `genTime` from an embedded `TSTInfo` whose `messageImprint` matches [coseSignature].
+     *
+     * WARNING: does NOT verify the enclosing CMS `SignedData` signature or TSA certificate chain.
+     * Output is strictly untrusted and must never be used to relax certificate validity checks.
+     */
     internal fun parseBoundTstInfoTimeMillis(
         cmsDer: ByteArray,
         coseSignature: ByteArray,
@@ -777,7 +769,7 @@ internal object C2paVerifier {
     )
 
     private fun readDerElement(data: ByteArray, offset: Int): DerElement? {
-        if (offset < 0 || offset + 2 > data.size) return null
+        if (offset < 0 || offset > data.size || data.size - offset < 2) return null
         val tag = data[offset].toInt() and 0xFF
         val firstLen = data[offset + 1].toInt() and 0xFF
         val valueStart: Int
@@ -787,7 +779,7 @@ internal object C2paVerifier {
             valueLength = firstLen
         } else {
             val count = firstLen and 0x7F
-            if (count == 0 || count > 4 || offset + 2 + count > data.size) return null
+            if (count == 0 || count > 4 || count > data.size - offset - 2) return null
             var len = 0
             for (i in 0 until count) {
                 len = (len shl 8) or (data[offset + 2 + i].toInt() and 0xFF)
@@ -796,7 +788,7 @@ internal object C2paVerifier {
             valueStart = offset + 2 + count
             valueLength = len
         }
-        if (valueStart + valueLength > data.size) return null
+        if (valueStart > data.size || valueLength > data.size - valueStart) return null
         return DerElement(
             tag = tag,
             valueStart = valueStart,
