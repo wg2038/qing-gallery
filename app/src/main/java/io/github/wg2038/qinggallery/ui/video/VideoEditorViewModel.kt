@@ -235,9 +235,6 @@ class VideoEditorViewModel(
                 )
                 setState { copy(adjustments = updated) }
             }
-            is VideoEditorIntent.SelectExportResolution -> {
-                setState { copy(exportResolution = intent.resolution) }
-            }
             VideoEditorIntent.ResetAllEdits -> {
                 setState {
                     copy(
@@ -253,7 +250,6 @@ class VideoEditorViewModel(
                         filterPreset = EditorFilterPreset.ORIGINAL,
                         filterIntensity = 1f,
                         adjustments = EditorAdjustments(),
-                        exportResolution = VideoExportResolution.ORIGINAL,
                         isComparingOriginal = false,
                     )
                 }
@@ -316,7 +312,6 @@ class VideoEditorViewModel(
                 filterPreset = EditorFilterPreset.ORIGINAL,
                 filterIntensity = 1f,
                 adjustments = EditorAdjustments(),
-                exportResolution = VideoExportResolution.ORIGINAL,
                 isComparingOriginal = false,
                 activeTab = VideoEditorTab.TRIM,
                 timelineThumbnails = emptyList(),
@@ -612,7 +607,6 @@ class VideoEditorViewModel(
         val hasVisualEdits = currentState.hasVisualEdits
         val trimOnly = currentState.isTrimOnlyExport
         val rotationQuarterTurns = currentState.rotationQuarterTurns
-        val exportResolution = currentState.exportResolution
         setState { copy(isExportingVideo = true, exportProgressPercent = 0) }
         sendEffect(VideoEditorEffect.SetPlayerPlaying(false))
 
@@ -628,11 +622,10 @@ class VideoEditorViewModel(
                         fallbackHeight = media.height,
                     )
                 }
-                val exportSize = resolveVideoExportSize(
+                val exportSize = resolveCroppedVideoSize(
                     sourceWidth = displayWidth,
                     sourceHeight = displayHeight,
                     rotationQuarterTurns = rotationQuarterTurns,
-                    resolution = exportResolution,
                     cropRect = cropRect,
                 )
                 val outputFile = withContext(dispatchers.io) {

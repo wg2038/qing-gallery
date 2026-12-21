@@ -75,16 +75,6 @@ fun withVideoAdjustmentValue(
 }
 
 /**
- * Export size presets expressed as a long-edge cap so portrait clips keep
- * their orientation instead of collapsing to a short-edge height.
- */
-enum class VideoExportResolution(val targetLongEdgePx: Int?) {
-    ORIGINAL(null),
-    FULL_HD_1080P(1920),
-    HD_720P(1280),
-}
-
-/**
  * Converts encoded video pixel dimensions ([rawWidth] x [rawHeight]) and container
  * rotation metadata ([rotationDegrees]) into display-oriented dimensions.
  * Media3 Transformer applies container rotation before running `videoEffects`,
@@ -128,42 +118,24 @@ fun videoCropRectToNdc(cropRect: NormalizedCropRect): VideoCropNdc = VideoCropNd
 )
 
 /**
- * Resolves the post-rotation, post-crop output size for [resolution], or null when no
- * `Presentation` resize is needed (accurate size already, unknown source, or already
- * at/below the cap — never upscale). A non-full crop always resolves to the even-floored
- * cropped dimensions so the encoder receives the cropped frame at its real size.
- * Mirroring does not change the size, rotation and crop do.
+ * Resolves the post-rotation, post-crop output size, or null when the frame is not cropped
+ * (unknown source included) so no `Presentation` resize is needed. A non-full crop always
+ * resolves to the even-floored cropped dimensions so the encoder receives the cropped frame
+ * at its real size. Mirroring does not change the size, rotation and crop do.
  */
-fun resolveVideoExportSize(
+fun resolveCroppedVideoSize(
     sourceWidth: Int,
     sourceHeight: Int,
     rotationQuarterTurns: Int,
-    resolution: VideoExportResolution,
     cropRect: NormalizedCropRect = NormalizedCropRect(),
 ): Pair<Int, Int>? {
-    if (sourceWidth <= 0 || sourceHeight <= 0) return null
+    if (sourceWidth <= 0 || sourceHeight <= 0 || cropRect.isFullFrame) return null
     val swapped = ((rotationQuarterTurns % 4) + 4) % 4 % 2 != 0
     val effectiveWidth = if (swapped) sourceHeight else sourceWidth
     val effectiveHeight = if (swapped) sourceWidth else sourceHeight
-    val croppedWidth = effectiveWidth * cropRect.width
-    val croppedHeight = effectiveHeight * cropRect.height
     fun floorEven(value: Float): Int = (value.toInt() / 2 * 2).coerceAtLeast(2)
-    val cap = resolution.targetLongEdgePx
-        ?: return if (cropRect.isFullFrame) {
-            null
-        } else {
-            floorEven(croppedWidth) to floorEven(croppedHeight)
-        }
-    val longEdge = maxOf(croppedWidth, croppedHeight)
-    if (longEdge <= cap) {
-        return if (cropRect.isFullFrame) {
-            null
-        } else {
-            floorEven(croppedWidth) to floorEven(croppedHeight)
-        }
-    }
-    val scale = cap.toFloat() / longEdge
-    return floorEven(croppedWidth * scale) to floorEven(croppedHeight * scale)
+    return floorEven(effectiveWidth * cropRect.width) to
+        floorEven(effectiveHeight * cropRect.height)
 }
 
 /** Rotates a normalized crop rect 90 degrees clockwise, as a quarter-turned frame presents it. */
@@ -231,7 +203,6 @@ data class VideoEditorUiState(
     val filterIntensity: Float = 1f,
     val adjustments: EditorAdjustments = EditorAdjustments(),
     val activeAdjustKind: VideoAdjustKind = VideoAdjustKind.BRIGHTNESS,
-    val exportResolution: VideoExportResolution = VideoExportResolution.ORIGINAL,
     val resolvedDisplayWidth: Int = 0,
     val resolvedDisplayHeight: Int = 0,
     // True only while the initial media row is resolving, so the stage can stay empty (the viewer
@@ -288,19 +259,17 @@ data class VideoEditorUiState(
         get() = hasVisualEdits ||
             muteAudio ||
             abs(playbackSpeed - 1f) > 0.01f ||
-            exportResolution != VideoExportResolution.ORIGINAL ||
             trimStartMs > 0L ||
             (durationMs > 0L && trimEndMs in 0 until durationMs)
 
     /**
      * True only when the export is a pure trim: no visual effect, geometry,
-     * speed, mute or resize change, so Media3 can take its lossless trim path.
+     * speed or mute change, so Media3 can take its lossless trim path.
      */
     val isTrimOnlyExport: Boolean
         get() = !hasVisualEdits &&
             !muteAudio &&
-            abs(playbackSpeed - 1f) <= 0.01f &&
-            exportResolution == VideoExportResolution.ORIGINAL
+            abs(playbackSpeed - 1f) <= 0.01f
 }
 
 sealed interface VideoEditorIntent : UiIntent {
@@ -333,7 +302,6 @@ sealed interface VideoEditorIntent : UiIntent {
     data class SetFilterIntensity(val intensity: Float) : VideoEditorIntent
     data class SelectAdjustKind(val kind: VideoAdjustKind) : VideoEditorIntent
     data class UpdateAdjustmentValue(val kind: VideoAdjustKind, val value: Float) : VideoEditorIntent
-    data class SelectExportResolution(val resolution: VideoExportResolution) : VideoEditorIntent
     data object ResetAllEdits : VideoEditorIntent
 }
 

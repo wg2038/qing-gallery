@@ -170,7 +170,6 @@ class VideoEditorContractTest {
         assertFalse(base.copy(muteAudio = true).isTrimOnlyExport)
         assertFalse(base.copy(rotationQuarterTurns = 1).isTrimOnlyExport)
         assertFalse(base.copy(flipHorizontal = true).isTrimOnlyExport)
-        assertFalse(base.copy(exportResolution = VideoExportResolution.HD_720P).isTrimOnlyExport)
         assertFalse(
             base.copy(adjustments = EditorAdjustments(brightness = 0.1f)).isTrimOnlyExport,
         )
@@ -238,37 +237,19 @@ class VideoEditorContractTest {
     }
 
     @Test
-    fun `export resolution caps the long edge, respects rotation, and never upscales`() {
-        assertNull(resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.ORIGINAL))
-        assertEquals(
-            1920 to 1080,
-            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.FULL_HD_1080P),
-        )
-        assertEquals(
-            1280 to 720,
-            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.HD_720P),
-        )
-        // Portrait keeps its orientation under a long-edge cap.
-        assertEquals(
-            720 to 1280,
-            resolveVideoExportSize(1080, 1920, 0, VideoExportResolution.HD_720P),
-        )
-        // A quarter turn swaps the presented axes before resizing.
-        assertEquals(
-            720 to 1280,
-            resolveVideoExportSize(3840, 2160, 1, VideoExportResolution.HD_720P),
-        )
-        val rotatedState = VideoEditorUiState(
-            resolvedDisplayWidth = 1080,
-            resolvedDisplayHeight = 1920,
-        )
-        assertEquals(1080f / 1920f, rotatedState.displayAspect, 0.0001f)
-        assertNull(resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P))
-        assertNull(resolveVideoExportSize(0, 0, 0, VideoExportResolution.HD_720P))
-        // Odd source dimensions floor to even encoder-friendly sizes.
-        val odd = resolveVideoExportSize(1919, 1079, 0, VideoExportResolution.HD_720P)!!
-        assertEquals(0, odd.first % 2)
-        assertEquals(0, odd.second % 2)
+    fun `cropped export size respects rotation and floors to even dimensions`() {
+        val halfWidth = NormalizedCropRect(left = 0.25f, top = 0f, right = 0.75f, bottom = 1f)
+        assertEquals(960 to 1080, resolveCroppedVideoSize(1920, 1080, 0, halfWidth))
+        assertEquals(1920 to 2160, resolveCroppedVideoSize(3840, 2160, 0, halfWidth))
+        // Rotation swaps axes first, then the crop fraction applies to the swapped axes.
+        assertEquals(1080 to 3840, resolveCroppedVideoSize(3840, 2160, 1, halfWidth))
+        val quarter = NormalizedCropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
+        assertEquals(320 to 240, resolveCroppedVideoSize(640, 480, 0, quarter))
+        // Odd cropped dimensions floor down to even encoder-friendly sizes.
+        assertEquals(958 to 538, resolveCroppedVideoSize(1919, 1079, 0, quarter))
+        // Full frame and unknown source dimensions need no resize.
+        assertNull(resolveCroppedVideoSize(640, 480, 0))
+        assertNull(resolveCroppedVideoSize(0, 0, 0, halfWidth))
     }
 
     @Test
@@ -279,23 +260,11 @@ class VideoEditorContractTest {
         assertEquals(2160 to 3840, resolveDisplayedVideoSize(3840, 2160, 270))
         assertEquals(2160 to 3840, resolveDisplayedVideoSize(3840, 2160, -90))
         assertEquals(0 to 0, resolveDisplayedVideoSize(0, 0, 90))
-
-        // End-to-end: a portrait 4K video encoded as 3840x2160 with 90° rotation
-        // must resize to 1080x1920 (portrait), never 1920x1080 (landscape).
-        val (displayW, displayH) = resolveDisplayedVideoSize(3840, 2160, 90)
-        assertEquals(
-            1080 to 1920,
-            resolveVideoExportSize(displayW, displayH, 0, VideoExportResolution.FULL_HD_1080P),
+        val rotatedState = VideoEditorUiState(
+            resolvedDisplayWidth = 1080,
+            resolvedDisplayHeight = 1920,
         )
-        assertEquals(
-            720 to 1280,
-            resolveVideoExportSize(displayW, displayH, 0, VideoExportResolution.HD_720P),
-        )
-        // Rotating that portrait video by 90° in the editor yields landscape 1920x1080.
-        assertEquals(
-            1920 to 1080,
-            resolveVideoExportSize(displayW, displayH, 1, VideoExportResolution.FULL_HD_1080P),
-        )
+        assertEquals(1080f / 1920f, rotatedState.displayAspect, 0.0001f)
     }
 
     @Test
@@ -359,40 +328,6 @@ class VideoEditorContractTest {
         assertEquals(0.5f, ndc.right, 0.0001f)
         assertEquals(-0.2f, ndc.bottom, 0.0001f)
         assertEquals(0.8f, ndc.top, 0.0001f)
-    }
-
-    @Test
-    fun `export size applies crop before the resolution cap and floors to even dimensions`() {
-        val halfWidth = NormalizedCropRect(left = 0.25f, top = 0f, right = 0.75f, bottom = 1f)
-        // Original resolution with a crop still resolves to the cropped encoder size.
-        assertEquals(
-            960 to 1080,
-            resolveVideoExportSize(1920, 1080, 0, VideoExportResolution.ORIGINAL, halfWidth),
-        )
-        // The cap applies to the cropped long edge (1920x2160 -> 1706x1920 at 1080p).
-        assertEquals(
-            1706 to 1920,
-            resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.FULL_HD_1080P, halfWidth),
-        )
-        // Rotation swaps axes first, then the crop fraction applies to the swapped axes.
-        assertEquals(
-            360 to 1280,
-            resolveVideoExportSize(3840, 2160, 1, VideoExportResolution.HD_720P, halfWidth),
-        )
-        // A crop already below the cap resolves to its cropped size instead of null.
-        val quarter = NormalizedCropRect(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
-        assertEquals(
-            320 to 240,
-            resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P, quarter),
-        )
-        // Odd cropped dimensions floor down to even encoder-friendly sizes.
-        assertEquals(
-            958 to 538,
-            resolveVideoExportSize(1919, 1079, 0, VideoExportResolution.ORIGINAL, quarter),
-        )
-        // Full frame keeps the pre-crop contract exactly.
-        assertNull(resolveVideoExportSize(640, 480, 0, VideoExportResolution.HD_720P))
-        assertNull(resolveVideoExportSize(3840, 2160, 0, VideoExportResolution.ORIGINAL))
     }
 
     @Test

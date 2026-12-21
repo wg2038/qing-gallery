@@ -1289,29 +1289,6 @@ private fun VideoTrimTabContent(
                 label = stringResource(R.string.video_flip_short),
             )
 
-            // Single cycling chip keeps the trim row to one thumb-reachable
-            // control instead of three separate resolution chips.
-            QingExpressiveToggleChip(
-                selected = state.exportResolution != VideoExportResolution.ORIGINAL,
-                onClick = {
-                    QingEditorHaptics.tick(view)
-                    val next = VideoExportResolution.entries[
-                        (state.exportResolution.ordinal + 1) % VideoExportResolution.entries.size
-                    ]
-                    onIntent(VideoEditorIntent.SelectExportResolution(next))
-                },
-                label = stringResource(
-                    when (state.exportResolution) {
-                        VideoExportResolution.ORIGINAL ->
-                            R.string.video_export_resolution_original
-                        VideoExportResolution.FULL_HD_1080P ->
-                            R.string.video_export_resolution_1080p
-                        VideoExportResolution.HD_720P ->
-                            R.string.video_export_resolution_720p
-                    },
-                ),
-            )
-
             QingExpressiveToggleChip(
                 selected = false,
                 enabled = !state.isExtractingFrame && !state.isExportingVideo,

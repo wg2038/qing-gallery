@@ -347,9 +347,6 @@
     <string name="video_export_failed">Failed to export video clip</string>
     <string name="video_tab_trim">Trim</string>
     <string name="video_flip_short">Mirror</string>
-    <string name="video_export_resolution_original">Original</string>
-    <string name="video_export_resolution_1080p" translatable="false">1080p</string>
-    <string name="video_export_resolution_720p" translatable="false">720p</string>
 
     <string name="theme_use_system_font">Use system default font</string>
 

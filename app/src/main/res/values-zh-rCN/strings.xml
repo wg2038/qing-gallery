@@ -320,7 +320,6 @@
     <string name="video_export_failed">视频导出失败</string>
     <string name="video_tab_trim">剪辑</string>
     <string name="video_flip_short">镜像</string>
-    <string name="video_export_resolution_original">原画</string>
 
     <string name="theme_use_system_font">使用系统默认字体</string>
 
