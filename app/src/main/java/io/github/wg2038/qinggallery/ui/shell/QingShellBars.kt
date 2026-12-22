@@ -40,6 +40,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -239,7 +240,7 @@ fun QingMainTopBar(
         }
 
         if (showSettingsButton) {
-            FilledTonalIconButton(onClick = onSettingsClick) {
+            IconButton(onClick = onSettingsClick) {
                 BadgedBox(
                     badge = {
                         QingExpressiveBadge(visible = hasUpdateBadge)
@@ -248,6 +249,7 @@ fun QingMainTopBar(
                     Icon(
                         imageVector = QingIcons.Settings,
                         contentDescription = stringResource(R.string.action_settings),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
