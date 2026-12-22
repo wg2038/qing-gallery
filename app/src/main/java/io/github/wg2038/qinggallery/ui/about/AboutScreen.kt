@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
 
 /**
  * Pure M3E secondary About screen combining unframed fluid hero showcase, space-between developer
- * card (`wg2038`), and segmented version/open-source cards matching Settings styling.
+ * card (`Cicada`), and segmented version/open-source cards matching Settings styling.
  */
 @Composable
 fun AboutScreen(

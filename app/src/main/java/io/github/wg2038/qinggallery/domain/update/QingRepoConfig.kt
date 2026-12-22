@@ -7,7 +7,7 @@ package io.github.wg2038.qinggallery.domain.update
 object QingRepoConfig {
     const val GITHUB_OWNER = "wg2038"
     const val GITHUB_REPO = "qing-gallery"
-    const val AUTHOR_NAME = "wg2038"
+    const val AUTHOR_NAME = "Cicada"
     const val AUTHOR_AVATAR_URL = "https://github.com/wg2038.png"
     const val AUTHOR_AVATAR_CDN_URL = "https://avatars.githubusercontent.com/wg2038"
     const val AUTHOR_PROFILE_URL = "https://github.com/wg2038"
