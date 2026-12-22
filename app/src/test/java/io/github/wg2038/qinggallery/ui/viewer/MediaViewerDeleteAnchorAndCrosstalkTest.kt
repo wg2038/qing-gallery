@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -27,6 +28,7 @@ import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -203,6 +205,55 @@ class MediaViewerDeleteAnchorAndCrosstalkTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `restored viewer resolves shifted list by media id instead of page index`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val repo = FakeMediaRepo(
+            listOf(
+                item(9L),
+                item(2L),
+                item(3L),
+            ),
+        )
+        val vm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = repo,
+            preferencesRepository = FakePrefsRepo(),
+            exifResolver = LocalExifResolver(context, testDispatchers()),
+            motionPhotoExtractor = MotionPhotoExtractor(context, testDispatchers()),
+            dispatchers = testDispatchers(),
+        )
+        runCurrent()
+        assertEquals(1, vm.uiState.value.currentIndex)
+        assertEquals(2L, vm.uiState.value.currentMedia?.id)
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `restored viewer closes instead of showing fallback photo when initial media is gone`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val repo = FakeMediaRepo(listOf(item(1L), item(3L)))
+        val vm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = repo,
+            preferencesRepository = FakePrefsRepo(),
+            exifResolver = LocalExifResolver(context, testDispatchers()),
+            motionPhotoExtractor = MotionPhotoExtractor(context, testDispatchers()),
+            dispatchers = testDispatchers(),
+        )
+        val effects = mutableListOf<MediaViewerEffect>()
+        val collectJob = launch { vm.effects.collect { effects += it } }
+        runCurrent()
+        assertTrue(vm.uiState.value.items.isEmpty())
+        assertTrue(effects.any { it is MediaViewerEffect.CloseViewer })
+        collectJob.cancel()
+        vm.viewModelScope.cancel()
     }
 
     @Test

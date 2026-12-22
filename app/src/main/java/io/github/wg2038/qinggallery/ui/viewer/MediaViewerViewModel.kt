@@ -204,6 +204,23 @@ class MediaViewerViewModel(
                 val anchorTargetId = pendingAnchorId
                 val targetId = restoreTargetId ?: anchorTargetId ?: previousMediaId ?: lastAnchorId
                 val hitIndex = items.indexOfFirst { it.id == targetId }
+                val isInitialTargetResolution = !wasLoaded &&
+                    previousMediaId == null &&
+                    restoreTargetId == null &&
+                    anchorTargetId == null
+                if (isInitialTargetResolution && hitIndex < 0) {
+                    // The requested photo vanished while the viewer was gone (deleted, hidden, or
+                    // permission changed). Close instead of silently rendering another photo that
+                    // happens to sit at the fallback index.
+                    pendingAnchorId = null
+                    pendingRestoreTargetId = null
+                    motionPlaybackJob?.cancel()
+                    motionProbeJob?.cancel()
+                    clearExifJobs()
+                    setState { copy(hasLoadedLibrary = true) }
+                    sendEffect(MediaViewerEffect.CloseViewer)
+                    return@collect
+                }
                 if (restoreTargetId != null && hitIndex >= 0) {
                     pendingRestoreTargetId = null
                 } else if (restoreTargetId == null && anchorTargetId != null &&

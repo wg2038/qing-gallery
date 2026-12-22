@@ -757,6 +757,15 @@ private fun ViewerSessionHost(
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (closingInterrupted) 0f else 1f },
             onClosingChanged = { isClosing = it },
+            onDisplayedMediaChanged = { mediaId ->
+                val current = sessionState.value
+                if (current != null &&
+                    current.sessionId == session.sessionId &&
+                    current.mediaId != mediaId
+                ) {
+                    sessionState.value = current.copy(mediaId = mediaId)
+                }
+            },
             onClose = { closedSessionId ->
                 if (!closingInterrupted && sessionState.value?.sessionId == closedSessionId) {
                     sessionState.value = null
@@ -825,6 +834,7 @@ private fun ViewerSessionOverlay(
     modifier: Modifier = Modifier,
     onShowClosingTrashUndo: (List<MediaItem>) -> Unit = {},
     onClosingChanged: (Boolean) -> Unit = {},
+    onDisplayedMediaChanged: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val editorRoute = editorNavController.currentBackStackEntryAsState().value?.destination?.route
@@ -888,6 +898,7 @@ private fun ViewerSessionOverlay(
                     skipEnterAnimation = false,
                     isCoveredByEditor = isEditorOnTop,
                     onClosingChanged = onClosingChanged,
+                    onDisplayedMediaChanged = onDisplayedMediaChanged,
                     onNavigateBack = { onClose(session.sessionId) },
                     onEditMedia = { targetId, mediaType ->
                         if (mediaType == MediaType.VIDEO) {

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -190,6 +189,7 @@ fun MediaViewerScreen(
     // instead of driving the viewer's own hero-dismiss underneath it.
     isCoveredByEditor: Boolean = false,
     onClosingChanged: (Boolean) -> Unit = {},
+    onDisplayedMediaChanged: (Long) -> Unit = {},
     onShowClosingTrashUndo: ((List<MediaItem>) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -319,6 +319,7 @@ fun MediaViewerScreen(
     val latestState by rememberUpdatedState(state)
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val latestOnClosingChanged by rememberUpdatedState(onClosingChanged)
+    val latestOnDisplayedMediaChanged by rememberUpdatedState(onDisplayedMediaChanged)
     val verticalSystemInsetsPx by rememberUpdatedState(
         with(WindowInsets.systemBarsIgnoringVisibility) {
             getTop(density).toFloat() + getBottom(density).toFloat()
@@ -968,10 +969,18 @@ fun MediaViewerScreen(
         // sibling, so the grid underneath already cannot receive these events. A blanket consumer
         // used to mark every change as consumed and could swallow a pager drag before it started.
         if (canRenderContent) {
-            val pagerState = rememberPagerState(
-                initialPage = state.currentIndex.coerceIn(0, state.items.lastIndex),
-                pageCount = { state.items.size },
-            )
+            // Deliberately not rememberSaveable: restoring a stale numeric page index after the
+            // process was killed and the library shifted would show whatever photo now occupies
+            // that index. The ViewModel resolves currentIndex from the persisted media id, so a
+            // fresh PagerState seeded from it is always authoritative.
+            val pagerPageCountState = rememberUpdatedState(state.items.size)
+            val pagerState: PagerState = remember {
+                PagerState(
+                    currentPage = state.currentIndex.coerceIn(0, state.items.lastIndex),
+                    currentPageOffsetFraction = 0f,
+                    pageCount = { pagerPageCountState.value },
+                )
+            }
             SideEffect { pagerStateRef = pagerState }
 
             // Page gating is derived once so page composition never reads the raw pager scroll
@@ -1003,10 +1012,13 @@ fun MediaViewerScreen(
                     var lastSettledPage = pagerState.settledPage
                     snapshotFlow {
                         pagerState.settledPage to latestItems.getOrNull(pagerState.settledPage)?.id
-                    }.collect { (settled, _) ->
+                    }.collect { (settled, settledMediaId) ->
                         if (shouldDispatchSettledPageChanged(settled, lastSettledPage)) {
                             lastSettledPage = settled
                             viewModel.onIntent(MediaViewerIntent.PageChanged(settled))
+                        }
+                        if (settledMediaId != null && !heroState.isClosing) {
+                            latestOnDisplayedMediaChanged(settledMediaId)
                         }
                     }
                 }
