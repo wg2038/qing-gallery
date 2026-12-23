@@ -5,7 +5,7 @@
 
     <!-- Palettes -->
     <string name="palette_warm_sun">Warm Amber</string>
-    <string name="palette_sakura_cloud">Sakura Cloud</string>
+    <string name="palette_sakura_cloud">Crimson Sakura</string>
     <string name="palette_monochrome_ink">Monochrome Ink</string>
     <string name="palette_teal_lagoon">Teal Lagoon</string>
     <string name="palette_matcha_moss">Matcha Moss</string>
@@ -189,7 +189,7 @@
     <string name="action_settings">Settings</string>
     <string name="theme_dynamic_color">Dynamic color</string>
     <string name="theme_amoled_black">AMOLED Pure Black</string>
-    <string name="theme_mode_system">Follow system</string>
+    <string name="theme_mode_system">System</string>
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
     <string name="settings_theme_mode">Theme mode</string>

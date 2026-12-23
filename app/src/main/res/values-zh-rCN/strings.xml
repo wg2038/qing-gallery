@@ -2,7 +2,7 @@
 <resources>
     <!-- Palettes -->
     <string name="palette_warm_sun">暖阳琥珀</string>
-    <string name="palette_sakura_cloud">暮霞樱粉</string>
+    <string name="palette_sakura_cloud">绯樱微醺</string>
     <string name="palette_monochrome_ink">水墨素影</string>
     <string name="palette_teal_lagoon">青碧泻湖</string>
     <string name="palette_matcha_moss">抹茶青苔</string>

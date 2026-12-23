@@ -17,9 +17,10 @@ enum class QingSeedPalette(
     val paletteStyle: PaletteStyle,
     @param:StringRes val labelRes: Int,
 ) {
+    // Enum id retained for persisted preferences; visible label is now Rose Red.
     SakuraCloud(
-        seedColor = Color(0xFFC9527A),
-        paletteStyle = PaletteStyle.TonalSpot,
+        seedColor = Color(0xFFFF007F),
+        paletteStyle = PaletteStyle.Vibrant,
         labelRes = R.string.palette_sakura_cloud,
     ),
     WarmSun(
@@ -66,12 +67,13 @@ fun QingSeedPalette.buildColorScheme(
         contrastLevel = 0.0,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
     )
-    val resolved = if (this == QingSeedPalette.MonochromeInk) {
-        QingGraphiteInkPalette.apply(baseScheme = baseScheme, isDark = isDark)
-    } else if (effectiveAmoled) {
-        baseScheme
-    } else {
-        softenSurfaceChroma(baseScheme)
+    val resolved = when {
+        this == QingSeedPalette.MonochromeInk ->
+            QingGraphiteInkPalette.apply(baseScheme = baseScheme, isDark = isDark)
+        this == QingSeedPalette.SakuraCloud ->
+            QingRoseRedPalette.apply(baseScheme = baseScheme, isDark = isDark)
+        effectiveAmoled -> baseScheme
+        else -> softenSurfaceChroma(baseScheme)
     }
     return if (effectiveAmoled) {
         QingAmoledPalette.apply(resolved)
@@ -158,6 +160,60 @@ internal object QingGraphiteInkPalette {
             surfaceContainer = Color(0xFFECEEF1),
             surfaceContainerHigh = Color(0xFFE5E7EB),
             surfaceContainerHighest = Color(0xFFDFE1E6),
+        )
+    }
+}
+
+/**
+ * Curated rose-red scheme for [QingSeedPalette.SakuraCloud] (`#FF007F` seed).
+ * MaterialKolor's generated accents put rose red on primary and hot pink on containers; this
+ * mapping swaps those positions so tonal containers and selected pills carry the rose red while
+ * high-emphasis controls use an accessible sakura pink.
+ */
+internal object QingRoseRedPalette {
+    val LightPrimary = Color(0xFFB84368)
+    val LightOnPrimary = Color(0xFFFFF7F8)
+    val LightPrimaryContainer = Color(0xFFAE1D59)
+    val LightOnPrimaryContainer = Color(0xFFFFEFF1)
+    val LightSecondary = Color(0xFFFFB7C5)
+    val LightOnSecondary = Color(0xFF5A1630)
+    val LightSecondaryContainer = Color(0xFFA61B56)
+    val LightOnSecondaryContainer = Color(0xFFFFEFF4)
+
+    val DarkPrimary = Color(0xFFFFB7C5)
+    val DarkOnPrimary = Color(0xFF5A1630)
+    val DarkPrimaryContainer = Color(0xFF8E0E4C)
+    val DarkOnPrimaryContainer = Color(0xFFFFD9E3)
+    val DarkSecondary = Color(0xFFFFA8BC)
+    val DarkOnSecondary = Color(0xFF501026)
+    val DarkSecondaryContainer = Color(0xFF870A45)
+    val DarkOnSecondaryContainer = Color(0xFFFFD9E3)
+
+    fun apply(baseScheme: ColorScheme, isDark: Boolean): ColorScheme = if (isDark) {
+        baseScheme.copy(
+            primary = DarkPrimary,
+            onPrimary = DarkOnPrimary,
+            primaryContainer = DarkPrimaryContainer,
+            onPrimaryContainer = DarkOnPrimaryContainer,
+            secondary = DarkSecondary,
+            onSecondary = DarkOnSecondary,
+            secondaryContainer = DarkSecondaryContainer,
+            onSecondaryContainer = DarkOnSecondaryContainer,
+            inversePrimary = LightPrimaryContainer,
+            surfaceTint = DarkPrimary,
+        )
+    } else {
+        baseScheme.copy(
+            primary = LightPrimary,
+            onPrimary = LightOnPrimary,
+            primaryContainer = LightPrimaryContainer,
+            onPrimaryContainer = LightOnPrimaryContainer,
+            secondary = LightSecondary,
+            onSecondary = LightOnSecondary,
+            secondaryContainer = LightSecondaryContainer,
+            onSecondaryContainer = LightOnSecondaryContainer,
+            inversePrimary = DarkPrimary,
+            surfaceTint = LightPrimary,
         )
     }
 }
