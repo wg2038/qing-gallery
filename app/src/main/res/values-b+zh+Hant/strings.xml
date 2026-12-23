@@ -23,14 +23,14 @@
 
     <!-- Partial access banner (Android 14+) -->
     <string name="partial_access_title">僅存取已選照片</string>
-    <string name="partial_access_desc">目前已授權瀏覽部分照片，您可隨時繼續新增更多照片。</string>
+    <string name="partial_access_desc">已授權存取部分照片，可隨時新增更多照片。</string>
     <string name="partial_access_action">繼續新增</string>
 
     <!-- Phase 2 Photos Timeline -->
     <string name="timeline_today">今天</string>
     <string name="timeline_yesterday">昨天</string>
     <string name="timeline_empty_title">尚無照片或影片</string>
-    <string name="timeline_empty_desc">本機媒體庫中的照片與影片會自動在此呈現，亦可手動重新整理掃描。</string>
+    <string name="timeline_empty_desc">裝置中的照片與影片會自動顯示在此，亦可手動重新掃描。</string>
     <string name="timeline_rescan">重新掃描</string>
     <string name="timeline_syncing">正在索引本機媒體…</string>
     <string name="timeline_sync_failed">無法讀取本機媒體，請檢查照片與影片權限後重新掃描。</string>
@@ -43,11 +43,11 @@
     <string name="selection_clear">取消選取</string>
     <string name="action_select">選取</string>
     <string name="action_share">分享</string>
-    <string name="action_favorite">收藏</string>
-    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_favorite">加入最愛</string>
+    <string name="action_unfavorite">移除最愛</string>
     <string name="action_move_to_trash">移至垃圾桶</string>
     <string name="action_edit">編輯</string>
-    <string name="share_prepare_failed">無法準備要分享的檔案</string>
+    <string name="share_prepare_failed">無法產生分享檔案</string>
     <!-- Viewer & EXIF Info Sheet (Phase 3) -->
     <string name="viewer_back">返回</string>
     <string name="viewer_more">更多選項</string>
@@ -91,26 +91,26 @@
     <string name="delete_forever_title_photo">永久刪除這張照片？</string>
     <string name="delete_forever_title_video">永久刪除這段影片？</string>
     <plurals name="delete_forever_title_multiple">
-        <item quantity="other">徹底刪除 %1$d 項內容？</item>
+        <item quantity="other">永久刪除 %1$d 項？</item>
     </plurals>
-    <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中徹底移除。</string>
+    <string name="delete_forever_desc">此操作無法復原，檔案將從裝置中永久移除。</string>
     <string name="delete_forever_confirm">永久刪除</string>
 
     <!-- Collections & Albums (Phase 4) -->
-    <string name="collection_favorites">收藏夾</string>
+    <string name="collection_favorites">我的最愛</string>
     <string name="collection_trash">垃圾桶</string>
     <string name="collection_videos">影片</string>
     <string name="collection_screenshots">截圖</string>
     <string name="collection_gifs">動圖</string>
     <string name="collection_downloads">下載</string>
-    <string name="collections_albums_title">裝置上的相簿</string>
+    <string name="collections_albums_title">本機相簿</string>
     <plurals name="album_grid_columns_label">
         <item quantity="other">%1$d 欄</item>
     </plurals>
     <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
     <string name="collections_hidden_empty_title">尚無隱藏資料夾</string>
-    <string name="collections_hidden_empty">不會建立 .nomedia 影響其他應用程式</string>
+    <string name="collections_hidden_empty">不會建立 .nomedia，也不會影響其他應用程式</string>
     <string name="album_pin">置頂相簿</string>
     <string name="album_unpin">取消置頂</string>
     <string name="album_hide">從時間軸隱藏</string>
@@ -132,15 +132,15 @@
     <string name="moments_recent">最近時光</string>
     <string name="moments_rediscover_title">重拾回憶</string>
     <string name="moments_empty_title">還沒有可以重溫的瞬間</string>
-    <string name="moments_empty_desc">儲存的相片和影片會在這裡整理成回憶與合集。</string>
-    <string name="moments_this_week_years_ago">往年本週</string>
-    <string name="moments_last_year_month">去年本月</string>
-    <string name="moments_favorites_title">紅心珍藏</string>
+    <string name="moments_empty_desc">儲存的照片和影片會在這裡整理成回憶與合集。</string>
+    <string name="moments_this_week_years_ago">往年這一週</string>
+    <string name="moments_last_year_month">去年同月</string>
+    <string name="moments_favorites_title">精選最愛</string>
     <plurals name="moments_favorites_count">
-        <item quantity="other">共 %1$d 項珍藏</item>
+        <item quantity="other">共 %1$d 項最愛</item>
     </plurals>
     <string name="moments_event_burst_title">%1$s 精選</string>
-    <string name="moments_session_burst_title">%1$s 此刻</string>
+    <string name="moments_session_burst_title">%1$s 這一刻</string>
     <string name="moments_trip_fallback_title">旅程</string>
     <string name="moments_year_title">%1$d 年</string>
     <string name="moments_year_capsules_title">時光膠囊</string>
@@ -152,17 +152,17 @@
     </plurals>
 
     <!-- Search (Phase 4) -->
-    <string name="search_placeholder">搜尋相片與影片</string>
+    <string name="search_placeholder">搜尋照片與影片</string>
     <string name="search_places_title">地點</string>
     <string name="search_categories_title">本機分類</string>
-    <string name="search_dates_title">按時間快速瀏覽</string>
+    <string name="search_dates_title">依時間瀏覽</string>
     <string name="search_albums_title">相簿資料夾</string>
     <plurals name="search_results_count">
         <item quantity="other">%1$d 個結果</item>
     </plurals>
     <string name="search_no_results_title">找不到相符的媒體</string>
-    <string name="search_no_results_desc">試著搜尋城市名稱、年份月份（如「2025年10月」）、「mp4」、「動圖」或相簿名稱。</string>
-    <string name="search_places_empty_hint">開啟任意含位置資訊的照片詳細資訊後，將自動在本機解析並歸檔城市地點。</string>
+    <string name="search_no_results_desc">試著搜尋城市名稱、年月（如「2025年10月」）、「mp4」、「GIF」或相簿名稱。</string>
+    <string name="search_places_empty_hint">開啟任何含位置資訊的照片詳情後，將在本機自動解析並歸檔地點。</string>
 
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">設定</string>
@@ -172,7 +172,7 @@
 
     <!-- Shell & Theme -->
     <string name="action_settings">設定</string>
-    <string name="theme_dynamic_color">桌布動態取色</string>
+    <string name="theme_dynamic_color">動態取色</string>
     <string name="theme_amoled_black">AMOLED 純黑模式</string>
     <string name="theme_mode_system">跟隨系統</string>
     <string name="theme_mode_light">淺色</string>
@@ -183,7 +183,7 @@
 
     <string name="action_cancel">取消</string>
 
-    <string name="settings_strip_exif_share">分享前清除中繼資料</string>
+    <string name="settings_strip_exif_share">分享前移除中繼資料</string>
 
     <string name="viewer_motion_badge">動態</string>
     <string name="viewer_action_failed">操作未成功</string>
@@ -218,7 +218,7 @@
     <string name="security_pin_confirm_title">再次確認密碼</string>
     <string name="security_pin_error_mismatch">兩次輸入的密碼不一致</string>
     <string name="settings_auth_title">驗證身分</string>
-    <string name="settings_auth_subtitle">輸入 PIN 或使用生物辨識驗證以變更隱私設定</string>
+    <string name="settings_auth_subtitle">輸入密碼或使用生物辨識驗證，以變更隱私設定</string>
 
     <string name="settings_app_lock">應用程式鎖</string>
     <string name="settings_biometric_unlock">生物辨識解鎖</string>
@@ -230,9 +230,9 @@
 
     <string name="map_places_title">地點</string>
     <string name="search_open_places_map">全部地點</string>
-    <string name="map_unknown_city">座標足跡點</string>
+    <string name="map_unknown_city">僅座標位置</string>
     <string name="map_empty_title">尚無含地點的照片</string>
-    <string name="map_empty_desc">包含定位資訊的照片與影片會自動依城市整理顯示。</string>
+    <string name="map_empty_desc">包含定位資訊的照片與影片會依城市自動整理。</string>
     <plurals name="map_geotagged_summary">
         <item quantity="other">%1$d 張照片 · %2$d 個地點</item>
     </plurals>
@@ -240,21 +240,21 @@
     <string name="action_clear">清空</string>
     <string name="toolbox_choose_photo">選擇一張照片</string>
     <string name="toolbox_choose_video">選擇一段影片</string>
-    <string name="toolbox_no_media_available">目前圖庫沒有可選媒體。</string>
+    <string name="toolbox_no_media_available">圖庫中沒有可選擇的照片或影片。</string>
 
     <string name="editor_exit_title">放棄修改？</string>
-    <string name="editor_exit_message">現在離開編輯器，所做的修改將不會保留。</string>
+    <string name="editor_exit_message">現在退出，所做的修改將不會儲存。</string>
     <string name="editor_exit_confirm">離開</string>
     <string name="editor_undo">復原</string>
     <string name="editor_redo">重做</string>
     <string name="editor_reset">重設</string>
     <string name="editor_reset_confirm_title">重設全部編輯？</string>
-    <string name="editor_reset_confirm_message">所有調整、濾鏡、裁切和標註都將被清除。</string>
+    <string name="editor_reset_confirm_message">將清除所有調整、濾鏡、裁切與標註。</string>
     <string name="editor_reset_confirm">重設</string>
     <string name="editor_apply_crop">套用裁切</string>
     <string name="editor_adjust_crop">重新調整</string>
     <string name="editor_save_copy">存為副本</string>
-    <string name="editor_save_failed">圖片儲存失敗</string>
+    <string name="editor_save_failed">圖片匯出失敗</string>
     <string name="editor_load_failed">圖片解碼失敗</string>
     <string name="editor_pick_prompt">請選擇要編輯的照片</string>
     <string name="editor_hold_compare">長按對比原圖</string>
@@ -297,7 +297,7 @@
     <string name="editor_tool_highlighter">螢光筆</string>
     <string name="editor_tool_rect">矩形</string>
     <string name="editor_tool_arrow">箭頭</string>
-    <string name="editor_tool_mosaic">馬賽克遮罩</string>
+    <string name="editor_tool_mosaic">馬賽克</string>
     <string name="editor_markup_color">顏色</string>
 
     <string name="video_pick_prompt">請選擇一段影片進行裁切或擷取畫格</string>
@@ -305,7 +305,7 @@
     <string name="video_export_clip">匯出影片</string>
     <string name="video_exporting_progress">正在轉碼匯出… %1$d%%</string>
     <string name="video_cancel_export_title">取消匯出？</string>
-    <string name="video_cancel_export_message">正在匯出的影片將被捨棄。</string>
+    <string name="video_cancel_export_message">目前正在匯出的影片將被捨棄。</string>
     <string name="video_cancel_export_confirm">取消匯出</string>
     <string name="video_trim_range_label">片段 %1$s – %2$s</string>
     <string name="video_mute_short">靜音</string>
@@ -329,7 +329,7 @@
     <string name="about_update_status_available">發現新版本：%1$s</string>
     <string name="about_update_status_downloading">正在下載更新套件… %1$d%%</string>
     <string name="about_update_status_ready">已下載 %1$s · 點擊安裝</string>
-    <string name="about_update_status_error">檢查或下載失敗：%1$s</string>
+    <string name="about_update_status_error">檢查或下載更新失敗：%1$s</string>
     <string name="about_update_none_available">暫無正式版本</string>
     <string name="about_update_check_failed">檢查更新失敗，請稍後再試</string>
     <string name="about_update_log_title">更新與提交記錄</string>
@@ -340,25 +340,25 @@
     <string name="licenses_view_full_license">檢視完整 LICENSE</string>
     <string name="licenses_desc_font_google_sans_flex">可變字型（五軸）</string>
     <string name="licenses_desc_font_outfit">可變強調字型</string>
-    <string name="licenses_desc_lib_compose">宣告式M3介面工具包</string>
+    <string name="licenses_desc_lib_compose">宣告式 M3 UI 工具包</string>
     <string name="licenses_desc_lib_navigation">頁面路由與返回轉場</string>
     <string name="licenses_desc_lib_room">本機資料庫與索引</string>
     <string name="licenses_desc_lib_datastore">非同步鍵值儲存</string>
-    <string name="licenses_desc_lib_work">背景任務與清理</string>
+    <string name="licenses_desc_lib_work">背景工作</string>
     <string name="licenses_desc_lib_biometric">生物辨識驗證</string>
-    <string name="licenses_desc_lib_exif">EXIF資訊解析</string>
+    <string name="licenses_desc_lib_exif">EXIF 資訊解析</string>
     <string name="licenses_desc_lib_shapes">有機多邊形動效</string>
-    <string name="licenses_desc_lib_profileinstaller">基準設定加速啟動</string>
+    <string name="licenses_desc_lib_profileinstaller">Baseline Profiles 啟動最佳化</string>
     <string name="licenses_desc_lib_coroutines">結構化並行框架</string>
     <string name="licenses_desc_lib_media3">影片播放與編輯</string>
     <string name="licenses_desc_lib_coil">圖片與動圖載入</string>
-    <string name="licenses_desc_lib_materialkolor">M3動態配色產生</string>
+    <string name="licenses_desc_lib_materialkolor">M3 動態配色產生</string>
 
     <string name="update_dialog_title">發現新版本</string>
     <string name="update_dialog_version_fmt">%1$s → %2$s</string>
     <string name="update_dialog_size_fmt">安裝包大小：%1$s</string>
     <string name="update_dialog_no_notes">該版本暫未提供更新說明。</string>
-    <string name="update_dialog_no_apk">該 Release 暫未附帶相容目前架構的 APK 檔案，可前往 GitHub 頁面檢視。</string>
+    <string name="update_dialog_no_apk">此版本尚未提供適用於目前裝置的 APK，可前往 GitHub 發布頁面查看。</string>
     <string name="update_dialog_download">立即下載 APK</string>
     <string name="update_dialog_downloading_fmt">下載中… %1$d%%</string>
     <string name="update_dialog_install">立即安裝更新</string>
@@ -368,9 +368,9 @@
     <string name="update_error_sha256_mismatch">安裝檔完整性驗證（SHA-256）失敗</string>
     <string name="update_error_http_fmt">伺服器回傳異常（%1$s）</string>
     <string name="update_error_download_failed">下載失敗，請檢查網路後重試</string>
-    <string name="update_dialog_open_release">前往 Release 頁面</string>
-    <string name="update_install_perm_hint">請在系統設定中允許 Qing Gallery 安裝未知來源應用程式，授權後再次點擊安裝即可。</string>
-    <string name="update_install_perm_action">前往授權安裝</string>
+    <string name="update_dialog_open_release">前往發布頁面</string>
+    <string name="update_install_perm_hint">請先在系統設定中允許 Qing Gallery 安裝應用程式，授權後再次點擊安裝。</string>
+    <string name="update_install_perm_action">前往授權</string>
 
     <string name="updatelog_title">更新與提交記錄</string>
     <string name="updatelog_tab_milestones">版本記錄</string>
