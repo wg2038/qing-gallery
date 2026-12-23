@@ -109,7 +109,8 @@
     </plurals>
     <string name="album_grid_columns_cd">切換相簿欄數（目前 %1$d 欄）</string>
     <string name="collections_hidden_sheet_title">已從時間軸隱藏的資料夾</string>
-    <string name="collections_hidden_empty">尚無隱藏資料夾。隱藏僅在 Qing Gallery 內生效，不會建立 .nomedia 影響其他應用程式。</string>
+    <string name="collections_hidden_empty_title">尚無隱藏資料夾</string>
+    <string name="collections_hidden_empty">不會建立 .nomedia 影響其他應用程式</string>
     <string name="album_pin">置頂相簿</string>
     <string name="album_unpin">取消置頂</string>
     <string name="album_hide">從時間軸隱藏</string>

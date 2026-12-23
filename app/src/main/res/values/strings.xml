@@ -119,7 +119,8 @@
     </plurals>
     <string name="album_grid_columns_cd">Switch album grid columns (current: %1$d)</string>
     <string name="collections_hidden_sheet_title">Hidden from timeline</string>
-    <string name="collections_hidden_empty">No hidden folders. Hiding a folder only hides it inside Qing Gallery without creating .nomedia files.</string>
+    <string name="collections_hidden_empty_title">No hidden folders</string>
+    <string name="collections_hidden_empty">Does not create .nomedia files or affect other apps.</string>
     <string name="album_pin">Pin to top</string>
     <string name="album_unpin">Unpin</string>
     <string name="album_hide">Hide from timeline</string>

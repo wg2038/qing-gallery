@@ -109,7 +109,8 @@
     </plurals>
     <string name="album_grid_columns_cd">切换相册列数（当前 %1$d 列）</string>
     <string name="collections_hidden_sheet_title">已从时间轴隐藏的文件夹</string>
-    <string name="collections_hidden_empty">暂无隐藏文件夹。隐藏仅在 Qing Gallery 内生效，不会创建 .nomedia 影响其他应用。</string>
+    <string name="collections_hidden_empty_title">暂无隐藏文件夹</string>
+    <string name="collections_hidden_empty">不会创建 .nomedia 影响其他应用</string>
     <string name="album_pin">置顶相册</string>
     <string name="album_unpin">取消置顶</string>
     <string name="album_hide">从时间轴隐藏</string>

@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -370,57 +373,80 @@ fun HiddenFoldersSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.collections_hidden_sheet_title),
                 style = MaterialTheme.typography.headlineSmall.emphasized(),
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
             if (hiddenAlbums.isEmpty()) {
-                Surface(
-                    shape = QingShapeTokens.AlbumCard,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = QingIcons.VisibilityOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.collections_hidden_empty_title),
+                        style = MaterialTheme.typography.titleMedium.emphasized(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                     Text(
                         text = stringResource(R.string.collections_hidden_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
                     items(hiddenAlbums, key = { it.bucketId }) { album ->
-                        Surface(
-                            shape = QingShapeTokens.AlbumCard,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = album.bucketName,
-                                        style = MaterialTheme.typography.titleSmall.emphasized(),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(R.plurals.album_items_count, album.itemCount, album.itemCount),
-                                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = album.bucketName,
+                                    style = MaterialTheme.typography.titleSmall.emphasized(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.album_items_count,
+                                        album.itemCount,
+                                        album.itemCount,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                )
+                            },
+                            trailingContent = {
                                 TextButton(onClick = { onUnhide(album.bucketId) }) {
                                     Text(text = stringResource(R.string.album_unhide))
                                 }
-                            }
-                        }
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                        )
                     }
                 }
             }
