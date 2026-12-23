@@ -70,8 +70,10 @@ fun QingSeedPalette.buildColorScheme(
     val resolved = when {
         this == QingSeedPalette.MonochromeInk ->
             QingGraphiteInkPalette.apply(baseScheme = baseScheme, isDark = isDark)
-        this == QingSeedPalette.SakuraCloud ->
-            QingRoseRedPalette.apply(baseScheme = baseScheme, isDark = isDark)
+        this == QingSeedPalette.SakuraCloud -> {
+            val roseScheme = QingRoseRedPalette.apply(baseScheme = baseScheme, isDark = isDark)
+            if (effectiveAmoled) roseScheme else softenSurfaceChroma(roseScheme)
+        }
         effectiveAmoled -> baseScheme
         else -> softenSurfaceChroma(baseScheme)
     }
