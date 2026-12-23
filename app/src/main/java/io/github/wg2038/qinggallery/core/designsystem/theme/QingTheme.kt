@@ -2,27 +2,37 @@
 
 package io.github.wg2038.qinggallery.core.designsystem.theme
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
 import io.github.wg2038.qinggallery.core.findHostActivity
 
 val LocalQingThemeConfig = staticCompositionLocalOf { QingThemeConfig() }
 val LocalQingIsDarkTheme = staticCompositionLocalOf { false }
+private val LocalQingDynamicColorRefresh = staticCompositionLocalOf { 0 }
 
 /**
  * Convenience accessor for Qing Gallery's expressive design tokens.
@@ -56,11 +66,6 @@ fun QingGalleryTheme(
         QingThemeMode.DARK -> true
     }
 
-    val colorScheme = resolveQingColorScheme(
-        config = config,
-        isDark = isDark,
-    )
-
     // System bar icon polarity follows the resolved app theme, not the system dark mode that
     // `enableEdgeToEdge()` baked into the window, so a light system with a dark app (or the reverse)
     // still gets readable clock and nav icons. `findHostActivity` unwraps the themed context.
@@ -77,9 +82,52 @@ fun QingGalleryTheme(
         buildQingTypography(useSystemFont = config.useSystemFont)
     }
 
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var dynamicColorRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        var skipInitialResume = true
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (skipInitialResume) {
+                    skipInitialResume = false
+                } else {
+                    dynamicColorRefresh++
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                dynamicColorRefresh++
+            }
+        }
+        val registered = runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor("theme_customization_overlay_packages"),
+                false,
+                observer,
+            )
+        }.isSuccess
+        onDispose {
+            if (registered) {
+                runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            }
+        }
+    }
+
+    val colorScheme = resolveQingColorScheme(
+        config = config,
+        isDark = isDark,
+        dynamicRefresh = dynamicColorRefresh,
+    )
     CompositionLocalProvider(
         LocalQingThemeConfig provides config,
         LocalQingIsDarkTheme provides isDark,
+        LocalQingDynamicColorRefresh provides dynamicColorRefresh,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
@@ -123,18 +171,16 @@ fun QingDarkOverlayTheme(
 private fun resolveQingColorScheme(
     config: QingThemeConfig,
     isDark: Boolean,
+    dynamicRefresh: Int = LocalQingDynamicColorRefresh.current,
 ): ColorScheme {
     val context = LocalContext.current
     return if (config.useDynamicColor) {
-        val dynamicScheme = if (isDark) {
-            dynamicDarkColorScheme(context)
-        } else {
-            dynamicLightColorScheme(context)
-        }
-        if (isDark && config.amoledPureBlack) {
-            QingAmoledPalette.apply(dynamicScheme)
-        } else {
-            dynamicScheme
+        remember(context, isDark, config.amoledPureBlack, dynamicRefresh) {
+            QingDynamicColorResolver.resolve(
+                context = context,
+                isDark = isDark,
+                amoledPureBlack = config.amoledPureBlack,
+            )
         }
     } else {
         remember(config.palette, isDark, config.amoledPureBlack) {
