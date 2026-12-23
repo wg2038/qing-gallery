@@ -32,12 +32,7 @@ import org.robolectric.shadows.ShadowContentResolver
 class SystemMediaRequestsTest {
 
     @Test
-    fun `matchTrashedOnlyArgs uses MATCH_ONLY while matchTrashedArgs keeps MATCH_INCLUDE`() {
-        assertEquals(
-            MediaStore.MATCH_ONLY,
-            SystemMediaRequests.matchTrashedOnlyArgs()
-                .getInt(MediaStore.QUERY_ARG_MATCH_TRASHED, -1),
-        )
+    fun `matchTrashedArgs keeps MATCH_INCLUDE`() {
         assertEquals(
             MediaStore.MATCH_INCLUDE,
             SystemMediaRequests.matchTrashedArgs()

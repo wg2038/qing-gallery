@@ -7,7 +7,6 @@ import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
 import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.security.SecurityPreferencesStore
-import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
@@ -199,21 +198,6 @@ class SettingsViewModel(
 
             is SettingsIntent.StripExifOnShareChanged -> {
                 viewModelScope.launch { preferencesRepository.setStripExifOnShare(intent.enabled) }
-            }
-
-            is SettingsIntent.TrashRetentionSelected -> {
-                viewModelScope.launch {
-                    preferencesRepository.setTrashRetentionDays(intent.days)
-                    TrashCleanupWorker.enqueueCheckOnce(appContext)
-                }
-            }
-
-            is SettingsIntent.VideoMutedChanged -> {
-                viewModelScope.launch { preferencesRepository.setVideoDefaultMuted(intent.muted) }
-            }
-
-            is SettingsIntent.VideoAutoPlayChanged -> {
-                viewModelScope.launch { preferencesRepository.setVideoAutoPlay(intent.autoPlay) }
             }
 
             is SettingsIntent.AppLockChanged -> {

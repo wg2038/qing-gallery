@@ -58,15 +58,6 @@ class SettingsM3eComponentsTest {
     }
 
     @Test
-    fun `trash retention options normalize legacy values into 15, 30, or 60 days`() {
-        assertEquals(15, normalizeTrashRetentionOption(7))
-        assertEquals(15, normalizeTrashRetentionOption(15))
-        assertEquals(30, normalizeTrashRetentionOption(0))
-        assertEquals(30, normalizeTrashRetentionOption(30))
-        assertEquals(60, normalizeTrashRetentionOption(60))
-    }
-
-    @Test
     fun `palette swatch color cache computes once per mode and normalizes amoled in light mode`() {
         PaletteSwatchColorCache.clearForTest()
 

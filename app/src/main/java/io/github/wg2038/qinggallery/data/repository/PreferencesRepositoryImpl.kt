@@ -115,11 +115,8 @@ class PreferencesRepositoryImpl internal constructor(
             gridDensityMode = gridDensity,
             albumGridColumns = albumGridColumns,
             albumDetailGridDensity = albumDetailGridDensity,
-            videoDefaultMuted = prefs[KEY_VIDEO_MUTED] ?: true,
-            videoAutoPlay = prefs[KEY_VIDEO_AUTO_PLAY] ?: true,
             pinnedBucketIds = prefs[KEY_PINNED_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             hiddenBucketIds = prefs[KEY_HIDDEN_BUCKETS].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
-            trashRetentionDays = prefs[KEY_TRASH_RETENTION_DAYS] ?: 30,
             stripExifOnShare = prefs[KEY_STRIP_EXIF_ON_SHARE] ?: true,
         )
     }
@@ -131,9 +128,6 @@ class PreferencesRepositoryImpl internal constructor(
         settings.map { it.albumDetailGridDensity }.distinctUntilChanged()
     override val hiddenBucketIds: Flow<Set<Long>> = settings.map { it.hiddenBucketIds }.distinctUntilChanged()
     override val pinnedBucketIds: Flow<Set<Long>> = settings.map { it.pinnedBucketIds }.distinctUntilChanged()
-    override val videoDefaultMuted: Flow<Boolean> = settings.map { it.videoDefaultMuted }.distinctUntilChanged()
-    override val videoAutoPlay: Flow<Boolean> = settings.map { it.videoAutoPlay }.distinctUntilChanged()
-    override val trashRetentionDays: Flow<Int> = settings.map { it.trashRetentionDays }.distinctUntilChanged()
     override val stripExifOnShare: Flow<Boolean> = settings.map { it.stripExifOnShare }.distinctUntilChanged()
 
     override suspend fun setThemeConfig(config: QingThemeConfig) {
@@ -179,24 +173,6 @@ class PreferencesRepositoryImpl internal constructor(
         updateIdSet(KEY_PINNED_BUCKETS, bucketId, pinned)
     }
 
-    override suspend fun setVideoDefaultMuted(muted: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_VIDEO_MUTED] = muted
-        }
-    }
-
-    override suspend fun setVideoAutoPlay(autoPlay: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[KEY_VIDEO_AUTO_PLAY] = autoPlay
-        }
-    }
-
-    override suspend fun setTrashRetentionDays(days: Int) {
-        dataStore.edit { prefs ->
-            prefs[KEY_TRASH_RETENTION_DAYS] = days
-        }
-    }
-
     override suspend fun setStripExifOnShare(strip: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_STRIP_EXIF_ON_SHARE] = strip
@@ -222,11 +198,8 @@ class PreferencesRepositoryImpl internal constructor(
         val KEY_GRID_DENSITY = stringPreferencesKey("grid_density_mode")
         val KEY_ALBUM_GRID_COLUMNS = intPreferencesKey("album_grid_columns")
         val KEY_ALBUM_DETAIL_GRID_DENSITY = stringPreferencesKey("album_detail_grid_density")
-        val KEY_VIDEO_MUTED = booleanPreferencesKey("video_default_muted")
-        val KEY_VIDEO_AUTO_PLAY = booleanPreferencesKey("video_auto_play")
         val KEY_HIDDEN_BUCKETS = stringSetPreferencesKey("hidden_bucket_ids")
         val KEY_PINNED_BUCKETS = stringSetPreferencesKey("pinned_bucket_ids")
-        val KEY_TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val KEY_STRIP_EXIF_ON_SHARE = booleanPreferencesKey("strip_exif_on_share")
         val KEY_PALETTE_DEFAULT_MIGRATED = booleanPreferencesKey("theme_palette_default_migrated")
     }

@@ -14,24 +14,16 @@ private val TimeoutLabels = mapOf(
     AppLockTimeout.MINUTES_5 to R.string.timeout_5m,
 )
 
-private val RetentionLabels = mapOf(
-    15 to R.string.trash_retention_15d,
-    30 to R.string.trash_retention_30d,
-    60 to R.string.trash_retention_60d,
-)
-
 @Composable
 internal fun SettingsPrivacyAndLibraryGroup(
     privacy: PrivacySettings,
     canUseBiometric: Boolean,
     stripExifOnShare: Boolean,
-    trashRetentionDays: Int,
     onStripExifOnShareChanged: (Boolean) -> Unit,
     onAppLockToggle: (Boolean) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onTimeoutSelected: (AppLockTimeout) -> Unit,
     onManageHiddenClick: () -> Unit,
-    onTrashRetentionSelected: (Int) -> Unit,
 ) {
     val showBiometricUnlock = canUseBiometric && (privacy.appLockEnabled || privacy.hasPin)
 
@@ -88,16 +80,5 @@ internal fun SettingsPrivacyAndLibraryGroup(
             )
         }
 
-        item(key = "library_trash_retention") { shape ->
-            SettingsChoiceCard(
-                shape = shape,
-                icon = QingIcons.Restore,
-                title = stringResource(R.string.settings_trash_retention),
-                options = listOf(15, 30, 60),
-                selectedOption = normalizeTrashRetentionOption(trashRetentionDays),
-                onOptionSelected = onTrashRetentionSelected,
-                labelOf = { days -> stringResource(RetentionLabels.getValue(days)) },
-            )
-        }
     }
 }

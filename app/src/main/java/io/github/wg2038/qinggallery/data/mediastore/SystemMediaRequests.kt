@@ -49,16 +49,6 @@ object SystemMediaRequests {
         }
 
     /**
-     * Like [matchTrashedArgs], but restricts deletes to rows that are still
-     * trashed (`MATCH_ONLY`). Used by trash retention cleanup so an item that
-     * was restored outside the app is never permanently deleted by mistake.
-     */
-    internal fun matchTrashedOnlyArgs(): Bundle =
-        Bundle().apply {
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
-        }
-
-    /**
      * Directly trashes/restores [uris], returning only the URIs that could not
      * be written directly (all of them when MANAGE_MEDIA is ungranted). Callers
      * must hand exactly this failed subset to [createTrashIntentSender]:

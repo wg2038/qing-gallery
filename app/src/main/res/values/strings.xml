@@ -181,9 +181,6 @@
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance &amp; Theme</string>
-    <string name="settings_section_playback">Video Playback</string>
-    <string name="settings_video_muted">Mute videos by default</string>
-    <string name="settings_video_autoplay">Auto-play videos in viewer</string>
     <string name="settings_section_privacy">Privacy &amp; Library</string>
     <string name="settings_manage_hidden">Hidden folders</string>
 
@@ -203,10 +200,6 @@
 
     <string name="action_cancel">Cancel</string>
 
-    <string name="trash_retention_15d">15 days</string>
-    <string name="trash_retention_30d">30 days</string>
-    <string name="trash_retention_60d">60 days</string>
-    <string name="settings_trash_retention">Trash auto-empty retention</string>
     <string name="settings_strip_exif_share">Strip EXIF when sharing</string>
 
     <string name="viewer_motion_badge">Motion</string>

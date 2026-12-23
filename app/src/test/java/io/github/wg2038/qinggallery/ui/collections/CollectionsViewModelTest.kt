@@ -63,9 +63,6 @@ class CollectionsViewModelTest {
         override val albumGridColumns: Flow<AlbumGridColumns> = columnsFlow
         override val hiddenBucketIds: Flow<Set<Long>> = flowOf(emptySet())
         override val pinnedBucketIds: Flow<Set<Long>> = flowOf(emptySet())
-        override val videoDefaultMuted: Flow<Boolean> = flowOf(true)
-        override val videoAutoPlay: Flow<Boolean> = flowOf(true)
-        override val trashRetentionDays: Flow<Int> = flowOf(30)
         override val stripExifOnShare: Flow<Boolean> = flowOf(false)
         override suspend fun setThemeConfig(config: QingThemeConfig) {}
         override suspend fun setGridDensityMode(mode: GridDensityMode) {}
@@ -76,9 +73,6 @@ class CollectionsViewModelTest {
         }
         override suspend fun setBucketHidden(bucketId: Long, hidden: Boolean) {}
         override suspend fun setBucketPinned(bucketId: Long, pinned: Boolean) {}
-        override suspend fun setVideoDefaultMuted(muted: Boolean) {}
-        override suspend fun setVideoAutoPlay(autoPlay: Boolean) {}
-        override suspend fun setTrashRetentionDays(days: Int) {}
         override suspend fun setStripExifOnShare(strip: Boolean) {}
     }
 

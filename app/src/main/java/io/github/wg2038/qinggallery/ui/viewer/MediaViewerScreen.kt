@@ -1142,8 +1142,8 @@ fun MediaViewerScreen(
                     sharedExoPlayer = pageExoPlayer,
                     isPagerScrolling = { pagerState.isScrollInProgress },
                     isMuted = state.isMuted,
-                    autoPlayVideo = state.autoPlayVideo,
-                    isAutoPlayReady = state.hasLoadedVideoPreferences,
+                    autoPlayVideo = true,
+                    isAutoPlayReady = true,
                     resumePositionMs = savedVideoResumeState?.takeIf { it.mediaId == item.id }?.positionMs,
                     resumePlayWhenReady = savedVideoResumeState?.takeIf { it.mediaId == item.id }?.playWhenReady,
                     onResumeStateConsumed = {

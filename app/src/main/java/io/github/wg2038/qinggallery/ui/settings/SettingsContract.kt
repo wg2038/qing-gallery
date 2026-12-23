@@ -48,9 +48,6 @@ sealed interface SettingsIntent : UiIntent {
     data class LanguageChanged(val language: QingAppLanguage) : SettingsIntent
     data object RefreshAppLanguage : SettingsIntent
     data class StripExifOnShareChanged(val enabled: Boolean) : SettingsIntent
-    data class TrashRetentionSelected(val days: Int) : SettingsIntent
-    data class VideoMutedChanged(val muted: Boolean) : SettingsIntent
-    data class VideoAutoPlayChanged(val autoPlay: Boolean) : SettingsIntent
     data class AppLockChanged(val enabled: Boolean) : SettingsIntent
     data class BiometricChanged(val enabled: Boolean) : SettingsIntent
     data class AppLockTimeoutSelected(val timeout: AppLockTimeout) : SettingsIntent

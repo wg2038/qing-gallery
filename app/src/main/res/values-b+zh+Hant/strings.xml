@@ -166,9 +166,6 @@
     <!-- Settings & About (Phase 4) -->
     <string name="settings_title">設定</string>
     <string name="settings_section_appearance">外觀與主題</string>
-    <string name="settings_section_playback">影片播放</string>
-    <string name="settings_video_muted">預設靜音播放影片</string>
-    <string name="settings_video_autoplay">滑動至影片時自動播放</string>
     <string name="settings_section_privacy">隱私與圖庫</string>
     <string name="settings_manage_hidden">隱藏資料夾管理</string>
 
@@ -185,10 +182,6 @@
 
     <string name="action_cancel">取消</string>
 
-    <string name="trash_retention_15d">15 天</string>
-    <string name="trash_retention_30d">30 天</string>
-    <string name="trash_retention_60d">60 天</string>
-    <string name="settings_trash_retention">垃圾桶自動清空週期</string>
     <string name="settings_strip_exif_share">分享前清除中繼資料</string>
 
     <string name="viewer_motion_badge">動態</string>

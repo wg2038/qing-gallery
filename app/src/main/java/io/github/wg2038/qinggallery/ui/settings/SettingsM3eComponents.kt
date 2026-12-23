@@ -374,9 +374,3 @@ fun edgeToEdgeListPadding(
     top = top,
     bottomExtra = bottomExtra,
 )
-
-internal fun normalizeTrashRetentionOption(days: Int): Int = when {
-    days in 1..15 -> 15
-    days >= 45 -> 60
-    else -> 30
-}

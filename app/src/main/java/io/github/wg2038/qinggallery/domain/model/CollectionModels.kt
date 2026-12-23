@@ -77,10 +77,7 @@ data class UserGallerySettings(
     val gridDensityMode: GridDensityMode = GridDensityMode.STANDARD_3,
     val albumGridColumns: AlbumGridColumns = AlbumGridColumns.TWO,
     val albumDetailGridDensity: GridDensityMode = GridDensityMode.STANDARD_3,
-    val videoDefaultMuted: Boolean = true,
-    val videoAutoPlay: Boolean = true,
     val pinnedBucketIds: Set<Long> = emptySet(),
     val hiddenBucketIds: Set<Long> = emptySet(),
-    val trashRetentionDays: Int = 30,
     val stripExifOnShare: Boolean = true,
 )

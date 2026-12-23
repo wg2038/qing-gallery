@@ -147,22 +147,7 @@ class MediaViewerViewModel(
     private var pendingAnchorId: Long? = null
 
     init {
-        loadPreferences()
         observeLibrary()
-    }
-
-    private fun loadPreferences() {
-        viewModelScope.launch {
-            val defaultMuted = preferencesRepository.videoDefaultMuted.first()
-            val autoPlay = preferencesRepository.videoAutoPlay.first()
-            setState {
-                copy(
-                    isMuted = defaultMuted,
-                    autoPlayVideo = autoPlay,
-                    hasLoadedVideoPreferences = true,
-                )
-            }
-        }
     }
 
     private fun observeLibrary() {

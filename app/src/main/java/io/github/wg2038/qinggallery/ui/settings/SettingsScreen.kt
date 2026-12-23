@@ -143,36 +143,6 @@ fun SettingsScreen(
                 },
             )
 
-            item(key = "section_playback") {
-                SettingsSectionHeader(
-                    text = stringResource(R.string.settings_section_playback),
-                    modifier = SectionSpacingModifier.animateItem(),
-                )
-            }
-
-            item(key = "group_playback") {
-                SettingsSegmentedGroup(modifier = Modifier.animateItem()) {
-                    item(key = "playback_muted") { shape ->
-                        SettingsSwitchCard(
-                            shape = shape,
-                            icon = QingIcons.VolumeOff,
-                            title = stringResource(R.string.settings_video_muted),
-                            checked = state.settings.videoDefaultMuted,
-                            onCheckedChange = { viewModel.onIntent(SettingsIntent.VideoMutedChanged(it)) },
-                        )
-                    }
-                    item(key = "playback_autoplay") { shape ->
-                        SettingsSwitchCard(
-                            shape = shape,
-                            icon = QingIcons.Play,
-                            title = stringResource(R.string.settings_video_autoplay),
-                            checked = state.settings.videoAutoPlay,
-                            onCheckedChange = { viewModel.onIntent(SettingsIntent.VideoAutoPlayChanged(it)) },
-                        )
-                    }
-                }
-            }
-
             item(key = "section_privacy") {
                 SettingsSectionHeader(
                     text = stringResource(R.string.settings_section_privacy),
@@ -186,13 +156,11 @@ fun SettingsScreen(
                         privacy = state.privacySettings,
                         canUseBiometric = canBiometric,
                         stripExifOnShare = state.settings.stripExifOnShare,
-                        trashRetentionDays = state.settings.trashRetentionDays,
                         onStripExifOnShareChanged = { viewModel.onIntent(SettingsIntent.StripExifOnShareChanged(it)) },
                         onAppLockToggle = { viewModel.onIntent(SettingsIntent.AppLockChanged(it)) },
                         onBiometricToggle = { viewModel.onIntent(SettingsIntent.BiometricChanged(it)) },
                         onTimeoutSelected = { viewModel.onIntent(SettingsIntent.AppLockTimeoutSelected(it)) },
                         onManageHiddenClick = { viewModel.onIntent(SettingsIntent.OpenHiddenSheet) },
-                        onTrashRetentionSelected = { viewModel.onIntent(SettingsIntent.TrashRetentionSelected(it)) },
                     )
                 }
             }

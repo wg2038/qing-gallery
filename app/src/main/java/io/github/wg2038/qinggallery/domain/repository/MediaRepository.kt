@@ -157,9 +157,6 @@ interface PreferencesRepository {
 
     val hiddenBucketIds: Flow<Set<Long>>
     val pinnedBucketIds: Flow<Set<Long>>
-    val videoDefaultMuted: Flow<Boolean>
-    val videoAutoPlay: Flow<Boolean>
-    val trashRetentionDays: Flow<Int>
     val stripExifOnShare: Flow<Boolean>
 
     suspend fun setThemeConfig(config: QingThemeConfig)
@@ -168,8 +165,5 @@ interface PreferencesRepository {
     suspend fun setAlbumDetailGridDensity(mode: GridDensityMode) {}
     suspend fun setBucketHidden(bucketId: Long, hidden: Boolean)
     suspend fun setBucketPinned(bucketId: Long, pinned: Boolean)
-    suspend fun setVideoDefaultMuted(muted: Boolean)
-    suspend fun setVideoAutoPlay(autoPlay: Boolean)
-    suspend fun setTrashRetentionDays(days: Int)
     suspend fun setStripExifOnShare(strip: Boolean)
 }

@@ -3,6 +3,7 @@ package io.github.wg2038.qinggallery
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import androidx.work.WorkManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -46,7 +47,6 @@ import io.github.wg2038.qinggallery.data.update.UpdateCheckResult
 import io.github.wg2038.qinggallery.data.update.UpdateChecker
 import io.github.wg2038.qinggallery.data.update.UpdateManager
 import io.github.wg2038.qinggallery.data.worker.ReverseGeocodeWorker
-import io.github.wg2038.qinggallery.data.worker.TrashCleanupWorker
 import io.github.wg2038.qinggallery.domain.model.UserGallerySettings
 import io.github.wg2038.qinggallery.domain.usecase.MemoryScopeRegistry
 import io.github.wg2038.qinggallery.domain.repository.MediaRepository
@@ -231,7 +231,7 @@ class QingAppContainer internal constructor(
     fun scheduleDeferredStartupWork() {
         appScope.launch(dispatchers.io) {
             delay(DEFERRED_STARTUP_WORK_DELAY_MS)
-            runStartupWorkSafely { TrashCleanupWorker.schedulePeriodic(appContext) }
+            runStartupWorkSafely { cancelLegacyTrashCleanupWork(appContext) }
             runStartupWorkSafely { ReverseGeocodeWorker.enqueueIncremental(appContext) }
             try {
                 val dailyResult = updateChecker.checkLatestReleaseIfDailyDue(BuildConfig.VERSION_NAME)
@@ -506,4 +506,15 @@ internal fun formatCrashReportSafe(
     }
 } catch (_: Throwable) {
     safeCrashSummary(throwable)
+}
+
+/**
+ * Cancels WorkManager jobs scheduled by older builds that enforced in-app trash retention.
+ * MediaStore's system trash lifecycle now owns automatic expiry.
+ */
+private fun cancelLegacyTrashCleanupWork(context: Context) {
+    if (!WorkManager.isInitialized()) return
+    val workManager = WorkManager.getInstance(context)
+    workManager.cancelUniqueWork("qing_trash_retention_cleanup")
+    workManager.cancelUniqueWork("qing_trash_retention_check_once")
 }
