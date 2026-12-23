@@ -23,8 +23,9 @@ enum class QingSeedPalette(
         paletteStyle = PaletteStyle.Vibrant,
         labelRes = R.string.palette_sakura_cloud,
     ),
+    // Enum id retained for persisted preferences; now hosts the Claude-inspired Clay Sunset scheme.
     WarmSun(
-        seedColor = Color(0xFFC8761A),
+        seedColor = Color(0xFFD97757),
         paletteStyle = PaletteStyle.TonalSpot,
         labelRes = R.string.palette_warm_sun,
     ),
@@ -73,6 +74,10 @@ fun QingSeedPalette.buildColorScheme(
         this == QingSeedPalette.SakuraCloud -> {
             val roseScheme = QingRoseRedPalette.apply(baseScheme = baseScheme, isDark = isDark)
             if (effectiveAmoled) roseScheme else softenSurfaceChroma(roseScheme)
+        }
+        this == QingSeedPalette.WarmSun -> {
+            val clayScheme = QingClaySunsetPalette.apply(baseScheme = baseScheme, isDark = isDark)
+            if (effectiveAmoled) clayScheme else softenSurfaceChroma(clayScheme)
         }
         effectiveAmoled -> baseScheme
         else -> softenSurfaceChroma(baseScheme)
@@ -162,6 +167,77 @@ internal object QingGraphiteInkPalette {
             surfaceContainer = Color(0xFFECEEF1),
             surfaceContainerHigh = Color(0xFFE5E7EB),
             surfaceContainerHighest = Color(0xFFDFE1E6),
+        )
+    }
+}
+
+/**
+ * Claude-inspired warm terracotta scheme for [QingSeedPalette.WarmSun]:
+ * terracotta primary, cream-sand secondary containers and restrained sage-teal tertiary contrast.
+ * The base surface hierarchy is softened like other palettes outside AMOLED mode.
+ */
+internal object QingClaySunsetPalette {
+    val Seed = Color(0xFFD97757)
+
+    val LightPrimary = Color(0xFFA9471F)
+    val LightOnPrimary = Color(0xFFFFFFFF)
+    val LightPrimaryContainer = Color(0xFFD97757)
+    val LightOnPrimaryContainer = Color(0xFF3B1200)
+    val LightSecondary = Color(0xFF7A5A45)
+    val LightOnSecondary = Color(0xFFFFFFFF)
+    val LightSecondaryContainer = Color(0xFFF4DDC9)
+    val LightOnSecondaryContainer = Color(0xFF3D2A1C)
+    val LightTertiary = Color(0xFF2F6F65)
+    val LightOnTertiary = Color(0xFFFFFFFF)
+    val LightTertiaryContainer = Color(0xFFB8E7DA)
+    val LightOnTertiaryContainer = Color(0xFF00201B)
+
+    val DarkPrimary = Color(0xFFFFB59E)
+    val DarkOnPrimary = Color(0xFF5A1C00)
+    val DarkPrimaryContainer = Color(0xFF8C4326)
+    val DarkOnPrimaryContainer = Color(0xFFFFDBCF)
+    val DarkSecondary = Color(0xFFE4C4AD)
+    val DarkOnSecondary = Color(0xFF4A2E20)
+    val DarkSecondaryContainer = Color(0xFF5A4030)
+    val DarkOnSecondaryContainer = Color(0xFFF4DDC9)
+    val DarkTertiary = Color(0xFF9BD5C8)
+    val DarkOnTertiary = Color(0xFF003731)
+    val DarkTertiaryContainer = Color(0xFF1F5148)
+    val DarkOnTertiaryContainer = Color(0xFFB8E7DA)
+
+    fun apply(baseScheme: ColorScheme, isDark: Boolean): ColorScheme = if (isDark) {
+        baseScheme.copy(
+            primary = DarkPrimary,
+            onPrimary = DarkOnPrimary,
+            primaryContainer = DarkPrimaryContainer,
+            onPrimaryContainer = DarkOnPrimaryContainer,
+            secondary = DarkSecondary,
+            onSecondary = DarkOnSecondary,
+            secondaryContainer = DarkSecondaryContainer,
+            onSecondaryContainer = DarkOnSecondaryContainer,
+            tertiary = DarkTertiary,
+            onTertiary = DarkOnTertiary,
+            tertiaryContainer = DarkTertiaryContainer,
+            onTertiaryContainer = DarkOnTertiaryContainer,
+            inversePrimary = LightPrimary,
+            surfaceTint = DarkPrimary,
+        )
+    } else {
+        baseScheme.copy(
+            primary = LightPrimary,
+            onPrimary = LightOnPrimary,
+            primaryContainer = LightPrimaryContainer,
+            onPrimaryContainer = LightOnPrimaryContainer,
+            secondary = LightSecondary,
+            onSecondary = LightOnSecondary,
+            secondaryContainer = LightSecondaryContainer,
+            onSecondaryContainer = LightOnSecondaryContainer,
+            tertiary = LightTertiary,
+            onTertiary = LightOnTertiary,
+            tertiaryContainer = LightTertiaryContainer,
+            onTertiaryContainer = LightOnTertiaryContainer,
+            inversePrimary = DarkPrimary,
+            surfaceTint = LightPrimary,
         )
     }
 }

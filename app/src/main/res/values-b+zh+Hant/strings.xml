@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Palettes -->
-    <string name="palette_warm_sun">暖陽琥珀</string>
+    <string name="palette_warm_sun">赤陶暖橘</string>
     <string name="palette_sakura_cloud">緋櫻微醺</string>
     <string name="palette_monochrome_ink">水墨素影</string>
     <string name="palette_teal_lagoon">青碧瀉湖</string>
