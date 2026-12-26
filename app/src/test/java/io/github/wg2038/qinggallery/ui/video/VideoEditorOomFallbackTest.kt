@@ -73,6 +73,35 @@ class VideoEditorOomFallbackTest {
     }
 
     @Test
+    fun `extractStillFrameWithOomFallback keeps stepping down when decode or save returns null`() {
+        val attemptedEdges = mutableListOf<Int>()
+        val decodedBitmaps = mutableListOf<Bitmap>()
+        var saveAttempts = 0
+        val expectedUri = Uri.parse("content://media/external/images/media/44")
+
+        val result = extractStillFrameWithOomFallback(
+            edgeSteps = intArrayOf(4096, 2048, 1024),
+            decodeAtMaxEdge = { maxEdge ->
+                attemptedEdges += maxEdge
+                if (maxEdge == 4096) {
+                    null
+                } else {
+                    Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).also { decodedBitmaps += it }
+                }
+            },
+            processAndSave = {
+                saveAttempts++
+                if (saveAttempts == 1) null else expectedUri
+            },
+        )
+
+        assertEquals(listOf(4096, 2048, 1024), attemptedEdges)
+        assertEquals(expectedUri, result)
+        assertEquals(2, saveAttempts)
+        assertTrue(decodedBitmaps.all { it.isRecycled })
+    }
+
+    @Test
     fun `extractStillFrameWithOomFallback propagates CancellationException and recycles decoded bitmap`() {
         val attemptedEdges = mutableListOf<Int>()
         lateinit var firstBitmap: Bitmap

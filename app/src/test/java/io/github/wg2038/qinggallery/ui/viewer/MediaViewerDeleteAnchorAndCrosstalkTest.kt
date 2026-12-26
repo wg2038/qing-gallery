@@ -228,6 +228,30 @@ class MediaViewerDeleteAnchorAndCrosstalkTest {
     }
 
     @Test
+    fun `viewer with empty initial scope closes instead of staying blank`() = runTest {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val repo = FakeMediaRepo(emptyList())
+        val vm = MediaViewerViewModel(
+            initialMediaId = 2L,
+            sourceScope = "timeline",
+            appContext = context,
+            mediaRepository = repo,
+            preferencesRepository = FakePrefsRepo(),
+            exifResolver = LocalExifResolver(context, testDispatchers()),
+            motionPhotoExtractor = MotionPhotoExtractor(context, testDispatchers()),
+            dispatchers = testDispatchers(),
+        )
+        val effects = mutableListOf<MediaViewerEffect>()
+        val collectJob = launch { vm.effects.collect { effects += it } }
+        runCurrent()
+        assertTrue(vm.uiState.value.items.isEmpty())
+        assertTrue(vm.uiState.value.hasLoadedLibrary)
+        assertTrue(effects.any { it is MediaViewerEffect.CloseViewer })
+        collectJob.cancel()
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
     fun `restored viewer closes instead of showing fallback photo when initial media is gone`() = runTest {
         val context: Application = ApplicationProvider.getApplicationContext()
         val repo = FakeMediaRepo(listOf(item(1L), item(3L)))

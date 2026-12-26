@@ -433,19 +433,38 @@ fun QingNavGraph(
                     val parsedIds = rawIds
                         .split(',')
                         .mapNotNull { it.trim().toLongOrNull() }
-                    val memoryIds = if (scopeKey.isNotBlank()) {
+                    val registryMemoryIds = if (scopeKey.isNotBlank()) {
                         appContainer.memoryScopeRegistry.get(scopeKey)?.takeIf { it.isNotEmpty() }
-                            ?: parsedIds
                     } else {
-                        parsedIds
+                        null
                     }
-                    val viewerScope = when (target) {
+                    val memoryIds = registryMemoryIds ?: parsedIds
+                    LaunchedEffect(target, scopeKey, rawIds) {
+                        if (target == CollectionTarget.MEMORY_IDS &&
+                            scopeKey.isNotBlank() &&
+                            appContainer.memoryScopeRegistry.get(scopeKey).isNullOrEmpty() &&
+                            parsedIds.isNotEmpty()
+                        ) {
+                            // Memory scopes are process-local; restore the route-backed ids after
+                            // process death or registry eviction so the viewer never opens empty.
+                            appContainer.memoryScopeRegistry.register(parsedIds, scopeKey)
+                        }
+                    }
+                    fun resolveDetailViewerScope(): String = when (target) {
                         CollectionTarget.BUCKET -> "bucket_$bucketId"
                         CollectionTarget.PLACE -> "place_$placeKey"
-                        CollectionTarget.MEMORY_IDS -> when {
-                            scopeKey.isNotBlank() -> "scope_$scopeKey"
-                            memoryIds.isNotEmpty() -> "ids_${memoryIds.joinToString(",")}"
-                            else -> "all"
+                        CollectionTarget.MEMORY_IDS -> {
+                            val registered = if (scopeKey.isNotBlank()) {
+                                appContainer.memoryScopeRegistry.get(scopeKey)
+                                    ?.takeIf { it.isNotEmpty() }
+                            } else {
+                                null
+                            }
+                            when {
+                                registered != null -> "scope_$scopeKey"
+                                memoryIds.isNotEmpty() -> "ids_${memoryIds.joinToString(",")}"
+                                else -> "all"
+                            }
                         }
                         else -> target.name
                     }
@@ -471,7 +490,7 @@ fun QingNavGraph(
                             viewModel = detailViewModel,
                             onNavigateBack = requestBack,
                             onOpenViewer = { mediaId ->
-                                openViewer(mediaId, viewerScope)
+                                openViewer(mediaId, resolveDetailViewerScope())
                             },
                         )
                     }

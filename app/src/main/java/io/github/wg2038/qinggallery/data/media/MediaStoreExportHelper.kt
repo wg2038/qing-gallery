@@ -15,6 +15,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -190,7 +191,7 @@ object MediaStoreExportHelper {
             insertedUri
         } catch (t: Throwable) {
             withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
-            if (t is CancellationException) throw t
+            if (t is CancellationException || t is OutOfMemoryError) throw t
             null
         } finally {
             tempFile?.delete()
@@ -301,7 +302,7 @@ object MediaStoreExportHelper {
             insertedUri
         } catch (t: Throwable) {
             withContext(NonCancellable) { runCatching { resolver.delete(insertedUri, null, null) } }
-            if (t is CancellationException) throw t
+            if (t is CancellationException || t is OutOfMemoryError) throw t
             null
         }
     }
@@ -311,7 +312,7 @@ object MediaStoreExportHelper {
         uri: Uri,
         maxEdgePx: Int = 2048,
     ): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -327,6 +328,12 @@ object MediaStoreExportHelper {
                     )
                 }
             }
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 }

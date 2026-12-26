@@ -9,6 +9,7 @@ import io.github.wg2038.qinggallery.core.mvi.MviViewModel
 import io.github.wg2038.qinggallery.data.exif.ExifStripper
 import io.github.wg2038.qinggallery.data.exif.LocalExifResolver
 import io.github.wg2038.qinggallery.data.media.MotionPhotoExtractor
+import io.github.wg2038.qinggallery.data.media.MotionPhotoInfo
 import io.github.wg2038.qinggallery.data.mediastore.SystemMediaRequests
 import io.github.wg2038.qinggallery.domain.model.MediaItem
 import io.github.wg2038.qinggallery.domain.model.MediaType
@@ -137,6 +138,15 @@ class MediaViewerViewModel(
     private var exifLocationAttemptedMediaId: Long? = null
     private var motionProbeJob: Job? = null
     private var motionPlaybackJob: Job? = null
+    private data class MotionProbeCacheEntry(
+        val dateModifiedSeconds: Long,
+        val info: MotionPhotoInfo?,
+    )
+    private val motionProbeCache = object : LinkedHashMap<Long, MotionProbeCacheEntry>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Long, MotionProbeCacheEntry>?,
+        ): Boolean = size > MOTION_PROBE_CACHE_MAX_ENTRIES
+    }
     private var lastAnchorId: Long = initialMediaId
     // Explicit jump-back target after undoing a trash: the restored item must
     // win over the page the viewer slid to while it was gone, which the
@@ -158,6 +168,7 @@ class MediaViewerViewModel(
                 hiddenBucketIds = preferencesRepository.hiddenBucketIds,
                 memoryScopeRegistry = memoryScopeRegistry,
             )
+            var closeRequestedForEmpty = false
             flow.collect { items ->
                 if (items.isEmpty()) {
                     pendingAnchorId = null
@@ -165,7 +176,10 @@ class MediaViewerViewModel(
                     motionPlaybackJob?.cancel()
                     motionProbeJob?.cancel()
                     clearExifJobs()
-                    if (currentState.hasLoadedLibrary) sendEffect(MediaViewerEffect.CloseViewer)
+                    if (!closeRequestedForEmpty) {
+                        closeRequestedForEmpty = true
+                        sendEffect(MediaViewerEffect.CloseViewer)
+                    }
                     setState {
                         copy(
                             items = emptyList(),
@@ -182,6 +196,7 @@ class MediaViewerViewModel(
                     }
                     return@collect
                 }
+                closeRequestedForEmpty = false
                 val wasLoaded = currentState.hasLoadedLibrary
                 val previousIndex = currentState.currentIndex
                 val previousMediaId = currentState.currentMedia?.id
@@ -633,8 +648,44 @@ class MediaViewerViewModel(
         }
     }
 
+    private fun cachedMotionProbeEntry(item: MediaItem): MotionProbeCacheEntry? {
+        val entry = motionProbeCache[item.id] ?: return null
+        if (entry.dateModifiedSeconds != item.dateModifiedSeconds) {
+            motionProbeCache.remove(item.id)
+            return null
+        }
+        return entry
+    }
+
+    private fun publishMotionProbe(item: MediaItem, info: MotionPhotoInfo?) {
+        motionProbeCache[item.id] = MotionProbeCacheEntry(item.dateModifiedSeconds, info)
+        if (currentState.currentMedia?.id != item.id) return
+        val sameMotionOwner = currentState.currentMotionMediaId == item.id
+        setState {
+            copy(
+                currentMotionMediaId = item.id,
+                currentMotionInfo = info,
+                motionPreviewFile = if (sameMotionOwner) motionPreviewFile else null,
+                isMotionPlaying = if (info != null && sameMotionOwner) isMotionPlaying else false,
+                isMotionLoop = if (info != null && sameMotionOwner) isMotionLoop else false,
+            )
+        }
+    }
+
     private fun probeMotionPhotoFor(item: MediaItem) {
         if (item.mediaType != MediaType.IMAGE) return
+        val cached = cachedMotionProbeEntry(item)
+        if (cached != null) {
+            // A finished probe (including a negative result) is reused across page switches and
+            // library re-emissions so ordinary JPEGs are not rescanned on every DB update.
+            if (currentState.currentMotionMediaId == item.id &&
+                currentState.currentMotionInfo == cached.info
+            ) {
+                return
+            }
+            publishMotionProbe(item, cached.info)
+            return
+        }
         if (currentState.currentMotionMediaId == item.id && currentState.currentMotionInfo != null) return
         motionProbeJob?.cancel()
         motionProbeJob = viewModelScope.launch {
@@ -643,9 +694,7 @@ class MediaViewerViewModel(
             delay(MOTION_PROBE_DEBOUNCE_MS)
             if (currentState.currentMedia?.id != item.id) return@launch
             val info = motionPhotoExtractor.probe(item)
-            if (currentState.currentMedia?.id == item.id) {
-                setState { copy(currentMotionMediaId = item.id, currentMotionInfo = info, motionPreviewFile = null) }
-            }
+            publishMotionProbe(item, info)
         }
     }
 
@@ -876,5 +925,9 @@ class MediaViewerViewModel(
                 lastAnchorId = nextAnchorId
             }
         }
+    }
+
+    private companion object {
+        const val MOTION_PROBE_CACHE_MAX_ENTRIES = 32
     }
 }

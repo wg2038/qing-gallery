@@ -57,6 +57,34 @@ class ImageEditorExportFallbackTest {
     }
 
     @Test
+    fun `exportEditedBitmapWithOomFallback keeps stepping down when a load or save returns null`() {
+        val attemptedEdges = mutableListOf<Int>()
+        val loadedBitmaps = mutableListOf<Bitmap>()
+        var saveAttempts = 0
+        val expectedUri = Uri.parse("content://media/external/images/media/100")
+
+        val result = exportEditedBitmapWithOomFallback(
+            loadSource = { maxEdge ->
+                attemptedEdges += maxEdge
+                if (maxEdge == 8192) {
+                    null
+                } else {
+                    Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).also { loadedBitmaps += it }
+                }
+            },
+            renderAndSave = {
+                saveAttempts++
+                if (saveAttempts == 1) null else expectedUri
+            },
+        )
+
+        assertEquals(listOf(8192, 4096, 2048), attemptedEdges)
+        assertEquals(expectedUri, result)
+        assertEquals(2, saveAttempts)
+        assertTrue(loadedBitmaps.all { it.isRecycled })
+    }
+
+    @Test
     fun `exportEditedBitmapWithOomFallback propagates CancellationException without retrying`() {
         val attemptedEdges = mutableListOf<Int>()
         lateinit var firstBitmap: Bitmap

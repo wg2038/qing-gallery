@@ -927,8 +927,8 @@ internal inline fun extractStillFrameWithOomFallback(
     for (maxEdge in edgeSteps) {
         var decoded: Bitmap? = null
         try {
-            decoded = decodeAtMaxEdge(maxEdge) ?: return null
-            return processAndSave(decoded)
+            decoded = decodeAtMaxEdge(maxEdge) ?: continue
+            processAndSave(decoded)?.let { return it }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: OutOfMemoryError) {

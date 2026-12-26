@@ -381,11 +381,15 @@ class ImageEditorViewModel(
             )
         }
         loadImageJob = viewModelScope.launch {
-            val previewBmp = MediaStoreExportHelper.loadOrientedBitmap(
-                context = appContext,
-                uri = media.contentUri.toUri(),
-                maxEdgePx = 1440,
-            )
+            val previewBmp = try {
+                MediaStoreExportHelper.loadOrientedBitmap(
+                    context = appContext,
+                    uri = media.contentUri.toUri(),
+                    maxEdgePx = 1440,
+                )
+            } catch (_: OutOfMemoryError) {
+                null
+            }
             if (previewBmp == null) {
                 setState { copy(isLoading = false, selectedMedia = null) }
                 sendEffect(ImageEditorEffect.ShowMessage(R.string.editor_load_failed))
@@ -564,8 +568,8 @@ internal inline fun exportEditedBitmapWithOomFallback(
     for (maxEdge in edgeSteps) {
         var source: Bitmap? = null
         try {
-            source = loadSource(maxEdge) ?: return null
-            return renderAndSave(source)
+            source = loadSource(maxEdge) ?: continue
+            renderAndSave(source)?.let { return it }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: OutOfMemoryError) {
