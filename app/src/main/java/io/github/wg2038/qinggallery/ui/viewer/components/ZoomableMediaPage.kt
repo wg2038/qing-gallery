@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -81,6 +82,7 @@ import io.github.wg2038.qinggallery.ui.viewer.ViewerCornerRadii
 import io.github.wg2038.qinggallery.domain.usecase.ViewerGestureMath
 import io.github.wg2038.qinggallery.domain.usecase.ViewerTransform
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
@@ -328,6 +330,7 @@ fun ZoomableMediaPage(
     sharedExoPlayer: ExoPlayer? = null,
     isPagerScrolling: () -> Boolean = { false },
     onDismissDragStateChanged: (Boolean) -> Unit = {},
+    onZoomedStateChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -394,7 +397,9 @@ fun ZoomableMediaPage(
     val latestMotionPhoto by rememberUpdatedState(isMotionPhoto)
     val latestIsPagerScrolling by rememberUpdatedState(isPagerScrolling)
     val latestDismissDragStateChanged by rememberUpdatedState(onDismissDragStateChanged)
+    val latestOnZoomedStateChanged by rememberUpdatedState(onZoomedStateChanged)
     var motionHoldActive by remember(media.id) { mutableStateOf(false) }
+    var multiTouchActive by remember(media.id) { mutableStateOf(false) }
     var suppressTapAfterHold by remember(media.id) { mutableStateOf(false) }
 
     val effectiveClosing = isClosing || heroTransition?.isClosing == true || isDismissCommitted
@@ -561,6 +566,25 @@ fun ZoomableMediaPage(
             dismissAnimJob?.cancel()
             dismissAnimJob = null
         }
+    }
+
+    // Lock the parent pager as soon as the active page owns a multi-touch or carries any visual
+    // zoom/pan. Relying on child event consumption alone left a window where a pinch that started
+    // with one finger, or a sub-threshold/resetting scale, could still nudge the pager and expose
+    // the neighbouring page underneath the zoomed content.
+    LaunchedEffect(isActivePage, media.id) {
+        if (!isActivePage) {
+            latestOnZoomedStateChanged(false)
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            multiTouchActive ||
+                transform.isZoomed ||
+                animScale > 1.001f ||
+                animOffset != Offset.Zero
+        }
+            .distinctUntilChanged()
+            .collect { latestOnZoomedStateChanged(it) }
     }
 
     // Reset zoom and uncommitted vertical displacement if user swipes to another page
@@ -752,6 +776,7 @@ fun ZoomableMediaPage(
                             heroTransition.enterProgress.value < 0.85f
 
                         if (pressed.size >= 2 && !enterBlocking) {
+                            multiTouchActive = true
                             if (!hadMultiTouch) {
                                 hadMultiTouch = true
                                 lastSinglePointerId = null
@@ -1034,6 +1059,7 @@ fun ZoomableMediaPage(
                         }
                     }
                     } finally {
+                        multiTouchActive = false
                         motionHoldJob?.cancel()
                         motionHoldJob = null
                         if (dismissDragActive && !isDismissCommitted) {

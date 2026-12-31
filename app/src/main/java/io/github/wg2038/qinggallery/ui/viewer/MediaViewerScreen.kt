@@ -55,6 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
@@ -986,6 +987,13 @@ fun MediaViewerScreen(
             // Page gating is derived once so page composition never reads the raw pager scroll
             // flags (isScrollInProgress / settledPage) directly inside the pager content lambda.
             val currentPageState = remember(pagerState) { derivedStateOf { pagerState.currentPage } }
+            var zoomedPageId by remember(pagerState) { mutableStateOf<Long?>(null) }
+            val pagerScrollEnabled = !heroState.isClosing && zoomedPageId == null
+            LaunchedEffect(pagerState, pagerScrollEnabled) {
+                if (!pagerScrollEnabled && pagerState.currentPageOffsetFraction != 0f) {
+                    pagerState.scrollToPage(pagerState.currentPage)
+                }
+            }
             var preparedVideoPage by remember(pagerState) { mutableIntStateOf(-1) }
             var preparedVideoPlayer by remember(pagerState) { mutableStateOf<ExoPlayer?>(null) }
             var resumeVideoPage by remember(pagerState) { mutableIntStateOf(-1) }
@@ -1118,7 +1126,7 @@ fun MediaViewerScreen(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
-                userScrollEnabled = !heroState.isClosing,
+                userScrollEnabled = pagerScrollEnabled,
                 key = { page -> state.items.getOrNull(page)?.id ?: (-page.toLong() - 1L) },
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
@@ -1136,6 +1144,9 @@ fun MediaViewerScreen(
                 val isMotionOwner = isCurrent && item.id == state.currentMotionMediaId
                 ZoomableMediaPage(
                     media = item,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds(),
                     isActivePage = isCurrent,
                     isVideoPlaybackActive = isCurrentVideoPage,
                     isVideoPlayerPending = isVideoPlayerPending,
@@ -1187,6 +1198,13 @@ fun MediaViewerScreen(
                     heroTransition = heroState,
                     activePageHeroSource = activePageHeroSource,
                     isClosing = heroState.isClosing,
+                    onZoomedStateChanged = { zoomed ->
+                        if (zoomed) {
+                            if (isCurrent) zoomedPageId = item.id
+                        } else if (zoomedPageId == item.id) {
+                            zoomedPageId = null
+                        }
+                    },
                 )
             }
         }
