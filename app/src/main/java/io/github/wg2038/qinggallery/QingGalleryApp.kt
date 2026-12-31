@@ -53,6 +53,7 @@ import io.github.wg2038.qinggallery.domain.repository.MediaRepository
 import io.github.wg2038.qinggallery.domain.repository.PreferencesRepository
 import io.github.wg2038.qinggallery.ui.crash.CrashRecoveryActivity
 import io.github.wg2038.qinggallery.ui.moments.MomentsRediscoverSession
+import io.github.wg2038.qinggallery.ui.moments.MomentsSnapshotStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -107,7 +108,9 @@ class QingAppContainer internal constructor(
         MemoryScopeRegistry()
     }
     val momentsRediscoverSession: MomentsRediscoverSession by lazy {
-        MomentsRediscoverSession()
+        MomentsRediscoverSession(
+            snapshotStore = MomentsSnapshotStore(appContext.filesDir.resolve(MOMENTS_SNAPSHOT_FILE)),
+        )
     }
     val thumbnailDiskStore: ThumbnailDiskStore by lazy {
         ThumbnailDiskStore(appContext.filesDir.resolve("qing_thumbnails"))
@@ -174,6 +177,9 @@ class QingAppContainer internal constructor(
     private val _isThemeConfigLoaded = MutableStateFlow(false)
     val isThemeConfigLoaded: StateFlow<Boolean> = _isThemeConfigLoaded.asStateFlow()
 
+    private val _isMomentsSnapshotReady = MutableStateFlow(false)
+    val isMomentsSnapshotReady: StateFlow<Boolean> = _isMomentsSnapshotReady.asStateFlow()
+
     private val _availableUpdate = MutableStateFlow<UpdateCheckResult?>(null)
     val availableUpdate: StateFlow<UpdateCheckResult?> = _availableUpdate.asStateFlow()
 
@@ -203,6 +209,15 @@ class QingAppContainer internal constructor(
                     _isThemeConfigLoaded.value = true
                     momentsRediscoverSession.syncHiddenBucketIds(settings.hiddenBucketIds)
                 }
+        }
+        // Restore the last rendered Moments projection off the main thread so a quick cold-start
+        // entry can paint content on its first frame instead of flashing a loading placeholder.
+        appScope.launch(dispatchers.io) {
+            try {
+                momentsRediscoverSession.restoreFromDisk()
+            } finally {
+                _isMomentsSnapshotReady.value = true
+            }
         }
         // Start initial AppLock DataStore collection immediately alongside theme config.
         appLockManager
@@ -314,6 +329,7 @@ class QingAppContainer internal constructor(
 
     private companion object {
         const val TAG = "QingAppContainer"
+        const val MOMENTS_SNAPSHOT_FILE = "moments_snapshot.json"
         const val DEFERRED_STARTUP_WORK_DELAY_MS = 2_500L
         const val THUMBNAIL_WARM_START_DELAY_MS = 400L
         const val THUMBNAIL_WARM_RECENT_LIMIT = 180

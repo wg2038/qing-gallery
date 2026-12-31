@@ -50,11 +50,25 @@ class StartupReadinessAndAppLockTest {
     }
 
     @Test
-    fun `gallery content only mounts when theme and lock state are both ready`() {
+    fun `gallery content only mounts when theme, lock and moments cache are ready`() {
         assertFalse(shouldMountGalleryContent(isThemeLoaded = true, isLockReady = false))
         assertFalse(shouldMountGalleryContent(isThemeLoaded = false, isLockReady = false))
         assertFalse(shouldMountGalleryContent(isThemeLoaded = false, isLockReady = true))
+        assertFalse(
+            shouldMountGalleryContent(
+                isThemeLoaded = true,
+                isLockReady = true,
+                isMomentsSnapshotReady = false,
+            ),
+        )
         assertTrue(shouldMountGalleryContent(isThemeLoaded = true, isLockReady = true))
+        assertTrue(
+            shouldMountGalleryContent(
+                isThemeLoaded = true,
+                isLockReady = true,
+                isMomentsSnapshotReady = true,
+            ),
+        )
     }
 
     @Test
@@ -110,6 +124,16 @@ class StartupReadinessAndAppLockTest {
                 isLockReady = false,
                 isAppLocked = false,
                 hasUnlockedSinceLaunch = true,
+            ),
+        )
+        // Never mount before the persisted Moments projection finishes restoring.
+        assertFalse(
+            shouldMountNavGraph(
+                isThemeLoaded = true,
+                isLockReady = true,
+                isAppLocked = false,
+                hasUnlockedSinceLaunch = true,
+                isMomentsSnapshotReady = false,
             ),
         )
     }

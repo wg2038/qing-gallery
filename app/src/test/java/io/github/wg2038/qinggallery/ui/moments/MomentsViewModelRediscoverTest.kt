@@ -297,6 +297,50 @@ class MomentsViewModelRediscoverTest {
     }
 
     @Test
+    fun `persisted snapshot paints first frame on cold start and keeps the visible batch`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val items = (1L..18L).map(::media)
+        val repo = FakeMediaRepo(items)
+        val file = java.io.File(app.cacheDir, "moments_cold_${System.nanoTime()}.json")
+
+        val warmSession = MomentsRediscoverSession()
+        val warmVm = viewModel(app, repo, warmSession)
+        warmVm.activate()
+        runCurrent()
+        val warmState = warmVm.uiState.value
+        assertFalse(warmState.isLoading)
+        val persisted = MomentsPersistedSnapshot.fromUiState(
+            state = warmState,
+            today = LocalDate.now(),
+            hiddenBucketIds = emptySet(),
+        )
+        assertTrue(persisted != null)
+        val store = MomentsSnapshotStore(file)
+        store.save(persisted!!)
+
+        val coldSession = MomentsRediscoverSession(snapshotStore = store)
+        coldSession.restoreFromDisk()
+        coldSession.syncHiddenBucketIds(emptySet())
+        val coldVm = viewModel(app, repo, coldSession)
+        assertFalse(coldVm.uiState.value.isLoading)
+        val coldBatch = coldVm.uiState.value.rediscover.map { it.id }
+        assertEquals(warmState.rediscover.map { it.id }, coldBatch)
+
+        coldVm.activate()
+        runCurrent()
+        assertEquals(coldBatch, coldVm.uiState.value.rediscover.map { it.id })
+
+        // The deck was seeded behind the persisted batch, so the next page instance advances
+        // immediately instead of falling back to loading.
+        val reopenedVm = viewModel(app, repo, coldSession)
+        assertFalse(reopenedVm.uiState.value.isLoading)
+        val nextBatch = reopenedVm.uiState.value.rediscover.map { it.id }
+        assertEquals(6, nextBatch.size)
+        assertTrue(coldBatch.intersect(nextBatch).isEmpty())
+        file.delete()
+    }
+
+    @Test
     fun `cached curation renders initial state immediately on reopen`() = runTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val repo = FakeMediaRepo((1L..18L).map(::media))

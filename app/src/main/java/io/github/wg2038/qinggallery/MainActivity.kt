@@ -48,7 +48,8 @@ internal fun shouldAllowFirstDraw(
 internal fun shouldMountGalleryContent(
     isThemeLoaded: Boolean,
     isLockReady: Boolean,
-): Boolean = isThemeLoaded && isLockReady
+    isMomentsSnapshotReady: Boolean = true,
+): Boolean = isThemeLoaded && isLockReady && isMomentsSnapshotReady
 
 /**
  * Whether the main Activity window must carry [WindowManager.LayoutParams.FLAG_SECURE].
@@ -80,8 +81,12 @@ internal fun shouldMountNavGraph(
     isLockReady: Boolean,
     isAppLocked: Boolean,
     hasUnlockedSinceLaunch: Boolean,
-): Boolean = shouldMountGalleryContent(isThemeLoaded, isLockReady) &&
-    (!isAppLocked || hasUnlockedSinceLaunch)
+    isMomentsSnapshotReady: Boolean = true,
+): Boolean = shouldMountGalleryContent(
+    isThemeLoaded = isThemeLoaded,
+    isLockReady = isLockReady,
+    isMomentsSnapshotReady = isMomentsSnapshotReady,
+) && (!isAppLocked || hasUnlockedSinceLaunch)
 
 class MainActivity : FragmentActivity() {
 
@@ -161,6 +166,7 @@ class MainActivity : FragmentActivity() {
             val themeConfig by appContainer.themeConfig.collectAsStateWithLifecycle()
             val isThemeLoaded by appContainer.isThemeConfigLoaded.collectAsStateWithLifecycle()
             val isLockReady by appContainer.appLockManager.isLockStateReady.collectAsStateWithLifecycle()
+            val isMomentsSnapshotReady by appContainer.isMomentsSnapshotReady.collectAsStateWithLifecycle()
             val privacySettings by appContainer.appLockManager.privacySettings.collectAsStateWithLifecycle()
             val isAppLocked by appContainer.appLockManager.isAppLocked.collectAsStateWithLifecycle()
             val timedOut by startupTimeoutReached
@@ -226,13 +232,20 @@ class MainActivity : FragmentActivity() {
                     // While the lock store is still being read the box above stays a pure surface
                     // mask; the navigation graph is only mounted after readiness is confirmed and
                     // after the first unlock when starting locked.
-                    if (shouldMountGalleryContent(isThemeLoaded, isLockReady)) {
+                    if (
+                        shouldMountGalleryContent(
+                            isThemeLoaded = isThemeLoaded,
+                            isLockReady = isLockReady,
+                            isMomentsSnapshotReady = isMomentsSnapshotReady,
+                        )
+                    ) {
                         if (
                             shouldMountNavGraph(
                                 isThemeLoaded = isThemeLoaded,
                                 isLockReady = isLockReady,
                                 isAppLocked = isAppLocked,
                                 hasUnlockedSinceLaunch = hasUnlockedSinceLaunch,
+                                isMomentsSnapshotReady = isMomentsSnapshotReady,
                             )
                         ) {
                             // While locked, hide the underlying graph from TalkBack and

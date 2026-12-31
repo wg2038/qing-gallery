@@ -62,7 +62,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import io.github.wg2038.qinggallery.R
-import io.github.wg2038.qinggallery.core.designsystem.component.QingMorphingIndicator
 import io.github.wg2038.qinggallery.core.designsystem.component.qingSpringPress
 import io.github.wg2038.qinggallery.core.designsystem.icon.QingIcons
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingShapeTokens
@@ -103,12 +102,7 @@ fun MomentsScreen(
     }
 
     if (state.isLoading) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            QingMorphingIndicator(modifier = Modifier.size(44.dp))
-        }
+        MomentsLoadingPlaceholder(modifier = modifier)
         return
     }
     val hasContent = state.stories.isNotEmpty() ||
@@ -153,6 +147,48 @@ fun MomentsScreen(
                     capsules = state.yearCapsules,
                     onOpenYearCapsule = onOpenYearCapsule,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MomentsLoadingPlaceholder(modifier: Modifier = Modifier) {
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .clip(QingShapeTokens.HeroMemoryCard)
+                .background(cardColor),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(132.dp)
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardColor),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardColor),
+                    )
+                }
             }
         }
     }
@@ -278,7 +314,8 @@ private fun StoryCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp),
+                    .height(210.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 MomentThumbnail(
                     media = story.cover,

@@ -45,6 +45,7 @@ internal data class MomentsCachedCuration(
 class MomentsRediscoverSession(
     private val curationUseCase: MomentsCurationUseCase = MomentsCurationUseCase(),
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
+    private val snapshotStore: MomentsSnapshotStore? = null,
 ) {
     private data class DeckSnapshot(
         val deck: List<Long> = emptyList(),
@@ -64,6 +65,7 @@ class MomentsRediscoverSession(
     private val lock = Any()
     private var state: DeckSnapshot = DeckSnapshot()
     private var cachedCuration: MomentsCachedCuration? = null
+    private var persistedSnapshot: MomentsPersistedSnapshot? = null
     private var version: Long = 0L
     private var knownHiddenBucketIds: Set<Long>? = null
 
@@ -75,8 +77,10 @@ class MomentsRediscoverSession(
         synchronized(lock) {
             version += 1L
             cachedCuration = null
+            persistedSnapshot = null
             state = DeckSnapshot()
         }
+        snapshotStore?.delete()
     }
 
     /**
@@ -85,18 +89,24 @@ class MomentsRediscoverSession(
      */
     fun syncHiddenBucketIds(hiddenBucketIds: Set<Long>) {
         val snapshot = hiddenBucketIds.toSet()
+        var clearedPersisted = false
         synchronized(lock) {
             val previous = knownHiddenBucketIds
             knownHiddenBucketIds = snapshot
             val cached = cachedCuration
-            if ((previous != null && previous != snapshot) ||
-                (cached != null && cached.hiddenBucketIds != snapshot)
-            ) {
+            val persisted = persistedSnapshot
+            val hiddenChanged = previous != null && previous != snapshot
+            val cachedMismatch = cached != null && cached.hiddenBucketIds != snapshot
+            val persistedMismatch = persisted != null && persisted.hiddenBucketIds != snapshot
+            if (hiddenChanged || cachedMismatch || persistedMismatch) {
                 version += 1L
                 cachedCuration = null
+                persistedSnapshot = null
                 state = DeckSnapshot()
+                clearedPersisted = persisted != null && (hiddenChanged || persistedMismatch)
             }
         }
+        if (clearedPersisted) snapshotStore?.delete()
     }
 
     /** Clears the known hidden-bucket snapshot so subsequent opens fail closed to loading. */
@@ -105,11 +115,137 @@ class MomentsRediscoverSession(
             knownHiddenBucketIds = null
             version += 1L
             cachedCuration = null
+            persistedSnapshot = null
             state = DeckSnapshot()
         }
+        snapshotStore?.delete()
     }
 
     internal fun currentVersion(): Long = synchronized(lock) { version }
+
+    /**
+     * Reads the last persisted projection on a background dispatcher during cold start. A snapshot
+     * whose hidden-bucket set already disagrees with live preferences is discarded immediately.
+     */
+    fun restoreFromDisk() {
+        val store = snapshotStore ?: return
+        val loaded = store.load() ?: return
+        var discard = false
+        synchronized(lock) {
+            if (cachedCuration != null) return
+            val knownHidden = knownHiddenBucketIds
+            if (knownHidden != null && loaded.hiddenBucketIds != knownHidden) {
+                discard = true
+            } else {
+                persistedSnapshot = loaded
+            }
+        }
+        if (discard) store.delete()
+    }
+
+    internal fun takePersistedInitialState(
+        today: LocalDate,
+        currentHiddenBucketIds: Set<Long>? = null,
+    ): MomentsUiState? = synchronized(lock) {
+        val snapshot = persistedSnapshot ?: return null
+        if (snapshot.todayEpochDay != today.toEpochDay()) return null
+        val expectedHidden = currentHiddenBucketIds ?: knownHiddenBucketIds ?: return null
+        if (snapshot.hiddenBucketIds != expectedHidden) return null
+        if (knownHiddenBucketIds != null && snapshot.hiddenBucketIds != knownHiddenBucketIds) {
+            return null
+        }
+        snapshot.toUiState()
+    }
+
+    internal fun persistUiState(
+        today: LocalDate,
+        hiddenBucketIds: Set<Long>,
+        state: MomentsUiState,
+        version: Long,
+    ): Boolean {
+        val snapshot = MomentsPersistedSnapshot.fromUiState(
+            state = state,
+            today = today,
+            hiddenBucketIds = hiddenBucketIds,
+        )
+        synchronized(lock) {
+            if (version != this.version) return false
+            val knownHidden = knownHiddenBucketIds
+            if (knownHidden != null && knownHidden != hiddenBucketIds) return false
+            // The live in-memory curation cache already serves same-process reopens; keep the
+            // persisted copy for the next cold start only so an exhausted deck still rebuilds a
+            // fresh batch instead of replaying the last persisted one.
+            persistedSnapshot = if (cachedCuration == null) snapshot else null
+        }
+        val store = snapshotStore ?: return true
+        if (snapshot != null) {
+            store.save(snapshot)
+        } else {
+            store.delete()
+        }
+        return true
+    }
+
+    /**
+     * Keeps the displayed batch when the process restarts from a persisted snapshot: seeds the
+     * in-memory deck with the visible ids first so a later reopen advances to the next batch instead
+     * of falling back to loading.
+     */
+    internal fun ensureDeckSeeded(
+        candidates: List<MediaItem>,
+        today: LocalDate,
+        currentBatchIds: List<Long>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ) {
+        if (batchSize <= 0 || currentBatchIds.isEmpty()) return
+        val (snap, cachedPool) = synchronized(lock) { state to cachedCuration?.candidatePool }
+        val pool = resolvePool(candidates, cachedPool)
+        if (pool.isEmpty()) return
+        val validIds = pool.asSequence().map { it.id }.toHashSet()
+        val validCurrent = currentBatchIds.filter { it in validIds }
+        if (validCurrent.isEmpty()) return
+        val candidateIds = pool.map { it.id }
+        val alreadySeeded = synchronized(lock) {
+            val current = state
+            current.deck.isNotEmpty() &&
+                current.cursor > 0 &&
+                current.deckDay == today &&
+                (current.deckCandidatePool === pool || current.deckCandidateIds == candidateIds)
+        }
+        if (alreadySeeded) return
+
+        val builtDeck = buildDeckIds(
+            pool = pool,
+            today = today,
+            seedCounter = snap.seedCounter,
+            zone = zone,
+            firstBatchExcludeIds = emptySet(),
+        )
+        val currentSet = validCurrent.toSet()
+        val orderedDeck = ArrayList<Long>(builtDeck.size)
+        orderedDeck += validCurrent
+        for (id in builtDeck) {
+            if (id !in currentSet) orderedDeck += id
+        }
+
+        synchronized(lock) {
+            val current = state
+            val sameDeck = current.deck.isNotEmpty() &&
+                current.cursor > 0 &&
+                current.deckDay == today &&
+                (current.deckCandidatePool === pool || current.deckCandidateIds == candidateIds)
+            if (sameDeck) return
+            state = DeckSnapshot(
+                deck = orderedDeck,
+                cursor = validCurrent.size.coerceAtMost(orderedDeck.size),
+                lastShownIds = currentSet,
+                seedCounter = current.seedCounter,
+                deckCandidateIds = candidateIds,
+                deckCandidatePool = cachedCuration?.candidatePool?.takeIf { it === pool },
+                deckDay = today,
+            )
+        }
+    }
 
     internal fun cachedCurationFor(
         today: LocalDate,
@@ -424,12 +560,11 @@ class MomentsViewModel(
     fun activate() {
         if (activated) return
         activated = true
-        // Ensure upgraded rows have fresh EXIF eligibility even when the Photos screen has not
-        // triggered an initial MediaStore sync in this process.
         viewModelScope.launch {
+            // Converge MediaStore before publishing the first live snapshot. A persisted snapshot
+            // (if any) is already on screen, so waiting avoids rendering a stale intermediate
+            // curation that would visibly jump once the cold-start sync writes back.
             mediaRepository.syncWithMediaStore(forceFullScan = false)
-        }
-        viewModelScope.launch {
             var hasEmittedFirst = false
             val libraryFlow = combine(
                 mediaRepository.observeActiveMedia(),
@@ -458,10 +593,29 @@ class MomentsViewModel(
                 }
 
             combine(libraryFlow, todayFlow) { library, today ->
+                val cacheVersion = rediscoverSession.currentVersion()
                 if (lastCurationFingerprint == library.fingerprint && lastCurationToday == today) {
+                    val cached = rediscoverSession.cachedCurationFor(
+                        today = today,
+                        currentHiddenBucketIds = library.hiddenBucketIds,
+                    )
+                    val existingBatch = currentBatchIds
+                    if (cached != null && existingBatch != null) {
+                        val currentState = MomentsUiState(
+                            isLoading = false,
+                            stories = cached.stories,
+                            rediscover = existingBatch.mapNotNull { cached.candidateById[it] },
+                            yearCapsules = cached.yearCapsules,
+                        )
+                        rediscoverSession.persistUiState(
+                            today = today,
+                            hiddenBucketIds = library.hiddenBucketIds,
+                            state = currentState,
+                            version = cacheVersion,
+                        )
+                    }
                     return@combine null
                 }
-                val cacheVersion = rediscoverSession.currentVersion()
                 val curation = curationUseCase.curate(
                     visibleItems = library.items,
                     today = today,
@@ -507,12 +661,26 @@ class MomentsViewModel(
                         validExisting
                     }
                 }
-                MomentsUiState(
+                if (curation.candidatePool.isNotEmpty()) {
+                    rediscoverSession.ensureDeckSeeded(
+                        candidates = curation.candidatePool,
+                        today = today,
+                        currentBatchIds = currentBatchIds.orEmpty(),
+                    )
+                }
+                val nextState = MomentsUiState(
                     isLoading = false,
                     stories = curation.stories,
                     rediscover = currentBatchIds.orEmpty().mapNotNull { candidateById[it] },
                     yearCapsules = curation.yearCapsules,
                 )
+                rediscoverSession.persistUiState(
+                    today = today,
+                    hiddenBucketIds = library.hiddenBucketIds,
+                    state = nextState,
+                    version = cacheVersion,
+                )
+                nextState
             }
                 .filterNotNull()
                 .flowOn(dispatchers.default)
@@ -600,11 +768,14 @@ private fun initialMomentsUiState(
 ): MomentsUiState {
     val today = currentLocalDate()
     val currentHidden = readCurrentHiddenBucketIds(preferencesRepository)
-    val initial = session.takeInitialCachedState(today, currentHidden) ?: return MomentsUiState()
-    return MomentsUiState(
-        isLoading = false,
-        stories = initial.curation.stories,
-        rediscover = initial.batchIds.mapNotNull { initial.curation.candidateById[it] },
-        yearCapsules = initial.curation.yearCapsules,
-    )
+    val initial = session.takeInitialCachedState(today, currentHidden)
+    if (initial != null) {
+        return MomentsUiState(
+            isLoading = false,
+            stories = initial.curation.stories,
+            rediscover = initial.batchIds.mapNotNull { initial.curation.candidateById[it] },
+            yearCapsules = initial.curation.yearCapsules,
+        )
+    }
+    return session.takePersistedInitialState(today, currentHidden) ?: MomentsUiState()
 }
