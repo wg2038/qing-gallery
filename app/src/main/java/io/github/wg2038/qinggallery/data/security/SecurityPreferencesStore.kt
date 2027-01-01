@@ -20,6 +20,7 @@ import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.model.PrivacySettings
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -150,22 +151,41 @@ class SecurityPreferencesStore internal constructor(
         lockoutDurationMillis = this[KEY_PIN_LOCKOUT_DURATION] ?: 0L,
     )
 
-    private suspend fun persistAttemptState(state: PinAttemptState) {
-        dataStore.edit { editable ->
-            editable[KEY_PIN_FAILED_ATTEMPTS] = state.failedAttempts
-            editable[KEY_PIN_LOCKOUT_UNTIL] = state.lockoutUntilMillis
-            editable[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = state.lockoutUntilElapsedMillis
-            editable[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = state.lockoutStartedElapsedMillis
-            editable[KEY_PIN_LOCKOUT_DURATION] = state.lockoutDurationMillis
-        }
+    private suspend fun editSafely(
+        block: suspend (MutablePreferences) -> Unit,
+    ): Boolean = try {
+        dataStore.edit { prefs -> block(prefs) }
+        true
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Log.e(SECURITY_STORE_TAG, "Security preferences write failed", t)
+        _hasStorageReadFailure.value = true
+        false
+    }
+
+    private suspend fun persistAttemptState(state: PinAttemptState): Boolean = editSafely { editable ->
+        editable[KEY_PIN_FAILED_ATTEMPTS] = state.failedAttempts
+        editable[KEY_PIN_LOCKOUT_UNTIL] = state.lockoutUntilMillis
+        editable[KEY_PIN_LOCKOUT_UNTIL_ELAPSED] = state.lockoutUntilElapsedMillis
+        editable[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = state.lockoutStartedElapsedMillis
+        editable[KEY_PIN_LOCKOUT_DURATION] = state.lockoutDurationMillis
     }
 
     suspend fun saveNewPin(pin: String): Boolean = pinMutex.withLock {
         if (!PinCredentialHelper.isValidSetupPinFormat(pin)) return@withLock false
         // PBKDF2 at 100k iterations is CPU work callers (usually the main
         // thread) should never pay for inline.
-        val hashed = withContext(hashDispatcher) { PinCredentialHelper.hashPin(pin) }
-        dataStore.edit { prefs ->
+        val hashed = try {
+            withContext(hashDispatcher) { PinCredentialHelper.hashPin(pin) }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.e(SECURITY_STORE_TAG, "Failed to derive PIN credential", t)
+            _hasStorageReadFailure.value = true
+            return@withLock false
+        }
+        val saved = editSafely { prefs ->
             prefs.remove(KEY_STORAGE_CORRUPTED)
             prefs[KEY_PIN_SALT] = hashed.saltBase64
             prefs[KEY_PIN_HASH] = hashed.hashBase64
@@ -176,8 +196,10 @@ class SecurityPreferencesStore internal constructor(
             prefs[KEY_PIN_LOCKOUT_STARTED_ELAPSED] = 0L
             prefs[KEY_PIN_LOCKOUT_DURATION] = 0L
         }
-        _hasStorageReadFailure.value = false
-        true
+        if (saved) {
+            _hasStorageReadFailure.value = false
+        }
+        saved
     }
 
     /**
@@ -255,7 +277,7 @@ class SecurityPreferencesStore internal constructor(
             return@withLock false
         }
         if (attemptState != PinAttemptState()) {
-            persistAttemptState(PinAttemptPolicy.reset())
+            return@withLock persistAttemptState(PinAttemptPolicy.reset())
         }
         true
     }
@@ -268,69 +290,77 @@ class SecurityPreferencesStore internal constructor(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
     ): PinVerificationResult = pinMutex.withLock {
-        val prefs = safeData.first()
-        val salt = prefs[KEY_PIN_SALT].orEmpty()
-        val hash = prefs[KEY_PIN_HASH].orEmpty()
-        var attemptState = prefs.toAttemptState()
+        try {
+            val prefs = safeData.first()
+            val salt = prefs[KEY_PIN_SALT].orEmpty()
+            val hash = prefs[KEY_PIN_HASH].orEmpty()
+            var attemptState = prefs.toAttemptState()
 
-        // The monotonic clock restarted with a reboot: the stored elapsed
-        // deadline belongs to the previous boot, so restart the cooldown from
-        // now instead of trusting wall time that may have been moved while off.
-        if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
-            attemptState = PinAttemptPolicy.reanchorAfterReboot(
+            // The monotonic clock restarted with a reboot: the stored elapsed
+            // deadline belongs to the previous boot, so restart the cooldown from
+            // now instead of trusting wall time that may have been moved while off.
+            if (PinAttemptPolicy.isFromPreviousBoot(attemptState, nowElapsedMillis)) {
+                attemptState = PinAttemptPolicy.reanchorAfterReboot(
+                    state = attemptState,
+                    nowMillis = nowMillis,
+                    nowElapsedMillis = nowElapsedMillis,
+                )
+                persistAttemptState(attemptState)
+            }
+
+            val remainingLockout = PinAttemptPolicy.remainingLockoutMillis(
                 state = attemptState,
                 nowMillis = nowMillis,
                 nowElapsedMillis = nowElapsedMillis,
             )
-            persistAttemptState(attemptState)
-        }
-
-        val remainingLockout = PinAttemptPolicy.remainingLockoutMillis(
-            state = attemptState,
-            nowMillis = nowMillis,
-            nowElapsedMillis = nowElapsedMillis,
-        )
-        if (remainingLockout > 0L) {
-            return@withLock PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
-        }
-
-        val pinMatches = withContext(hashDispatcher) {
-            PinCredentialHelper.verifyPin(pin, salt, hash)
-        }
-        if (pinMatches) {
-            if (attemptState != PinAttemptState()) {
-                persistAttemptState(PinAttemptState())
+            if (remainingLockout > 0L) {
+                return@withLock PinVerificationResult.LockedOut(retryAfterMillis = remainingLockout)
             }
-            return@withLock PinVerificationResult.Success
-        }
 
-        val nextState = PinAttemptPolicy.registerFailure(
-            state = attemptState,
-            nowMillis = nowMillis,
-            nowElapsedMillis = nowElapsedMillis,
-        )
-        persistAttemptState(nextState)
-        val nextLockout = PinAttemptPolicy.remainingLockoutMillis(
-            state = nextState,
-            nowMillis = nowMillis,
-            nowElapsedMillis = nowElapsedMillis,
-        )
-        if (nextLockout > 0L) {
-            PinVerificationResult.LockedOut(retryAfterMillis = nextLockout)
-        } else {
-            PinVerificationResult.WrongPin(
-                remainingAttemptsBeforeDelay = PinAttemptPolicy.attemptsBeforeDelay(nextState),
+            val pinMatches = withContext(hashDispatcher) {
+                PinCredentialHelper.verifyPin(pin, salt, hash)
+            }
+            if (pinMatches) {
+                if (attemptState != PinAttemptState()) {
+                    persistAttemptState(PinAttemptState())
+                }
+                return@withLock PinVerificationResult.Success
+            }
+
+            val nextState = PinAttemptPolicy.registerFailure(
+                state = attemptState,
+                nowMillis = nowMillis,
+                nowElapsedMillis = nowElapsedMillis,
             )
+            persistAttemptState(nextState)
+            val nextLockout = PinAttemptPolicy.remainingLockoutMillis(
+                state = nextState,
+                nowMillis = nowMillis,
+                nowElapsedMillis = nowElapsedMillis,
+            )
+            if (nextLockout > 0L) {
+                PinVerificationResult.LockedOut(retryAfterMillis = nextLockout)
+            } else {
+                PinVerificationResult.WrongPin(
+                    remainingAttemptsBeforeDelay = PinAttemptPolicy.attemptsBeforeDelay(nextState),
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.e(SECURITY_STORE_TAG, "PIN verification failed due to security storage error", t)
+            _hasStorageReadFailure.value = true
+            PinVerificationResult.WrongPin(remainingAttemptsBeforeDelay = 0)
         }
     }
 
     suspend fun setBiometricEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_ENABLED] = enabled }
+        editSafely { prefs -> prefs[KEY_BIOMETRIC_ENABLED] = enabled }
     }
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
         pinMutex.withLock {
-            dataStore.edit { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
+            editSafely { prefs -> prefs[KEY_APP_LOCK_ENABLED] = enabled }
         }
     }
 
@@ -341,12 +371,14 @@ class SecurityPreferencesStore internal constructor(
      */
     suspend fun disableAppLockAndClearPin() {
         pinMutex.withLock {
-            dataStore.edit { prefs ->
+            val cleared = editSafely { prefs ->
                 prefs.remove(KEY_STORAGE_CORRUPTED)
                 prefs[KEY_APP_LOCK_ENABLED] = false
                 prefs.clearPinKeys()
             }
-            _hasStorageReadFailure.value = false
+            if (cleared) {
+                _hasStorageReadFailure.value = false
+            }
         }
     }
 
@@ -361,7 +393,7 @@ class SecurityPreferencesStore internal constructor(
     }
 
     suspend fun setAppLockTimeout(timeout: AppLockTimeout) {
-        dataStore.edit { prefs -> prefs[KEY_APP_LOCK_TIMEOUT] = timeout.name }
+        editSafely { prefs -> prefs[KEY_APP_LOCK_TIMEOUT] = timeout.name }
     }
 
     private companion object {

@@ -296,7 +296,7 @@ class AlbumDetailViewModel internal constructor(
     private fun observeTargetFlow(): Flow<List<MediaItem>> {
         val visibleStream = when (target) {
             CollectionTarget.QUICK_FAVORITES -> mediaRepository.observeFavoritesMedia()
-            CollectionTarget.QUICK_TRASH -> return mediaRepository.observeTrashedMedia()
+            CollectionTarget.QUICK_TRASH -> mediaRepository.observeTrashedMedia()
             CollectionTarget.QUICK_VIDEOS -> mediaRepository.observeMediaByType(MediaType.VIDEO)
             CollectionTarget.QUICK_SCREENSHOTS -> mediaRepository.observeScreenshotsMedia()
             CollectionTarget.QUICK_GIFS -> mediaRepository.observeGifsMedia()

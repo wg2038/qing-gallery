@@ -83,7 +83,7 @@ class MediaViewerScopeTest {
     }
 
     @Test
-    fun `resolveViewerScopeFlow filters hidden buckets for active and quick scopes but keeps bucket and trash scopes`() = runTest {
+    fun `resolveViewerScopeFlow filters hidden buckets for active, quick, and trash scopes but keeps explicit bucket scope`() = runTest {
         val visible = item(1L, "Camera").copy(bucketId = 10L, isFavorite = true, locationLabel = "Shanghai")
         val hidden = item(2L, "Secret").copy(bucketId = 99L, isFavorite = true, locationLabel = "Tokyo")
         val trashedHidden = item(3L, "Secret").copy(bucketId = 99L, isTrashed = true)
@@ -111,6 +111,6 @@ class MediaViewerScopeTest {
         assertEquals(listOf(1L), resolveViewerScopeFlow("QUICK_FAVORITES", repo, hiddenFlow).first().map { it.id })
         assertEquals(emptyList<Long>(), resolveViewerScopeFlow("place_city:tokyo", repo, hiddenFlow).first().map { it.id })
         assertEquals(listOf(2L), resolveViewerScopeFlow("bucket_99", repo, hiddenFlow).first().map { it.id })
-        assertEquals(listOf(3L), resolveViewerScopeFlow("QUICK_TRASH", repo, hiddenFlow).first().map { it.id })
+        assertEquals(emptyList<Long>(), resolveViewerScopeFlow("QUICK_TRASH", repo, hiddenFlow).first().map { it.id })
     }
 }

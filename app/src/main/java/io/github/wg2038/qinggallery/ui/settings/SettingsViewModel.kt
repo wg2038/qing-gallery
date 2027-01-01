@@ -2,6 +2,7 @@ package io.github.wg2038.qinggallery.ui.settings
 
 import android.content.Context
 import android.os.SystemClock
+import io.github.wg2038.qinggallery.R
 import androidx.lifecycle.viewModelScope
 import io.github.wg2038.qinggallery.core.designsystem.theme.QingThemeConfig
 import io.github.wg2038.qinggallery.core.dispatchers.DispatcherProvider
@@ -271,15 +272,22 @@ class SettingsViewModel(
             is SettingsIntent.SavePin -> {
                 val enableAppLock = currentState.pendingEnableAppLockAfterPin
                 val biometricEnabled = currentState.privacySettings.biometricEnabled
-                setState { copy(showPinSetupDialog = false, pendingEnableAppLockAfterPin = false) }
                 viewModelScope.launch {
                     if (securityStore.saveNewPin(intent.pin)) {
+                        setState {
+                            copy(
+                                showPinSetupDialog = false,
+                                pendingEnableAppLockAfterPin = false,
+                            )
+                        }
                         if (enableAppLock) securityStore.setAppLockEnabled(true)
                         if (biometricEnabled) {
                             withContext(dispatchers.io) {
                                 ensureBiometricKeyAfterPinVerified()
                             }
                         }
+                    } else {
+                        sendEffect(SettingsEffect.ShowMessage(R.string.security_pin_save_failed))
                     }
                 }
             }

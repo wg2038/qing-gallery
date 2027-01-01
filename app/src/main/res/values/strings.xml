@@ -228,6 +228,8 @@
     <string name="security_pin_backspace">Backspace</string>
     <string name="security_unlock_action">Unlock</string>
     <string name="security_pin_wrong">Incorrect PIN, please try again</string>
+    <string name="security_pin_verify_failed">Could not verify PIN. Please try again.</string>
+    <string name="security_pin_save_failed">Could not save PIN. Please try again.</string>
     <string name="security_pin_locked_out">Too many attempts. Try again in %1$d s</string>
     <plurals name="security_pin_attempts_left">
         <item quantity="one">Incorrect PIN, %1$d attempt left</item>

@@ -12,6 +12,10 @@ import io.github.wg2038.qinggallery.domain.update.GitHubReleaseAsset
 import io.github.wg2038.qinggallery.domain.update.GitHubReleaseInfo
 import io.github.wg2038.qinggallery.domain.update.QingRepoConfig
 import io.github.wg2038.qinggallery.domain.update.SemanticVersion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,6 +27,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Terminal classification of one manual update check, so callers can always give feedback. */
 enum class UpdateCheckOutcome {
@@ -127,8 +133,7 @@ open class UpdateChecker(
         if (canReachNetwork()) {
             // GitHub answers 404 for /releases/latest while no stable release is published yet;
             // the releases list endpoint below is the only definitive "no releases" source.
-            val rawJson = runCatching { fetchUrlText(QingRepoConfig.LATEST_RELEASE_API_URL) }
-                .getOrNull()
+            val rawJson = fetchUrlTextOrNull(QingRepoConfig.LATEST_RELEASE_API_URL)
             if (rawJson != null) {
                 val release = GitHubJsonParser.parseRelease(rawJson)
                 if (release != null) {
@@ -142,7 +147,7 @@ open class UpdateChecker(
             // Only a successfully fetched, well-formed JSON array may classify the result as
             // NO_RELEASES; a failed or malformed list response must preserve valid cache and
             // fall back to readBestCachedRelease() / checkFailedResult().
-            val listRaw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
+            val listRaw = fetchUrlTextOrNull(QingRepoConfig.RELEASES_API_URL)
             if (listRaw != null) {
                 val releases = GitHubJsonParser.parseReleasesListOrNull(listRaw)
                 if (releases != null) {
@@ -172,7 +177,7 @@ open class UpdateChecker(
 
     open suspend fun fetchCommits(forceNetwork: Boolean = true): CommitsFetchResult = withContext(dispatchers.io) {
         if (forceNetwork && canReachNetwork()) {
-            val raw = runCatching { fetchUrlText(QingRepoConfig.COMMITS_API_URL) }.getOrNull()
+            val raw = fetchUrlTextOrNull(QingRepoConfig.COMMITS_API_URL)
             if (raw != null) {
                 writeCachedText(commitsCache, raw)
                 return@withContext CommitsFetchResult(
@@ -187,7 +192,7 @@ open class UpdateChecker(
 
     open suspend fun fetchReleases(): ReleasesFetchResult = withContext(dispatchers.io) {
         if (canReachNetwork()) {
-            val raw = runCatching { fetchUrlText(QingRepoConfig.RELEASES_API_URL) }.getOrNull()
+            val raw = fetchUrlTextOrNull(QingRepoConfig.RELEASES_API_URL)
             if (raw != null) {
                 val releases = GitHubJsonParser.parseReleasesList(raw)
                 writeCachedText(releasesCache, raw)
@@ -263,6 +268,14 @@ open class UpdateChecker(
         true
     }
 
+    private suspend fun fetchUrlTextOrNull(url: String): String? = try {
+        fetchUrlText(url)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        null
+    }
+
     private fun noReleasesResult(fromCache: Boolean): UpdateCheckResult = UpdateCheckResult(
         release = null,
         matchingAsset = null,
@@ -300,9 +313,10 @@ open class UpdateChecker(
         )
     }
 
-    internal open fun fetchUrlText(urlString: String): String {
+    internal open suspend fun fetchUrlText(urlString: String): String {
         var currentUrl = urlString
         repeat(4) {
+            currentCoroutineContext().ensureActive()
             val parsedUrl = URL(currentUrl)
             validateAllowedHttpsUrl(parsedUrl)
             val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
@@ -313,17 +327,40 @@ open class UpdateChecker(
                 setRequestProperty("User-Agent", "QingGallery-Android/${BuildConfig.VERSION_NAME}")
             }
             try {
-                val code = conn.responseCode
-                if (isRedirectStatusCode(code)) {
-                    val location = conn.getHeaderField("Location")
-                        ?: error("Redirect missing Location")
-                    currentUrl = resolveHttpsRedirect(currentUrl, location)
-                } else if (code in 200..299) {
-                    return conn.inputStream.use { input ->
-                        readBoundedUtf8(input, MAX_JSON_BYTES)
+                val outcome = suspendCancellableCoroutine<HttpFetchOutcome> { continuation ->
+                    continuation.invokeOnCancellation {
+                        runCatching { conn.disconnect() }
                     }
-                } else {
-                    throw HttpStatusException(code)
+                    try {
+                        val code = conn.responseCode
+                        val result = when {
+                            isRedirectStatusCode(code) -> {
+                                val location = conn.getHeaderField("Location")
+                                    ?: error("Redirect missing Location")
+                                HttpFetchOutcome.Redirect(location)
+                            }
+                            code in 200..299 -> {
+                                val body = conn.inputStream.use { input ->
+                                    readBoundedUtf8(input, MAX_JSON_BYTES)
+                                }
+                                HttpFetchOutcome.Success(body)
+                            }
+                            else -> throw HttpStatusException(code)
+                        }
+                        if (continuation.isActive) {
+                            continuation.resume(result)
+                        }
+                    } catch (t: Throwable) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(t)
+                        }
+                    }
+                }
+                when (outcome) {
+                    is HttpFetchOutcome.Success -> return outcome.body
+                    is HttpFetchOutcome.Redirect -> {
+                        currentUrl = resolveHttpsRedirect(currentUrl, outcome.location)
+                    }
                 }
             } finally {
                 conn.disconnect()
@@ -331,6 +368,11 @@ open class UpdateChecker(
         }
         error("Too many redirects")
     }
+}
+
+private sealed interface HttpFetchOutcome {
+    data class Success(val body: String) : HttpFetchOutcome
+    data class Redirect(val location: String) : HttpFetchOutcome
 }
 
 private class HttpStatusException(val code: Int) : IllegalStateException("HTTP $code")

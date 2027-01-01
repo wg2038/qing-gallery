@@ -210,6 +210,8 @@
     <string name="security_pin_backspace">退格</string>
     <string name="security_unlock_action">解锁</string>
     <string name="security_pin_wrong">密码不正确，请重试</string>
+    <string name="security_pin_verify_failed">无法验证密码，请重试</string>
+    <string name="security_pin_save_failed">无法保存密码，请重试</string>
     <string name="security_pin_locked_out">尝试次数过多，请在 %1$d 秒后重试</string>
     <plurals name="security_pin_attempts_left">
         <item quantity="other">密码不正确，还可再试 %1$d 次</item>

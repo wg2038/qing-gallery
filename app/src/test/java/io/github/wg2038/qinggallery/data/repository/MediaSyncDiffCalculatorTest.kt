@@ -301,6 +301,50 @@ class MediaSyncDiffCalculatorTest {
     }
 
     @Test
+    fun `failed exif probe preserves previous camera exif and stays queued for retry`() = runTest {
+        val db = newInMemoryDatabase()
+        try {
+            val dao = db.mediaDao()
+            val original = mediaItem(id = 61L, modified = 100L).copy(
+                dateTakenProbed = true,
+                hasCameraExif = true,
+            )
+            dao.upsertAll(listOf(MediaEntity.fromDomain(original)))
+
+            val failedProbe = mediaItem(id = 61L, modified = 100L).copy(
+                dateTakenProbed = false,
+                hasCameraExif = false,
+            )
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(failedProbe),
+                removedIds = emptyList(),
+                nowMillis = 7_000L,
+            )
+
+            val stillEligible = dao.getMediaByIds(listOf(61L)).single()
+            assertTrue(stillEligible.hasCameraExif)
+            assertFalse(stillEligible.dateTakenProbed)
+            assertFalse(dao.getAllPreservedLocalFields().single().dateTakenProbed)
+            assertTrue(dao.getAllPreservedLocalFields().single().hasCameraExif)
+
+            val successfulProbeNoExif = mediaItem(id = 61L, modified = 100L).copy(
+                dateTakenProbed = true,
+                hasCameraExif = false,
+            )
+            dao.mergeAndApplySyncDelta(
+                upserts = listOf(successfulProbeNoExif),
+                removedIds = emptyList(),
+                nowMillis = 8_000L,
+            )
+            val updated = dao.getMediaByIds(listOf(61L)).single()
+            assertFalse(updated.hasCameraExif)
+            assertTrue(updated.dateTakenProbed)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun `merge sync updates name and bucket on generationModified change while preserving location`() = runTest {
         val db = newInMemoryDatabase()
         try {

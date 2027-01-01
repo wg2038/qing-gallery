@@ -260,7 +260,7 @@ class UpdateCheckerTest {
 
             val malformedChecker = object : UpdateChecker(context, testDispatchers()) {
                 override fun canReachNetwork(): Boolean = true
-                override fun fetchUrlText(urlString: String): String =
+                override suspend fun fetchUrlText(urlString: String): String =
                     if (urlString == io.github.wg2038.qinggallery.domain.update.QingRepoConfig.RELEASES_API_URL) {
                         "[broken json]"
                     } else {
@@ -286,7 +286,7 @@ class UpdateCheckerTest {
             latestCache.writeText(cachedLatest, Charsets.UTF_8)
             val emptyArrayChecker = object : UpdateChecker(context, testDispatchers()) {
                 override fun canReachNetwork(): Boolean = true
-                override fun fetchUrlText(urlString: String): String =
+                override suspend fun fetchUrlText(urlString: String): String =
                     if (urlString == io.github.wg2038.qinggallery.domain.update.QingRepoConfig.RELEASES_API_URL) {
                         "[]"
                     } else {
@@ -303,4 +303,26 @@ class UpdateCheckerTest {
             releasesCache.delete()
         }
     }
+
+    @Test
+    fun `cancelled update check rethrows cancellation instead of falling back to network or cache`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        var calls = 0
+        val checker = object : UpdateChecker(context, testDispatchers()) {
+            override fun canReachNetwork(): Boolean = true
+            override suspend fun fetchUrlText(urlString: String): String {
+                calls++
+                throw kotlinx.coroutines.CancellationException("cancelled")
+            }
+        }
+        var cancelled = false
+        try {
+            checker.checkLatestRelease(currentVersion = "1.0.0")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(1, calls)
+    }
+
 }

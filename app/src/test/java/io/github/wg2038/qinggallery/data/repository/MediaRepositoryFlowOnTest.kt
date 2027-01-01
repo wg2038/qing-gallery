@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,7 +151,7 @@ class MediaRepositoryFlowOnTest {
     }
 
     @Test
-    fun `hidden buckets are excluded from quick collections and places while bucket and trash stay accessible`() {
+    fun `hidden buckets are excluded from quick collections, places, and trash while explicit bucket view stays accessible`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(context, QingDatabase::class.java)
             .allowMainThreadQueries()
@@ -244,12 +245,14 @@ class MediaRepositoryFlowOnTest {
                 val quickByType = repo.observeQuickCollectionSummaries().first().associateBy { it.type }
                 assertEquals(1, quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.FAVORITES]?.count)
                 assertEquals(0, quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.VIDEOS]?.count)
-                assertEquals(1, quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.TRASH]?.count)
+                assertEquals(0, quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.TRASH]?.count)
+                assertNull(quickByType[io.github.wg2038.qinggallery.domain.model.QuickCollectionType.TRASH]?.coverUri)
 
-                // Direct hidden folder view and Trash remain accessible when explicitly opened.
+                // Direct hidden folder view remains accessible when explicitly opened, but hidden
+                // media is no longer exposed through Trash collections.
                 assertEquals(listOf(2L), repo.observeMediaByBucket(20L).first().map { it.id })
                 assertEquals(listOf(2L), repo.getMediaByBucketHead(20L, limit = 1).map { it.id })
-                assertEquals(listOf(3L), repo.observeTrashedMedia().first().map { it.id })
+                assertEquals(emptyList<Long>(), repo.observeTrashedMedia().first().map { it.id })
             }
         } finally {
             db.close()

@@ -84,6 +84,7 @@ import io.github.wg2038.qinggallery.data.security.PinCredentialHelper
 import io.github.wg2038.qinggallery.domain.model.PinAttemptState
 import io.github.wg2038.qinggallery.domain.model.PinVerificationResult
 import io.github.wg2038.qinggallery.domain.usecase.PinAttemptPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -326,6 +327,12 @@ internal fun rememberPinVerificationController(
                             }
                         }
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    pin = ""
+                    shakeTrigger++
+                    errorMessage = resources.getString(R.string.security_pin_verify_failed)
                 } finally {
                     isVerifying = false
                 }

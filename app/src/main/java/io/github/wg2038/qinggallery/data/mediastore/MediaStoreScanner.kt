@@ -168,13 +168,19 @@ class MediaStoreScanner(
         val isTrashed = safeInt(idx.isTrashed) == 1
         val mediaStoreDateTaken = safeLong(idx.dateTaken)
         var hasCameraExif = false
+        var dateTakenProbed = true
         val embeddedDateTaken = if (mediaType == MediaType.IMAGE) {
-            val probe = runCatching {
+            val probeResult = runCatching {
                 CapturedDateResolver.probeImage(
                     contentResolver = contentResolver,
                     contentUri = contentUri.toUri(),
                 )
-            }.getOrNull()
+            }
+            val probe = probeResult.getOrNull()
+            // A null probe means the EXIF read itself failed (transient I/O, revoked grant,
+            // malformed stream). Keep dateTakenProbed=false so the next sync retries instead of
+            // permanently recording hasCameraExif=false for a real camera photo.
+            dateTakenProbed = probe != null
             hasCameraExif = probe?.hasCameraExif == true
             probe?.capturedDateMillis
         } else if (mediaStoreDateTaken <= 0L) {
@@ -208,7 +214,7 @@ class MediaStoreScanner(
             mimeType = mimeType,
             mediaType = mediaType,
             dateTakenMillis = dateTakenMillis,
-            dateTakenProbed = true,
+            dateTakenProbed = dateTakenProbed,
             hasCameraExif = hasCameraExif,
             dateAddedSeconds = safeLong(idx.dateAdded),
             dateModifiedSeconds = safeLong(idx.dateModified),

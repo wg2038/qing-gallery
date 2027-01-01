@@ -110,9 +110,10 @@ class MediaRepositoryImpl(
         }.flowOn(dispatchers.default)
 
     override fun observeTrashedMedia(): Flow<List<MediaItem>> =
-        mediaDao.observeTrashedMedia()
-            .map { entities -> entities.map(MediaEntity::toDomain) }
-            .flowOn(dispatchers.default)
+        withHiddenBucketFilter { hasHidden, safeHidden ->
+            mediaDao.observeTrashedMedia(hasHidden, safeHidden)
+                .map { entities -> entities.map(MediaEntity::toDomain) }
+        }.flowOn(dispatchers.default)
 
     override fun observeMediaByType(mediaType: MediaType): Flow<List<MediaItem>> =
         withHiddenBucketFilter { hasHidden, safeHidden ->

@@ -137,6 +137,39 @@ class SettingsAuthLockoutTest {
         }
 
     @Test
+    fun `security storage write failures return safe results instead of throwing`() = runTest(testDispatcher) {
+        val context: Application = ApplicationProvider.getApplicationContext()
+        val storeFile = File(context.cacheDir, "settings_write_fail_${System.nanoTime()}.preferences_pb")
+        try {
+            val backing = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { storeFile })
+            val initialStore = SecurityPreferencesStore(backing, hashDispatcher = testDispatcher)
+            assertTrue(initialStore.saveNewPin("1234"))
+
+            var failWrites = false
+            val failingDataStore = object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = backing.data
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+                    if (failWrites) throw IOException("disk full")
+                    return backing.updateData(transform)
+                }
+            }
+            val store = SecurityPreferencesStore(failingDataStore, hashDispatcher = testDispatcher)
+            failWrites = true
+
+            assertFalse(store.saveNewPin("5678"))
+            store.setAppLockEnabled(true)
+            store.setAppLockTimeout(io.github.wg2038.qinggallery.domain.model.AppLockTimeout.IMMEDIATE)
+
+            val wrong = store.verifyPin("9999")
+            assertTrue(wrong is io.github.wg2038.qinggallery.domain.model.PinVerificationResult.WrongPin)
+            val correct = store.verifyPin("1234")
+            assertEquals(io.github.wg2038.qinggallery.domain.model.PinVerificationResult.Success, correct)
+        } finally {
+            storeFile.delete()
+        }
+    }
+
+    @Test
     fun `AuthVerified blocks sensitive action when security storage has read failure`() =
         runTest(testDispatcher) {
             val context: Application = ApplicationProvider.getApplicationContext()

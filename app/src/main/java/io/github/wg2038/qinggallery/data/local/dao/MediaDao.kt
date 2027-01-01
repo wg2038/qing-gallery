@@ -12,6 +12,7 @@ import io.github.wg2038.qinggallery.data.local.entity.MediaGeotagProjection
 import io.github.wg2038.qinggallery.data.local.entity.MediaPreservedLocalFields
 import io.github.wg2038.qinggallery.data.local.entity.QuickCollectionSummaryRow
 import io.github.wg2038.qinggallery.domain.model.MediaItem
+import io.github.wg2038.qinggallery.domain.model.MediaType
 import io.github.wg2038.qinggallery.domain.model.MediaLocationUpdate
 import kotlinx.coroutines.flow.Flow
 
@@ -72,10 +73,14 @@ interface MediaDao {
         """
         SELECT * FROM media_items
         WHERE isTrashed = 1 AND partialHidden = 0
+          AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds))
         ORDER BY effectiveDateMillis DESC, id DESC
         """,
     )
-    fun observeTrashedMedia(): Flow<List<MediaEntity>>
+    fun observeTrashedMedia(
+        hasHidden: Int,
+        hiddenBucketIds: List<Long>,
+    ): Flow<List<MediaEntity>>
 
     @Query(
         """
@@ -180,8 +185,8 @@ interface MediaDao {
         SELECT
             COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN 1 ELSE 0 END), 0) AS favoritesCount,
             substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND isFavorite = 1 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS favoritesCover,
-            COALESCE(SUM(CASE WHEN isTrashed = 1 AND partialHidden = 0 THEN 1 ELSE 0 END), 0) AS trashCount,
-            substr(MAX(CASE WHEN isTrashed = 1 AND partialHidden = 0 THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
+            COALESCE(SUM(CASE WHEN isTrashed = 1 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) THEN 1 ELSE 0 END), 0) AS trashCount,
+            substr(MAX(CASE WHEN isTrashed = 1 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS trashCover,
             COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN 1 ELSE 0 END), 0) AS videosCount,
             substr(MAX(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND mediaType = 'VIDEO' THEN printf('%020d:%020d:%s', CASE WHEN effectiveDateMillis > 0 THEN effectiveDateMillis ELSE 0 END, id, contentUri) END), 43) AS videosCover,
             COALESCE(SUM(CASE WHEN isTrashed = 0 AND partialHidden = 0 AND (:hasHidden = 0 OR bucketId NOT IN (:hiddenBucketIds)) AND (
@@ -262,7 +267,7 @@ interface MediaDao {
         SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
                partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
-               relativePath, dateTakenProbed
+               relativePath, dateTakenProbed, hasCameraExif
         FROM media_items
         """,
     )
@@ -273,7 +278,7 @@ interface MediaDao {
         SELECT id, dateModifiedSeconds, generationModified, isFavorite, isTrashed,
                latitude, longitude, locationLabel, locationLocale, trashedAtMillis, geocodeStatus,
                partialHidden, sizeBytes, width, height, durationMillis, displayName, bucketId,
-               relativePath, dateTakenProbed
+               relativePath, dateTakenProbed, hasCameraExif
         FROM media_items
         WHERE id IN (:ids)
         """,
@@ -450,7 +455,16 @@ interface MediaDao {
                         } else {
                             prev?.geocodeStatus ?: item.geocodeStatus
                         },
-                        dateTakenProbed = item.dateTakenProbed || prev?.dateTakenProbed == true,
+                        dateTakenProbed = if (item.mediaType == MediaType.IMAGE) {
+                            item.dateTakenProbed
+                        } else {
+                            true
+                        },
+                        hasCameraExif = when {
+                            item.mediaType != MediaType.IMAGE -> false
+                            item.dateTakenProbed -> item.hasCameraExif
+                            else -> prev?.hasCameraExif == true
+                        },
                     ),
                 ).copy(partialHidden = false)
             }

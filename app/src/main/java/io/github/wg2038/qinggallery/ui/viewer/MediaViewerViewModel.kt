@@ -72,7 +72,7 @@ internal fun resolveViewerScopeFlow(
         sourceScope == "timeline" -> mediaRepository.observeTimelineMedia()
         sourceScope == "all" -> mediaRepository.observeActiveMedia().excludingHiddenBuckets()
         sourceScope == "QUICK_FAVORITES" -> mediaRepository.observeFavoritesMedia().excludingHiddenBuckets()
-        sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia()
+        sourceScope == "QUICK_TRASH" -> mediaRepository.observeTrashedMedia().excludingHiddenBuckets()
         sourceScope == "QUICK_VIDEOS" -> mediaRepository.observeMediaByType(MediaType.VIDEO).excludingHiddenBuckets()
         sourceScope == "QUICK_SCREENSHOTS" -> mediaRepository.observeScreenshotsMedia().excludingHiddenBuckets()
         sourceScope == "QUICK_GIFS" -> mediaRepository.observeGifsMedia().excludingHiddenBuckets()

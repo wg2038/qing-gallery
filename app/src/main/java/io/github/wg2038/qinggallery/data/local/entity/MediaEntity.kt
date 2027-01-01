@@ -160,6 +160,7 @@ data class MediaPreservedLocalFields(
     val bucketId: Long = 0L,
     val relativePath: String = "",
     val dateTakenProbed: Boolean = true,
+    val hasCameraExif: Boolean = false,
 ) {
     fun toSyncStamp(): MediaSyncStamp = MediaSyncStamp(
         id = id,
