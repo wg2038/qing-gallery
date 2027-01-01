@@ -181,6 +181,27 @@ fun PermissionOnboardingScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            StaggeredReveal(index = 0) {
+                Text(
+                    text = stringResource(R.string.onboarding_welcome_label),
+                    style = MaterialTheme.typography.displaySmall
+                        .emphasized()
+                        .copy(
+                            fontSize = 40.sp,
+                            lineHeight = 44.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.8).sp,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
+
             // Weighted and nudged up so the block reads as optically centered above the action,
             // not as a mathematically centered group that looks bottom heavy.
             Box(
@@ -194,18 +215,20 @@ fun PermissionOnboardingScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    StaggeredReveal(index = 0) { WelcomeHeroBadge() }
+                    StaggeredReveal(index = 1) { WelcomeHeroBadge() }
 
                     Spacer(modifier = Modifier.height(30.dp))
 
-                    StaggeredReveal(index = 1) {
+                    StaggeredReveal(index = 2) {
                         Text(
                             text = stringResource(R.string.brand_name_en),
-                            style = MaterialTheme.typography.displaySmall
+                            style = MaterialTheme.typography.headlineMedium
                                 .emphasized()
                                 .copy(
+                                    fontSize = 32.sp,
+                                    lineHeight = 38.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.5).sp,
+                                    letterSpacing = (-0.4).sp,
                                 ),
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
@@ -216,7 +239,7 @@ fun PermissionOnboardingScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    StaggeredReveal(index = 2) {
+                    StaggeredReveal(index = 3) {
                         Text(
                             text = stringResource(R.string.welcome_subtitle),
                             style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
@@ -274,7 +297,7 @@ fun PermissionOnboardingScreen(
                     }
                 }
 
-                StaggeredReveal(index = 3, riseDistanceDp = 24) {
+                StaggeredReveal(index = 4, riseDistanceDp = 24) {
                     GrantAccessButton(
                         text = if (state.showSettingsFallback) {
                             stringResource(R.string.onboarding_open_settings_cta)

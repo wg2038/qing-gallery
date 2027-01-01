@@ -21,6 +21,7 @@
     <!-- Onboarding & Permissions -->
     <string name="onboarding_grant_cta">Allow photo access</string>
     <string name="welcome_subtitle">Striving for the ultimate,\nNever lightly calling it perfect.</string>
+    <string name="onboarding_welcome_label">Welcome</string>
     <string name="onboarding_open_settings_cta">Open system settings</string>
     <string name="onboarding_denied_hint">Photo permission is currently blocked. Open system settings to allow access.</string>
 
