@@ -311,8 +311,6 @@ private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .clearAndSetSemantics { contentDescription = appName },
             color = MaterialTheme.colorScheme.primaryContainer,
-            rotationDurationMillis = 6500,
-            morphDurationMillis = 750,
         )
 
         Icon(
