@@ -10,13 +10,21 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,15 +35,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -138,11 +153,25 @@ fun PermissionOnboardingScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                        MaterialTheme.colorScheme.surfaceContainerLowest,
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ),
+            ),
+    ) {
+        OnboardingAmbientBackdrop(modifier = Modifier.fillMaxSize())
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -215,11 +244,33 @@ fun PermissionOnboardingScreen(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_denied_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = MaterialShapes.Cookie9Sided.toShape(),
+                                color = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = QingIcons.Warning,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.onboarding_denied_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
 
@@ -246,6 +297,12 @@ fun PermissionOnboardingScreen(
                             .height(48.dp),
                         shape = QingShapeTokens.Pill,
                     ) {
+                        Icon(
+                            imageVector = QingIcons.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.onboarding_open_settings_cta),
                             style = MaterialTheme.typography.labelLarge.emphasized(),
@@ -253,6 +310,7 @@ fun PermissionOnboardingScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -294,29 +352,164 @@ private fun StaggeredReveal(
 }
 
 /**
- * Brand badge: a continuously rotating MaterialShapes silhouette that walks the official
- * seven-shape M3E loading sequence. The shared indicator has no loading-indicator hold between
- * morph segments, so the brand mark rotates and deforms without ever pausing.
+ * Quiet ambient MaterialShapes backdrop: three large low-contrast organic silhouettes in tonal
+ * color roles, with slow opposing motion and a tertiary accent so the otherwise clean onboarding
+ * scaffold gains M3E expressiveness without adding any copy.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnboardingAmbientBackdrop(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val cookieShape = MaterialShapes.Cookie9Sided.toShape()
+    val sunnyShape = MaterialShapes.Sunny.toShape()
+    val cookieSixShape = MaterialShapes.Cookie6Sided.toShape()
+    Box(modifier = modifier) {
+        AmbientShape(
+            shape = cookieShape,
+            color = colors.primaryContainer.copy(alpha = 0.16f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 72.dp, y = (-56).dp)
+                .size(250.dp),
+            rotationRange = 15f,
+            scaleRange = 0.06f,
+            durationMillis = 18_000,
+        )
+        AmbientShape(
+            shape = sunnyShape,
+            color = colors.tertiaryContainer.copy(alpha = 0.15f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-96).dp, y = 88.dp)
+                .size(280.dp),
+            rotationRange = -18f,
+            scaleRange = 0.05f,
+            durationMillis = 21_000,
+        )
+        AmbientShape(
+            shape = cookieSixShape,
+            color = colors.secondaryContainer.copy(alpha = 0.12f),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-44).dp, y = 112.dp)
+                .size(132.dp),
+            rotationRange = 24f,
+            scaleRange = 0.08f,
+            durationMillis = 15_000,
+        )
+    }
+}
+
+@Composable
+private fun AmbientShape(
+    shape: androidx.compose.ui.graphics.Shape,
+    color: Color,
+    modifier: Modifier = Modifier,
+    rotationRange: Float,
+    scaleRange: Float,
+    durationMillis: Int,
+) {
+    val transition = rememberInfiniteTransition(label = "onboarding_ambient_shape")
+    val rotation by transition.animateFloat(
+        initialValue = -rotationRange,
+        targetValue = rotationRange,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "onboarding_ambient_rotation",
+    )
+    val scale by transition.animateFloat(
+        initialValue = 1f - scaleRange,
+        targetValue = 1f + scaleRange,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis * 3 / 2, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "onboarding_ambient_scale",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                rotationZ = rotation
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(color = color, shape = shape),
+    )
+}
+
+/**
+ * Layered M3E hero: a soft tonal halo, a slowly breathing tertiary MaterialShapes accent, the
+ * official shared morphing loading indicator, and the brand mark centered directly on it. The
+ * official loading cadence stays untouched while the surrounding layers add depth.
+ */
 @Composable
 private fun WelcomeHeroBadge(modifier: Modifier = Modifier) {
     val appName = stringResource(R.string.app_name)
+    val colors = MaterialTheme.colorScheme
+    val haloTransition = rememberInfiniteTransition(label = "welcome_hero_halo")
+    val accentRotation by haloTransition.animateFloat(
+        initialValue = -10f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "welcome_hero_accent_rotation",
+    )
+    val accentScale by haloTransition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "welcome_hero_accent_scale",
+    )
+    val accentShape = MaterialShapes.Cookie4Sided.toShape()
     Box(
-        modifier = modifier.size(200.dp),
+        modifier = modifier.size(236.dp),
         contentAlignment = Alignment.Center,
     ) {
-        QingMorphingIndicator(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clearAndSetSemantics { contentDescription = appName },
-            color = MaterialTheme.colorScheme.primaryContainer,
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.primaryContainer.copy(alpha = 0.30f),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = size.minDimension / 2f,
+                        ),
+                    )
+                },
         )
-
+        Box(
+            modifier = Modifier
+                .size(214.dp)
+                .graphicsLayer {
+                    rotationZ = accentRotation
+                    scaleX = accentScale
+                    scaleY = accentScale
+                }
+                .background(
+                    color = colors.tertiaryContainer.copy(alpha = 0.26f),
+                    shape = accentShape,
+                ),
+        )
+        QingMorphingIndicator(
+            modifier = Modifier
+                .size(200.dp)
+                .clearAndSetSemantics { contentDescription = appName },
+            color = colors.primaryContainer,
+        )
         Icon(
             painter = QingIcons.brandMarkPainter(),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            tint = colors.onPrimaryContainer,
             modifier = Modifier.size(68.dp),
         )
     }
